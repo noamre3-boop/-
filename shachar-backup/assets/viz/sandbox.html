@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<!-- A locked room for live animations written by the model. The chat opens it with sandbox="allow-scripts" (no same-origin),
+     so its code cannot read the chat, the account or the site's storage, and this policy blocks every network request.
+     The kit below (colors, motion classes, steps()) lets a short piece of SVG become a clear, looping, step-by-step explanation. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: blob:">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;600;700;800&display=swap">
+<style>
+  :root { --ink: #0a1630; --sub: #52514e; --muted: #8a8f9c; --blue: #2a78d6; --orange: #eb6834; --green: #1baf7a; --red: #d03b3b; --yellow: #f5b400;
+          --line: rgba(10, 22, 48, .12); --soft: #f1f6ff; --card: #fff; }
+  html, body { margin: 0; background: transparent; color: var(--ink); font: 15px/1.6 "Heebo", "Segoe UI", system-ui, sans-serif; }
+  body { padding: 2px; overflow: hidden; }
+  * { box-sizing: border-box; }
+  #root { position: relative; }
+  svg { max-width: 100%; height: auto; display: block; margin-inline: auto; font-family: inherit; overflow: visible; }
+  svg text { font-family: inherit; fill: var(--ink); }
+  canvas { max-width: 100%; }
+  button { font: 600 14px/1.2 inherit; font-family: inherit; border: 0; border-radius: 999px; padding: 8px 15px; background: var(--ink); color: #fff; cursor: pointer; }
+  input[type="range"] { width: 100%; accent-color: var(--blue); }
+  label { display: block; font-size: 13px; color: var(--sub); margin: 6px 0 2px; }
+  /* motion kit: add a class, and style="--d:1.2s" to delay it */
+  .fade { animation: k-fade .8s ease both; }
+  .pop { animation: k-pop .6s cubic-bezier(.3, 1.4, .5, 1) both; transform-box: fill-box; transform-origin: center; }
+  .rise { animation: k-rise .8s cubic-bezier(.22, 1, .36, 1) both; }
+  .grow { animation: k-grow .9s cubic-bezier(.22, 1, .36, 1) both; transform-box: fill-box; transform-origin: bottom; }
+  .draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: k-draw 1.4s ease forwards; }
+  .pulse { animation: k-pulse 1.6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+  .float { animation: k-float 3s ease-in-out infinite; }
+  .spin { animation: k-spin 6s linear infinite; transform-box: fill-box; transform-origin: center; }
+  .flow { stroke-dasharray: 6 8; animation: k-flow 1s linear infinite; }
+  .blink { animation: k-blink 1.2s steps(2) infinite; }
+  [style*="--d"] { animation-delay: var(--d); }
+  @keyframes k-fade { from { opacity: 0; } }
+  @keyframes k-pop { from { opacity: 0; transform: scale(.4); } }
+  @keyframes k-rise { from { opacity: 0; transform: translateY(14px); } }
+  @keyframes k-grow { from { transform: scaleY(0); } }
+  @keyframes k-draw { to { stroke-dashoffset: 0; } }
+  @keyframes k-pulse { 50% { transform: scale(1.12); opacity: .8; } }
+  @keyframes k-float { 50% { transform: translateY(-8px); } }
+  @keyframes k-spin { to { transform: rotate(360deg); } }
+  @keyframes k-flow { to { stroke-dashoffset: -14; } }
+  @keyframes k-blink { 50% { opacity: .2; } }
+  /* steps(): .step elements wait for their step; the caption explains the moment */
+  .step { opacity: 0; transition: opacity .55s ease, transform .55s cubic-bezier(.22, 1, .36, 1); transform: translateY(6px); }
+  .step.on { opacity: 1; transform: none; }
+  .hl { transition: filter .4s, opacity .4s; }
+  .dim-others .step.on:not(.now) { opacity: .45; }
+  /* the caption gets the whole width (on a phone it was squeezed into a word per line); dots and "again" sit under it */
+  .k-cap { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 10px; margin-top: 8px; padding: 9px 12px; border-radius: 14px; background: var(--soft); min-height: 44px; }
+  .k-cap b { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; color: #fff; background: var(--blue); }
+  .k-cap span { flex: 1 1 calc(100% - 40px); min-width: 0; font-size: 15px; font-weight: 600; line-height: 1.5; transition: opacity .3s; }
+  .k-cap .k-dots { margin-inline-start: 34px; align-self: center; }
+  .k-cap .k-again { margin-inline-start: auto; }
+  .k-cap span.out { opacity: 0; }
+  .k-dots { display: flex; gap: 4px; }
+  .k-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line); transition: background .3s, transform .3s; }
+  .k-dots i.on { background: var(--blue); transform: scale(1.3); }
+  .k-again { padding: 5px 10px; font-size: 12px; background: rgba(10, 22, 48, .08); color: var(--ink); }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; } }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+(function () {
+  var started = false;
+  function size() {
+    var h = Math.ceil(document.getElementById('root').getBoundingClientRect().height + 8);
+    parent.postMessage({ vz: 'h', h: h }, '*');
+  }
+  /* steps([{ show: '#a,#b', hide: '#c', say: 'what happens now', ms: 3000, run: function () {} }], { loop: true })
+     Shows each step's elements (class "step"), writes its caption, and loops: a live explanation that runs by itself. */
+  window.steps = function (list, opts) {
+    list = (list || []).filter(Boolean); opts = opts || {};
+    if (!list.length) return;
+    var root = document.getElementById('root');
+    var cap = document.createElement('div'); cap.className = 'k-cap';
+    cap.innerHTML = '<b>1</b><span></span><div class="k-dots">' + list.map(function () { return '<i></i>'; }).join('') + '</div><button class="k-again" type="button">מההתחלה</button>';
+    root.appendChild(cap); size();
+    var num = cap.querySelector('b'), txt = cap.querySelector('span'), dots = cap.querySelectorAll('.k-dots i'), timer = null, i = -1;
+    var all = function (sel) { return sel ? Array.prototype.slice.call(document.querySelectorAll(sel)) : []; };
+    // whatever a step will show starts hidden, even when the model forgot the "step" class
+    list.forEach(function (s) { all(s.show).forEach(function (el) { el.classList.add('step'); }); });
+    function reset() { all('.step').forEach(function (el) { el.classList.remove('on', 'now'); }); }
+    function go(k) {
+      clearTimeout(timer);
+      i = k;
+      if (i >= list.length) { // a short pause on the full picture, then again
+        if (opts.loop === false) return;
+        timer = setTimeout(function () { reset(); go(0); }, opts.pause || 2600);
+        return;
+      }
+      var s = list[i];
+      all('.now').forEach(function (el) { el.classList.remove('now'); });
+      all(s.show).forEach(function (el) { el.classList.add('step', 'on', 'now'); });
+      all(s.hide).forEach(function (el) { el.classList.remove('on'); });
+      num.textContent = i + 1;
+      txt.classList.add('out');
+      setTimeout(function () { txt.textContent = s.say || ''; txt.classList.remove('out'); }, 180);
+      Array.prototype.forEach.call(dots, function (d, j) { d.classList.toggle('on', j === i); });
+      try { if (typeof s.run === 'function') s.run(); } catch (e) { /* the drawing keeps going */ }
+      var words = String(s.say || '').split(/\s+/).length;
+      timer = setTimeout(function () { go(i + 1); }, s.ms || Math.max(2600, Math.min(7000, 900 + words * 330)));
+    }
+    cap.querySelector('.k-again').addEventListener('click', function () { reset(); go(0); });
+    reset(); setTimeout(function () { go(0); }, 350);
+  };
+  // the model's code often waits for "load"; here the page has already loaded, so run it right away
+  var addD = document.addEventListener.bind(document), addW = window.addEventListener.bind(window);
+  document.addEventListener = function (t, f, o) { if (t === 'DOMContentLoaded') return setTimeout(f, 0); return addD(t, f, o); };
+  window.addEventListener = function (t, f, o) { if (t === 'load') return setTimeout(f, 0); return addW(t, f, o); };
+  addW('message', function (e) {
+    if (started || e.source !== parent || !e.data || e.data.vz !== 'code') return;
+    started = true;
+    var code = String(e.data.code || '')
+      .replace(/<!doctype[^>]*>/i, '').replace(/<\/?(html|head|body)[^>]*>/gi, '').replace(/<meta[^>]*>/gi, '').replace(/<title>[\s\S]*?<\/title>/i, '');
+    var root = document.getElementById('root');
+    root.innerHTML = code;
+    Array.prototype.forEach.call(root.querySelectorAll('script'), function (old) {
+      if (old.src) { old.remove(); return; } // no outside scripts
+      var s = document.createElement('script'); s.textContent = old.textContent; old.parentNode.replaceChild(s, old);
+    });
+    if (typeof window.onload === 'function') setTimeout(window.onload, 0);
+    size();
+    if (window.ResizeObserver) new ResizeObserver(size).observe(root);
+    setTimeout(size, 200); setTimeout(size, 900); setTimeout(size, 2500);
+  });
+  addW('error', function () { size(); });
+  parent.postMessage({ vz: 'ready' }, '*');
+})();
+</script>
+</body>
+</html>

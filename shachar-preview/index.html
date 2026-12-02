@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="shachar-api" content="https://shachar.noamre3.workers.dev">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-ixPabG2aM67sQRJ88ETfoblmKFh5woEoTe0UwuYcjms=' https://www.gstatic.com https://apis.google.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*.googleusercontent.com; connect-src 'self' https://shachar.noamre3.workers.dev https://*.googleapis.com wss://generativelanguage.googleapis.com https://*.firebaseapp.com https://apis.google.com; frame-src 'self' https://solid-oxygen-zk9gj.firebaseapp.com https://accounts.google.com https://apis.google.com; worker-src 'self' blob:; media-src 'self' data: blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<script>/* sign-in gate */try{if(!localStorage.getItem("shachar:session")){var p=location.pathname.split("/").pop()||"index.html";location.replace("login.html?next="+encodeURIComponent(p+location.search+location.hash))}}catch(e){}</script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>שחר – עוזר הלימודים של הסטודנטים</title>
+<meta name="description" content="שאלה על הלימודים? שחר עונה בכל שעה, בכתב או בקול: מסביר חומר עם המחשות, יודע מה מחכה לכם השבוע ועונה מתוך התקנון. אב-טיפוס להמחשה, הנתונים לדוגמה.">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="he_IL">
+<meta property="og:site_name" content="שחר">
+<meta property="og:title" content="שחר – עוזר הלימודים של הסטודנטים">
+<meta property="og:description" content="שאלה על הלימודים? שואלים את שחר בכתב או בקול, ומקבלים הסבר ברור עם המחשה, או תשובה מתוך התקנון. אב-טיפוס להמחשה, הנתונים לדוגמה.">
+<meta property="og:url" content="https://shachar-ai.web.app/">
+<meta property="og:image" content="https://shachar-ai.web.app/assets/img/owl.webp">
+<meta property="og:image:alt" content="שחר, הרובוט של המכללה">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#ffffff">
+<link rel="icon" type="image/webp" href="assets/img/owl-face.webp">
+<link rel="apple-touch-icon" href="assets/img/owl-face.webp">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800&family=Inter:opsz,wght@14..32,400..700&family=Lato:wght@400;700;900&display=swap" data-font>
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600;700;800&family=Inter:opsz,wght@14..32,400..700&family=Lato:wght@400;700;900&display=swap"></noscript>
+<link rel="stylesheet" href="assets/css/site.css?v=202612011836">
+<link rel="preload" as="image" href="assets/img/sky.webp">
+</head>
+<body>
+<a class="skip" href="#main">דילוג לתוכן</a>
+
+<!-- ============ NAV ============ -->
+<nav class="nav intro-fade" aria-label="ראשי">
+  <div class="wrap"><div class="container nav-in">
+    <a class="brand" href="index.html" aria-label="שחר · המכללה, לדף הבית">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="2.9" r="1.7"/><path d="M16 4.4v4" stroke="#000" stroke-width="1.6"/><path d="M4.2 6.2 9.6 9.4a13 13 0 0 1 12.8 0l5.4-3.2V19a11.8 11.8 0 0 1-23.6 0z"/><rect x="7.6" y="12.2" width="16.8" height="10.6" rx="5.3" fill="#fff"/><ellipse cx="12.7" cy="17.5" rx="1.9" ry="2.2"/><ellipse cx="19.3" cy="17.5" rx="1.9" ry="2.2"/></svg>
+      <span class="brand-stack"><span style="display:flex;align-items:center;gap:9px"><span class="brand-word">שחר</span></span></span>
+    </a>
+    <div class="nav-links glass" id="nav-links">
+      <a href="chat.html"><i data-i="chat" class="ni"></i><span>שאלו את שחר</span></a>
+      <a href="index.html" class="nav-home" aria-current="page"><i data-i="home"></i><span>בית</span></a>
+      <a href="progress.html"><i data-i="cap" class="ni"></i><span>הקורסים שלי</span></a>
+    </div>
+    <div class="nav-end">
+      <a class="btn btn-dark hide-sm" href="chat.html"><img class="btn-ico" src="assets/img/owl-face.webp" alt="">דברו עם שחר</a>
+      <button class="menu-btn" type="button" aria-controls="nav-links" aria-expanded="false" aria-label="תפריט"><i data-i="threads"></i></button>
+    </div>
+  </div></div>
+</nav>
+
+<main id="main">
+<!-- ============ HERO ============ -->
+<header class="hero">
+  <div class="sky" aria-hidden="true">
+    <img class="sky-img" src="assets/img/sky.webp" alt="שמיים בהירים עם עננים" fetchpriority="high">
+    <div class="sky-sun"></div>
+    <div class="sky-veil"></div>
+  </div>
+
+  <div class="wrap hero-in">
+    <div class="hero-copy">
+      <h1 class="display h1 glass-title intro-rise d1">שאלה על הלימודים?<br>שאלו את שחר.</h1>
+      <p class="lead glass-lead intro-rise d2">שחר מסביר חומר שלא הבנתם, מתרגל איתכם לפני מבחן ועוזר להחליט במה להתחיל קודם. כותבים לו כמו שכותבים לחבר, או פשוט מדברים איתו.</p>
+    </div>
+
+    <div class="hero-mascot owl-live intro-fade" data-owl>
+      <div class="owl-tilt">
+        <img class="owl-body" src="assets/img/owl-noeyes.webp" alt="שחר, הרובוט הלבן של המכללה" width="400" height="400">
+        <span class="owl-eye" style="--x:40%"></span>
+        <span class="owl-eye" style="--x:59.9%"></span>
+        <span class="owl-sheen" aria-hidden="true"></span>
+      </div>
+    </div>
+
+    <!-- product window -->
+    <div class="demo intro-rise d4" id="demo">
+      <div class="wall">
+        <div class="tabs" role="tablist" aria-label="מה שחר עושה בשביל סטודנטים">
+          <span class="tab-ind" aria-hidden="true"></span>
+          <button class="tab" role="tab" aria-selected="true" data-tab="0"><i data-i="chart"></i>הסבר ותרגול</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="1"><i data-i="mic"></i>שיחה קולית</button>
+        </div>
+
+        <div class="app" role="tabpanel" aria-live="polite">
+          <div class="app-bar">
+            <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+            <a href="chat.html">פתיחת הצ'אט <i data-i="arrowUL"></i></a>
+          </div>
+          <aside class="app-side" aria-label="הקורסים והשיחות">
+            <div class="ws"><b>המכללה <i data-i="chevD"></i></b><span class="ws-ico"><i data-i="filter"></i><i data-i="edit"></i></span></div>
+            <nav class="side-nav" data-side>
+              <span class="it"><i data-i="threads"></i>שרשורים</span>
+              <span class="it"><i data-i="bell"></i>התראות <span class="badge" aria-label="2 התראות חדשות">2</span></span>
+              <span class="grp"><i data-i="chevD"></i>הקורסים שלי</span>
+              <span class="it" data-ch="סטטיסטיקה-ב"><i data-i="hash"></i>סטטיסטיקה-ב</span>
+              <span class="it" data-ch="שיטות-מחקר"><i data-i="hash"></i>שיטות-מחקר</span>
+              <span class="it" data-ch="התפתחותית"><i data-i="hash"></i>התפתחותית</span>
+              <span class="it" data-ch="חברתית"><i data-i="hash"></i>חברתית</span>
+              <span class="it" data-ch="אנגלית-אקדמית"><i data-i="hash"></i>אנגלית-אקדמית</span>
+              <span class="it" data-ch="כתיבה-אקדמית"><i data-i="hash"></i>כתיבה-אקדמית</span>
+              <span class="grp"><i data-i="chevD"></i>הודעות ישירות</span>
+              <span class="it" data-ch="שחר"><span class="av"><img src="assets/img/owl-face.webp" alt=""></span>שחר</span>
+            </nav>
+          </aside>
+          <section class="app-main">
+            <div class="chan-head"><b data-chan-title>שחר</b><span class="meta"><span class="pill"><i data-i="users"></i><span data-members>2</span></span><i data-i="headphones"></i></span></div>
+            <div class="chan-log" data-log></div>
+            <div class="composer" data-composer>
+              <div class="fmt" aria-hidden="true"><span><i data-i="bold"></i></span><span style="font-style:italic">I</span><span style="text-decoration:underline">U</span><i></i><span><i data-i="link"></i></span><span><i data-i="list"></i></span><i></i><span><i data-i="code"></i></span></div>
+              <form data-form autocomplete="off">
+                <label class="sr-only" for="demo-input">כתבו הודעה לשחר</label>
+                <input id="demo-input" data-input placeholder="שאלו את שחר משהו…">
+                <span class="tools" aria-hidden="true"><i data-i="plus"></i><i data-i="smile"></i><i data-i="at"></i><i data-i="video"></i><i data-i="mic"></i></span>
+                <button class="send" type="submit" aria-label="שליחה"><i data-i="send"></i></button>
+              </form>
+            </div>
+          </section>
+        </div>
+        <p class="demo-note">השיחות כאן להמחשה, עם נתונים לדוגמה. אפשר גם לכתוב שאלה בתיבה ולראות איך שחר עונה.</p>
+      </div>
+    </div>
+
+    <!-- three features -->
+    <div class="container" style="width:100%">
+      <h2 class="sr-only">איך שחר עוזר לכם</h2>
+      <div class="feats" style="text-align:start">
+        <div class="feat rv"><span class="feat-tile"><i data-i="brain" class="feat-ico"></i></span><h3>להבין חומר שלא הבנתם</h3><p class="body-15">כותבים מה לא ברור, או מדביקים שאלה מהתרגול. שחר מסביר צעד אחר צעד, עם דוגמה או המחשה, עד שזה ברור.</p></div>
+        <div class="feat rv" style="--rd:.08s"><span class="feat-tile"><i data-i="target" class="feat-ico"></i></span><h3>לתרגל לפני מבחן</h3><p class="body-15">אומרים על איזה נושא המבחן, ושחר שואל שאלות, בודק את התשובות ומסביר איפה הייתה הטעות.</p></div>
+        <div class="feat rv" style="--rd:.16s"><span class="feat-tile"><i data-i="calendar" class="feat-ico"></i></span><h3>להחליט במה להתחיל</h3><p class="body-15">שחר רואה את המטלות והמבחנים הקרובים, ואומר מה כדאי לעשות קודם כדי להספיק הכול בזמן.</p></div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<!-- ============ CONNECTED ============ -->
+<section class="wrap sec-pad-a" aria-labelledby="h-conn">
+  <div class="container split">
+    <div class="split-copy rv">
+      <h2 class="display h2" id="h-conn">שאלות על מועדים ונהלים</h2>
+      <p class="lead">מתי מועד ב׳? כמה נקודות זכות חסרות לכם? מה עושים אם מפספסים מבחן בגלל מילואים? במקום לחפש באתר המכללה ובתקנון, שואלים את שחר. הוא עונה בכמה משפטים ומראה מאיפה המידע לקוח.</p>
+    </div>
+    <div class="split-art rv" style="--rd:.1s">
+      <div class="constel" data-constel aria-hidden="true">
+        <svg class="links" viewBox="0 0 560 520" preserveAspectRatio="none"></svg>
+        <div class="owl"><img src="assets/img/owl-laptop.webp" alt="שחר עם מחשב נייד" loading="lazy"><svg class="lid-mark" viewBox="0 0 32 32" fill="#9aa0a8"><path d="M4.2 6.2 9.6 9.4a13 13 0 0 1 12.8 0l5.4-3.2V19a11.8 11.8 0 0 1-23.6 0z"/><rect x="7.6" y="12.2" width="16.8" height="10.6" rx="5.3" fill="#d4d7dc"/><ellipse cx="12.7" cy="17.5" rx="1.9" ry="2.2"/><ellipse cx="19.3" cy="17.5" rx="1.9" ry="2.2"/></svg></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ COWORKER ============ -->
+<section class="wrap sec-pad-b" aria-labelledby="h-team">
+  <div class="container split flip">
+    <div class="split-copy rv">
+      <h2 class="display h2" id="h-team">פניות ונוסחים מוכנים</h2>
+      <p class="lead">צריך לבקש מועד מיוחד, הארכה או אישור על היעדרות? שחר כותב פנייה מסודרת לרכזת, עם פרטי הקורס ומה צריך לצרף. נשאר רק להעתיק ולשלוח.</p>
+    </div>
+    <div class="split-art rv" style="--rd:.1s">
+      <div class="stack" data-stack>
+        <div class="stack-ctrl">
+          <button class="round-btn" type="button" data-prev aria-label="הקודם"><i data-i="chevR"></i></button>
+          <div class="dots" data-dots></div>
+          <button class="round-btn" type="button" data-next aria-label="הבא"><i data-i="chevL"></i></button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ ALWAYS LEARNING ============ -->
+<section class="wrap sec-pad-c" aria-labelledby="h-learn">
+  <div class="container split">
+    <div class="split-copy rv">
+      <h2 class="display h2" id="h-learn">לא צריך להסביר כל פעם מחדש</h2>
+      <p class="lead">מספיק להגיד פעם אחת באיזו שנה ובאיזה מסלול אתם, שאתם מעדיפים הסברים קצרים עם דוגמה, או שמגיע לכם מועד מיוחד. שחר יזכור את זה גם בשיחה הבאה. את מה שהוא זוכר אפשר לראות ולמחוק בהגדרות.</p>
+    </div>
+    <div class="split-art rv" style="--rd:.1s">
+      <div class="memory" data-memory aria-hidden="true">
+        <div class="owl float"><img src="assets/img/owl-stars.webp" alt="שחר בין כוכבים" loading="lazy"></div>
+        <div class="mem-list" data-mem-list></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ WHAT TO ASK (2026-12-01: real requests a student can send right now) ============ -->
+<section class="secure" aria-labelledby="h-sec">
+  <div class="wrap">
+    <div class="container" style="text-align:center">
+      <h2 class="display h2-lg rv" id="h-sec" style="max-width:820px;margin-inline:auto">מה אפשר לבקש משחר</h2>
+      <p class="lead rv" style="--rd:.08s">כמה בקשות שאפשר לנסות כבר עכשיו. לוחצים על אחת, והיא נשלחת לשחר בצ׳אט.</p>
+      <div class="asks">
+        <div class="rv" style="--rd:0s"><a class="ask" style="--c:#7aa2ff" href="chat.html?q=%D7%9E%D7%94%20%D7%94%D7%94%D7%91%D7%93%D7%9C%20%D7%91%D7%99%D7%9F%20%D7%97%D7%A6%D7%99%D7%95%D7%9F%20%D7%9C%D7%9E%D7%9E%D7%95%D7%A6%D7%A2%3F%20%D7%AA%D7%A8%D7%90%D7%94%20%D7%9C%D7%99%20%D7%91%D7%94%D7%9E%D7%97%D7%A9%D7%94"><span class="ask-ico"><i data-i="chart"></i></span><span class="ask-q">מה ההבדל בין חציון לממוצע? תראה לי בהמחשה</span><span class="ask-a">הסבר קצר עם המחשה שזזה</span><i data-i="arrowL" class="ask-go"></i></a></div>
+        <div class="rv" style="--rd:.05s"><a class="ask" style="--c:#7fd1a8" href="chat.html?q=%D7%AA%D7%91%D7%97%D7%9F%20%D7%90%D7%95%D7%AA%D7%99%20%D7%A2%D7%9C%20%D7%A6%D7%99%D7%95%D7%A0%D7%99%20%D7%AA%D7%A7%D7%9F"><span class="ask-ico"><i data-i="target"></i></span><span class="ask-q">תבחן אותי על ציוני תקן</span><span class="ask-a">שאלות תרגול, עם בדיקה והסבר</span><i data-i="arrowL" class="ask-go"></i></a></div>
+        <div class="rv" style="--rd:.1s"><a class="ask" style="--c:#ffb37a" href="chat.html?q=%D7%9E%D7%94%20%D7%99%D7%A9%20%D7%9C%D7%99%20%D7%9C%D7%94%D7%92%D7%99%D7%A9%20%D7%94%D7%A9%D7%91%D7%95%D7%A2%3F"><span class="ask-ico"><i data-i="calendar"></i></span><span class="ask-q">מה יש לי להגיש השבוע?</span><span class="ask-a">המטלות הקרובות, לפי תאריך</span><i data-i="arrowL" class="ask-go"></i></a></div>
+        <div class="rv" style="--rd:.15s"><a class="ask" style="--c:#c9a7ff" href="chat.html?q=%D7%AA%D7%91%D7%A0%D7%94%20%D7%9C%D7%99%20%D7%AA%D7%95%D7%9B%D7%A0%D7%99%D7%AA%20%D7%9C%D7%9E%D7%99%D7%93%D7%94%20%D7%9C%D7%9E%D7%91%D7%97%D7%9F%20%D7%94%D7%A7%D7%A8%D7%95%D7%91%20%D7%A9%D7%9C%D7%99"><span class="ask-ico"><i data-i="clock"></i></span><span class="ask-q">תבנה לי תוכנית למידה למבחן הקרוב שלי</span><span class="ask-a">החומר מחולק לימים עד המבחן</span><i data-i="arrowL" class="ask-go"></i></a></div>
+        <div class="rv" style="--rd:.2s"><a class="ask" style="--c:#8fd3ff" href="chat.html?q=%D7%AA%D7%A2%D7%96%D7%95%D7%A8%20%D7%9C%D7%99%20%D7%9C%D7%91%D7%A0%D7%95%D7%AA%20%D7%9E%D7%91%D7%A0%D7%94%20%D7%9C%D7%A2%D7%91%D7%95%D7%93%D7%94%20%D7%A2%D7%9C%20%D7%97%D7%A8%D7%93%D7%94%20%D7%91%D7%A7%D7%A8%D7%91%20%D7%A1%D7%98%D7%95%D7%93%D7%A0%D7%98%D7%99%D7%9D"><span class="ask-ico"><i data-i="list"></i></span><span class="ask-q">תעזור לי לבנות מבנה לעבודה על חרדה בקרב סטודנטים</span><span class="ask-a">שאלת מחקר וראשי פרקים</span><i data-i="arrowL" class="ask-go"></i></a></div>
+        <div class="rv" style="--rd:.25s"><a class="ask" style="--c:#ff9ab0" href="chat.html?q=%D7%AA%D7%A0%D7%A1%D7%97%20%D7%9C%D7%99%20%D7%91%D7%A7%D7%A9%D7%94%20%D7%9C%D7%9E%D7%95%D7%A2%D7%93%20%D7%9E%D7%99%D7%95%D7%97%D7%93%20%D7%91%D7%92%D7%9C%D7%9C%20%D7%9E%D7%99%D7%9C%D7%95%D7%90%D7%99%D7%9D"><span class="ask-ico"><i data-i="pen"></i></span><span class="ask-q">תנסח לי בקשה למועד מיוחד בגלל מילואים</span><span class="ask-a">נוסח מוכן להעתקה ולשליחה</span><i data-i="arrowL" class="ask-go"></i></a></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ CTA ============ -->
+<section class="wrap cta" aria-labelledby="h-cta">
+  <div class="container">
+    <h2 class="display h2-lg rv" id="h-cta" style="text-align:center">רוצים לנסות?</h2>
+    <div class="steps">
+      <div class="step rv">
+        <div class="step-art" aria-hidden="true">
+          <div class="mini">
+            <div class="mini-bar"><i data-i="lock"></i>שחר · כניסה מאובטחת</div>
+            <div class="mini-auth">
+              <div>
+                <div class="app-ico"><img src="assets/img/owl-face.webp" alt="שחר"></div>
+                <p>לאשר לשחר לראות את הציונים והמטלות שלך?</p>
+                <div class="acts"><span>ביטול</span> <span class="go">אישור</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <h3><small>1.</small> נכנסים עם חשבון המכללה</h3>
+        <p>כניסה אחת עם חשבון הסטודנט, ושחר כבר מכיר את הקורסים, המטלות והבחינות שלכם. אין מה להתקין.</p>
+      </div>
+      <div class="step rv" style="--rd:.08s">
+        <div class="step-art">
+          <div class="mini">
+            <div class="mini-hd"><i data-i="chat" style="width:13px;height:13px"></i>שאלו את שחר</div>
+            <div class="mini-msg">
+              <div class="msg"><span class="av"><img src="assets/img/av-maya.webp" alt="תמונת פרופיל של מאיה"></span><div><div class="who"><b style="font-size:13.5px">מאיה</b><time>21:40</time></div><p>מה מגיע לי אם הייתי במילואים בזמן המבחן?</p></div></div>
+            </div>
+            <div class="mini-input"><span>או פשוט אומרים את זה בקול…</span><span class="go"><i data-i="mic"></i></span></div>
+          </div>
+        </div>
+        <h3><small>2.</small> שואלים בכתב או בקול</h3>
+        <p>בעברית פשוטה, כמו בהודעה לחבר. אפשר גם להתקשר לשחר ולדבר איתו.</p>
+      </div>
+      <div class="step rv" style="--rd:.16s">
+        <div class="step-art">
+          <div class="mini">
+            <div class="mini-hd"><i data-i="cap" style="width:13px;height:13px"></i>הקורסים שלי</div>
+            <div class="mini-prog">
+              <div class="mp" style="--c:#2b5cff"><span class="mp-ico"><i data-i="chart"></i></span><span><b>סטטיסטיקה בסיסית</b><span class="mp-bar"><i style="width:60%"></i></span></span><small>60%</small></div>
+              <div class="mp" style="--c:#e0703f"><span class="mp-ico"><i data-i="pen"></i></span><span><b>כתיבה אקדמית</b><span class="mp-bar"><i style="width:40%"></i></span></span><small>40%</small></div>
+              <div class="mp" style="--c:#0e7c66"><span class="mp-ico"><i data-i="globe"></i></span><span><b>אנגלית אקדמית</b><span class="mp-bar"><i style="width:80%"></i></span></span><small>80%</small></div>
+            </div>
+          </div>
+        </div>
+        <h3><small>3.</small> לומדים לקראת המבחן</h3>
+        <p>קורסים קצרים בתוך הצ׳אט, עם שאלות תרגול. ההתקדמות נשמרת ב"הקורסים שלי".</p>
+      </div>
+    </div>
+    <div class="cta-actions rv">
+      <a class="btn btn-dark btn-xl" href="chat.html"><img class="btn-ico" src="assets/img/owl-face.webp" alt="">דברו עם שחר</a>
+      <button class="link-u faq-btn" type="button" data-open-faq>שאלות נפוצות</button>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="footer">
+  <div class="peek" data-peek aria-hidden="true"><img src="assets/img/owl.webp" alt="שחר מציץ מלמטה" loading="lazy"></div>
+  <div class="foot-bar wrap">
+    <div class="container foot-in">
+      <p>שחר · אב-טיפוס להמחשה. כל הנתונים באתר סינתטיים.</p>
+      <nav aria-label="תחתון"><a href="chat.html">שאלו את שחר</a><a href="progress.html">הקורסים שלי</a><a href="privacy.html">פרטיות</a><a href="accessibility.html">הצהרת נגישות</a></nav>
+    </div>
+  </div>
+</footer>
+
+<dialog class="dlg" id="faq" aria-labelledby="faq-h">
+  <div class="dlg-in">
+    <div class="dlg-head"><h2 id="faq-h">שאלות נפוצות</h2><button class="round-btn" type="button" data-close aria-label="סגירה"><i data-i="x"></i></button></div>
+    <div class="faq">
+      <details open><summary>מה זה שחר?<i data-i="plus"></i></summary><p>שחר הוא עוזר לימודים לסטודנטים של המכללה, שמבוסס על AI. אפשר לשאול אותו על חומר, על מטלות ועל נהלים, ללמוד איתו לפני מבחן או פשוט לדבר איתו בקול.</p></details>
+      <details><summary>זה כבר עובד?<i data-i="plus"></i></summary><p>כן. הצ׳אט והשיחה הקולית עובדים באמת ועונים מתוך המידע של המכללה. הציונים, המטלות והמבחנים שבצ׳אט הם של סטודנט לדוגמה, כי שחר עוד לא מחובר למערכות של המכללה.</p></details>
+      <details><summary>אפשר לסמוך על התשובות?<i data-i="plus"></i></summary><p>שחר עונה מתוך התקנון ומראה את המקור. כשהמידע לא כתוב שם, הוא אומר את זה ומציע לפנות לרכזת. הוא יכול לטעות, אז במועדים, בכללים ובתשלומים כדאי לוודא מול המזכירות או רכזת הפקולטה.</p></details>
+      <details><summary>שחר יכתוב לי עבודה?<i data-i="plus"></i></summary><p>לא. עבודה שמוגשת בשמכם צריכה להיות שלכם. שחר יעזור לחדד שאלה, לבנות מבנה, להבין את החומר ולשפר ניסוח.</p></details>
+      <details><summary>ומה אם קשה לי?<i data-i="plus"></i></summary><p>אפשר לכתוב לשחר גם על זה. הוא יעזור לפרק את העומס ויפנה לדיקנאט הסטודנטים. במצוקה אפשר לדבר עכשיו עם ער"ן בטלפון 1201, ובמצב חירום להתקשר למד"א 101.</p></details>
+      <details><summary>מי רואה את השיחות שלי?<i data-i="plus"></i></summary><p>רק אתם. השיחות, מה ששחר זוכר וההתקדמות בקורסים נשמרים במכשיר שלכם, והשרת של שחר לא שומר אותם. מה נשלח ולמה מוסבר ב<a href="privacy.html">מדיניות הפרטיות</a>.</p></details>
+      <details><summary>איך מוחקים את המידע?<i data-i="plus"></i></summary><p>בהגדרות ← "מחיקת הזיכרון". זה מוחק את השיחות, את מה ששחר זוכר ואת ההתקדמות. אפשר גם למחוק פריט אחד בכל פעם.</p></details>
+      <details><summary>איך מקבלים את התשובה הכי טובה?<i data-i="plus"></i></summary><p>כותבים כמו לחבר ומוסיפים פרטים: באיזה קורס, מה כבר ניסיתם ואיך נוח לכם לקבל את התשובה, קצר, עם דוגמה או עם המחשה. אם משהו לא ברור, אפשר פשוט לכתוב "לא הבנתי", ושחר יסביר אחרת.</p></details>
+    </div>
+  </div>
+</dialog>
+
+<script src="assets/js/kb.js?v=202612011836"></script>
+<script src="assets/js/core.js?v=202612011836"></script>
+<script src="assets/js/account.js?v=202612011836"></script>
+<script src="assets/js/courses.js?v=202612011836"></script>
+<script src="assets/js/learn.js?v=202612011836"></script>
+<script src="assets/js/home.js?v=202612011836"></script>
+</body>
+</html>

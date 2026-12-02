@@ -1,0 +1,34 @@
+/* ==========================================================================
+   פרטיות · הצהרת נגישות — plain, readable text pages in the same soft look as "הקורסים שלי"
+   ========================================================================== */
+.lg-doc-hero { padding-bottom: 26px; }
+.lg-doc-hero h1 { font-size: 34px; font-weight: 800; letter-spacing: -.02em; line-height: 1.15; color: #0a1630; }
+.lg-doc-hero p { max-width: 680px; margin-top: 10px; font-size: 16.5px; line-height: 1.65; color: rgba(10, 22, 48, .7); }
+.lg-doc-hero .upd { display: inline-block; margin-top: 12px; font-size: 13px; font-weight: 600; color: rgba(10, 22, 48, .55); }
+
+.doc { max-width: 760px; padding-block: 8px 56px; }
+.doc-card { margin-top: 16px; padding: 22px 24px; border-radius: 22px; background: #fff; box-shadow: 0 0 0 1px rgba(10, 22, 48, .05), 0 16px 34px -28px rgba(24, 48, 110, .6); }
+.doc-card.key { background: linear-gradient(140deg, #eef2ff, #f7f1ff); }
+.doc h2 { font-size: 20px; font-weight: 750; letter-spacing: -.01em; color: #0a1630; }
+.doc h2 + p, .doc h2 + ul { margin-top: 10px; }
+.doc p { font-size: 15.5px; line-height: 1.75; color: rgba(10, 22, 48, .82); }
+.doc p + p, .doc ul + p, .doc p + ul { margin-top: 10px; }
+.doc ul { display: grid; gap: 8px; padding: 0; list-style: none; }
+.doc li { position: relative; padding-inline-start: 20px; font-size: 15.5px; line-height: 1.7; color: rgba(10, 22, 48, .82); }
+.doc li::before { content: ''; position: absolute; inset-inline-start: 4px; top: .72em; width: 7px; height: 7px; border-radius: 50%; background: linear-gradient(140deg, #2b5cff, #8a5cf6); }
+.doc b { font-weight: 700; color: #0a1630; }
+.doc a { color: #1d3fb8; text-decoration: underline; text-underline-offset: 3px; }
+.doc a:hover { color: #0a1630; }
+.doc-help { display: flex; gap: 10px; align-items: flex-start; }
+.doc-help svg { width: 18px; height: 18px; flex: none; margin-top: 4px; color: #d03b3b; }
+
+
+
+@media (max-width: 760px) {
+  .lg-doc-hero { padding-top: 96px; }
+  .lg-doc-hero h1 { font-size: 28px; }
+  .lg-doc-hero p { font-size: 15.5px; }
+  .doc-card { padding: 18px 18px; border-radius: 18px; }
+  .doc h2 { font-size: 18.5px; }
+  .doc p, .doc li { font-size: 15px; }
+}
