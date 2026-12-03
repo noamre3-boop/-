@@ -33,7 +33,8 @@ import java.util.regex.Pattern;
 public class MainActivity extends Activity {
     private static final int PICK = 7;
     private static final String UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/124 Mobile Safari/537.36";
-    private WebView web;
+    private WebView web, testWeb;
+    private final java.util.List<String> testErrors = java.util.Collections.synchronizedList(new java.util.ArrayList<>());
     // id, name, url, GB, prompt format, vision-encoder url ("" = none), role in the auto router
     static final String Q08 = "https://huggingface.co/mradermacher/Huihui-Qwen3.5-0.8B-abliterated-GGUF/resolve/main/Huihui-Qwen3.5-0.8B-abliterated.";
     static final String Q2B = "https://huggingface.co/mradermacher/Huihui-Qwen3.5-2B-abliterated-GGUF/resolve/main/Huihui-Qwen3.5-2B-abliterated.";
@@ -96,7 +97,27 @@ public class MainActivity extends Activity {
         }
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 11);
-        setContentView(web);
+        // hidden test runner: plays the generated app, records errors and takes a screenshot (behind the chat)
+        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
+        float dp = getResources().getDisplayMetrics().density;
+        testWeb = new WebView(this);
+        WebSettings ts = testWeb.getSettings();
+        ts.setJavaScriptEnabled(true);
+        ts.setDomStorageEnabled(true);
+        ts.setMediaPlaybackRequiresUserGesture(false);
+        testWeb.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onConsoleMessage(android.webkit.ConsoleMessage m) {
+                if (m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR && testErrors.size() < 20)
+                    testErrors.add(m.message() + (m.lineNumber() > 0 ? " (line " + m.lineNumber() + ")" : ""));
+                return true;
+            }
+            @Override public boolean onJsAlert(WebView v, String u, String msg, android.webkit.JsResult r) { r.confirm(); return true; }
+            @Override public boolean onJsConfirm(WebView v, String u, String msg, android.webkit.JsResult r) { r.confirm(); return true; }
+            @Override public boolean onJsPrompt(WebView v, String u, String msg, String d, android.webkit.JsPromptResult r) { r.confirm(""); return true; }
+        });
+        root.addView(testWeb, new android.widget.FrameLayout.LayoutParams((int) (360 * dp), (int) (640 * dp)));
+        root.addView(web, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        setContentView(root);
     }
 
     @Override protected void onResume() {
@@ -313,7 +334,7 @@ public class MainActivity extends Activity {
                     android.app.DownloadManager.Request r = new android.app.DownloadManager.Request(Uri.parse(urls[i]));
                     if (part.getParentFile().equals(pubDir())) r.setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, "GemmaCode/" + part.getName());
                     else r.setDestinationInExternalFilesDir(MainActivity.this, null, part.getName());
-                    r.setTitle(isAux(id) ? "Gemma Code · רכיב" : "Gemma Code · מודל");
+                    r.setTitle(isAux(id) ? "Gami · רכיב" : "Gami · מודל");
                     r.setDescription(id);
                     r.addRequestHeader("User-Agent", UA);
                     r.setAllowedOverMetered(true);
@@ -1286,6 +1307,79 @@ public class MainActivity extends Activity {
             new Thread(() -> downloadSet(ids.toArray(new String[0]), urls.toArray(new String[0]))).start();
             return true;
         }
+
+        /**
+         * Runs the generated app in the hidden test WebView: loads it, waits, simulates key/touch input,
+         * collects JS errors, checks the screen is not blank and takes a screenshot (stored as an image id).
+         */
+        @JavascriptInterface
+        public void testApp(String id, String html, int waitMs) {
+            final String probe = "(function(){var blank=true,cv=document.querySelectorAll('canvas');for(var i=0;i<cv.length;i++){var c=cv[i];try{var x=c.getContext('2d');if(!x){blank=false;continue}"
+                + "var w=Math.min(c.width,240),h=Math.min(c.height,240);if(!w||!h)continue;var d=x.getImageData(0,0,w,h).data,s={},n=0;for(var k=0;k<d.length;k+=64){var v=d[k]+','+d[k+1]+','+d[k+2];if(!s[v]){s[v]=1;n++}if(n>3){blank=false;break}}}catch(e){blank=false}}"
+                + "var b=document.body,els=b?b.getElementsByTagName('*').length:0,txt=b?(b.innerText||'').trim().length:0;if(!cv.length)blank=(els<3&&txt<3);"
+                + "var snap='';try{var big=null,ba=0;for(var j=0;j<cv.length;j++){var r=cv[j].getBoundingClientRect(),a=r.width*r.height;if(a>ba){ba=a;big=cv[j]}}"
+                + "if(big&&ba>innerWidth*innerHeight*0.4&&big.width&&big.height){var sc=Math.min(1,540/Math.max(big.width,big.height)),o=document.createElement('canvas');o.width=Math.max(1,Math.round(big.width*sc));o.height=Math.max(1,Math.round(big.height*sc));"
+                + "var g=o.getContext('2d');g.fillStyle=getComputedStyle(document.body).backgroundColor||'#000';g.fillRect(0,0,o.width,o.height);g.drawImage(big,0,0,o.width,o.height);snap=o.toDataURL('image/jpeg',0.8)}}catch(e){}"
+                + "return JSON.stringify({blank:blank,canvas:cv.length,els:els,txt:txt,title:document.title,snap:snap})})()";
+            final String poke = "(function(){function k(t,key){try{var e=new KeyboardEvent(t,{key:key,code:key==' '?'Space':key,bubbles:true});document.dispatchEvent(e);window.dispatchEvent(e)}catch(e){}}"
+                + "['Enter',' ','ArrowRight','ArrowUp','ArrowLeft'].forEach(function(x){k('keydown',x);k('keyup',x)});"
+                + "var x=innerWidth/2,y=innerHeight*0.6,el=(document.elementFromPoint&&document.elementFromPoint(x,y))||document.body;['pointerdown','mousedown','touchstart','pointerup','mouseup','touchend','click'].forEach(function(t){try{var ev=t.indexOf('touch')==0?new Event(t,{bubbles:true}):new MouseEvent(t,{bubbles:true,clientX:x,clientY:y});el.dispatchEvent(ev)}catch(e){}});"
+                + "var bt=document.querySelector('button');if(bt)try{bt.click()}catch(e){}return 1})()";
+            runOnUiThread(() -> {
+                testErrors.clear();
+                testWeb.loadDataWithBaseURL("https://gami.local/", "<script>window.onerror=function(m,s,l,c,e){console.error('Uncaught '+m+(l?' (line '+l+')':''));};window.addEventListener('unhandledrejection',function(e){console.error('Unhandled promise: '+(e.reason&&e.reason.message||e.reason))});</script>" + html, "text/html", "utf-8", null);
+                testWeb.postDelayed(() -> testWeb.evaluateJavascript(poke, v1 -> testWeb.postDelayed(() -> testWeb.evaluateJavascript(probe, res -> {
+                    String shot = "";
+                    JSONObject probeObj = new JSONObject();
+                    try {
+                        String pr0 = res;
+                        if (pr0 != null && pr0.startsWith("\"")) pr0 = new JSONArray("[" + pr0 + "]").getString(0);
+                        if (pr0 != null && !pr0.equals("null")) probeObj = new JSONObject(pr0);
+                    } catch (Exception ignored) { }
+                    String snap = probeObj.optString("snap", "");
+                    probeObj.remove("snap");
+                    try {
+                        int w = testWeb.getWidth(), h = testWeb.getHeight();
+                        if (w > 0 && h > 0) {
+                            android.graphics.Bitmap bm = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888);
+                            testWeb.draw(new android.graphics.Canvas(bm));
+                            float sc = 540f / Math.max(w, h);
+                            android.graphics.Bitmap small = android.graphics.Bitmap.createScaledBitmap(bm, Math.round(w * sc), Math.round(h * sc), true);
+                            // a hardware canvas can come out empty in a software capture: then use the canvas' own pixels
+                            java.util.HashSet<Integer> cols = new java.util.HashSet<>();
+                            for (int yy = 0; yy < 16; yy++) for (int xx = 0; xx < 16; xx++)
+                                cols.add(small.getPixel(Math.min(small.getWidth() - 1, xx * small.getWidth() / 16), Math.min(small.getHeight() - 1, yy * small.getHeight() / 16)) & 0xF0F0F0);
+                            byte[] jpg;
+                            if (cols.size() <= 2 && snap.startsWith("data:image/jpeg;base64,")) {
+                                jpg = android.util.Base64.decode(snap.substring(23), android.util.Base64.DEFAULT);
+                            } else {
+                                java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                                small.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, bo);
+                                jpg = bo.toByteArray();
+                            }
+                            images.put("shot_" + id, jpg);
+                            shot = "data:image/jpeg;base64," + android.util.Base64.encodeToString(jpg, android.util.Base64.NO_WRAP);
+                        } else if (snap.startsWith("data:image/jpeg;base64,")) {
+                            images.put("shot_" + id, android.util.Base64.decode(snap.substring(23), android.util.Base64.DEFAULT));
+                            shot = snap;
+                        }
+                    } catch (Throwable ignored) { }
+                    try {
+                        JSONObject o = new JSONObject();
+                        o.put("probe", probeObj);
+                        o.put("errors", new JSONArray(new java.util.ArrayList<>(testErrors)));
+                        o.put("shot", shot);
+                        o.put("shotId", shot.isEmpty() ? "" : "shot_" + id);
+                        js("onTested", id, o.toString());
+                    } catch (Exception e) { js("onTested", id, "{\"errors\":[],\"probe\":{},\"shot\":\"\"}"); }
+                    testWeb.loadUrl("about:blank");
+                }), 900)), Math.max(800, waitMs));
+            });
+        }
+
+        /** keep a user image available for later comparison rounds */
+        @JavascriptInterface
+        public boolean hasImage(String id) { return images.containsKey(id); }
 
         @JavascriptInterface
         public void taskBegin(String text) { GenService.start(MainActivity.this, text); }

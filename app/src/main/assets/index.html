@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
-<title>Gemma Code</title>
+<title>Gami</title>
 <style>
 :root{--bg:#0a0b10;--pn:#10131a;--pn2:#161a24;--bd:#232938;--tx:#eceef4;--mu:#8a92a6;--ac:#e07a55;--ac2:#7c5cff;--ok:#3fb950;--er:#f85149;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;--grad:linear-gradient(135deg,#ff8a5c,#e0557a 55%,#7c5cff)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -36,6 +36,21 @@ button{font:inherit;color:inherit;cursor:pointer}
 #tabs i{font-style:normal;font-size:17px}
 .badge{position:absolute;top:4px;right:calc(50% - 22px);background:var(--ac);color:#fff;border-radius:8px;font-size:10px;padding:0 5px}
 /* input */
+#pipe{display:flex;gap:6px;padding:6px 10px;overflow-x:auto;border-top:1px solid var(--bd);background:var(--pn);align-items:center}
+#pipe .st{white-space:nowrap;font-size:12px;border:1px solid var(--bd);border-radius:12px;padding:3px 9px;color:var(--mu)}
+#pipe .st.on{color:var(--tx);border-color:#e0557a;background:linear-gradient(135deg,#e0557a22,#7c5cff22)}
+#pipe .st.done{color:#aff5b4;border-color:#2f6b3b}
+#pipe .tm{margin-inline-start:auto;font-size:12px;color:var(--mu);font-family:var(--mono)}
+.stage{font-size:12px;color:var(--mu);margin:2px 0 4px;display:flex;gap:6px;align-items:center}
+.file{display:flex;align-items:center;gap:10px;border:1px solid var(--bd);border-radius:12px;padding:10px 12px;margin:6px 0;background:var(--pn)}
+.file .fi{font-size:22px}.file .fn{flex:1;min-width:0}.file .fn b{display:block;font-family:var(--mono);font-size:13.5px;direction:ltr;text-align:right}
+.file .fn small{color:var(--mu);font-size:12px}
+.test{border:1px solid var(--bd);border-radius:12px;margin:6px 0;padding:8px 10px;background:var(--pn);font-size:13px}
+.test img{max-width:110px;border-radius:8px;float:left;margin-inline-start:8px;border:1px solid var(--bd)}
+.test.ok{border-color:#2f6b3b}.test.bad{border-color:#6b2f36}
+.test ul{margin:4px 0 0;padding-inline-start:18px;color:#ffb3b8;font-family:var(--mono);font-size:11.5px;direction:ltr;text-align:left}
+.badge2{font-size:11px;border-radius:10px;padding:1px 8px;border:1px solid #2f6b3b;color:#aff5b4}
+.badge2.w{border-color:#8a4a33;color:#ffc9b3}
 #bar{border-top:1px solid var(--bd);background:var(--pn);padding:8px}
 #thumbs{display:flex;gap:6px;margin-bottom:6px;overflow-x:auto}
 #thumbs div{position:relative}#thumbs img{height:52px;border-radius:8px}
@@ -157,9 +172,10 @@ button{font:inherit;color:inherit;cursor:pointer}
 </head>
 <body>
 <div id="top">
-  <button id="proj"><span class="logo">G</span><b id="pname">פרויקט</b><span style="color:var(--mu)">▾</span></button>
+  <button id="proj"><span class="logo">G</span><b>Gami</b><span id="pname" style="color:var(--mu);font-size:12px;font-weight:400"></span><span style="color:var(--mu)">▾</span></button>
   <span id="stat"></span>
-  <button id="eng"><span class="dot"></span><span id="engt">טוען…</span></button>
+  <button id="eng" class="hidden"><span class="dot"></span><span id="engt"></span></button>
+  <button class="ib" id="filesbtn">📁</button>
   <button class="ib" id="gear">⚙</button>
 </div>
 <div id="dlbar"><div id="dlp"></div></div>
@@ -174,14 +190,15 @@ button{font:inherit;color:inherit;cursor:pointer}
   </div>
 </div>
 
+<div id="pipe" class="hidden"></div>
 <div id="bar">
   <div id="thumbs" class="hidden"></div>
   <div id="inrow">
     <button id="att" title="תמונה">📎</button>
-    <textarea id="q" rows="1" placeholder="מה לבנות? (/help לפקודות)"></textarea>
+    <textarea id="q" rows="1" placeholder="כתוב ל-Gami…"></textarea>
     <button id="send">↑</button>
   </div>
-  <div id="hints">
+  <div id="hints" class="hidden">
     <button data-h="תבנה משחק סנייק צבעוני עם שליטה במגע וניקוד שיא">🐍 סנייק</button>
     <button data-h="תבנה אפליקציית רשימת משימות יפה עם שמירה מקומית">✅ משימות</button>
     <button data-h="תבנה משחק פלטפורמה דו-ממדי פשוט עם קפיצות ומטבעות">🕹️ פלטפורמה</button>
@@ -189,7 +206,7 @@ button{font:inherit;color:inherit;cursor:pointer}
   </div>
 </div>
 
-<div id="tabs">
+<div id="tabs" class="hidden">
   <button data-v="chat" class="on"><i>💬</i>צ'אט</button>
   <button data-v="files"><i>📁</i>קבצים<span class="badge hidden" id="fbadge"></span></button>
   <button data-v="prev"><i>▶</i>תצוגה</button>
@@ -232,10 +249,16 @@ button{font:inherit;color:inherit;cursor:pointer}
 </div></div>
 
 <div id="set" class="sheet hidden"><div class="box">
-  <b>הגדרות</b>
+  <b>הגדרות Gami</b>
+  <label>מהירות ⟷ איכות: <b id="spv2"></b></label><input type="range" id="spd2" min="0" max="100" step="5">
+  <label>סבבי בדיקה ותיקון אוטומטיים: <b id="lpv"></b></label><input type="range" id="loops" min="0" max="8" step="1">
+  <label>סבבי השוואה לתמונה (כשמעתיקים מתמונה): <b id="vlv"></b></label><input type="range" id="vloops" min="0" max="5" step="1">
+  <label><input type="checkbox" id="planon"> 📋 תכנון לפני בנייה</label>
+  <label><input type="checkbox" id="web"> 🌐 גישה לאינטרנט</label>
+  <button class="wide" id="libbtn">🧩 מנועים ומודלים (מתקדם)</button>
+  <details style="margin-top:10px"><summary style="color:var(--mu)">הגדרות מתקדמות</summary>
   <label>מודל פעיל</label><select id="msel"></select>
   <button class="wide" id="more">הורד מודל נוסף</button>
-  <label><input type="checkbox" id="web"> גישה לאינטרנט (חיפוש וקריאת דפים)</label>
   <label>ליבות מעבד: <span id="thv"></span></label><input type="range" id="th" min="1" max="8" step="1">
   <label>זיכרון שיחה (טוקנים): <span id="cv"></span></label><input type="range" id="ctx" min="4096" max="16384" step="1024">
   <label>אורך תגובה מקסימלי: <span id="mv"></span></label><input type="range" id="mx" min="512" max="8192" step="256">
@@ -245,6 +268,7 @@ button{font:inherit;color:inherit;cursor:pointer}
   <select id="imgq"><option value="70">מהיר מאוד</option><option value="140">מהיר (מומלץ)</option><option value="280">מפורט</option><option value="560">מפורט מאוד (איטי)</option></select>
   <button class="wide pri" id="bench">בדיקת מהירות + כוונון אוטומטי</button><div id="br" class="meta"></div>
   <button class="wide red" id="del">מחק את המודל הפעיל</button>
+  </details>
   <button class="wide" id="cls">סגור</button>
 </div></div>
 
@@ -267,7 +291,7 @@ button{font:inherit;color:inherit;cursor:pointer}
   <div id="pt"></div>
 </div>
 
-<div id="ov" class="hidden"><div class="spin big"></div><div>טוען מודל לזיכרון...</div><div class="bar"><div id="ovb"></div></div><div id="ovp" style="color:var(--mu)">0%</div></div>
+<div id="ov" class="hidden"><div class="spin big"></div><div>Gami מתעורר…</div><div class="bar"><div id="ovb"></div></div><div id="ovp" style="color:var(--mu)">0%</div></div>
 
 <script>
 'use strict';
@@ -281,9 +305,10 @@ const toast=t=>{$('stat').textContent=t};
 
 // ================= persistent state =================
 let bkT=null;
-let cfg={ctx:6144,temp:0.5,max:3072,draft:10,web:true,auto:true,speed:40,quick:true,think:false};
+let cfg={ctx:12288,temp:0.5,max:4096,draft:10,web:true,auto:true,speed:40,quick:true,think:false,loops:3,vloops:2,plan:true};
 let P={},cur=null;
 try{cfg=Object.assign(cfg,JSON.parse(localStorage.getItem('gc_cfg')||'{}'))}catch(e){}
+if((cfg.v|0)<6){cfg.ctx=Math.max(cfg.ctx|0,12288);cfg.max=Math.max(cfg.max|0,4096);cfg.loops=cfg.loops??3;cfg.vloops=cfg.vloops??2;cfg.plan=cfg.plan??true;cfg.v=6}
 try{P=JSON.parse(localStorage.getItem('gc_projects')||'{}');cur=localStorage.getItem('gc_cur')}catch(e){}
 // after a reinstall: restore projects from the public backup folder
 try{if(!Object.keys(P).length){const b=A.restore();if(b){const o=JSON.parse(b);P=o.P||{};cur=o.cur}}}catch(e){}
@@ -294,36 +319,41 @@ function save(){try{localStorage.setItem('gc_projects',JSON.stringify(P));localS
   if(!bkT)bkT=setTimeout(()=>{bkT=null;try{A.backup(JSON.stringify({P,cur}))}catch(e){}},4000)}
 
 // ================= agent protocol =================
-const SYS=`You are Gemma Code, an expert software engineer working as a coding agent on the user's phone, similar to Claude Code. You build and modify projects (games, apps, websites, tools, scripts) inside a project workspace by using tools.
-Reply in the user's language. Be concise and direct.
-
-TOOLS (write them exactly like this, any number per reply):
-<todo>
-- [ ] first step
-- [x] completed step
-</todo>
-<write path="index.html">
-...complete file content...
-</write>
-<edit path="index.html">
-<old>exact existing lines copied character-for-character (enough to be unique)</old>
-<new>replacement lines</new>
-</edit>
-<read>path/of/file</read>
-<search>web search query</search>
-<open>https://example.com</open>
-
-RULES:
-1. For a task with several steps, start with a short <todo> plan and update it (<todo> again) as you finish steps.
-2. New web app or game: <write path="index.html"> with ONE complete, polished, working file (inline CSS and JS, responsive, touch controls for phone, nice modern look). No placeholders, no TODOs, no external images.
-3. Changing existing code: prefer several small <edit> blocks — they are much faster than rewriting. <old> must match the current file exactly. Use <write> only for new files or when most of a file changes.
-4. <read>, <search> and <open> return a result: after one of them STOP and wait.
-5. The current project files are shown at the end of the user's message. Never paste whole files outside of tools.
-6. Finish with one or two sentences saying what you did.`;
+const SYS=`You are Gami, an expert developer of games, apps and websites, running on the user's phone.
+Reply in the user's language. Be brief: at most two short sentences outside code.
+To create or update a program, output the COMPLETE program as ONE file in ONE fenced code block that starts with \`\`\`html — a single self-contained index.html with all CSS and JavaScript inline.
+Quality bar: works on a phone (touch controls) and with a keyboard, fills the screen responsively, has a start/restart flow, a score if it is a game, a polished modern look with smooth animation, no external files or images, no placeholders, no TODOs, no errors in the console.
+When fixing or changing a program, output the whole corrected file again in one \`\`\`html block (never a partial snippet).
+Optional tools: <read>file</read> reads a project file, <search>query</search> searches the web, <open>url</open> opens a page — after using one, stop and wait for the result.`;
+const PLAN_MSG='First write a short build plan for this request (no code yet): core idea, screens, controls, visuals and the main JavaScript parts. Max 8 bullet points.';
+const BUILD_MSG='Now build it following the plan. Output the complete index.html in one ```html block.';
 const STOPS=['</read>','</search>','</open>'];
 const TAGS=/<(todo)>|<(write) path="([^"]*)">|<(edit) path="([^"]*)">|<(read)>|<(search)>|<(open)>/g;
 
 function stripFence(b){b=b.replace(/^\r?\n/,'').replace(/\r?\n$/,'');const m=b.match(/^```[\w+-]*\n([\s\S]*?)\n?```\s*$/);return m?m[1]:b}
+const LANG_FILE={html:'index.html',htm:'index.html',css:'style.css',js:'script.js',javascript:'script.js',py:'main.py',python:'main.py',json:'data.json',ts:'main.ts',typescript:'main.ts',java:'Main.java',kotlin:'Main.kt',c:'main.c',cpp:'main.cpp',cs:'Program.cs',go:'main.go',rust:'main.rs',sh:'run.sh',bash:'run.sh',sql:'query.sql',php:'index.php',md:'README.md',markdown:'README.md',svg:'image.svg',xml:'data.xml',yaml:'config.yml'};
+function fenceFile(info,body){
+  const t=(info||'').trim();let lang=t.split(/[\s:]+/)[0].toLowerCase();let name=(t.match(/[\w.\/-]+\.\w{1,5}$/)||[])[0];
+  if(name&&name.toLowerCase()===lang)name=null;
+  if(!name){const first=(body.split('\n')[0]||'').match(/^\s*(?:<!--|\/\/|#|\/\*)\s*([\w.\/-]+\.\w{1,5})\s*(?:-->|\*\/)?\s*$/);if(first)name=first[1]}
+  if(!name&&(lang==='html'||lang==='htm'||/^\s*(<!doctype html|<html)/i.test(body)))name='index.html';
+  if(!name&&LANG_FILE[lang])name=LANG_FILE[lang];
+  return name||null}
+// split a text segment into text + code blocks (open block at the end = still streaming)
+function splitFences(v,out){
+  const re=/```([^\n`]*)\n/g;let pos=0,m;
+  while((m=re.exec(v))){
+    if(m.index>pos)out.push({t:'text',v:v.slice(pos,m.index)});
+    const start=re.lastIndex;const end=v.indexOf('```',start);
+    const body=end<0?v.slice(start):v.slice(start,end).replace(/\n$/,'');
+    const path=fenceFile(m[1],body);const lines=body.split('\n').length;
+    const okFile=path&&(/\.html?$/.test(path)?(/<\/?(!doctype|html|head|body|canvas|script|style)\b/i.test(body)||lines>=20):lines>=6);
+    out.push({t:'code',info:m[1].trim(),path:okFile?path:null,body,closed:end>=0});
+    if(end<0){pos=v.length;break}
+    pos=end+3;re.lastIndex=pos;
+  }
+  if(pos<v.length)out.push({t:'text',v:v.slice(pos)});
+}
 function parseRaw(raw){
   const segs=[];let pos=0;TAGS.lastIndex=0;let m;
   while((m=TAGS.exec(raw))){
@@ -339,7 +369,8 @@ function parseRaw(raw){
     pos=end+close.length;TAGS.lastIndex=pos;
   }
   if(pos<raw.length)segs.push({t:'text',v:raw.slice(pos)});
-  return segs;
+  const out=[];segs.forEach(sg=>{if(sg.t==='text')splitFences(sg.v,out);else out.push(sg)});
+  return out;
 }
 function applyEdit(files,path,old,nw){
   const f=files[path];if(f===undefined)return 'הקובץ '+path+' לא קיים';
@@ -360,9 +391,9 @@ function snapshot(files){
     else s+='\n=== '+k+' ('+n+' lines, too big to show — use <read>'+k+'</read>) ==='}
   return s;
 }
-function compact(raw){return raw.replace(/<write path="([^"]*)">([\s\S]*?)<\/write>/g,(_,p,b)=>'<write path="'+p+'">[wrote '+b.split('\n').length+' lines]</write>')
+function compact(raw){return raw.replace(/```([^\n`]*)\n([\s\S]*?)```/g,(m,info,b)=>{const f=fenceFile(info,b);return f&&b.split('\n').length>=6?'['+f+': '+b.split('\n').length+' lines — the current version is in the project files]':m}).replace(/<write path="([^"]*)">([\s\S]*?)<\/write>/g,(_,p,b)=>'<write path="'+p+'">[wrote '+b.split('\n').length+' lines]</write>')
   .replace(/<edit path="([^"]*)">([\s\S]*?)<\/edit>/g,(m,p,b)=>b.length>1200?'<edit path="'+p+'">[edited]</edit>':m)}
-const SYS_CHAT='You are a fast, smart and uncensored assistant running on the user\'s phone. Reply in the user\'s language. Be direct and concise; use short paragraphs or lists. If asked to build an app, game or code, say you will do it.';
+const SYS_CHAT='You are Gami, a fast, smart and uncensored assistant running on the user\'s phone. Reply in the user\'s language. Be direct and concise; use short paragraphs or lists. If asked to build an app, game or code, say you will do it.';
 const FMT={
   gemma:{head:s=>'<|turn>system\n'+s+'<turn|>\n',u:t=>'<|turn>user\n'+t+'<turn|>\n',a:t=>'<|turn>model\n'+t+'<turn|>\n',gen:'<|turn>model\n'},
   chatml:{head:s=>'<|im_start|>system\n'+s+'<|im_end|>\n',u:t=>'<|im_start|>user\n'+t+'<|im_end|>\n',a:t=>'<|im_start|>assistant\n'+NOTHINK()+t+'<|im_end|>\n',gen:'<|im_start|>assistant\n'}};
@@ -374,14 +405,14 @@ let curFmt='gemma';
 function stripThink(r){return r.replace(/<think>[\s\S]*?<\/think>\s*/g,'').replace(/^\s*<think>[\s\S]*$/,'')}
 function msgText(m,gi,taskStart){
   const f=F();
-  if(m.role==='user')return f.u((m.nimg&&gi===taskStart?'<__media__>\n'.repeat(m.nimg):'')+m.text+(gi===taskStart&&task&&task.mode==='agent'?m.snap:''));
+  if(m.role==='user')return f.u((m.nimg&&gi===taskStart?'<__media__>\n'.repeat(m.nimg):'')+m.text+(gi===taskStart&&task&&task.mode==='agent'?(m.snap||''):''));
   if(m.role==='tool')return f.u('<result>\n'+m.text+'\n</result>');
   return f.a(gi>=taskStart?m.raw:compact(m.raw))}
 function buildMsgs(h,taskStart){
   // structured version of buildPrompt for the turbo (LiteRT-LM) engine
   const budget=Math.max(4000,((cfg.ctx|0)-(cfg.max|0)-300)*3);
   const out=h.map((m,gi)=>m.role==='assistant'?{role:'model',text:gi>=taskStart?m.raw:compact(m.raw)}:
-    m.role==='tool'?{role:'user',text:'<result>\n'+m.text+'\n</result>'}:{role:'user',text:(m.nimg&&gi===taskStart?'<__media__>\n'.repeat(m.nimg):'')+m.text+(gi===taskStart&&task&&task.mode==='agent'?m.snap:'')});
+    m.role==='tool'?{role:'user',text:'<result>\n'+m.text+'\n</result>'}:{role:'user',text:(m.nimg&&gi===taskStart?'<__media__>\n'.repeat(m.nimg):'')+m.text+(gi===taskStart&&task&&task.mode==='agent'?(m.snap||''):'')});
   let start=0,total=out.reduce((a,b)=>a+b.text.length,0);
   while(total>budget&&start<taskStart){total-=out[start].text.length;start++;while(start<taskStart&&h[start].role!=='user'){total-=out[start].text.length;start++}}
   return JSON.stringify({system:task&&task.mode==='chat'?SYS_CHAT:SYS,msgs:out.slice(start),think:!!(task&&task.think)});
@@ -426,7 +457,7 @@ const CATALOG=[
 const ROLES=[['chat','💬 שיחה'],['fast','⚡ מהיר'],['code','🧠 קוד'],['vision','👁 ראייה'],['think','🔍 חשיבה']];
 let LIB={models:[],extras:[]};
 function loadLib(rescan){try{LIB=JSON.parse(A.library(!!rescan))}catch(e){LIB={models:[],extras:[]}}return LIB}
-function catOf(file){return CATALOG.find(c=>c.files[0].file===file)}
+function catOf(file){const f=(file||'').toLowerCase();return CATALOG.find(c=>c.files[0].file.toLowerCase()===f)}
 function defaultRoles(m){const c=catOf(m.file);if(c)return c.roles.filter(r=>r!=='vision'||m.vision);
   const r=m.gb<0.3?['fast']:m.gb<0.9?['chat','fast']:m.gb<2.2?['chat','code']:['code','think','chat'];if(m.vision)r.push('vision');return r}
 function rolesOf(m){return (m.cfg&&m.cfg.roles)||defaultRoles(m)}
@@ -451,7 +482,8 @@ function route(text,nimg){
   const type=nimg?'vision':agent?'code':deep?'think':'chat';
   const all=LIB.models;const act=all.find(m=>m.active);
   if(!cfg.auto||!all.length)return {id:act?act.path:'',mode,type,think:false,why:'ידני'};
-  const roleOk=m=>type==='chat'?(rolesOf(m).includes('chat')||rolesOf(m).includes('fast')):rolesOf(m).includes(type);
+  const copyImg=nimg&&agent;
+  const roleOk=m=>copyImg?rolesOf(m).includes('code'):type==='chat'?(rolesOf(m).includes('chat')||rolesOf(m).includes('fast')):rolesOf(m).includes(type);
   const visOk=m=>type!=='vision'||m.vision;
   const lang=m=>!(HEB.test(text)&&/lfm2\.?5-230m/i.test(m.file));   // English-only tiny model never answers Hebrew
   let prim=all.filter(m=>roleOk(m)&&visOk(m)&&lang(m));
@@ -477,29 +509,58 @@ const SHORT={flash_lfm:'Flash 230M',qwen08:'Qwen 0.8B',qwen2b:'Qwen 2B',e4b_q40:
 
 // ================= agent loop =================
 let busy=false,task=null,wantStop=false;
+const STAGE={plan:'📋 תכנון',build:'🛠 בנייה',cont:'➕ השלמה',test:'🧪 בדיקה',fix:'🔧 תיקון',compare:'👁 השוואה',chat:'💬 תשובה',tool:'🔎 כלי'};
 function startTask(text,imgs){
   const pr=proj();
   const r=route(text,imgs.length);
   if(r.id)A.useModel(r.id);
   loadLib(false);const am=LIB.models.find(m=>m.path===r.id)||LIB.models.find(m=>m.active);
   curModel=am?am.file.toLowerCase():'';curFmt=A.promptFormat();
+  const isBuild=r.mode==='agent';
+  const fresh=isBuild&&(!Object.keys(pr.files).length||/(תבנה|בנה|לבנות|תכין|תצור|צור |build|create|make a)/i.test(text));
   const snap=snapshot(pr.files);
-  pr.hist.push({role:'user',text,snap,nimg:imgs.length,thumbs:imgs.map(i=>i.url)});
+  pr.hist.push({role:'user',text,snap,nimg:imgs.length,imgIds:imgs.map(i=>i.id),thumbs:imgs.map(i=>i.url)});
   if(imgs.length)pr.ref=imgs[0].url;
   save();
-  const um=addUser(text,imgs.map(i=>i.url));
-  task={mode:r.mode,think:r.think,why:r.why,model:shortName(am),start:pr.hist.length-1,imgIds:imgs.map(i=>i.id),round:0,raw:'',el:null,exec:{},editErr:[],t0:Date.now(),gen:0,tps:0,drafted:0,acc:0,changed:false};
+  addUser(text,imgs.map(i=>i.url));
+  task={mode:r.mode,think:r.think,why:r.why,model:shortName(am),codeModel:r.id,start:pr.hist.length-1,imgIds:imgs.map(i=>i.id),refId:imgs.length?imgs[0].id:null,
+    round:0,raw:'',el:null,exec:{},editErr:[],t0:Date.now(),gen:0,tps:0,drafted:0,acc:0,changed:false,
+    stage:isBuild?(fresh&&cfg.plan!==false?'plan':'build'):'chat',fixes:0,compares:0,conts:0,tests:0,steps:[]};
+  if(task.stage==='plan')pr.hist[pr.hist.length-1].text=text+'\n\n'+PLAN_MSG;
   busy=true;wantStop=false;setSend();
   try{A.taskBegin(text.slice(0,60))}catch(e){}
   runRound();
 }
+// a new automatic step inside the same task (shown as a small note, not as a user bubble)
+function pushStage(stage,text,opts){
+  const pr=proj();opts=opts||{};
+  pr.hist.push(Object.assign({role:'user',text,auto:stage,snap:''},opts));
+  if(opts.newStart)task.start=pr.hist.length-1;
+  task.stage=stage;task.round++;save();
+  runRound();
+}
+function pipeUpdate(){
+  const p=$('pipe');if(!task){p.classList.add('hidden');return}
+  p.classList.remove('hidden');
+  const st=task.mode==='agent'?['plan','build','test','fix','compare'].filter(x=>x!=='plan'||task.steps.includes('plan')||task.stage==='plan').filter(x=>x!=='compare'||task.refId):['chat'];
+  p.innerHTML=st.map(x=>{const on=task.stage===x||(x==='build'&&task.stage==='cont');const done=!on&&task.steps.includes(x);
+    let lbl=STAGE[x];if(x==='fix'&&task.fixes)lbl+=' '+task.fixes+'/'+(cfg.loops??3);if(x==='test'&&task.tests)lbl+=' '+task.tests;
+    return '<span class="st'+(on?' on':done?' done':'')+'">'+lbl+'</span>'}).join('')+'<span class="tm" id="ptm"></span>';
+}
+setInterval(()=>{if(task){const t=$('ptm');if(t)t.textContent=Math.round((Date.now()-task.t0)/1000)+'s'}},1000);
 function runRound(){
   const pr=proj();
-  task.raw='';task.exec={};task.el=addAssistant();
+  task.raw='';task.exec={};task.el=addAssistant();if(!task.steps.includes(task.stage))task.steps.push(task.stage);pipeUpdate();
+  const sl=document.createElement('div');sl.className='stage';sl.textContent=STAGE[task.stage]||'';task.el.prepend(sl);
   const prompt=buildPrompt(pr.hist,task.start);
-  const th=task.el.querySelector('.think .lt');if(th&&task.round===0)th.textContent=task.model+' · '+task.why+(task.mode==='agent'?' · סוכן':'')+' · חושב…';
-  const imgs=task.round===0?task.imgIds:[];
-  A.run(prompt,buildMsgs(pr.hist,task.start),JSON.stringify(imgs),JSON.stringify(task.mode==='agent'?STOPS:[]),cfg.ctx|0,task.mode==='agent'?cfg.max|0:Math.min(cfg.max|0,1536),+cfg.temp,cfg.draft|0);
+  const th=task.el.querySelector('.think .lt');if(th)th.textContent=(STAGE[task.stage]||'')+' · חושב…';
+  const sm=pr.hist[task.start];
+  const imgs=sm&&sm.nimg?(sm.imgIds||task.imgIds||[]):[];
+  // output budget: what is left of the context after the prompt (~3 chars per token)
+  const room=(cfg.ctx|0)-Math.ceil(prompt.length/3)-(imgs.length*300)-200;
+  const want=task.stage==='plan'||task.stage==='compare'?500:task.mode==='agent'?Math.max(cfg.max|0,4096):Math.min(cfg.max|0,1536);
+  const maxT=Math.max(Math.min(want,768),Math.min(want,room));
+  A.run(prompt,buildMsgs(pr.hist,task.start),JSON.stringify(imgs),JSON.stringify(task.mode==='agent'&&task.stage!=='compare'?STOPS:[]),cfg.ctx|0,maxT,+cfg.temp,cfg.draft|0);
 }
 let lastR=0,rTimer=null;
 window.onToken=t=>{if(!task)return;stopTick();task.raw+=t;scheduleRender()};
@@ -517,6 +578,7 @@ window.onStatus=t=>{if(!task||!task.el||!t)return;const x=task.el.querySelector(
 window.onLoadProgress=p=>{if(task&&task.el){const th=task.el.querySelector('.think');if(th){th.querySelector('.lt').textContent='טוען מודל '+p+'%';th.querySelector('.mini div').style.width=p+'%';return}}
   if(!benching&&ovWanted)showOv(true);else toast('טוען מודל '+p+'%');$('ovb').style.width=p+'%';$('ovp').textContent=p+'%'};
 window.onLoaded=th=>{showOv(false);ovWanted=false;updEng();setTimeout(autoMeasure,4000);const e=engInfo();toast(e.turbo?'מוכן · '+(e.backend||''):'מוכן · '+th+' ליבות'+(e.mtp?' · MTP':''));setTimeout(extras,1500)};
+function stopTask(){wantStop=true;if(task&&(task.stage==='test'||task.stage==='tested'))finishTask('נעצר');else A.stop()}
 window.onRaw=(raw,js)=>{
   if(!task)return;const o=JSON.parse(js||'{}');const pr=proj();raw=stripThink(raw);
   task.raw=raw;renderTask(true);
@@ -532,6 +594,58 @@ window.onRaw=(raw,js)=>{
     const msg='Some edits failed:\n'+task.editErr.join('\n')+'\nThe current content of the affected files:\n'+[...new Set(task.editErrFiles)].map(f=>'=== '+f+' ===\n'+(pr.files[f]||'')).join('\n')+'\nFix it now with correct <edit> blocks (copy <old> exactly) or <write> the full file.';
     task.editErr=[];task.editErrFiles=[];
     pr.hist.push({role:'tool',text:msg});task.round++;addToolNote('מתקן עריכות שנכשלו…');return runRound()}
+  contFallback(raw);
+  nextStep(raw);
+};
+function nextStep(raw){
+  const pr=proj();
+  if(task.mode!=='agent'){
+    if(task.changed&&task.lastFile&&/\.html?$/.test(task.lastFile)&&!task.truncated){task.mode='agent';task.stage='build';task.steps=['build']}
+    else return finishTask()}
+  if(task.stage==='plan')return pushStage('build',BUILD_MSG);
+  if(task.stage==='compare'){
+    if(/\bMATCH\b/i.test(raw)||raw.trim().length<8){task.matched=true;return finishTask()}
+    if(task.switchedFrom){A.useModel(task.switchedFrom);task.switchedFrom=null}
+    task.compares++;
+    return pushStage('fix','Make the app look like the target image. Fix these differences:\n'+raw.trim().slice(0,1500)+'\n\nCurrent index.html:\n```html\n'+buildPreview(pr.files)+'\n```\nOutput the complete corrected index.html in one ```html block.',{newStart:true})}
+  const f=task.truncated;task.truncated=null;
+  if(f&&task.conts<3){task.conts++;task.contOf=f;const body=pr.files[f]||'';
+    return pushStage('cont','You were writing '+f+' ('+body.split('\n').length+' lines so far) and the output was cut off. These are its LAST lines:\n```\n'+body.slice(-2500)+'\n```\nContinue EXACTLY after the last line — do not repeat anything — and finish the file properly (close every tag). Output only the continuation inside one ```html block.',{newStart:true})}
+  task.contOf=null;
+  const html=buildPreview(pr.files);
+  if(!html||(cfg.loops??3)<=0||!task.changed)return finishTask();
+  if(html===task.lastTested)return finishTask(task.lastProblems?'התיקון לא שינה את הקוד':'');
+  runTest(html);
+}
+function runTest(html){
+  task.stage='test';task.tests++;if(!task.steps.includes('test'))task.steps.push('test');pipeUpdate();
+  const el=document.createElement('div');el.className='msg am';el.innerHTML='<div class="stage">🧪 בדיקה '+task.tests+'</div><div class="think"><span class="spin"></span><span class="lt">מריץ את האפליקציה ובודק שגיאות…</span></div>';chat.appendChild(el);scrollEnd();
+  task.testEl=el;task.testId='t'+Date.now();task.lastTested=html;
+  const id=task.testId;
+  try{A.testApp(id,html,2600)}catch(e){return finishTask()}
+  setTimeout(()=>{if(task&&task.testId===id&&task.stage==='test')window.onTested(id,'{}')},20000);
+}
+window.onTested=(id,js)=>{
+  if(!task||id!==task.testId||task.stage!=='test')return;let r={};try{r=JSON.parse(js||'{}')}catch(e){}const pr=proj();task.stage='tested';
+  const errs=[...new Set((r.errors||[]).map(e=>String(e).slice(0,220)))].slice(0,8);
+  const probs=errs.slice();if(r.probe&&r.probe.blank)probs.push('The screen stays empty: nothing is drawn after the game starts.');
+  const el=task.testEl;const tk=el.querySelector('.think');if(tk)tk.remove();
+  const box=document.createElement('div');box.className='test '+(probs.length?'bad':'ok');
+  box.innerHTML=(r.shot?'<img>':'')+'<b>'+(probs.length?'⚠ נמצאו '+probs.length+' בעיות':'✓ האפליקציה רצה בלי שגיאות')+'</b>'+(probs.length?'<ul></ul>':'');
+  if(r.shot)box.querySelector('img').src=r.shot;
+  probs.forEach(p=>{const li=document.createElement('li');li.textContent=p;box.querySelector('ul').appendChild(li)});
+  el.appendChild(box);scrollEnd();
+  task.lastShot=r.shotId||null;task.lastProblems=probs.length;
+  if(wantStop)return finishTask('נעצר');
+  if(!r.probe&&!errs.length)return finishTask();      // the tester did not run: nothing to fix
+  if(probs.length&&task.fixes<(cfg.loops??3)){
+    task.fixes++;
+    return pushStage('fix','I ran the app and found these problems:\n- '+probs.join('\n- ')+'\n\nCurrent index.html:\n```html\n'+buildPreview(pr.files)+'\n```\nFind the cause and output the complete corrected index.html in one ```html block.',{newStart:true})}
+  if(task.refId&&r.shotId&&A.hasImage(task.refId)&&task.compares<(cfg.vloops??2)){
+    // compare with the image the user sent; needs a model that can see
+    loadLib(false);const cur=LIB.models.find(m=>m.active);
+    if(cur&&!cur.vision){const v=route('compare image',1);if(v.id&&v.id!==cur.path){task.switchedFrom=cur.path;A.useModel(v.id)}}
+    return pushStage('compare','Image 1 is the TARGET the user wants copied. Image 2 is a screenshot of the CURRENT app. List the concrete visual differences the developer must fix (layout, colors, sizes, shapes, elements, text) as short bullet points. If they already look almost the same, reply only: MATCH',{nimg:2,imgIds:[task.refId,r.shotId],newStart:true})}
   finishTask();
 };
 function doTool(seg){
@@ -546,17 +660,17 @@ function doTool(seg){
 }
 const webCb={};window.onWeb=(id,res)=>{const f=webCb[id];delete webCb[id];if(f)f(res)};
 function finishTask(note){
-  const pr=proj();const t=task;task=null;busy=false;setSend();stopTick();
+  const pr=proj();const t=task;task=null;busy=false;setSend();stopTick();pipeUpdate();
   try{A.taskEnd(note||((t&&t.changed?'הפרויקט עודכן: ':'')+pr.name))}catch(e){}
   if(t&&t.el){const th=t.el.querySelector('.think');if(th)th.remove();
     const secs=((Date.now()-t.t0)/1000).toFixed(0);
     const meta=document.createElement('div');meta.className='meta';
-    meta.textContent=(note?note+' · ':'')+(t.model||'')+' · '+(t.engine?t.engine+' · ':'')+(t.tps?t.tps.toFixed(1)+' tok/s · ':'')+t.gen+' tokens · '+secs+'s'+(t.drafted?' · ניחושים '+t.acc+'/'+t.drafted:'')+(t.reused?' · cache '+t.reused:'');
+    meta.textContent=(note?note+' · ':'')+(t.tps?'⚡ '+t.tps.toFixed(0)+' טוקנים/שנייה · ':'')+secs+'s'+(t.tests?' · '+t.tests+' בדיקות':'')+(t.fixes?' · '+t.fixes+' תיקונים':'');
     t.el.appendChild(meta)}
   updEng();
   if(t&&t.changed){const html=buildPreview(pr.files);
     if(html){const last=pr.versions[pr.versions.length-1];if(!last||last.html!==html){pr.versions.push({html,at:Date.now()});if(pr.versions.length>12)pr.versions.shift()}
-      addResultCard(t.el||$('chat'));if(view==='prev')loadPreview()}}
+      addResultCard(chat,t);if(view==='prev')loadPreview()}}
   save();refreshFiles();
 }
 window.onError=e=>{showOv(false);if(benching){benching=false;$('br').textContent=e;$('bench').disabled=false;return}
@@ -564,6 +678,15 @@ window.onError=e=>{showOv(false);if(benching){benching=false;$('br').textContent
   else if(!$('setup').classList.contains('hidden')){dlMode(false);$('pt').textContent=e}else toast(e)};
 window.onNeedVision=()=>{if(task){const d=document.createElement('div');d.className='err';d.textContent='רכיב הראייה עוד יורד ברקע — נסה שוב כשיסתיים.';task.el.appendChild(d);finishTask()}extras()};
 
+function joinCont(a,b){
+  if(/^\s*<(!doctype|html)/i.test(b))return b;           // model restarted the whole file
+  const bt=b.replace(/^\n+/,'');
+  for(let k=Math.min(400,a.length,bt.length);k>=12;k--){if(a.endsWith(bt.slice(0,k)))return a+bt.slice(k)}
+  const lastLine=a.slice(a.lastIndexOf('\n')+1);
+  if(lastLine.trim().length>4&&bt.startsWith(lastLine.trim()))return a.slice(0,a.length-lastLine.length)+bt;
+  return a+(a.endsWith('\n')?'':'\n')+bt}
+function contFallback(raw){const pr=proj();if(task.stage!=='cont'||!task.contOf)return;if(/```/.test(raw))return;
+  const add=raw.replace(/^\s+/,'');if(add.length>20){pr.files[task.contOf]=joinCont(pr.files[task.contOf],add);task.changed=true;task.truncated=null}}
 // execute write/edit/todo as soon as their block closes (live, like Claude Code)
 function execSegs(segs,final){
   const pr=proj();
@@ -572,6 +695,12 @@ function execSegs(segs,final){
     if(s.t==='write'&&s.closed&&s.path){pr.files[s.path]=stripFence(s.body);task.exec[i]='';task.changed=true;liveFile(s.path)}
     else if(s.t==='edit'&&s.closed&&s.path){const e=applyEdit(pr.files,s.path,s.old,s.nw);task.exec[i]=e;if(e){task.editErr.push(s.path+': '+e);(task.editErrFiles=task.editErrFiles||[]).push(s.path)}else{task.changed=true;liveFile(s.path)}}
     else if(s.t==='todo'&&s.closed)task.exec[i]='';
+    if(s.t==='code'&&s.path&&(s.closed||final)){   // a fenced code block is a real file
+      let body=s.body;
+      if(task.stage==='cont'&&task.contOf&&pr.files[task.contOf]!==undefined&&(s.path===task.contOf||!/^\s*<(!doctype|html)/i.test(body))){s.path=task.contOf;body=joinCont(pr.files[task.contOf],body)}
+      pr.files[s.path]=body;task.exec[i]='';task.changed=true;task.lastFile=s.path;
+      if(!s.closed)task.truncated=s.path;
+      liveFile(s.path)}
   });
 }
 let liveT=0;
@@ -607,6 +736,15 @@ function toolRow(s,i,status){
   const fill=()=>{if(d.dataset.filled)return;d.dataset.filled=1;const tb=d.querySelector('.tb');tb.innerHTML=body()};
   d.querySelector('.th').onclick=()=>{fill();d.classList.toggle('open')};d.fill=fill;
   return d}
+function fileRow(s){
+  const d=document.createElement('div');d.className='tool';const lines=s.body.split('\n').length;
+  const ic=/\.html?$/.test(s.path)?'🌐':/\.css$/.test(s.path)?'🎨':/\.(js|ts)$/.test(s.path)?'⚙️':'📄';
+  d.innerHTML='<div class="th"><span class="ic">'+ic+'</span><span class="nm">'+(s.closed?'נוצר':'כותב')+'</span><span class="ar"></span><span class="st '+(s.closed?'ok':'')+'">'+(s.closed?lines+' שורות ✓':'<span class="spin"></span> '+lines+' שורות')+'</span></div><div class="tb"><pre></pre></div>';
+  d.querySelector('.ar').textContent=s.path;
+  const fill=()=>{if(d.dataset.filled)return;d.dataset.filled=1;d.querySelector('.tb pre').textContent=s.body};
+  d.querySelector('.th').onclick=()=>{fill();d.classList.toggle('open')};d.fill=fill;return d}
+function codeSnippet(s){const b=document.createElement('div');b.className='cb';b.innerHTML='<div class="h"><span></span><button class="sm">⧉</button></div><pre></pre>';
+  b.querySelector('span').textContent=s.info||'code';b.querySelector('pre').textContent=s.body;b.querySelector('button').onclick=()=>{A.copy(s.body);toast('הועתק')};return b}
 function todoBox(s){const d=document.createElement('div');d.className='tool';d.innerHTML='<div class="th"><span class="ic">📋</span><span class="nm">משימות</span></div><div class="todo"></div>';
   const box=d.querySelector('.todo');s.body.split('\n').forEach(l=>{const m=l.match(/^\s*[-*]\s*\[( |x|X)\]\s*(.+)/);if(!m)return;const done=m[1]!==' ';
     const r=document.createElement('div');r.innerHTML='<span>'+(done?'✅':'⬜')+'</span><span class="'+(done?'d':'')+'"></span>';r.lastChild.textContent=m[2];box.appendChild(r)});return d}
@@ -616,10 +754,13 @@ function renderSegs(body,segs,execMap){
   segs.forEach((s,i)=>{
     if(s.t==='text'){if(s.v.trim())body.appendChild(textNodes(s.v));return}
     if(s.t==='todo'){body.appendChild(todoBox(s));return}
+    if(s.t==='code'){body.appendChild(s.path?fileRow(s,execMap?execMap[i]:''):codeSnippet(s));return}
     const r=toolRow(s,i,execMap?execMap[i]:'');if(openState.includes(String(i))){r.fill();r.classList.add('open')}body.appendChild(r)});
 }
 function renderTask(final){
-  if(!task||!task.el)return;const segs=parseRaw(stripThink(task.raw));execSegs(segs,final);
+  if(!task||!task.el)return;const segs=parseRaw(stripThink(task.raw));
+  if(task.stage==='cont'&&task.contOf)segs.forEach(x=>{if(x.t==='code')x.path=task.contOf});   // a continuation always belongs to the cut file
+  execSegs(segs,final);
   const body=task.el.querySelector('.body');renderSegs(body,segs,task.exec);
   const th=task.el.querySelector('.think');
   if(th&&task.raw.trim()){const last=segs[segs.length-1];
@@ -627,11 +768,14 @@ function renderTask(final){
   if(final&&th)th.remove();
   scrollEnd();
 }
-function addResultCard(el){
+function addResultCard(el,t){
   const pr=proj();const v=pr.versions.length;const html=pr.versions[v-1].html;
   const c=document.createElement('div');c.className='res';
-  c.innerHTML='<div class="h"><b>'+(/<canvas|requestAnimationFrame|score/i.test(html)?'🎮 ':'🧩 ')+esc(titleOf(html))+' · v'+v+'</b><button class="sm" data-r="full">⛶</button>'+(v>1||pr.ref?'<button class="sm" data-r="cmp">⇄</button>':'')+'<button class="sm" data-r="save">⬇</button><button class="sm pri" data-r="tab">▶ פתח</button></div><iframe sandbox="'+SB+'"></iframe>'+
+  const tested=t&&t.tests?(t.lastProblems?'<span class="badge2 w">⚠ '+t.lastProblems+' בעיות נשארו</span>':'<span class="badge2">✓ נבדק ועובד</span>'):'';
+  c.innerHTML='<div class="file" style="margin:8px"><span class="fi">'+(/<canvas|requestAnimationFrame|score/i.test(html)?'🎮':'🧩')+'</span><div class="fn"><b>index.html</b><small></small></div>'+tested+'</div>'+
+    '<div class="h"><b style="flex:1"></b><button class="sm pri" data-r="full">▶ פתח במסך מלא</button><button class="sm" data-r="save">⬇ הורד קובץ</button>'+(v>1||pr.ref?'<button class="sm" data-r="cmp">⇄</button>':'')+'</div><iframe sandbox="'+SB+'"></iframe>'+
     '<div class="chips"><button data-q="תריץ בדיקה של הקוד, תמצא ותתקן את כל הבאגים">🐞 תקן באגים</button><button data-q="שפר משמעותית את העיצוב, הצבעים והאנימציות">✨ עיצוב</button><button data-q="הוסף צלילים, אפקטים ומסך פתיחה">🔊 צלילים</button><button data-q="תשווה למקור ותעשה שזה ייראה הכי דומה שאפשר">🎯 כמו המקור</button></div>';
+  c.querySelector('.fn small').textContent=titleOf(html)+' · גרסה '+v+' · '+html.split('\n').length+' שורות';
   c.querySelector('iframe').srcdoc=html;
   c.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{const r=b.dataset.r;
     if(r==='full')openFull(html);if(r==='cmp')openCmp(v-1);if(r==='save')A.saveFile(slug(titleOf(html))+'.html','text/html',html);if(r==='tab')switchView('prev')});
@@ -640,7 +784,7 @@ function addResultCard(el){
 }
 function renderHistory(){
   chat.innerHTML='';const pr=proj();
-  if(!pr.hist.length){chat.innerHTML='<div class="welcome" id="welcome"><span class="logo">G</span><h2>מה נבנה היום?</h2><div>משחקים, אפליקציות, אתרים וכלים — הכול רץ על הטלפון.</div><div class="cards">'+
+  if(!pr.hist.length){chat.innerHTML='<div class="welcome" id="welcome"><span class="logo">G</span><h2>היי, אני Gami</h2><div>אני בונה משחקים, אפליקציות ואתרים, בודק שהם עובדים ומתקן לבד — הכול על הטלפון.</div><div class="cards">'+
     '<button data-h="תבנה משחק סנייק צבעוני עם שליטה במגע, ניקוד שיא ואפקטים"><b>🐍</b>משחק סנייק<br><span>מגע, ניקוד, אפקטים</span></button>'+
     '<button data-h="תבנה אפליקציית משימות יפה עם קטגוריות ושמירה מקומית"><b>✅</b>אפליקציית משימות<br><span>שמירה מקומית</span></button>'+
     '<button data-h="תבנה דף נחיתה מעוצב ומודרני לסטארטאפ עם אנימציות"><b>🚀</b>דף נחיתה<br><span>עיצוב מודרני</span></button>'+
@@ -649,7 +793,8 @@ function renderHistory(){
     chat.querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>{if(!busy)submit(b.dataset.h)});return}
   let el=null;
   pr.hist.forEach(m=>{
-    if(m.role==='user'){addUser(m.text,m.thumbs);el=null}
+    if(m.role==='user'&&m.auto){const n=document.createElement('div');n.className='stage';n.textContent=STAGE[m.auto]||'';chat.appendChild(n);el=null}
+    else if(m.role==='user'){addUser(m.text.replace('\n\n'+PLAN_MSG,''),m.thumbs);el=null}
     else if(m.role==='assistant'){if(!el){el=document.createElement('div');el.className='msg am';el.innerHTML='<div class="body"></div>';chat.appendChild(el)}
       const b=document.createElement('div');el.appendChild(b);renderSegs(b,parseRaw(m.raw),null);b.querySelectorAll('.st').forEach(x=>{if(x.innerHTML.includes('spin'))x.textContent='✓'})}
   });
@@ -714,14 +859,14 @@ window.onSaved=t=>toast(t);
 
 // ================= views / input =================
 let view='chat';
-function switchView(v){view=v;document.querySelectorAll('.view').forEach(e=>e.classList.toggle('hidden',e.id!==v));
+function switchView(v){view=v;$('filesbtn').textContent=v==='chat'?'📁':'💬';document.querySelectorAll('.view').forEach(e=>e.classList.toggle('hidden',e.id!==v));
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
   $('bar').classList.toggle('hidden',v!=='chat');if(v==='prev')loadPreview();if(v==='files')refreshFiles()}
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>switchView(b.dataset.v));
 const q=$('q');
 q.addEventListener('input',()=>{q.style.height='24px';q.style.height=Math.min(q.scrollHeight,150)+'px'});
 function setSend(){$('send').textContent=busy?'■':'↑';$('send').classList.toggle('stop',busy)}
-$('send').onclick=()=>{if(busy){wantStop=true;A.stop();return}submit(q.value)};
+$('send').onclick=()=>{if(busy){stopTask();return}submit(q.value)};
 document.querySelectorAll('#hints button').forEach(b=>b.onclick=()=>{if(!busy)submit(b.dataset.h)});
 let pend=[];
 $('att').onclick=()=>{if(!A.visionReady()){extras();toast('רכיב הראייה יורד ברקע — אפשר לצרף תמונה כשיסתיים');return}A.pickImage()};
@@ -742,7 +887,7 @@ function submit(text){
 }
 
 // ================= projects =================
-function openProject(){$('pname').textContent=proj().name;renderHistory();refreshFiles();if(view==='prev')loadPreview()}
+function openProject(){$('pname').textContent=' · '+proj().name;renderHistory();refreshFiles();if(view==='prev')loadPreview()}
 $('proj').onclick=()=>{const l=$('plist');l.innerHTML='';Object.keys(P).sort((a,b)=>b.localeCompare(a)).forEach(id=>{const r=document.createElement('div');r.className='prow'+(id===cur?' on':'');
   r.innerHTML='<span>📁</span><b></b><span class="meta">'+Object.keys(P[id].files).length+' קבצים</span>';r.querySelector('b').textContent=P[id].name;
   r.onclick=()=>{if(busy)return;cur=id;save();A.newChat();$('psheet').classList.add('hidden');openProject()};l.appendChild(r)});$('psheet').classList.remove('hidden')};
@@ -775,10 +920,17 @@ window.onProgress=(d,t,note)=>{$('dlp').style.width=(t>0?d/t*100:0)+'%';if($('se
 window.onDownloaded=()=>{dlMode(false);$('dlp').style.width='0';$('pt').textContent='הכול מוכן!';loadLib(true);if(!$('msheet').classList.contains('hidden'))renderLib(false);
   if(!$('setup').classList.contains('hidden')){showSetup(false);ovWanted=true;showOv(true);A.preload(cfg.ctx|0);return}
   toast('הורדה הושלמה ✓');updEng();if(!busy){ovWanted=false;A.preload(cfg.ctx|0)}};
-function openSet(){const x=st();$('msel').innerHTML='';x.models.filter(m=>m.have).forEach(m=>{const o=new Option(m.name,m.id);o.selected=m.id===x.active;$('msel').add(o)});
+function openSet(){const x=st();$('spd2').value=cfg.speed??40;$('spv2').textContent=spdLabel();$('loops').value=cfg.loops??3;$('lpv').textContent=cfg.loops??3;
+  $('vloops').value=cfg.vloops??2;$('vlv').textContent=cfg.vloops??2;$('planon').checked=cfg.plan!==false;$('msel').innerHTML='';x.models.filter(m=>m.have).forEach(m=>{const o=new Option(m.name,m.id);o.selected=m.id===x.active;$('msel').add(o)});
   $('th').max=x.cores;$('th').value=x.threads;$('thv').textContent=x.threads+' (אוטומטי '+x.autoThreads+')';$('web').checked=!!cfg.web;$('imgq').value=String(A.imageTokens());
   [['ctx','cv','ctx'],['mx','mv','max'],['dr','dv','draft'],['temp','tv','temp']].forEach(([i,l,k])=>{$(i).value=cfg[k];$(l).textContent=cfg[k]});$('set').classList.remove('hidden')}
-$('gear').onclick=openSet;$('cls').onclick=()=>$('set').classList.add('hidden');
+$('gear').onclick=openSet;
+$('filesbtn').onclick=()=>switchView(view==='files'?'chat':'files');
+$('libbtn').onclick=()=>{$('set').classList.add('hidden');openModels()};
+$('spd2').oninput=e=>{cfg.speed=+e.target.value;$('spv2').textContent=spdLabel();save()};
+$('loops').oninput=e=>{cfg.loops=+e.target.value;$('lpv').textContent=cfg.loops;save()};
+$('vloops').oninput=e=>{cfg.vloops=+e.target.value;$('vlv').textContent=cfg.vloops;save()};
+$('planon').onchange=e=>{cfg.plan=e.target.checked;save()};$('cls').onclick=()=>$('set').classList.add('hidden');
 [['ctx','cv','ctx'],['mx','mv','max'],['dr','dv','draft'],['temp','tv','temp']].forEach(([i,l,k])=>$(i).oninput=e=>{cfg[k]=+e.target.value;$(l).textContent=cfg[k];save()});
 $('web').onchange=e=>{cfg.web=e.target.checked;save()};
 $('imgq').onchange=e=>A.setImageTokens(+e.target.value);
@@ -807,7 +959,7 @@ function renderLib(rescan){
   LIB.models.forEach(m=>{const d=document.createElement('div');d.className='mcard'+(m.active?' on':'');
     const tps=m.cfg&&m.cfg.tps>0?m.cfg.tps.toFixed(1)+' tok/s':'~'+estTps(m).toFixed(0)+' tok/s (הערכה)';
     d.innerHTML='<div class="t"><b></b>'+(m.active?'<span class="tag g">פעיל</span>':'')+'<span class="spd">'+tps+'</span></div><small></small><div class="comp">'+roleBtns(m)+'</div>'+
-      (m.kind==='llm'?'<select class="mmsel"><option value="auto">👁 רכיב ראייה: אוטומטי</option><option value="none">ללא ראייה</option>'+mms.map(x=>'<option value="'+x.path.replace(/"/g,'&quot;')+'">'+esc(x.file)+'</option>').join('')+'</select>':'')+
+      (m.kind==='llm'&&mms.length?'<select class="mmsel"><option value="auto">👁 רכיב ראייה: אוטומטי</option><option value="none">ללא ראייה</option>'+mms.map(x=>'<option value="'+x.path.replace(/"/g,'&quot;')+'">'+esc(x.file)+'</option>').join('')+'</select>':'')+
       '<div class="comp"><button class="sm" data-a="use">השתמש עכשיו</button><button class="sm" data-a="measure">⏱ מדוד מהירות</button><button class="sm" data-a="del">🗑</button></div>';
     d.querySelector('b').textContent=shortName(m);
     d.querySelector('small').textContent=m.file+' · '+m.gb+'GB · '+(m.arch||'')+(m.visionFile?' · 👁 '+m.visionFile.split('/').pop():'')+(m.mtp?' · ⚡MTP':'');
@@ -821,12 +973,12 @@ function renderLib(rescan){
     l.appendChild(d)});
   $('xlist').textContent=LIB.extras.length?'רכיבים נלווים: '+LIB.extras.map(x=>(x.kind==='mmproj'?'👁 ':'⚡ ')+x.file).join(' · '):'';
   const cl=$('catlist');cl.innerHTML='';
-  CATALOG.forEach(c=>{const have=c.files.every(f=>LIB.models.concat(LIB.extras).some(m=>m.file===f.file));const gbt=c.files.reduce((a,f)=>a+f.gb,0);
+  CATALOG.forEach(c=>{const sameF=(a,b)=>a.toLowerCase()===b.toLowerCase();const have=c.files.every(f=>LIB.models.concat(LIB.extras).some(m=>sameF(m.file,f.file)));const gbt=c.files.reduce((a,f)=>a+f.gb,0);
     const d=document.createElement('div');d.className='mcard';
     d.innerHTML='<div class="t"><b></b>'+(c.unc?'<span class="tag v">ללא צנזורה</span>':'<span class="tag">רשמי</span>')+(have?'<span class="tag g">✓ קיים</span>':'')+'</div><small></small><div class="comp"></div>';
     d.querySelector('b').textContent=c.name;d.querySelector('small').textContent=c.desc+' · '+gbt.toFixed(2)+'GB';
     const comp=d.querySelector('.comp');
-    if(!have){const b=document.createElement('button');b.className='sm pri';b.textContent='⬇ הורד באפליקציה';b.onclick=()=>{A.downloadFiles(JSON.stringify(c.files.filter(f=>!LIB.models.concat(LIB.extras).some(m=>m.file===f.file))));toast('מוריד ברקע…')};comp.appendChild(b)}
+    if(!have){const b=document.createElement('button');b.className='sm pri';b.textContent='⬇ הורד באפליקציה';b.onclick=()=>{A.downloadFiles(JSON.stringify(c.files.filter(f=>!LIB.models.concat(LIB.extras).some(m=>sameF(m.file,f.file)))));toast('מוריד ברקע…')};comp.appendChild(b)}
     c.files.forEach(f=>{const b=document.createElement('button');b.className='sm';b.textContent='🌐 '+(f.file.includes('mmproj')?'ראייה':f.file.startsWith('mtp')?'MTP':'מודל')+' בדפדפן';b.onclick=()=>A.openInBrowser(f.url);comp.appendChild(b)});
     cl.appendChild(d)});
   $('mtpon').checked=!!e.mtpOn;$('mtpn').value=e.mtpN||3;$('mtpv').textContent=e.mtpN||3;$('mnote').textContent=e.note||'';

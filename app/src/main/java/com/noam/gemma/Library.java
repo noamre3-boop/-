@@ -82,7 +82,8 @@ final class Library {
         }
         if (m.arch.equals("clip") || low.contains("mmproj") || low.startsWith("model_mm")) m.kind = "mmproj";
         else if (low.contains("mtp") && m.bytes < 400_000_000L) m.kind = "mtp";
-        if (m.name.isEmpty()) m.name = m.file.replaceAll("\\.gguf$", "");
+        // some converters store a hash as the model name; use the file name then
+        if (m.name.isEmpty() || m.name.matches("^[0-9a-fA-F]{16,}$")) m.name = m.file.replaceAll("\\.gguf$", "");
         return m;
     }
 
@@ -145,8 +146,10 @@ final class Library {
             String mk = key(m.file);
             int sc = common(k, mk);
             if (mk.equals(k) || k.startsWith(mk) || mk.startsWith(k)) sc += 100;
+            else if (mk.length() >= 3 && (k.endsWith(mk) || k.contains(mk))) sc += 60;   // e.g. "gemma4e4b" <-> "e4b"
+            else if (k.length() >= 3 && (mk.endsWith(k) || mk.contains(k))) sc += 60;
             if (!m.arch.isEmpty() && !model.arch.isEmpty() && kind.equals("mtp") && !m.arch.equals(model.arch)) sc -= 50;
-            if (sc > bestScore && sc >= 4) { bestScore = sc; best = m; }
+            if (sc > bestScore && sc >= 3) { bestScore = sc; best = m; }
         }
         return best;
     }
