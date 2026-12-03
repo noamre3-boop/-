@@ -18,6 +18,7 @@ static llama_sampler *g_smpl = nullptr;
 static mtmd_context *g_mtmd = nullptr;
 static float g_temp = -1.f;
 static int g_nctx = 0;
+static bool g_can_rollback = true;   // false for recurrent / hybrid models (Qwen3.5 DeltaNet, LFM2 conv)
 static int g_threads = 4;
 static std::vector<llama_token> g_cache;   // tokens in KV cache (text path)
 static bool g_dirty = false;               // KV holds image tokens -> must clear
@@ -127,6 +128,7 @@ Java_com_noam_gemma_Llama_load(JNIEnv *env, jclass, jstring jpath, jint threads,
     if (!g_ctx) { free_all(); return env->NewStringUTF("יצירת הקשר נכשלה (נסה זיכרון שיחה קטן יותר)"); }
     g_nctx = (int) llama_n_ctx(g_ctx);
     g_threads = threads;
+    g_can_rollback = common_context_can_seq_rm(g_ctx) == COMMON_CONTEXT_SEQ_RM_TYPE_PART;
     return env->NewStringUTF("");
 }
 
@@ -199,6 +201,9 @@ Java_com_noam_gemma_Llama_loadMtp(JNIEnv *env, jclass, jstring jpath) {
     }
     return env->NewStringUTF("");
 }
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_noam_gemma_Llama_canRollback(JNIEnv *, jclass) { return g_can_rollback; }
 
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_noam_gemma_Llama_hasMtp(JNIEnv *, jclass) { return g_spec != nullptr; }
@@ -453,7 +458,8 @@ Java_com_noam_gemma_Llama_generate(JNIEnv *env, jclass, jbyteArray jprompt, jobj
         while (common < g_cache.size() && common < toks.size() && g_cache[common] == toks[common]) common++;
         if (common == toks.size()) common--;
         if (common < g_cache.size()) {
-            if (!llama_memory_seq_rm(mem, 0, (llama_pos) common, -1)) { llama_memory_clear(mem, true); common = 0; }
+            // recurrent models cannot drop a suffix: append-only reuse, otherwise start over
+            if (!g_can_rollback || !llama_memory_seq_rm(mem, 0, (llama_pos) common, -1)) { llama_memory_clear(mem, true); common = 0; }
             g_cache.resize(common);
         }
         reused = (int) common;
@@ -494,7 +500,7 @@ Java_com_noam_gemma_Llama_generate(JNIEnv *env, jclass, jbyteArray jprompt, jobj
     char buf[256];
     int gen = 0, drafted = 0, accepted = 0;
     bool stop = false;
-    const int maxD = std::max(0, std::min((int) maxDraft, 16));
+    const int maxD = g_can_rollback ? std::max(0, std::min((int) maxDraft, 16)) : 0;
     llama_batch batch = llama_batch_init(maxD + 1, 0, 1);
     std::vector<llama_token> draft;
 

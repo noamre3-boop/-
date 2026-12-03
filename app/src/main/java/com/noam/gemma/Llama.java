@@ -13,6 +13,7 @@ public final class Llama {
     public static native void wantMtp(boolean on, int nDraft);
     public static native String loadMtp(String mtpPath);
     public static native boolean hasMtp();
+    public static native boolean canRollback();
     public static native boolean isLoaded();
     public static native void stop();
     public static native void unload();

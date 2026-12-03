@@ -34,7 +34,13 @@ public class MainActivity extends Activity {
     private static final int PICK = 7;
     private static final String UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/124 Mobile Safari/537.36";
     private WebView web;
+    // id, name, url, GB, prompt format, vision-encoder url ("" = none), role in the auto router
+    static final String Q08 = "https://huggingface.co/mradermacher/Huihui-Qwen3.5-0.8B-abliterated-GGUF/resolve/main/Huihui-Qwen3.5-0.8B-abliterated.";
+    static final String Q2B = "https://huggingface.co/mradermacher/Huihui-Qwen3.5-2B-abliterated-GGUF/resolve/main/Huihui-Qwen3.5-2B-abliterated.";
     static final String[][] MODELS = {
+        {"flash_lfm", "⚡ Flash · LFM2.5 230M (הכי מהיר, אנגלית)", "https://huggingface.co/unsloth/LFM2.5-230M-GGUF/resolve/main/LFM2.5-230M-Q4_0.gguf", "0.15"},
+        {"qwen08", "🚀 Fast · Qwen3.5 0.8B ללא צנזורה + ראייה", Q08 + "Q4_K_S.gguf", "0.50"},
+        {"qwen2b", "🧠 Smart · Qwen3.5 2B ללא צנזורה + ראייה", Q2B + "Q4_K_S.gguf", "1.21"},
         {"e4b_q40", "Gemma 4 E4B · Q4_0 (מהיר, מומלץ)", "https://huggingface.co/BernTheCreator/Gemma-4-E4B-it-abliterated/resolve/main/Gemma-4-E4B-it-abliterated-q4_0.gguf", "5.19"},
         {"e2b_q4km", "Gemma 4 E2B · Q4_K_M (הכי מהיר)", "https://huggingface.co/llmfan46/gemma-4-E2B-it-ultra-uncensored-heretic-GGUF/resolve/main/gemma-4-E2B-it-ultra-uncensored-heretic-Q4_K_M.gguf", "3.43"},
         {"e4b_q4km", "Gemma 4 E4B · Q4_K_M (איכותי, איטי יותר)", "https://huggingface.co/llmfan46/gemma-4-E4B-it-ultra-uncensored-heretic-GGUF/resolve/main/gemma-4-E4B-it-ultra-uncensored-heretic-Q4_K_M.gguf", "5.34"},
@@ -77,6 +83,7 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Bridge(), "Android");
         web.loadUrl("file:///android_asset/index.html");
         web.postDelayed(this::resumePendingDownload, 1500);
+        new Thread(this::migrateToPublic).start();
         // crash guard: if the app died while MTP was being loaded/used, turn MTP off automatically
         if (prefs.getBoolean("mtp_guard", false)) {
             prefs.edit().putBoolean("mtp", false).putBoolean("mtp_guard", false).apply();
@@ -87,7 +94,13 @@ public class MainActivity extends Activity {
         setContentView(web);
     }
 
-    @Override protected void onResume() { super.onResume(); inForeground = true; }
+    @Override protected void onResume() {
+        super.onResume(); inForeground = true;
+        if (allFiles() && !prefs.getBoolean("migrated", false)) {
+            prefs.edit().putBoolean("migrated", true).apply();
+            new Thread(() -> { migrateToPublic(); js("onStorage", true); }).start();
+        }
+    }
     @Override protected void onPause() { super.onPause(); inForeground = false; }
 
     @Override
@@ -119,18 +132,55 @@ public class MainActivity extends Activity {
     }
 
     private File extDir() { File d = getExternalFilesDir(null); return d != null ? d : getFilesDir(); }
+    /** public folder Download/GemmaCode: kept when the app is uninstalled, reused after reinstall */
+    private File pubDir() { return new File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "GemmaCode"); }
+    private boolean allFiles() {
+        if (android.os.Build.VERSION.SDK_INT >= 30) return android.os.Environment.isExternalStorageManager();
+        return checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+    }
+    private File storeDir() { if (allFiles()) { File d = pubDir(); d.mkdirs(); if (d.canWrite()) return d; } return extDir(); }
+    /** move models downloaded before into the public folder (same volume: instant rename) */
+    private void migrateToPublic() {
+        if (!allFiles()) return;
+        File pub = pubDir(); pub.mkdirs();
+        for (File dir : new File[]{extDir(), getFilesDir()}) {
+            File[] fs = dir.listFiles();
+            if (fs == null) continue;
+            for (File f : fs) {
+                String n = f.getName();
+                if (!n.startsWith("model_") || n.endsWith(".dl") || n.endsWith(".part")) continue;
+                File dst = new File(pub, n);
+                if (dst.exists()) { if (dst.length() == f.length()) f.delete(); continue; }
+                if (!f.renameTo(dst) && dir.equals(getFilesDir()) && f.length() < 1_500_000_000L) {
+                    try (java.io.InputStream in = new java.io.FileInputStream(f); OutputStream o = new FileOutputStream(dst)) {
+                        byte[] b = new byte[1 << 20]; int r; while ((r = in.read(b)) > 0) o.write(b, 0, r);
+                        f.delete();
+                    } catch (Exception e) { dst.delete(); }
+                }
+            }
+        }
+        modelFile = fileFor(activeId());
+    }
     private static boolean isTurbo(String id) { return id.startsWith("turbo"); }
     private static String ext(String id) { return isTurbo(id) ? ".litertlm" : ".gguf"; }
     private File fileFor(String id) {
-        File in = new File(getFilesDir(), "model_" + id + ext(id));
-        return in.exists() ? in : new File(extDir(), "model_" + id + ext(id));
+        String n = "model_" + id + ext(id);
+        if (allFiles()) { File p = new File(pubDir(), n); if (p.exists()) return p; }
+        File in = new File(getFilesDir(), n);
+        if (in.exists()) return in;
+        File ex = new File(extDir(), n);
+        if (ex.exists()) return ex;
+        return new File(storeDir(), n);
     }
-    private File partFor(String id) { return new File(extDir(), "model_" + id + ext(id) + ".dl"); }
+    private File partFor(String id) { return new File(storeDir(), "model_" + id + ext(id) + ".dl"); }
     private static String fam(String id) { return id.startsWith("e2b") || id.endsWith("e2b") ? "e2b" : "e4b"; }
+    private static boolean isGemma(String id) { return id.startsWith("e4b") || id.startsWith("e2b") || id.equals("custom"); }
+    static String fmt(String id) { return isGemma(id) || isTurbo(id) ? "gemma" : "chatml"; }
     private static String mtpFor(String id) { return "mtp_" + fam(id); }
     private static String mtpUrl(String mtp) { return mtp.endsWith("e2b") ? MTP_E2B : MTP_E4B; }
     /** vision encoder: the 8-bit one, or an older BF16 one that is already on the phone (never re-download) */
     private File visionFile() {
+        if (mmFor(activeId()).isEmpty()) return new File("/nonexistent");
         File q8 = fileFor(mmFor(activeId()));
         if (q8.exists()) return q8;
         File old = fileFor("mmproj_" + fam(activeId()));
@@ -170,7 +220,7 @@ public class MainActivity extends Activity {
         return t > 0 ? t : perfCores();
     }
 
-    private boolean mtpWanted() { return prefs.getBoolean("mtp", true) && fileFor(mtpFor(activeId())).exists(); }
+    private boolean mtpWanted() { return isGemma(activeId()) && prefs.getBoolean("mtp", true) && fileFor(mtpFor(activeId())).exists(); }
 
     private synchronized void ensureLoaded(int nCtx) throws Exception {
         String path = modelFile.getAbsolutePath();
@@ -210,8 +260,31 @@ public class MainActivity extends Activity {
     }
 
     // ---------- downloads (model + vision together, via Android DownloadManager) ----------
-    private static String mmFor(String id) { return id.startsWith("e2b") ? "mmq8_e2b" : "mmq8_e4b"; }
-    private static String mmUrl(String mm) { return mm.equals("mmq8_e2b") ? MMPROJ_E2B : MMPROJ_E4B; }
+    /** vision encoder id for a model ("" if the model has none) */
+    private static String mmFor(String id) {
+        if (id.equals("qwen08")) return "mm_qwen08";
+        if (id.equals("qwen2b")) return "mm_qwen2b";
+        if (id.startsWith("flash") || isTurbo(id)) return "";
+        return id.startsWith("e2b") ? "mmq8_e2b" : "mmq8_e4b";
+    }
+    private static String mmUrl(String mm) {
+        switch (mm) {
+            case "mm_qwen08": return Q08 + "mmproj-Q8_0.gguf";
+            case "mm_qwen2b": return Q2B + "mmproj-Q8_0.gguf";
+            case "mmq8_e2b": return MMPROJ_E2B;
+            default: return MMPROJ_E4B;
+        }
+    }
+    /** all files a model needs: model + vision encoder + (Gemma) MTP drafter */
+    private java.util.List<String[]> parts(String id, String url) {
+        java.util.List<String[]> l = new java.util.ArrayList<>();
+        l.add(new String[]{id, url});
+        String mm = mmFor(id);
+        if (!mm.isEmpty()) l.add(new String[]{mm, mmUrl(mm)});
+        if (isGemma(id) && !id.equals("custom")) l.add(new String[]{mtpFor(id), mtpUrl(mtpFor(id))});
+        return l;
+    }
+    private String urlOf(String id) { for (String[] m : MODELS) if (m[0].equals(id)) return m[2]; return ""; }
 
     private void downloadSet(String[] ids, String[] urls) {
         GenService.start(MainActivity.this, "מוריד קבצי מודל...");
@@ -226,8 +299,9 @@ public class MainActivity extends Activity {
                     File part = partFor(id);
                     if (part.exists()) part.delete();
                     android.app.DownloadManager.Request r = new android.app.DownloadManager.Request(Uri.parse(urls[i]));
-                    r.setDestinationInExternalFilesDir(MainActivity.this, null, part.getName());
-                    r.setTitle(isAux(id) ? "Gemma vision" : "Gemma model");
+                    if (part.getParentFile().equals(pubDir())) r.setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, "GemmaCode/" + part.getName());
+                    else r.setDestinationInExternalFilesDir(MainActivity.this, null, part.getName());
+                    r.setTitle(isAux(id) ? "Gemma Code · רכיב" : "Gemma Code · מודל");
                     r.setDescription(id);
                     r.addRequestHeader("User-Agent", UA);
                     r.setAllowedOverMetered(true);
@@ -276,7 +350,7 @@ public class MainActivity extends Activity {
                     long[] st = status(dm, dlId);
                     int s = (int) st[0];
                     if (s == android.app.DownloadManager.STATUS_SUCCESSFUL) {
-                        File part = partFor(id), target = new File(extDir(), "model_" + id + ext(id));
+                        File part = partFor(id), target = new File(part.getParentFile(), "model_" + id + ext(id));
                         if (target.exists()) target.delete();
                         if (!part.renameTo(target)) throw new Exception("שמירת הקובץ נכשלה");
                         prefs.edit().remove("dl_" + id).apply();
@@ -408,7 +482,7 @@ public class MainActivity extends Activity {
     private String visionId() { return mmFor(activeId()); }
     private static boolean isAux(String id) { return id.startsWith("mm") || id.startsWith("mtp"); }
     private static void boost() { try { android.os.Process.setThreadPriority(-8); } catch (Exception ignored) { } }
-    private String visionUrl() { return activeId().startsWith("e2b") ? MMPROJ_E2B : MMPROJ_E4B; }
+    private String visionUrl() { return mmUrl(mmFor(activeId())); }
 
     private void ensureVision() throws Exception {
         int tok = prefs.getInt("imgTokens", 140);
@@ -678,9 +752,11 @@ public class MainActivity extends Activity {
                 }
             }
             JSONArray sj = new JSONArray(stopsJson == null || stopsJson.isEmpty() ? "[]" : stopsJson);
-            final String[] stops = new String[sj.length() + 1];
+            final String[] stops = new String[sj.length() + 3];
             for (int k = 0; k < sj.length(); k++) stops[k] = sj.getString(k);
             stops[sj.length()] = "<turn|>";
+            stops[sj.length() + 1] = "<|im_end|>";
+            stops[sj.length() + 2] = "<|endoftext|>";
             final StringBuilder out = new StringBuilder();
             final StringBuilder uiBuf = new StringBuilder();
             final long[] t = {0, 0, 0};   // lastFlush, startGen, count
@@ -695,7 +771,7 @@ public class MainActivity extends Activity {
                         int i = out.indexOf(st, from);
                         if (i >= 0) {
                             hit[0] = st;
-                            int end = st.equals("<turn|>") ? i : i + st.length();
+                            int end = st.startsWith("<turn|") || st.startsWith("<|") ? i : i + st.length();
                             out.setLength(end);
                             if (end > before) uiBuf.append(out.substring(before));
                             return false;
@@ -729,7 +805,8 @@ public class MainActivity extends Activity {
             stats.put("reused", Integer.parseInt(st[4]));
             stats.put("drafted", Integer.parseInt(st[5]));
             stats.put("accepted", Integer.parseInt(st[6]));
-            stats.put("stop", hit[0] == null || hit[0].equals("<turn|>") ? "" : hit[0]);
+            stats.put("stop", hit[0] == null || hit[0].equals("<turn|>") || hit[0].startsWith("<|") ? "" : hit[0]);
+            stats.put("model", activeId());
             busy = false;
             js("onRaw", out.toString(), stats.toString());
         } catch (Throwable e) {
@@ -799,7 +876,9 @@ public class MainActivity extends Activity {
                 JSONObject o = new JSONObject();
                 String active = prefs.getString("active", MODELS[0][0]);
                 o.put("active", active);
-                o.put("hasModel", modelFile.exists() && modelFile.length() > 100_000_000L);
+                o.put("hasModel", modelFile.exists() && modelFile.length() > 50_000_000L);
+                o.put("fmt", MainActivity.fmt(active));
+                o.put("storage", allFiles());
                 o.put("loaded", Llama.isLoaded() && modelFile.getAbsolutePath().equals(loadedPath));
                 o.put("busy", busy);
                 o.put("ramGB", Math.round(totalRam() / 1e9 * 10) / 10.0);
@@ -817,6 +896,9 @@ public class MainActivity extends Activity {
         private JSONObject modelJson(String id, String name, String url, String gb) throws Exception {
             JSONObject j = new JSONObject();
             j.put("id", id); j.put("name", name); j.put("url", url); j.put("gb", gb);
+            j.put("fmt", MainActivity.fmt(id));
+            j.put("vision", isTurbo(id) || (!mmFor(id).isEmpty() && (fileFor(mmFor(id)).exists() || (isGemma(id) && fileFor("mmproj_" + fam(id)).exists()))));
+            j.put("hasVision", isTurbo(id) || !mmFor(id).isEmpty());
             j.put("have", fileFor(id).exists());
             j.put("partial", partFor(id).exists() ? partFor(id).length() : 0);
             return j;
@@ -827,9 +909,72 @@ public class MainActivity extends Activity {
             if (dlRunning) return;
             dlRunning = true;
             keepAwake(true);
-            if (isTurbo(id)) { new Thread(() -> downloadSet(new String[]{id}, new String[]{url})).start(); return; }
-            String mm = mmFor(id), mt = mtpFor(id);
-            new Thread(() -> downloadSet(new String[]{id, mm, mt}, new String[]{url, mmUrl(mm), mtpUrl(mt)})).start();
+            java.util.List<String[]> ps = parts(id, url);
+            String[] ids = new String[ps.size()], urls = new String[ps.size()];
+            for (int i = 0; i < ps.size(); i++) { ids[i] = ps.get(i)[0]; urls[i] = ps.get(i)[1]; }
+            new Thread(() -> downloadSet(ids, urls)).start();
+        }
+
+        /** download several models (and all their parts) in one go — e.g. the auto-router pack */
+        @JavascriptInterface
+        public void downloadPack(String idsJson) {
+            if (dlRunning) return;
+            try {
+                JSONArray a = new JSONArray(idsJson);
+                java.util.List<String> ids = new java.util.ArrayList<>(), urls = new java.util.ArrayList<>();
+                for (int k = 0; k < a.length(); k++) for (String[] p : parts(a.getString(k), urlOf(a.getString(k)))) {
+                    if (!fileFor(p[0]).exists() && !ids.contains(p[0])) { ids.add(p[0]); urls.add(p[1]); }
+                }
+                if (ids.isEmpty()) { js("onDownloaded"); return; }
+                dlRunning = true;
+                keepAwake(true);
+                // keep the currently active model; the pack's first model becomes active only if none is installed
+                new Thread(() -> downloadSet(ids.toArray(new String[0]), urls.toArray(new String[0]))).start();
+            } catch (Exception e) { js("onError", e.getMessage()); }
+        }
+
+        @JavascriptInterface
+        public String promptFormat() { return MainActivity.fmt(activeId()); }
+
+        @JavascriptInterface
+        public boolean storageOk() { return allFiles(); }
+
+        @JavascriptInterface
+        public void requestStorage() {
+            runOnUiThread(() -> {
+                try {
+                    if (android.os.Build.VERSION.SDK_INT >= 30) {
+                        Intent i = new Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + getPackageName()));
+                        startActivity(i);
+                    } else requestPermissions(new String[]{android.Manifest.permission.WRITE_EXTERNAL_STORAGE}, 12);
+                    prefs.edit().putBoolean("migrated", false).apply();
+                } catch (Exception e) {
+                    try { startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)); } catch (Exception ignored) { }
+                }
+            });
+        }
+
+        /** projects backup in the public folder, so chats & files survive reinstall too */
+        @JavascriptInterface
+        public void backup(String json) {
+            if (!allFiles()) return;
+            new Thread(() -> {
+                try { File d = pubDir(); d.mkdirs(); File t = new File(d, "projects.json.tmp");
+                    try (OutputStream o = new FileOutputStream(t)) { o.write(json.getBytes(StandardCharsets.UTF_8)); }
+                    t.renameTo(new File(d, "projects.json"));
+                } catch (Exception ignored) { }
+            }).start();
+        }
+
+        @JavascriptInterface
+        public String restore() {
+            try {
+                File f = new File(pubDir(), "projects.json");
+                if (!allFiles() || !f.exists()) return "";
+                byte[] b = new byte[(int) f.length()];
+                try (java.io.InputStream in = new java.io.FileInputStream(f)) { int o = 0, r; while (o < b.length && (r = in.read(b, o, b.length - o)) > 0) o += r; }
+                return new String(b, StandardCharsets.UTF_8);
+            } catch (Exception e) { return ""; }
         }
 
         @JavascriptInterface
@@ -961,8 +1106,8 @@ public class MainActivity extends Activity {
             String a = activeId();
             if (isTurbo(a)) return false;
             java.util.ArrayList<String> ids = new java.util.ArrayList<>(), urls = new java.util.ArrayList<>();
-            if (!fileFor(mtpFor(a)).exists()) { ids.add(mtpFor(a)); urls.add(mtpUrl(mtpFor(a))); }
-            if (!visionFile().exists()) { ids.add(mmFor(a)); urls.add(mmUrl(mmFor(a))); }
+            if (isGemma(a) && !a.equals("custom") && !fileFor(mtpFor(a)).exists()) { ids.add(mtpFor(a)); urls.add(mtpUrl(mtpFor(a))); }
+            if (!mmFor(a).isEmpty() && !visionFile().exists()) { ids.add(mmFor(a)); urls.add(mmUrl(mmFor(a))); }
             if (ids.isEmpty()) return false;
             dlRunning = true;
             new Thread(() -> downloadSet(ids.toArray(new String[0]), urls.toArray(new String[0]))).start();
