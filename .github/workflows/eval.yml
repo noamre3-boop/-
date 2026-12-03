@@ -27,14 +27,16 @@ jobs:
             mm: https://huggingface.co/ggml-org/gemma-4-E4B-it-GGUF/resolve/main/mmproj-gemma-4-E4B-it-Q8_0.gguf
     steps:
       - uses: actions/checkout@v4
-      - name: llama.cpp (prebuilt)
-        env: { GH_TOKEN: "${{ github.token }}" }
+      - uses: actions/cache@v4
+        id: lcache
+        with: { path: lcpp/build/bin, key: "llama-server-${{ runner.os }}-v2" }
+      - name: llama.cpp (build llama-server)
+        if: steps.lcache.outputs.cache-hit != 'true'
         run: |
-          gh release view -R ggml-org/llama.cpp --json assets --jq '.assets[].name' | grep -i ubuntu || true
-          A=$(gh release view -R ggml-org/llama.cpp --json assets --jq '.assets[].name' | grep -i 'ubuntu' | grep -i 'x64' | grep -viE 'vulkan|rocm|sycl|cuda|openvino|s390|arm|kleidi' | head -1)
-          echo "asset: $A"
-          gh release download -R ggml-org/llama.cpp --pattern "$A" -D llama
-          cd llama && (unzip -q *.zip 2>/dev/null || tar xf *.tar.* ) && find . -name llama-server -type f
+          git clone --depth 1 https://github.com/ggml-org/llama.cpp lcpp
+          cd lcpp && cmake -B build -DCMAKE_BUILD_TYPE=Release -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF -DGGML_NATIVE=ON -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_SERVER=ON > /dev/null
+          cmake --build build -j $(nproc) --target llama-server 2>&1 | tail -3
+          ls build/bin
       - uses: actions/cache@v4
         with: { path: models, key: "model-${{ matrix.name }}-v1" }
       - name: model
@@ -45,7 +47,7 @@ jobs:
           ls -la
       - name: start llama-server
         run: |
-          S=$(find llama -name llama-server -type f | head -1); chmod +x "$S"; D=$(dirname "$S")
+          S=lcpp/build/bin/llama-server; D=lcpp/build/bin
           LD_LIBRARY_PATH=$D nohup "$S" -m models/m.gguf --mmproj models/mm.gguf -c 16384 -t $(nproc) --jinja --port 8080 -np 1 > server.log 2>&1 &
           for i in $(seq 1 150); do curl -sf localhost:8080/health >/dev/null && echo up && break; sleep 2; done
           tail -5 server.log; nproc; lscpu | grep 'Model name'
