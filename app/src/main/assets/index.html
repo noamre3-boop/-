@@ -835,7 +835,11 @@ function nextStep(raw){
   task.contOf=null;
   const html=buildPreview(pr.files);
   if(!html||(cfg.loops??3)<=0||!task.changed)return finishTask();
-  if(html===task.lastTested)return finishTask(task.lastProblems?'התיקון לא שינה את הקוד':'');
+  if(html===task.lastTested){
+    // the fix changed nothing: ask once more for the whole corrected file instead of giving up
+    if(task.lastProblems&&task.fixes<(cfg.loops??3)&&!task.triedFull){task.fixes++;task.triedFull=true;task.fullFix=true;
+      return pushStage('fix',fixPrompt('Your patch did not change the code, and these problems remain:\n- '+(task.lastProbs||[]).join('\n- '),true),{newStart:true})}
+    return finishTask(task.lastProblems?'התיקון לא שינה את הקוד':'')}
   runTest(html);
 }
 function runTest(html){
