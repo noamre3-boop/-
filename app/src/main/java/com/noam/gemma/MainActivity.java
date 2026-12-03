@@ -44,7 +44,7 @@ public class MainActivity extends Activity {
     private final java.util.Map<String, byte[]> images = new java.util.concurrent.ConcurrentHashMap<>();
     private static final int PICK_IMG = 8;
     private static final int SAVE_FILE = 9;
-    private String pendingSave = null;
+    private byte[] pendingSave = null;
     private File modelFile;
     private String loadedPath = null;
     private int loadedCtx = 0;
@@ -276,13 +276,13 @@ public class MainActivity extends Activity {
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
         if (req == SAVE_FILE) {
-            final String content = pendingSave;
+            final byte[] content = pendingSave;
             pendingSave = null;
             if (res != RESULT_OK || data == null || data.getData() == null || content == null) return;
             final Uri uri = data.getData();
             new Thread(() -> {
                 try (OutputStream o = getContentResolver().openOutputStream(uri)) {
-                    o.write(content.getBytes(StandardCharsets.UTF_8));
+                    o.write(content);
                     js("onSaved", "נשמר ✓");
                 } catch (Exception e) { js("onSaved", "השמירה נכשלה: " + e.getMessage()); }
             }).start();
@@ -544,6 +544,85 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Raw generation for the JS agent loop: prompt is fully built by JS, stops on any stop string. */
+    private void runRaw(String prompt, String imgJson, String stopsJson, int nCtx, int maxTok, float temp, int draft) {
+        keepAwake(true);
+        try {
+            ensureLoaded(nCtx);
+            JSONArray imgIds = new JSONArray(imgJson == null || imgJson.isEmpty() ? "[]" : imgJson);
+            byte[][] imgs = null;
+            if (imgIds.length() > 0) {
+                ensureVision();
+                imgs = new byte[imgIds.length()][];
+                for (int k = 0; k < imgs.length; k++) {
+                    imgs[k] = images.get(imgIds.getString(k));
+                    if (imgs[k] == null) throw new Exception("התמונה אבדה, צרף שוב");
+                }
+            }
+            JSONArray sj = new JSONArray(stopsJson == null || stopsJson.isEmpty() ? "[]" : stopsJson);
+            final String[] stops = new String[sj.length() + 1];
+            for (int k = 0; k < sj.length(); k++) stops[k] = sj.getString(k);
+            stops[sj.length()] = "<turn|>";
+            final StringBuilder out = new StringBuilder();
+            final StringBuilder uiBuf = new StringBuilder();
+            final long[] t = {0, 0, 0};   // lastFlush, startGen, count
+            final String[] hit = {null};
+            String res = Llama.generate(prompt.getBytes(StandardCharsets.UTF_8), imgs, maxTok, temp, draft, new Llama.GenCallback() {
+                @Override public boolean onToken(byte[] utf8) {
+                    String piece = new String(utf8, StandardCharsets.UTF_8);
+                    int before = out.length();
+                    out.append(piece);
+                    int from = Math.max(0, before - 16);
+                    for (String st : stops) {
+                        int i = out.indexOf(st, from);
+                        if (i >= 0) {
+                            hit[0] = st;
+                            int end = st.equals("<turn|>") ? i : i + st.length();
+                            out.setLength(end);
+                            if (end > before) uiBuf.append(out.substring(before));
+                            return false;
+                        }
+                    }
+                    uiBuf.append(piece);
+                    long now = System.nanoTime();
+                    if (t[1] == 0) t[1] = now;
+                    t[2]++;
+                    if (now - t[0] > 80_000_000L) {
+                        t[0] = now;
+                        js("onToken", uiBuf.toString());
+                        uiBuf.setLength(0);
+                        if (t[2] > 1) js("onSpeed", (t[2] - 1) * 1e9 / (now - t[1]));
+                    }
+                    return true;
+                }
+                @Override public void onPrefill(int done, int total) { js("onPrefill", done, total); }
+            });
+            if (uiBuf.length() > 0) js("onToken", uiBuf.toString());
+            if (res == null || res.startsWith("ERR:")) throw new Exception(res == null ? "error" : res.substring(4));
+            String[] st = res.split(",");
+            JSONObject stats = new JSONObject();
+            double pMs = Double.parseDouble(st[1]), gMs = Double.parseDouble(st[3]);
+            stats.put("tps", gMs > 0 ? Integer.parseInt(st[2]) * 1000.0 / gMs : 0);
+            stats.put("pps", pMs > 0 ? Integer.parseInt(st[0]) * 1000.0 / pMs : 0);
+            stats.put("prefill", Integer.parseInt(st[0]));
+            stats.put("gen", Integer.parseInt(st[2]));
+            stats.put("reused", Integer.parseInt(st[4]));
+            stats.put("drafted", Integer.parseInt(st[5]));
+            stats.put("accepted", Integer.parseInt(st[6]));
+            stats.put("stop", hit[0] == null || hit[0].equals("<turn|>") ? "" : hit[0]);
+            busy = false;
+            js("onRaw", out.toString(), stats.toString());
+        } catch (Throwable e) {
+            busy = false;
+            String msg = e.getMessage() == null ? e.toString() : e.getMessage();
+            if ("NEED_VISION".equals(msg)) js("onNeedVision");
+            else js("onError", msg);
+        } finally {
+            busy = false;
+            keepAwake(false);
+        }
+    }
+
     private void bench(int nCtx) {
         keepAwake(true);
         try {
@@ -657,7 +736,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void saveFile(String name, String mime, String content) {
-            pendingSave = content;
+            pendingSave = content.getBytes(StandardCharsets.UTF_8);
             Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
             i.addCategory(Intent.CATEGORY_OPENABLE);
             i.setType(mime == null || mime.isEmpty() ? "text/plain" : mime);
@@ -697,6 +776,46 @@ public class MainActivity extends Activity {
                 android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
                 cm.setPrimaryClip(android.content.ClipData.newPlainText("gemma", text));
             });
+        }
+
+        @JavascriptInterface
+        public void run(String prompt, String imgJson, String stopsJson, int nCtx, int maxTok, float temp, int draft) {
+            if (busy) { js("onError", "עסוק, המתן"); return; }
+            busy = true;
+            new Thread(() -> runRaw(prompt, imgJson, stopsJson, nCtx, maxTok, temp, draft)).start();
+        }
+
+        @JavascriptInterface
+        public void webSearch(String id, String q) {
+            new Thread(() -> js("onWeb", id, search(q))).start();
+        }
+
+        @JavascriptInterface
+        public void webOpen(String id, String url) {
+            new Thread(() -> js("onWeb", id, openUrl(url))).start();
+        }
+
+        @JavascriptInterface
+        public void exportZip(String name, String filesJson) {
+            try {
+                JSONObject files = new JSONObject(filesJson);
+                java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                try (java.util.zip.ZipOutputStream z = new java.util.zip.ZipOutputStream(bo)) {
+                    java.util.Iterator<String> it = files.keys();
+                    while (it.hasNext()) {
+                        String k = it.next();
+                        z.putNextEntry(new java.util.zip.ZipEntry(name + "/" + k));
+                        z.write(files.getString(k).getBytes(StandardCharsets.UTF_8));
+                        z.closeEntry();
+                    }
+                }
+                pendingSave = bo.toByteArray();
+                Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                i.addCategory(Intent.CATEGORY_OPENABLE);
+                i.setType("application/zip");
+                i.putExtra(Intent.EXTRA_TITLE, name + ".zip");
+                runOnUiThread(() -> startActivityForResult(i, SAVE_FILE));
+            } catch (Exception e) { js("onSaved", "ייצוא נכשל: " + e.getMessage()); }
         }
 
         @JavascriptInterface
