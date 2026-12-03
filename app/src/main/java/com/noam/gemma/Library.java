@@ -1,0 +1,158 @@
+package com.noam.gemma;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.BufferedInputStream;
+import java.io.DataInputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Finds every model file on the phone (Download, Download/GemmaCode, app folders), reads its GGUF
+ * header (architecture, name, size label) and pairs language models with their vision encoder
+ * (mmproj) and MTP drafter files automatically.
+ */
+final class Library {
+    static final class Meta {
+        String path, file, arch = "", name = "", sizeLabel = "", kind = "llm"; // llm | mmproj | mtp | litert
+        long bytes;
+        boolean hasTemplate;
+    }
+
+    // ---------- GGUF header reader ----------
+    private static long u32(DataInputStream in) throws IOException { byte[] b = new byte[4]; in.readFully(b); return (b[0] & 0xffL) | (b[1] & 0xffL) << 8 | (b[2] & 0xffL) << 16 | (b[3] & 0xffL) << 24; }
+    private static long u64(DataInputStream in) throws IOException { long lo = u32(in), hi = u32(in); return lo | hi << 32; }
+    private static String str(DataInputStream in) throws IOException {
+        long n = u64(in);
+        if (n < 0 || n > 1 << 24) throw new IOException("bad string");
+        byte[] b = new byte[(int) n]; in.readFully(b); return new String(b, StandardCharsets.UTF_8);
+    }
+    private static final int[] SZ = {1, 1, 2, 2, 4, 4, 4, 1, -1, -1, 8, 8, 8}; // gguf value type sizes (8=string, 9=array)
+    private static void skipN(DataInputStream in, long n) throws IOException { while (n > 0) { long k = in.skip(n); if (k <= 0) { in.readByte(); k = 1; } n -= k; } }
+    private static Object val(DataInputStream in, int t, boolean keep) throws IOException {
+        switch (t) {
+            case 8: { if (keep) return str(in); long n = u64(in); skipN(in, n); return null; }
+            case 9: {
+                int et = (int) u32(in); long n = u64(in);
+                if (et == 8) { for (long i = 0; i < n; i++) { long l = u64(in); skipN(in, l); } }
+                else if (et >= 0 && et < SZ.length && SZ[et] > 0) skipN(in, n * SZ[et]);
+                else throw new IOException("bad array");
+                return null;
+            }
+            case 4: return u32(in);
+            case 5: return (long) (int) u32(in);
+            case 10: case 11: return u64(in);
+            default:
+                if (t >= 0 && t < SZ.length && SZ[t] > 0) { skipN(in, SZ[t]); return null; }
+                throw new IOException("bad type " + t);
+        }
+    }
+
+    static Meta read(File f) {
+        Meta m = new Meta();
+        m.path = f.getAbsolutePath(); m.file = f.getName(); m.bytes = f.length();
+        String low = m.file.toLowerCase(Locale.ROOT);
+        if (low.endsWith(".litertlm")) { m.kind = "litert"; m.arch = "litert"; m.name = m.file; return m; }
+        try (DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream(f), 1 << 16))) {
+            byte[] magic = new byte[4]; in.readFully(magic);
+            if (magic[0] != 'G' || magic[1] != 'G' || magic[2] != 'U' || magic[3] != 'F') return null;
+            u32(in); u64(in); long kvs = u64(in);
+            for (long i = 0; i < kvs && i < 4000; i++) {
+                String key = str(in); int t = (int) u32(in);
+                boolean keep = key.equals("general.architecture") || key.equals("general.name") || key.equals("general.size_label") || key.equals("general.type");
+                if (key.equals("tokenizer.chat_template")) { m.hasTemplate = true; val(in, t, false); continue; }
+                Object v = val(in, t, keep);
+                if (v instanceof String) {
+                    if (key.equals("general.architecture")) m.arch = (String) v;
+                    else if (key.equals("general.name")) m.name = (String) v;
+                    else if (key.equals("general.size_label")) m.sizeLabel = (String) v;
+                    else if (key.equals("general.type") && "mmproj".equals(v)) m.kind = "mmproj";
+                }
+                if (key.startsWith("clip.")) m.kind = "mmproj";
+                if (key.startsWith("tokenizer.ggml.tokens")) break;   // everything we need comes before the vocab
+            }
+        } catch (Exception e) {
+            if (m.arch.isEmpty()) return null;
+        }
+        if (m.arch.equals("clip") || low.contains("mmproj") || low.startsWith("model_mm")) m.kind = "mmproj";
+        else if (low.contains("mtp") && m.bytes < 400_000_000L) m.kind = "mtp";
+        if (m.name.isEmpty()) m.name = m.file.replaceAll("\\.gguf$", "");
+        return m;
+    }
+
+    // ---------- scanning ----------
+    static List<File> dirs(MainActivity a) {
+        List<File> d = new ArrayList<>();
+        File dl = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS);
+        d.add(new File(dl, "GemmaCode"));
+        d.add(dl);
+        File ex = a.getExternalFilesDir(null);
+        if (ex != null) d.add(ex);
+        d.add(a.getFilesDir());
+        return d;
+    }
+
+    static List<Meta> scan(MainActivity a, JSONObject cache) {
+        List<Meta> out = new ArrayList<>();
+        java.util.HashSet<String> seen = new java.util.HashSet<>();
+        for (File dir : dirs(a)) {
+            File[] fs = dir.listFiles();
+            if (fs == null) continue;
+            for (File f : fs) {
+                String n = f.getName().toLowerCase(Locale.ROOT);
+                if (!f.isFile() || !(n.endsWith(".gguf") || n.endsWith(".litertlm")) || f.length() < 5_000_000L) continue;
+                if (!seen.add(f.getName() + "/" + f.length())) continue;   // same file in two folders
+                String ck = f.getAbsolutePath() + "|" + f.length() + "|" + f.lastModified();
+                Meta m = null;
+                JSONObject c = cache.optJSONObject(ck);
+                if (c != null) {
+                    m = new Meta(); m.path = f.getAbsolutePath(); m.file = f.getName(); m.bytes = f.length();
+                    m.arch = c.optString("arch"); m.name = c.optString("name"); m.sizeLabel = c.optString("size"); m.kind = c.optString("kind"); m.hasTemplate = c.optBoolean("tpl");
+                } else {
+                    m = read(f);
+                    if (m != null) try {
+                        cache.put(ck, new JSONObject().put("arch", m.arch).put("name", m.name).put("size", m.sizeLabel).put("kind", m.kind).put("tpl", m.hasTemplate));
+                    } catch (Exception ignored) { }
+                }
+                if (m != null) out.add(m);
+            }
+        }
+        return out;
+    }
+
+    // ---------- pairing (model <-> vision encoder / MTP drafter) ----------
+    static String key(String file) {
+        String s = file.toLowerCase(Locale.ROOT).replaceAll("\\.(gguf|litertlm)$", "");
+        s = s.replaceAll("^model_", "").replaceAll("(^|[._-])(mmproj|mmq8|mm|mtp)([._-]|$)", "$1$3");
+        s = s.replaceAll("[._-](i?q\\d[\\w]*|f16|bf16|q40|q4km|ud[\\w-]*|it|gpu|abliterated|heretic|uncensored|ultra)(?=[._-]|$)", "");
+        s = s.replaceAll("[^a-z0-9]+", "");
+        return s;
+    }
+    private static int common(String a, String b) { int i = 0; while (i < a.length() && i < b.length() && a.charAt(i) == b.charAt(i)) i++; return i; }
+
+    /** best companion file of the given kind for a model, or null */
+    static Meta pair(Meta model, List<Meta> all, String kind) {
+        String k = key(model.file);
+        Meta best = null; int bestScore = 0;
+        for (Meta m : all) {
+            if (!m.kind.equals(kind)) continue;
+            String mk = key(m.file);
+            int sc = common(k, mk);
+            if (mk.equals(k) || k.startsWith(mk) || mk.startsWith(k)) sc += 100;
+            if (!m.arch.isEmpty() && !model.arch.isEmpty() && kind.equals("mtp") && !m.arch.equals(model.arch)) sc -= 50;
+            if (sc > bestScore && sc >= 4) { bestScore = sc; best = m; }
+        }
+        return best;
+    }
+
+    static JSONObject toJson(Meta m) throws Exception {
+        return new JSONObject().put("path", m.path).put("file", m.file).put("arch", m.arch).put("name", m.name)
+            .put("size", m.sizeLabel).put("kind", m.kind).put("gb", Math.round(m.bytes / 1e7) / 100.0).put("tpl", m.hasTemplate);
+    }
+}

@@ -11,6 +11,7 @@
 #include "common.h"
 #include "sampling.h"
 #include "speculative.h"
+#include "chat.h"
 
 static llama_model *g_model = nullptr;
 static llama_context *g_ctx = nullptr;
@@ -33,6 +34,7 @@ static common_sampler *g_csmpl = nullptr;
 static float g_ctemp = -1.f;
 static int g_mtp_n = 3;
 static bool g_want_mtp = false;
+static common_chat_templates_ptr g_tmpls;   // the model's own chat template (jinja), works for any GGUF
 
 static void free_mtp() {
     if (g_spec) { common_speculative_free(g_spec); g_spec = nullptr; }
@@ -70,6 +72,7 @@ static std::string jbytes(JNIEnv *env, jbyteArray a) {
 static void free_vision() { if (g_mtmd) { mtmd_free(g_mtmd); g_mtmd = nullptr; } }
 
 static void free_all() {
+    g_tmpls.reset();
     free_mtp();
     free_vision();
     if (g_smpl) { llama_sampler_free(g_smpl); g_smpl = nullptr; }
@@ -129,6 +132,7 @@ Java_com_noam_gemma_Llama_load(JNIEnv *env, jclass, jstring jpath, jint threads,
     g_nctx = (int) llama_n_ctx(g_ctx);
     g_threads = threads;
     g_can_rollback = common_context_can_seq_rm(g_ctx) == COMMON_CONTEXT_SEQ_RM_TYPE_PART;
+    try { g_tmpls = common_chat_templates_init(g_model, ""); } catch (...) { g_tmpls.reset(); }
     return env->NewStringUTF("");
 }
 
@@ -200,6 +204,33 @@ Java_com_noam_gemma_Llama_loadMtp(JNIEnv *env, jclass, jstring jpath) {
         return env->NewStringUTF((std::string("MTP: ") + e.what()).c_str());
     }
     return env->NewStringUTF("");
+}
+
+/** Render a conversation with the model's own chat template. Returns "" if the template can't be applied. */
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_com_noam_gemma_Llama_applyTemplate(JNIEnv *env, jclass, jobjectArray roles, jobjectArray contents, jboolean think) {
+    if (!g_tmpls) return env->NewByteArray(0);
+    common_chat_templates_inputs in;
+    const jsize n = env->GetArrayLength(roles);
+    for (jsize i = 0; i < n; i++) {
+        auto r = (jbyteArray) env->GetObjectArrayElement(roles, i);
+        auto c = (jbyteArray) env->GetObjectArrayElement(contents, i);
+        common_chat_msg m;
+        m.role = jbytes(env, r);
+        m.content = jbytes(env, c);
+        env->DeleteLocalRef(r); env->DeleteLocalRef(c);
+        in.messages.push_back(m);
+    }
+    in.add_generation_prompt = true;
+    in.enable_thinking = think;
+    std::string out;
+    for (int attempt = 0; attempt < 2 && out.empty(); attempt++) {
+        in.use_jinja = attempt == 0;
+        try { out = common_chat_templates_apply(g_tmpls.get(), in).prompt.str(); } catch (...) { out.clear(); }
+    }
+    jbyteArray a = env->NewByteArray((jsize) out.size());
+    env->SetByteArrayRegion(a, 0, (jsize) out.size(), (const jbyte *) out.data());
+    return a;
 }
 
 extern "C" JNIEXPORT jboolean JNICALL

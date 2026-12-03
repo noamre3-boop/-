@@ -57,11 +57,15 @@ public class MainActivity extends Activity {
     private String mtpNote = "";
     private int visionTokensLoaded = 0;
     private boolean mtpTried = false;
+    private String visionPathLoaded = "";
     private final java.util.Map<String, byte[]> images = new java.util.concurrent.ConcurrentHashMap<>();
     private static final int PICK_IMG = 8;
     private static final int SAVE_FILE = 9;
     private byte[] pendingSave = null;
     private File modelFile;
+    private JSONObject libCache = new JSONObject(), libCfg = new JSONObject();
+    private java.util.List<Library.Meta> lib = new java.util.ArrayList<>();
+    private long libAt = 0;
     private String loadedPath = null;
     private int loadedCtx = 0;
     private android.content.SharedPreferences prefs;
@@ -73,7 +77,8 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         prefs = getSharedPreferences("gemma", MODE_PRIVATE);
         migrateOldModel();
-        modelFile = fileFor(prefs.getString("active", MODELS[0][0]));
+        try { libCache = new JSONObject(prefs.getString("libcache", "{}")); libCfg = new JSONObject(prefs.getString("libcfg", "{}")); } catch (Exception ignored) { }
+        modelFile = new File(activePath());
         wake = ((PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "gemma:work");
         web = new WebView(this);
         WebSettings s = web.getSettings();
@@ -159,12 +164,13 @@ public class MainActivity extends Activity {
                 }
             }
         }
-        modelFile = fileFor(activeId());
+        libAt = 0;
+        modelFile = new File(activePath());
     }
     private static boolean isTurbo(String id) { return id.startsWith("turbo"); }
     private static String ext(String id) { return isTurbo(id) ? ".litertlm" : ".gguf"; }
     private File fileFor(String id) {
-        String n = "model_" + id + ext(id);
+        String n = id.contains(".") ? id : "model_" + id + ext(id);
         if (allFiles()) { File p = new File(pubDir(), n); if (p.exists()) return p; }
         File in = new File(getFilesDir(), n);
         if (in.exists()) return in;
@@ -172,7 +178,7 @@ public class MainActivity extends Activity {
         if (ex.exists()) return ex;
         return new File(storeDir(), n);
     }
-    private File partFor(String id) { return new File(storeDir(), "model_" + id + ext(id) + ".dl"); }
+    private File partFor(String id) { return new File(storeDir(), (id.contains(".") ? id : "model_" + id + ext(id)) + ".dl"); }
     private static String fam(String id) { return id.startsWith("e2b") || id.endsWith("e2b") ? "e2b" : "e4b"; }
     private static boolean isGemma(String id) { return id.startsWith("e4b") || id.startsWith("e2b") || id.equals("custom"); }
     static String fmt(String id) { return isGemma(id) || isTurbo(id) ? "gemma" : "chatml"; }
@@ -180,6 +186,12 @@ public class MainActivity extends Activity {
     private static String mtpUrl(String mtp) { return mtp.endsWith("e2b") ? MTP_E2B : MTP_E4B; }
     /** vision encoder: the 8-bit one, or an older BF16 one that is already on the phone (never re-download) */
     private File visionFile() {
+        String p = modelFile.getAbsolutePath();
+        String chosen = cfgFor(p).optString("mm", "auto");
+        if (chosen.equals("none")) return new File("/nonexistent");
+        if (!chosen.equals("auto") && new File(chosen).exists()) return new File(chosen);
+        Library.Meta m = metaOf(p);
+        if (m != null) { Library.Meta v = Library.pair(m, lib(false), "mmproj"); if (v != null) return new File(v.path); }
         if (mmFor(activeId()).isEmpty()) return new File("/nonexistent");
         File q8 = fileFor(mmFor(activeId()));
         if (q8.exists()) return q8;
@@ -220,11 +232,11 @@ public class MainActivity extends Activity {
         return t > 0 ? t : perfCores();
     }
 
-    private boolean mtpWanted() { return isGemma(activeId()) && prefs.getBoolean("mtp", true) && fileFor(mtpFor(activeId())).exists(); }
+    private boolean mtpWanted() { return prefs.getBoolean("mtp", true) && mtpFile().exists(); }
 
     private synchronized void ensureLoaded(int nCtx) throws Exception {
         String path = modelFile.getAbsolutePath();
-        if (isTurbo(activeId())) {
+        if (turboActive()) {
             if (TurboEngine.isLoaded() && path.equals(loadedPath)) return;
             if (!modelFile.exists()) throw new Exception("אין מודל");
             Llama.unload();
@@ -250,7 +262,7 @@ public class MainActivity extends Activity {
         if (wantMtp) {
             mtpTried = true;
             prefs.edit().putBoolean("mtp_guard", true).commit();
-            String me = Llama.loadMtp(fileFor(mtpFor(activeId())).getAbsolutePath());
+            String me = Llama.loadMtp(mtpFile().getAbsolutePath());
             prefs.edit().putBoolean("mtp_guard", false).commit();
             mtpNote = me == null || me.isEmpty() ? "" : me;
         }
@@ -350,7 +362,7 @@ public class MainActivity extends Activity {
                     long[] st = status(dm, dlId);
                     int s = (int) st[0];
                     if (s == android.app.DownloadManager.STATUS_SUCCESSFUL) {
-                        File part = partFor(id), target = new File(part.getParentFile(), "model_" + id + ext(id));
+                        File part = partFor(id), target = new File(part.getParentFile(), id.contains(".") ? id : "model_" + id + ext(id));
                         if (target.exists()) target.delete();
                         if (!part.renameTo(target)) throw new Exception("שמירת הקובץ נכשלה");
                         prefs.edit().remove("dl_" + id).apply();
@@ -375,6 +387,8 @@ public class MainActivity extends Activity {
                     prefs.edit().remove("dl_set").remove("dl_main").apply();
                     if (!main.isEmpty()) setActive(main);
                     dlRunning = false;
+                    libAt = 0;
+                    if (!modelFile.exists()) { modelFile = new File(activePath()); }
                     js("onDownloaded");
                     return;
                 }
@@ -479,26 +493,65 @@ public class MainActivity extends Activity {
     }
 
     private String activeId() { return prefs.getString("active", MODELS[0][0]); }
+
+    // ---------- model library (path based) ----------
+    private synchronized java.util.List<Library.Meta> lib(boolean force) {
+        if (force || lib.isEmpty() || System.currentTimeMillis() - libAt > 15000) {
+            lib = Library.scan(this, libCache);
+            libAt = System.currentTimeMillis();
+            prefs.edit().putString("libcache", libCache.toString()).apply();
+        }
+        return lib;
+    }
+    private Library.Meta metaOf(String path) { for (Library.Meta m : lib(false)) if (m.path.equals(path)) return m; return null; }
+    private String activePath() {
+        String p = prefs.getString("activePath", "");
+        if (!p.isEmpty() && new File(p).exists()) return p;
+        File legacy = fileFor(prefs.getString("active", MODELS[0][0]));
+        if (legacy.exists()) return legacy.getAbsolutePath();
+        for (Library.Meta m : lib(false)) if (m.kind.equals("llm") || m.kind.equals("litert")) return m.path;
+        return p;
+    }
+    private JSONObject cfgFor(String path) {
+        JSONObject c = libCfg.optJSONObject(path);
+        if (c == null) { c = new JSONObject(); try { libCfg.put(path, c); } catch (Exception ignored) { } }
+        return c;
+    }
+    private void saveCfg() { prefs.edit().putString("libcfg", libCfg.toString()).apply(); }
+    private static boolean isLitert(File f) { return f.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".litertlm"); }
+    private boolean turboActive() { return isLitert(modelFile); }
+    private boolean gemmaActive() { Library.Meta m = metaOf(modelFile.getAbsolutePath()); return m != null ? m.arch.startsWith("gemma") : isGemma(activeId()); }
+    private File mtpFile() {
+        Library.Meta m = metaOf(modelFile.getAbsolutePath());
+        if (m == null || !m.arch.startsWith("gemma")) return new File("/nonexistent");
+        Library.Meta t = Library.pair(m, lib(false), "mtp");
+        return t == null ? new File("/nonexistent") : new File(t.path);
+    }
     private String visionId() { return mmFor(activeId()); }
-    private static boolean isAux(String id) { return id.startsWith("mm") || id.startsWith("mtp"); }
+    private static boolean isAux(String id) { return id.startsWith("mm") || id.startsWith("mtp") || id.contains("."); }
     private static void boost() { try { android.os.Process.setThreadPriority(-8); } catch (Exception ignored) { } }
     private String visionUrl() { return mmUrl(mmFor(activeId())); }
 
     private void ensureVision() throws Exception {
         int tok = prefs.getInt("imgTokens", 140);
-        if (Llama.hasVision() && visionTokensLoaded == tok) return;
+        if (Llama.hasVision() && visionTokensLoaded == tok && visionPathLoaded.equals(visionFile().getAbsolutePath())) return;
         File f = visionFile();
         if (!f.exists()) throw new Exception("NEED_VISION");
         js("onStatus", "טוען רכיב ראייה...");
         String err = Llama.loadVision(f.getAbsolutePath(), tok);
         if (err != null && !err.isEmpty()) throw new Exception(err);
         visionTokensLoaded = tok;
+        visionPathLoaded = f.getAbsolutePath();
     }
 
     private void setActive(String id) {
         if (isAux(id)) return;
-        prefs.edit().putString("active", id).apply();
+        prefs.edit().putString("active", id).putString("activePath", fileFor(id).getAbsolutePath()).apply();
         modelFile = fileFor(id);
+    }
+    private void setActivePath(String path) {
+        prefs.edit().putString("activePath", path).apply();
+        modelFile = new File(path);
     }
 
     // ---------- web tools ----------
@@ -601,7 +654,7 @@ public class MainActivity extends Activity {
             ensureLoaded(nCtx);
             JSONArray imgIds = new JSONArray(imgJson == null || imgJson.isEmpty() ? "[]" : imgJson);
             byte[][] imgs = null;
-            if (imgIds.length() > 0 && !isTurbo(activeId())) {
+            if (imgIds.length() > 0 && !turboActive()) {
                 ensureVision();
                 imgs = new byte[imgIds.length()][];
                 for (int k = 0; k < imgs.length; k++) {
@@ -688,7 +741,7 @@ public class MainActivity extends Activity {
         JSONObject mj = new JSONObject(msgsJson);
         JSONArray arr = mj.getJSONArray("msgs");
         String[] roles = new String[arr.length()], texts = new String[arr.length()];
-        for (int i = 0; i < arr.length(); i++) { roles[i] = arr.getJSONObject(i).getString("role"); texts[i] = arr.getJSONObject(i).getString("text"); }
+        for (int i = 0; i < arr.length(); i++) { roles[i] = arr.getJSONObject(i).getString("role"); texts[i] = arr.getJSONObject(i).getString("text").replace("<__media__>\n", ""); }
         JSONArray imgIds = new JSONArray(imgJson == null || imgJson.isEmpty() ? "[]" : imgJson);
         byte[] img = imgIds.length() > 0 ? images.get(imgIds.getString(0)) : null;
         JSONArray sj = new JSONArray(stopsJson == null || stopsJson.isEmpty() ? "[]" : stopsJson);
@@ -738,12 +791,27 @@ public class MainActivity extends Activity {
         keepAwake(true);
         try {
             ensureLoaded(nCtx);
-            if (isTurbo(activeId())) { runTurbo(msgsJson, imgJson, stopsJson, temp); return; }
+            if (turboActive()) { runTurbo(msgsJson, imgJson, stopsJson, temp); return; }
+            // render with the model's own chat template (works for any GGUF); fall back to the JS-built prompt
+            try {
+                JSONObject mj = new JSONObject(msgsJson);
+                JSONArray arr = mj.getJSONArray("msgs");
+                byte[][] roles = new byte[arr.length() + 1][], contents = new byte[arr.length() + 1][];
+                roles[0] = "system".getBytes(StandardCharsets.UTF_8);
+                contents[0] = mj.getString("system").getBytes(StandardCharsets.UTF_8);
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject m = arr.getJSONObject(i);
+                    roles[i + 1] = ("model".equals(m.getString("role")) ? "assistant" : "user").getBytes(StandardCharsets.UTF_8);
+                    contents[i + 1] = m.getString("text").getBytes(StandardCharsets.UTF_8);
+                }
+                byte[] r = Llama.applyTemplate(roles, contents, mj.optBoolean("think", false));
+                if (r != null && r.length > 0) prompt = new String(r, StandardCharsets.UTF_8);
+            } catch (Exception ignored) { }
             boolean guard = Llama.hasMtp();
             if (guard) prefs.edit().putBoolean("mtp_guard", true).commit();
             JSONArray imgIds = new JSONArray(imgJson == null || imgJson.isEmpty() ? "[]" : imgJson);
             byte[][] imgs = null;
-            if (imgIds.length() > 0 && !isTurbo(activeId())) {
+            if (imgIds.length() > 0 && !turboActive()) {
                 ensureVision();
                 imgs = new byte[imgIds.length()][];
                 for (int k = 0; k < imgs.length; k++) {
@@ -806,7 +874,7 @@ public class MainActivity extends Activity {
             stats.put("drafted", Integer.parseInt(st[5]));
             stats.put("accepted", Integer.parseInt(st[6]));
             stats.put("stop", hit[0] == null || hit[0].equals("<turn|>") || hit[0].startsWith("<|") ? "" : hit[0]);
-            stats.put("model", activeId());
+            stats.put("model", modelFile.getAbsolutePath());
             busy = false;
             js("onRaw", out.toString(), stats.toString());
         } catch (Throwable e) {
@@ -835,7 +903,7 @@ public class MainActivity extends Activity {
         boost();
         keepAwake(true);
         try {
-            if (isTurbo(activeId())) throw new Exception("במנוע טורבו המהירות מוצגת למעלה בזמן הכתיבה");
+            if (turboActive()) throw new Exception("במנוע טורבו המהירות מוצגת למעלה בזמן הכתיבה");
             ensureLoaded(nCtx);
             int cores = Runtime.getRuntime().availableProcessors();
             String shortP = "<|turn>user\nWrite a long story about a fox in a forest.<turn|>\n<|turn>model\n";
@@ -876,7 +944,9 @@ public class MainActivity extends Activity {
                 JSONObject o = new JSONObject();
                 String active = prefs.getString("active", MODELS[0][0]);
                 o.put("active", active);
+                if (!modelFile.exists()) modelFile = new File(activePath());
                 o.put("hasModel", modelFile.exists() && modelFile.length() > 50_000_000L);
+                o.put("activePath", modelFile.getAbsolutePath());
                 o.put("fmt", MainActivity.fmt(active));
                 o.put("storage", allFiles());
                 o.put("loaded", Llama.isLoaded() && modelFile.getAbsolutePath().equals(loadedPath));
@@ -891,6 +961,107 @@ public class MainActivity extends Activity {
                 o.put("models", ms);
                 return o.toString();
             } catch (Exception e) { return "{}"; }
+        }
+
+        // ---------- library API ----------
+        @JavascriptInterface
+        public String library(boolean rescan) {
+            try {
+                java.util.List<Library.Meta> all = lib(rescan);
+                JSONObject o = new JSONObject();
+                JSONArray ms = new JSONArray(), ex = new JSONArray();
+                String act = modelFile.getAbsolutePath();
+                for (Library.Meta m : all) {
+                    JSONObject j = Library.toJson(m);
+                    if (m.kind.equals("llm") || m.kind.equals("litert")) {
+                        JSONObject c = cfgFor(m.path);
+                        j.put("cfg", c);
+                        Library.Meta v = m.kind.equals("litert") ? null : Library.pair(m, all, "mmproj");
+                        String chosen = c.optString("mm", "auto");
+                        String vis = chosen.equals("none") ? "" : !chosen.equals("auto") && new File(chosen).exists() ? chosen : v != null ? v.path : "";
+                        j.put("vision", m.kind.equals("litert") || !vis.isEmpty());
+                        j.put("visionFile", vis);
+                        Library.Meta t = m.arch.startsWith("gemma") ? Library.pair(m, all, "mtp") : null;
+                        j.put("mtp", t != null ? t.path : "");
+                        j.put("active", m.path.equals(act));
+                        j.put("loaded", m.path.equals(loadedPath) && (Llama.isLoaded() || TurboEngine.isLoaded()));
+                        ms.put(j);
+                    } else ex.put(j);
+                }
+                o.put("models", ms); o.put("extras", ex);
+                o.put("storage", allFiles());
+                o.put("activePath", act);
+                o.put("dl", dlRunning);
+                return o.toString();
+            } catch (Exception e) { return "{\"models\":[],\"extras\":[]}"; }
+        }
+
+        @JavascriptInterface
+        public boolean useModel(String path) {
+            if (busy || !new File(path).exists()) return false;
+            setActivePath(path);
+            return true;
+        }
+
+        @JavascriptInterface
+        public void setModelCfg(String path, String json) {
+            try {
+                JSONObject n = new JSONObject(json), c = cfgFor(path);
+                java.util.Iterator<String> it = n.keys();
+                while (it.hasNext()) { String k = it.next(); c.put(k, n.get(k)); }
+                saveCfg();
+                if (path.equals(loadedPath) && n.has("mm")) visionTokensLoaded = -1;   // reload vision on next use
+            } catch (Exception ignored) { }
+        }
+
+        @JavascriptInterface
+        public void deleteFile(String path) {
+            if (busy) return;
+            if (path.equals(loadedPath)) { Llama.unload(); TurboEngine.close(); loadedPath = null; }
+            new File(path).delete();
+            libAt = 0;
+        }
+
+        /** speed test of one model: loads it and generates a short answer */
+        @JavascriptInterface
+        public void measure(String path, int nCtx) {
+            if (busy) return;
+            busy = true;
+            new Thread(() -> {
+                boost(); keepAwake(true);
+                String prev = modelFile.getAbsolutePath();
+                try {
+                    setActivePath(path);
+                    if (turboActive()) throw new Exception("מנוע טורבו נמדד בזמן כתיבה");
+                    ensureLoaded(nCtx);
+                    String r = benchOnce("<|im_start|>user\nWrite a short story about a fox.<|im_end|>\n<|im_start|>assistant\n", 48, 0);
+                    Llama.resetCache();
+                    if (r == null || r.startsWith("ERR:")) throw new Exception(r);
+                    double t = tps(r);
+                    cfgFor(path).put("tps", Math.round(t * 10) / 10.0);
+                    saveCfg();
+                    js("onMeasured", path, t);
+                } catch (Throwable e) {
+                    js("onMeasured", path, -1);
+                } finally {
+                    setActivePath(prev);
+                    busy = false; keepAwake(false);
+                }
+            }).start();
+        }
+
+        /** download any file (catalog) straight into the models folder */
+        @JavascriptInterface
+        public void downloadFiles(String json) {
+            if (dlRunning) return;
+            try {
+                JSONArray a = new JSONArray(json);
+                String[] names = new String[a.length()], urls = new String[a.length()];
+                for (int i = 0; i < a.length(); i++) { names[i] = a.getJSONObject(i).getString("file"); urls[i] = a.getJSONObject(i).getString("url"); }
+                dlRunning = true;
+                keepAwake(true);
+                new Thread(() -> downloadSet(names, urls)).start();
+            } catch (Exception e) { js("onError", e.getMessage()); }
         }
 
         private JSONObject modelJson(String id, String name, String url, String gb) throws Exception {
@@ -989,7 +1160,9 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void select(String id) {
-            if (busy || !fileFor(id).exists()) return;
+            if (busy) return;
+            if (new File(id).exists()) { setActivePath(id); return; }
+            if (!fileFor(id).exists()) return;
             setActive(id);
         }
 
@@ -1058,7 +1231,7 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public boolean visionReady() { return isTurbo(activeId()) || visionFile().exists(); }
+        public boolean visionReady() { return turboActive() || visionFile().exists(); }
 
         @JavascriptInterface
         public void copy(String text) {
@@ -1080,14 +1253,14 @@ public class MainActivity extends Activity {
             try {
                 JSONObject o = new JSONObject();
                 String a = activeId();
-                o.put("turbo", isTurbo(a));
+                o.put("turbo", turboActive());
                 o.put("backend", TurboEngine.backend());
                 o.put("mtp", Llama.hasMtp());
-                o.put("mtpFile", fileFor(mtpFor(a)).exists());
+                o.put("mtpFile", mtpFile().exists());
                 o.put("mtpOn", prefs.getBoolean("mtp", true));
                 o.put("mtpN", prefs.getInt("mtpN", 3));
                 o.put("note", mtpNote);
-                o.put("vision", isTurbo(a) || visionFile().exists());
+                o.put("vision", turboActive() || visionFile().exists());
                 o.put("dl", dlRunning);
                 return o.toString();
             } catch (Exception e) { return "{}"; }
@@ -1104,7 +1277,7 @@ public class MainActivity extends Activity {
         public boolean downloadExtras() {
             if (dlRunning) return false;
             String a = activeId();
-            if (isTurbo(a)) return false;
+            if (turboActive() || !isGemma(a) || !modelFile.equals(fileFor(a))) return false;
             java.util.ArrayList<String> ids = new java.util.ArrayList<>(), urls = new java.util.ArrayList<>();
             if (isGemma(a) && !a.equals("custom") && !fileFor(mtpFor(a)).exists()) { ids.add(mtpFor(a)); urls.add(mtpUrl(mtpFor(a))); }
             if (!mmFor(a).isEmpty() && !visionFile().exists()) { ids.add(mmFor(a)); urls.add(mmUrl(mmFor(a))); }

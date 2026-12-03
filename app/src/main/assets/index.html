@@ -99,6 +99,10 @@ button{font:inherit;color:inherit;cursor:pointer}
 .tag{font-size:11px;border-radius:10px;padding:1px 8px;border:1px solid var(--bd);color:var(--mu)}
 .tag.g{color:#aff5b4;border-color:#2f6b3b}.tag.v{color:#d2c4ff;border-color:#5a46b0}.tag.o{color:#ffc9b3;border-color:#8a4a33}
 .comp{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.role{border:1px solid var(--bd);background:none;border-radius:14px;padding:3px 9px;font-size:12.5px;color:var(--mu)}
+.role.on{background:linear-gradient(135deg,#e0557a33,#7c5cff33);border-color:#e0557a99;color:var(--tx)}
+.mcard select{width:100%;background:var(--pn);color:var(--tx);border:1px solid var(--bd);border-radius:8px;padding:6px;font-size:12.5px;margin-top:6px}
+.spd{font-family:var(--mono);font-size:12px;color:#aff5b4}
 .welcome .logo{width:52px;height:52px;font-size:26px;border-radius:15px;margin-bottom:10px;box-shadow:0 8px 30px #e0557a55}
 .welcome h2{color:var(--tx);margin:4px 0 6px;font-size:19px}
 /* files */
@@ -206,16 +210,25 @@ button{font:inherit;color:inherit;cursor:pointer}
 </div></div>
 
 <div id="msheet" class="sheet hidden"><div class="box">
-  <b>מנועים ומודלים</b>
-  <div class="meta" style="text-align:right;margin-top:4px">מערכת מרובת מודלים: מודל ראשי + מנחש MTP (מאיץ כתיבה) + רכיב ראייה. הכול רץ על הטלפון.</div>
-  <label><input type="checkbox" id="autoon"> 🤖 מצב אוטומטי — בוחר לבד את המודל המהיר ביותר לכל הודעה (מומלץ)</label>
-  <button class="wide pri" id="packdl">⚡ הורד את חבילת המהירות (Flash + Fast + Smart, ‎~2.4GB)</button>
-  <button class="wide hidden" id="stor">📁 שמור מודלים גם אחרי מחיקת האפליקציה</button>
+  <div style="display:flex;align-items:center;gap:8px"><b style="flex:1">ספריית מודלים</b><button class="sm" id="rescan">🔄 סרוק</button><button class="sm" id="mclose">✕</button></div>
+  <div class="meta" style="text-align:right;margin-top:4px">הורד קבצי GGUF בדפדפן לתיקיית Download — האפליקציה מוצאת אותם לבד. לכל מודל בוחרים תפקיד, והמערכת משלבת ביניהם לפי המהירות שתבחר.</div>
+  <button class="wide hidden" id="stor">📁 אשר גישה לקבצים (כדי למצוא מודלים שהורדת ולשמור אותם גם אחרי התקנה מחדש)</button>
+  <div class="mcard">
+    <label style="margin:0">מהירות ⟷ איכות: <b id="spv"></b></label>
+    <input type="range" id="spd" min="0" max="100" step="5" style="width:100%">
+    <div class="meta" style="display:flex;justify-content:space-between"><span>איכות מקסימלית</span><span>מהירות מקסימלית</span></div>
+    <label><input type="checkbox" id="quick"> ⚡ תשובה מהירה תמיד בשיחה רגילה</label>
+    <label><input type="checkbox" id="thinkon"> 🔍 לאפשר חשיבה עמוקה בשאלות קשות (איטי יותר)</label>
+    <label><input type="checkbox" id="autoon"> 🤖 בחירה אוטומטית של מודל לכל הודעה</label>
+  </div>
+  <div style="margin-top:14px;font-weight:600">המודלים שלך</div>
   <div id="mlist"></div>
-  <label><input type="checkbox" id="mtpon"> האצת MTP (ניחוש מראש רשמי של Google)</label>
+  <div id="xlist" class="meta" style="text-align:right;margin-top:6px"></div>
+  <div style="margin-top:16px;font-weight:600">קטלוג מומלץ (גיבוי להורדה)</div>
+  <div id="catlist"></div>
+  <label style="margin-top:14px"><input type="checkbox" id="mtpon"> האצת MTP למודלי Gemma</label>
   <label>מספר ניחושים בכל צעד: <span id="mtpv"></span></label><input type="range" id="mtpn" min="1" max="6" step="1">
   <div id="mnote" class="meta"></div>
-  <button class="wide" id="mclose">סגור</button>
 </div></div>
 
 <div id="set" class="sheet hidden"><div class="box">
@@ -240,8 +253,9 @@ button{font:inherit;color:inherit;cursor:pointer}
   <h2>Gemma Code</h2>
   <p>מערכת מרובת מודלים: כמה מודלים קטנים ומהירים שעובדים ביחד — האפליקציה בוחרת לבד את המהיר ביותר לכל הודעה. הכול רץ על הטלפון.</p>
   <p id="ram"></p>
-  <button class="wide pri" id="dlpack">⚡ התחל — הורד את חבילת המהירות (‎~2.4GB)</button>
-  <div class="meta" style="text-align:right">Flash 230M (הכי מהיר) + Qwen3.5 0.8B ללא צנזורה עם ראייה + Qwen3.5 2B ללא צנזורה לקוד ומשחקים. האפליקציה בוחרת לבד מה להפעיל.</div>
+  <button class="wide pri" id="dlpack">📚 פתח את ספריית המודלים</button>
+  <div class="meta" style="text-align:right">בחר מהקטלוג והורד בדפדפן או באפליקציה. כל קובץ GGUF שתוריד לתיקיית Download יימצא אוטומטית.</div>
+  <button class="wide" id="scan2">🔄 כבר הורדתי — סרוק</button>
   <button class="wide" id="stor2">📁 אשר שמירה קבועה (נשאר גם אחרי מחיקת האפליקציה)</button>
   <details style="margin-top:12px"><summary style="color:var(--mu)">בחירה ידנית של מודל</summary>
   <div id="opts"></div>
@@ -267,7 +281,7 @@ const toast=t=>{$('stat').textContent=t};
 
 // ================= persistent state =================
 let bkT=null;
-let cfg={ctx:6144,temp:0.5,max:3072,draft:10,web:true,auto:true};
+let cfg={ctx:6144,temp:0.5,max:3072,draft:10,web:true,auto:true,speed:40,quick:true,think:false};
 let P={},cur=null;
 try{cfg=Object.assign(cfg,JSON.parse(localStorage.getItem('gc_cfg')||'{}'))}catch(e){}
 try{P=JSON.parse(localStorage.getItem('gc_projects')||'{}');cur=localStorage.getItem('gc_cur')}catch(e){}
@@ -353,7 +367,7 @@ const FMT={
   gemma:{head:s=>'<|turn>system\n'+s+'<turn|>\n',u:t=>'<|turn>user\n'+t+'<turn|>\n',a:t=>'<|turn>model\n'+t+'<turn|>\n',gen:'<|turn>model\n'},
   chatml:{head:s=>'<|im_start|>system\n'+s+'<|im_end|>\n',u:t=>'<|im_start|>user\n'+t+'<|im_end|>\n',a:t=>'<|im_start|>assistant\n'+NOTHINK()+t+'<|im_end|>\n',gen:'<|im_start|>assistant\n'}};
 // Qwen3.5 thinks by default: an empty think block switches it off (much faster answers)
-function NOTHINK(){return curModel.startsWith('qwen')?'<think>\n\n</think>\n\n':''}
+function NOTHINK(){return /qwen/.test(curModel)&&!(task&&task.think)?'<think>\n\n</think>\n\n':''}
 let curModel='';
 function F(){return FMT[curFmt]||FMT.gemma}
 let curFmt='gemma';
@@ -367,10 +381,10 @@ function buildMsgs(h,taskStart){
   // structured version of buildPrompt for the turbo (LiteRT-LM) engine
   const budget=Math.max(4000,((cfg.ctx|0)-(cfg.max|0)-300)*3);
   const out=h.map((m,gi)=>m.role==='assistant'?{role:'model',text:gi>=taskStart?m.raw:compact(m.raw)}:
-    m.role==='tool'?{role:'user',text:'<result>\n'+m.text+'\n</result>'}:{role:'user',text:m.text+(gi===taskStart&&task&&task.mode==='agent'?m.snap:'')});
+    m.role==='tool'?{role:'user',text:'<result>\n'+m.text+'\n</result>'}:{role:'user',text:(m.nimg&&gi===taskStart?'<__media__>\n'.repeat(m.nimg):'')+m.text+(gi===taskStart&&task&&task.mode==='agent'?m.snap:'')});
   let start=0,total=out.reduce((a,b)=>a+b.text.length,0);
   while(total>budget&&start<taskStart){total-=out[start].text.length;start++;while(start<taskStart&&h[start].role!=='user'){total-=out[start].text.length;start++}}
-  return JSON.stringify({system:task&&task.mode==='chat'?SYS_CHAT:SYS,msgs:out.slice(start)});
+  return JSON.stringify({system:task&&task.mode==='chat'?SYS_CHAT:SYS,msgs:out.slice(start),think:!!(task&&task.think)});
 }
 function buildPrompt(h,taskStart){
   // keep the prompt prefix stable between turns (KV-cache reuse): older history is compacted
@@ -384,6 +398,44 @@ function buildPrompt(h,taskStart){
   return head+parts.slice(start).join('')+F().gen+NOTHINK();
 }
 
+// ================= model library =================
+const HFR='https://huggingface.co/';
+const CATALOG=[
+ {name:'⚡ LFM2.5 230M',desc:'הכי מהיר שיש (מאות טוקנים בשנייה בטלפון חזק). חלש, בעיקר אנגלית.',roles:['fast'],unc:false,
+  files:[{file:'LFM2.5-230M-Q4_0.gguf',url:HFR+'unsloth/LFM2.5-230M-GGUF/resolve/main/LFM2.5-230M-Q4_0.gguf',gb:0.15}]},
+ {name:'🚀 Qwen3.5 0.8B ללא צנזורה',desc:'מהיר, מבין עברית, רואה תמונות.',roles:['chat','fast','vision'],unc:true,
+  files:[{file:'Huihui-Qwen3.5-0.8B-abliterated.Q4_K_S.gguf',url:HFR+'mradermacher/Huihui-Qwen3.5-0.8B-abliterated-GGUF/resolve/main/Huihui-Qwen3.5-0.8B-abliterated.Q4_K_S.gguf',gb:0.5},
+         {file:'Huihui-Qwen3.5-0.8B-abliterated.mmproj-Q8_0.gguf',url:HFR+'mradermacher/Huihui-Qwen3.5-0.8B-abliterated-GGUF/resolve/main/Huihui-Qwen3.5-0.8B-abliterated.mmproj-Q8_0.gguf',gb:0.12}]},
+ {name:'🧠 Qwen3.5 2B ללא צנזורה',desc:'איזון טוב: קוד, משחקים ושיחה. רואה תמונות.',roles:['chat','code','vision'],unc:true,
+  files:[{file:'Huihui-Qwen3.5-2B-abliterated.Q4_K_S.gguf',url:HFR+'mradermacher/Huihui-Qwen3.5-2B-abliterated-GGUF/resolve/main/Huihui-Qwen3.5-2B-abliterated.Q4_K_S.gguf',gb:1.21},
+         {file:'Huihui-Qwen3.5-2B-abliterated.mmproj-Q8_0.gguf',url:HFR+'mradermacher/Huihui-Qwen3.5-2B-abliterated-GGUF/resolve/main/Huihui-Qwen3.5-2B-abliterated.mmproj-Q8_0.gguf',gb:0.37}]},
+ {name:'💡 LFM2.5 2.6B',desc:'הכי הרבה אינטליגנציה ביחס למהירות לפי Artificial Analysis (2026).',roles:['chat','code','think'],unc:false,
+  files:[{file:'LFM2.5-2.6B-Q4_0.gguf',url:HFR+'LiquidAI/LFM2.5-2.6B-GGUF/resolve/main/LFM2.5-2.6B-Q4_0.gguf',gb:1.59}]},
+ {name:'🎯 Qwen3.5 4B ללא צנזורה',desc:'חכם יותר לקוד וחשיבה, איטי יותר. רואה תמונות.',roles:['code','think','vision'],unc:true,
+  files:[{file:'Huihui-Qwen3.5-4B-abliterated.Q4_K_S.gguf',url:HFR+'mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF/resolve/main/Huihui-Qwen3.5-4B-abliterated.Q4_K_S.gguf',gb:2.56},
+         {file:'Huihui-Qwen3.5-4B-abliterated.mmproj-Q8_0.gguf',url:HFR+'mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF/resolve/main/Huihui-Qwen3.5-4B-abliterated.mmproj-Q8_0.gguf',gb:0.37}]},
+ {name:'🐉 LFM2.5 8B-A1B (MoE)',desc:'8B פרמטרים אבל רק ~1B פעילים לכל מילה: איכות של מודל גדול במהירות של קטן. צריך ~5GB זיכרון.',roles:['think','code','chat'],unc:false,moe:true,
+  files:[{file:'LFM2.5-8B-A1B-Q4_0.gguf',url:HFR+'LiquidAI/LFM2.5-8B-A1B-GGUF/resolve/main/LFM2.5-8B-A1B-Q4_0.gguf',gb:4.84}]},
+ {name:'💎 Gemma 4 E4B ללא צנזורה',desc:'הכי איכותי, איטי. עם ראייה + מנחש MTP.',roles:['think','vision'],unc:true,
+  files:[{file:'gemma-4-E4B-it-abliterated-q4_0.gguf',url:HFR+'BernTheCreator/Gemma-4-E4B-it-abliterated/resolve/main/Gemma-4-E4B-it-abliterated-q4_0.gguf',gb:5.19},
+         {file:'mmproj-gemma-4-E4B-it-Q8_0.gguf',url:HFR+'ggml-org/gemma-4-E4B-it-GGUF/resolve/main/mmproj-gemma-4-E4B-it-Q8_0.gguf',gb:0.56},
+         {file:'mtp-gemma-4-E4B-it-Q4_0.gguf',url:HFR+'ggml-org/gemma-4-E4B-it-GGUF/resolve/main/mtp-gemma-4-E4B-it-Q4_0.gguf',gb:0.06}]},
+ {name:'🎮 טורבו GPU · Gemma 4 E2B',desc:'מנוע Google על המעבד הגרפי + MTP. מהיר מאוד בטלפונים עם GPU טוב. רשמי (עם צנזורה).',roles:['fast','chat','vision'],unc:false,
+  files:[{file:'gemma-4-E2B-it-gpu.litertlm',url:HFR+'litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it-gpu.litertlm',gb:2.34}]},
+];
+const ROLES=[['chat','💬 שיחה'],['fast','⚡ מהיר'],['code','🧠 קוד'],['vision','👁 ראייה'],['think','🔍 חשיבה']];
+let LIB={models:[],extras:[]};
+function loadLib(rescan){try{LIB=JSON.parse(A.library(!!rescan))}catch(e){LIB={models:[],extras:[]}}return LIB}
+function catOf(file){return CATALOG.find(c=>c.files[0].file===file)}
+function defaultRoles(m){const c=catOf(m.file);if(c)return c.roles.filter(r=>r!=='vision'||m.vision);
+  const r=m.gb<0.3?['fast']:m.gb<0.9?['chat','fast']:m.gb<2.2?['chat','code']:['code','think','chat'];if(m.vision)r.push('vision');return r}
+function rolesOf(m){return (m.cfg&&m.cfg.roles)||defaultRoles(m)}
+function isMoe(m){return /A\d(\.\d)?B|moe/i.test(m.file+' '+m.name)}
+function speedK(){const ms=LIB.models.filter(m=>m.cfg&&m.cfg.tps>0&&m.kind==='llm');if(!ms.length)return 20;
+  const v=ms.map(m=>m.cfg.tps*(isMoe(m)?m.gb/5:m.gb)).sort((a,b)=>a-b);return v[v.length>>1]}
+function estTps(m){if(m.cfg&&m.cfg.tps>0)return m.cfg.tps;if(m.kind==='litert')return 40;return speedK()/Math.max(0.1,isMoe(m)?m.gb/5:m.gb)}
+function shortName(m){if(!m)return '';const c=catOf(m.file);return (c?c.name.replace(/^\S+\s/,''):(m.name||m.file)).slice(0,26)}
+
 // ================= auto router: picks the fastest model that can do the job =================
 const AGENT_RE=/(תבנה|בנה |לבנות|תכין|תצור|ליצור|צור |תכתוב קוד|קוד|משחק|אפליקצי|אתר|דף נחיתה|html|css|javascript|python|תקן|באג|תוסיף|הוסף|תשנה|שנה את|עדכן|תשפר|שפר את|build|make a|create|code|app|game|website|fix|bug|refactor)/i;
 const HEB=/[\u0590-\u05FF]/;
@@ -392,13 +444,34 @@ const ORDER={agent:['qwen2b','e4b_q40','e2b_q4km','e4b_q4km','qwen08','turbo_e2b
   chatEn:['flash_lfm','qwen08','qwen2b','turbo_e2b','e2b_q4km','e4b_q40','e4b_q4km','turbo_e4b','custom'],
   vision:['qwen08','qwen2b','turbo_e2b','e2b_q4km','e4b_q40','e4b_q4km','turbo_e4b']};
 function route(text,nimg){
-  const x=st();const have=x.models.filter(m=>m.have);const pr=proj();
+  const pr=proj();loadLib(false);
   const agent=AGENT_RE.test(text)||(Object.keys(pr.files).length>0&&text.length<220&&/(זה|אותו|שנה|צבע|כפתור|מסך|רקע|גודל|מהיר|איטי|שלב|ניקוד|טקסט|עיצוב|לחצן|עובד|לא עובד|it|this|color|button|screen|level|score|faster|slower)/i.test(text));
   const mode=agent?'agent':'chat';
-  if(!cfg.auto)return {id:x.active,mode};
-  let list=nimg?(agent?['qwen2b',...ORDER.vision]:ORDER.vision):agent?ORDER.agent:HEB.test(text)?ORDER.chatHe:ORDER.chatEn;
-  for(const id of list){const m=have.find(h=>h.id===id);if(m&&(!nimg||m.vision))return {id,mode}}
-  return {id:x.active,mode};
+  const deep=/(למה|מדוע|הסבר|תסביר|תכנן|פתור|הוכח|חשב|נתח|השווה|why|explain|prove|solve|analy[sz]e|plan|compare)/i.test(text)||text.length>280;
+  const type=nimg?'vision':agent?'code':deep?'think':'chat';
+  const all=LIB.models;const act=all.find(m=>m.active);
+  if(!cfg.auto||!all.length)return {id:act?act.path:'',mode,type,think:false,why:'ידני'};
+  const roleOk=m=>type==='chat'?(rolesOf(m).includes('chat')||rolesOf(m).includes('fast')):rolesOf(m).includes(type);
+  const visOk=m=>type!=='vision'||m.vision;
+  const lang=m=>!(HEB.test(text)&&/lfm2\.?5-230m/i.test(m.file));   // English-only tiny model never answers Hebrew
+  let prim=all.filter(m=>roleOk(m)&&visOk(m)&&lang(m));
+  // capable = may answer this kind of request (tiny "fast"-only models only do plain chat)
+  const capRoles=type==='chat'?['chat','fast']:['chat','code','think'];
+  let union=all.filter(m=>visOk(m)&&lang(m)&&capRoles.some(r=>rolesOf(m).includes(r)));
+  if(!union.length)union=all.filter(m=>visOk(m)&&lang(m));
+  if(!union.length)union=all;
+  const target=3+(cfg.speed??40);   // tokens/s wanted
+  const largestOk=l=>l.filter(m=>estTps(m)>=target).sort((a,b)=>b.gb-a.gb)[0];
+  const fastest=l=>l.slice().sort((a,b)=>estTps(b)-estTps(a))[0];
+  // 1) the biggest model with the right role that meets the speed target
+  // 2) otherwise the fastest model with that role — unless it is far too slow for the chosen speed,
+  //    then the best capable model that is fast enough (or the fastest capable one)
+  let pick=largestOk(prim);
+  if(!pick&&prim.length){const f=fastest(prim);pick=estTps(f)>=target*0.25?f:(largestOk(union)||fastest(union))}
+  if(!pick)pick=largestOk(union)||fastest(union);
+  let why=type==='vision'?'תמונה':type==='code'?'קוד':type==='think'?'חשיבה':'שיחה';
+  if(cfg.quick&&type==='chat'&&estTps(pick)<15){const f=all.filter(m=>(rolesOf(m).includes('fast')||rolesOf(m).includes('chat'))&&!(HEB.test(text)&&/230m/i.test(m.file))).sort((a,b)=>estTps(b)-estTps(a))[0];if(f){pick=f;why='תשובה מהירה'}}
+  return {id:pick.path,mode,type,think:type==='think'&&!!cfg.think,why};
 }
 const SHORT={flash_lfm:'Flash 230M',qwen08:'Qwen 0.8B',qwen2b:'Qwen 2B',e4b_q40:'Gemma E4B',e2b_q4km:'Gemma E2B',e4b_q4km:'Gemma E4B',turbo_e2b:'Turbo E2B',turbo_e4b:'Turbo E4B',custom:'מותאם'};
 
@@ -407,14 +480,15 @@ let busy=false,task=null,wantStop=false;
 function startTask(text,imgs){
   const pr=proj();
   const r=route(text,imgs.length);
-  if(r.id&&r.id!==st().active)A.select(r.id);
-  curModel=st().active;curFmt=A.promptFormat();
+  if(r.id)A.useModel(r.id);
+  loadLib(false);const am=LIB.models.find(m=>m.path===r.id)||LIB.models.find(m=>m.active);
+  curModel=am?am.file.toLowerCase():'';curFmt=A.promptFormat();
   const snap=snapshot(pr.files);
   pr.hist.push({role:'user',text,snap,nimg:imgs.length,thumbs:imgs.map(i=>i.url)});
   if(imgs.length)pr.ref=imgs[0].url;
   save();
   const um=addUser(text,imgs.map(i=>i.url));
-  task={mode:r.mode,model:curModel,start:pr.hist.length-1,imgIds:imgs.map(i=>i.id),round:0,raw:'',el:null,exec:{},editErr:[],t0:Date.now(),gen:0,tps:0,drafted:0,acc:0,changed:false};
+  task={mode:r.mode,think:r.think,why:r.why,model:shortName(am),start:pr.hist.length-1,imgIds:imgs.map(i=>i.id),round:0,raw:'',el:null,exec:{},editErr:[],t0:Date.now(),gen:0,tps:0,drafted:0,acc:0,changed:false};
   busy=true;wantStop=false;setSend();
   try{A.taskBegin(text.slice(0,60))}catch(e){}
   runRound();
@@ -423,7 +497,7 @@ function runRound(){
   const pr=proj();
   task.raw='';task.exec={};task.el=addAssistant();
   const prompt=buildPrompt(pr.hist,task.start);
-  const th=task.el.querySelector('.think .lt');if(th&&task.round===0)th.textContent=(SHORT[curModel]||curModel)+(task.mode==='agent'?' · סוכן':'')+' · חושב…';
+  const th=task.el.querySelector('.think .lt');if(th&&task.round===0)th.textContent=task.model+' · '+task.why+(task.mode==='agent'?' · סוכן':'')+' · חושב…';
   const imgs=task.round===0?task.imgIds:[];
   A.run(prompt,buildMsgs(pr.hist,task.start),JSON.stringify(imgs),JSON.stringify(task.mode==='agent'?STOPS:[]),cfg.ctx|0,task.mode==='agent'?cfg.max|0:Math.min(cfg.max|0,1536),+cfg.temp,cfg.draft|0);
 }
@@ -442,7 +516,7 @@ window.onPrefill=(d,t)=>{if(!task||!task.el)return;const th=task.el.querySelecto
 window.onStatus=t=>{if(!task||!task.el||!t)return;const x=task.el.querySelector('.think .lt');if(x)x.textContent=t};
 window.onLoadProgress=p=>{if(task&&task.el){const th=task.el.querySelector('.think');if(th){th.querySelector('.lt').textContent='טוען מודל '+p+'%';th.querySelector('.mini div').style.width=p+'%';return}}
   if(!benching&&ovWanted)showOv(true);else toast('טוען מודל '+p+'%');$('ovb').style.width=p+'%';$('ovp').textContent=p+'%'};
-window.onLoaded=th=>{showOv(false);ovWanted=false;updEng();const e=engInfo();toast(e.turbo?'מוכן · '+(e.backend||''):'מוכן · '+th+' ליבות'+(e.mtp?' · MTP':''));setTimeout(extras,1500)};
+window.onLoaded=th=>{showOv(false);ovWanted=false;updEng();setTimeout(autoMeasure,4000);const e=engInfo();toast(e.turbo?'מוכן · '+(e.backend||''):'מוכן · '+th+' ליבות'+(e.mtp?' · MTP':''));setTimeout(extras,1500)};
 window.onRaw=(raw,js)=>{
   if(!task)return;const o=JSON.parse(js||'{}');const pr=proj();raw=stripThink(raw);
   task.raw=raw;renderTask(true);
@@ -477,7 +551,7 @@ function finishTask(note){
   if(t&&t.el){const th=t.el.querySelector('.think');if(th)th.remove();
     const secs=((Date.now()-t.t0)/1000).toFixed(0);
     const meta=document.createElement('div');meta.className='meta';
-    meta.textContent=(note?note+' · ':'')+(SHORT[t.model]||t.model||'')+' · '+(t.engine?t.engine+' · ':'')+(t.tps?t.tps.toFixed(1)+' tok/s · ':'')+t.gen+' tokens · '+secs+'s'+(t.drafted?' · ניחושים '+t.acc+'/'+t.drafted:'')+(t.reused?' · cache '+t.reused:'');
+    meta.textContent=(note?note+' · ':'')+(t.model||'')+' · '+(t.engine?t.engine+' · ':'')+(t.tps?t.tps.toFixed(1)+' tok/s · ':'')+t.gen+' tokens · '+secs+'s'+(t.drafted?' · ניחושים '+t.acc+'/'+t.drafted:'')+(t.reused?' · cache '+t.reused:'');
     t.el.appendChild(meta)}
   updEng();
   if(t&&t.changed){const html=buildPreview(pr.files);
@@ -690,14 +764,15 @@ function refreshSetup(force){const x=st();$('stor2').classList.toggle('hidden',!
 $('dl').onclick=()=>{const x=st();const m=x.models.find(m=>m.id===picked);if(!m)return;
   if(m.have){A.select(m.id);showSetup(false);ovWanted=true;showOv(true);A.preload(cfg.ctx|0);return}
   dlMode(true);$('pt').textContent='מתחיל...';A.download(m.id,m.url)};
-$('dlpack').onclick=()=>{dlMode(true);$('pt').textContent='מתחיל…';A.downloadPack(JSON.stringify(PACK))};
+$('dlpack').onclick=()=>{openModels()};
+$('scan2').onclick=()=>{loadLib(true);if(LIB.models.length){showSetup(false);ovWanted=true;showOv(true);A.useModel((LIB.models.find(m=>m.active)||LIB.models[0]).path);A.preload(cfg.ctx|0)}else $('pt').textContent='לא נמצאו קבצי GGUF. ודא שאישרת גישה לקבצים ושההורדה הסתיימה.'};
 $('stor2').onclick=()=>A.requestStorage();
 $('pick').onclick=()=>{dlMode(true);$('pt').textContent='בחר קובץ .gguf';A.pickFile()};
 $('cnl').onclick=()=>A.cancelDownload();
 $('brw').onclick=()=>{const m=st().models.find(m=>m.id===picked);if(!m)return;$('pt').textContent='הקובץ יירד לתיקיית ההורדות. בסיום חזור ולחץ "יש לי קובץ GGUF בטלפון".';A.openInBrowser(m.url)};
 window.onProgress=(d,t,note)=>{$('dlp').style.width=(t>0?d/t*100:0)+'%';if($('setup').classList.contains('hidden'))toast('מוריד '+(t>0?Math.round(d/t*100)+'%':gb(d)));
   dlMode(true);const p=t>0?d/t*100:0;$('pb').style.width=p+'%';$('pt').textContent=(note||'')+gb(d)+(t>0?' / '+gb(t)+' ('+p.toFixed(1)+'%)':'')+' · ההורדה ממשיכה גם ברקע'};
-window.onDownloaded=()=>{dlMode(false);$('dlp').style.width='0';$('pt').textContent='הכול מוכן!';
+window.onDownloaded=()=>{dlMode(false);$('dlp').style.width='0';$('pt').textContent='הכול מוכן!';loadLib(true);if(!$('msheet').classList.contains('hidden'))renderLib(false);
   if(!$('setup').classList.contains('hidden')){showSetup(false);ovWanted=true;showOv(true);A.preload(cfg.ctx|0);return}
   toast('הורדה הושלמה ✓');updEng();if(!busy){ovWanted=false;A.preload(cfg.ctx|0)}};
 function openSet(){const x=st();$('msel').innerHTML='';x.models.filter(m=>m.have).forEach(m=>{const o=new Option(m.name,m.id);o.selected=m.id===x.active;$('msel').add(o)});
@@ -718,33 +793,60 @@ $('del').onclick=()=>{if(busy)return;const x=st();if(confirm('למחוק את ה
 
 // ================= engines & models =================
 function engInfo(){try{return JSON.parse(A.engineInfo())}catch(e){return {}}}
-function updEng(){const e=engInfo(),x=st();const c=$('eng');c.classList.toggle('turbo',!!e.turbo);c.classList.toggle('on',!!x.loaded);
-  $('engt').textContent=(cfg.auto?'🤖 אוטו · ':'')+(SHORT[x.active]||x.active)+(e.mtp?' ⚡MTP':'')+(e.turbo?' · '+(e.backend||'GPU'):'')}
-function openModels(){const x=st(),e=engInfo();const l=$('mlist');l.innerHTML='';
-  x.models.filter(m=>m.url).forEach(m=>{const turbo=m.id.startsWith('turbo');const on=m.id===x.active;
-    const d=document.createElement('div');d.className='mcard'+(on?' on':'');
-    d.innerHTML='<div class="t"><b></b>'+(on?'<span class="tag g">פעיל</span>':'')+'</div><small></small><div class="comp"></div>';
-    d.querySelector('b').textContent=m.name;
-    d.querySelector('small').textContent=turbo?'מנוע Google LiteRT-LM על המעבד הגרפי + MTP מובנה. המהיר ביותר (עד ~100 tok/s לפי Google), אבל המודל הרשמי — עם צנזורה.':'llama.cpp על המעבד · מודל ללא צנזורה · '+m.gb+'GB';
+function updEng(){const e=engInfo(),x=st();loadLib(false);const am=LIB.models.find(m=>m.active);const c=$('eng');c.classList.toggle('turbo',!!e.turbo);c.classList.toggle('on',!!x.loaded);
+  $('engt').textContent=(cfg.auto?'🤖 ':'')+(am?shortName(am):'אין מודל')+(e.mtp?' ⚡MTP':'')+(e.turbo?' · '+(e.backend||'GPU'):'')}
+function roleBtns(m){const rs=rolesOf(m);return ROLES.filter(([k])=>k!=='vision'||m.vision).map(([k,l])=>'<button class="role'+(rs.includes(k)?' on':'')+'" data-role="'+k+'">'+l+'</button>').join('')}
+function openModels(){renderLib(false);$('msheet').classList.remove('hidden')}
+function renderLib(rescan){
+  loadLib(rescan);const e=engInfo();
+  $('stor').classList.toggle('hidden',!!LIB.storage);
+  $('spd').value=cfg.speed??40;$('spv').textContent=spdLabel();$('quick').checked=!!cfg.quick;$('thinkon').checked=!!cfg.think;$('autoon').checked=!!cfg.auto;
+  const l=$('mlist');l.innerHTML='';
+  if(!LIB.models.length)l.innerHTML='<div class="meta" style="text-align:right">לא נמצאו מודלים. הורד מהקטלוג למטה, או הורד בדפדפן לתיקיית Download ולחץ 🔄 סרוק.</div>';
+  const mms=LIB.extras.filter(x=>x.kind==='mmproj');
+  LIB.models.forEach(m=>{const d=document.createElement('div');d.className='mcard'+(m.active?' on':'');
+    const tps=m.cfg&&m.cfg.tps>0?m.cfg.tps.toFixed(1)+' tok/s':'~'+estTps(m).toFixed(0)+' tok/s (הערכה)';
+    d.innerHTML='<div class="t"><b></b>'+(m.active?'<span class="tag g">פעיל</span>':'')+'<span class="spd">'+tps+'</span></div><small></small><div class="comp">'+roleBtns(m)+'</div>'+
+      (m.kind==='llm'?'<select class="mmsel"><option value="auto">👁 רכיב ראייה: אוטומטי</option><option value="none">ללא ראייה</option>'+mms.map(x=>'<option value="'+x.path.replace(/"/g,'&quot;')+'">'+esc(x.file)+'</option>').join('')+'</select>':'')+
+      '<div class="comp"><button class="sm" data-a="use">השתמש עכשיו</button><button class="sm" data-a="measure">⏱ מדוד מהירות</button><button class="sm" data-a="del">🗑</button></div>';
+    d.querySelector('b').textContent=shortName(m);
+    d.querySelector('small').textContent=m.file+' · '+m.gb+'GB · '+(m.arch||'')+(m.visionFile?' · 👁 '+m.visionFile.split('/').pop():'')+(m.mtp?' · ⚡MTP':'');
+    const sel=d.querySelector('.mmsel');if(sel)sel.value=(m.cfg&&m.cfg.mm)||'auto';
+    if(sel)sel.onchange=()=>{A.setModelCfg(m.path,JSON.stringify({mm:sel.value}));renderLib(false)};
+    d.querySelectorAll('[data-role]').forEach(b=>b.onclick=()=>{const rs=rolesOf(m).slice();const k=b.dataset.role;const i=rs.indexOf(k);if(i>=0)rs.splice(i,1);else rs.push(k);
+      A.setModelCfg(m.path,JSON.stringify({roles:rs}));renderLib(false)});
+    d.querySelector('[data-a=use]').onclick=()=>{if(busy)return;cfg.auto=false;save();A.useModel(m.path);ovWanted=true;showOv(true);A.preload(cfg.ctx|0);$('msheet').classList.add('hidden')};
+    d.querySelector('[data-a=measure]').onclick=()=>{if(busy)return;toast('מודד את '+shortName(m)+'…');A.measure(m.path,cfg.ctx|0)};
+    d.querySelector('[data-a=del]').onclick=()=>{if(busy)return;if(confirm('למחוק את הקובץ '+m.file+'?')){A.deleteFile(m.path);renderLib(true)}};
+    l.appendChild(d)});
+  $('xlist').textContent=LIB.extras.length?'רכיבים נלווים: '+LIB.extras.map(x=>(x.kind==='mmproj'?'👁 ':'⚡ ')+x.file).join(' · '):'';
+  const cl=$('catlist');cl.innerHTML='';
+  CATALOG.forEach(c=>{const have=c.files.every(f=>LIB.models.concat(LIB.extras).some(m=>m.file===f.file));const gbt=c.files.reduce((a,f)=>a+f.gb,0);
+    const d=document.createElement('div');d.className='mcard';
+    d.innerHTML='<div class="t"><b></b>'+(c.unc?'<span class="tag v">ללא צנזורה</span>':'<span class="tag">רשמי</span>')+(have?'<span class="tag g">✓ קיים</span>':'')+'</div><small></small><div class="comp"></div>';
+    d.querySelector('b').textContent=c.name;d.querySelector('small').textContent=c.desc+' · '+gbt.toFixed(2)+'GB';
     const comp=d.querySelector('.comp');
-    comp.insertAdjacentHTML('beforeend','<span class="tag '+(m.have?'g':'')+'">'+(m.have?'✓ מותקן':m.gb+'GB')+'</span>');
-    if(!turbo&&on){comp.insertAdjacentHTML('beforeend','<span class="tag '+(e.mtpFile?'v':'')+'">MTP '+(e.mtp?'פעיל':e.mtpFile?'מוכן':'יורד…')+'</span><span class="tag '+(e.vision?'v':'')+'">ראייה '+(e.vision?'✓':'יורד…')+'</span>')}
-    if(turbo)comp.insertAdjacentHTML('beforeend','<span class="tag o">GPU</span><span class="tag v">ראייה מובנית</span>');
-    const b=document.createElement('button');b.className='sm'+(on?'':' pri');b.style.marginTop='8px';
-    b.textContent=on?'בשימוש':m.have?'עבור למנוע הזה':'הורד ('+m.gb+'GB)';
-    b.onclick=()=>{if(busy||on)return;if(m.have){cfg.auto=false;save();A.select(m.id);$('msheet').classList.add('hidden');ovWanted=true;showOv(true);A.preload(cfg.ctx|0)}
-      else{A.download(m.id,m.url);toast('מוריד ברקע…');$('msheet').classList.add('hidden')}};
-    d.appendChild(b);l.appendChild(d)});
-  $('autoon').checked=!!cfg.auto;$('stor').classList.toggle('hidden',A.storageOk());
+    if(!have){const b=document.createElement('button');b.className='sm pri';b.textContent='⬇ הורד באפליקציה';b.onclick=()=>{A.downloadFiles(JSON.stringify(c.files.filter(f=>!LIB.models.concat(LIB.extras).some(m=>m.file===f.file))));toast('מוריד ברקע…')};comp.appendChild(b)}
+    c.files.forEach(f=>{const b=document.createElement('button');b.className='sm';b.textContent='🌐 '+(f.file.includes('mmproj')?'ראייה':f.file.startsWith('mtp')?'MTP':'מודל')+' בדפדפן';b.onclick=()=>A.openInBrowser(f.url);comp.appendChild(b)});
+    cl.appendChild(d)});
   $('mtpon').checked=!!e.mtpOn;$('mtpn').value=e.mtpN||3;$('mtpv').textContent=e.mtpN||3;$('mnote').textContent=e.note||'';
-  $('msheet').classList.remove('hidden')}
+}
+function spdLabel(){const v=cfg.speed??40;return v>=90?'מקסימום מהירות':v<=10?'מקסימום איכות':'יעד ~'+(3+v)+' טוקנים/שנייה'}
+$('spd').oninput=e=>{cfg.speed=+e.target.value;$('spv').textContent=spdLabel();save()};
+$('quick').onchange=e=>{cfg.quick=e.target.checked;save()};
+$('thinkon').onchange=e=>{cfg.think=e.target.checked;save()};
+$('rescan').onclick=()=>{renderLib(true);toast('נסרק ✓ · '+LIB.models.length+' מודלים')};
+window.onMeasured=(p,t)=>{toast(t>0?'נמדד: '+t.toFixed(1)+' tok/s':'המדידה נכשלה');if(!$('msheet').classList.contains('hidden'))renderLib(false);setTimeout(autoMeasure,1500)};
+// measure every new model once, quietly, when the app is idle
+let measuring=false;
+function autoMeasure(){if(busy||benching)return;loadLib(false);const m=LIB.models.find(x=>x.kind==='llm'&&!(x.cfg&&x.cfg.tps));if(!m)return;toast('מכייל מהירות: '+shortName(m)+'…');A.measure(m.path,cfg.ctx|0)}
 $('eng').onclick=openModels;
 $('autoon').onchange=e=>{cfg.auto=e.target.checked;save();updEng()};
+$('mclose').onclick=()=>$('msheet').classList.add('hidden');
 const PACK=['flash_lfm','qwen08','qwen2b'];
 function dlPack(){A.downloadPack(JSON.stringify(PACK));toast('מוריד את חבילת המהירות ברקע…');$('msheet').classList.add('hidden')}
-$('packdl').onclick=dlPack;
 $('stor').onclick=()=>A.requestStorage();
-window.onStorage=()=>{toast('📁 המודלים נשמרים עכשיו בתיקיית Download/GemmaCode ✓');updEng();try{A.backup(JSON.stringify({P,cur}))}catch(e){}};$('mclose').onclick=()=>$('msheet').classList.add('hidden');
+window.onStorage=()=>{loadLib(true);if(!$('setup').classList.contains('hidden')&&LIB.models.length){showSetup(false);ovWanted=true;showOv(true);A.preload(cfg.ctx|0)}toast('📁 המודלים נשמרים עכשיו בתיקיית Download/GemmaCode ✓');updEng();try{A.backup(JSON.stringify({P,cur}))}catch(e){}};$('mclose').onclick=()=>$('msheet').classList.add('hidden');
 $('mtpon').onchange=()=>{A.setMtp($('mtpon').checked,+$('mtpn').value);toast('ייטען מחדש בהודעה הבאה')};
 $('mtpn').oninput=e=>$('mtpv').textContent=e.target.value;$('mtpn').onchange=()=>A.setMtp($('mtpon').checked,+$('mtpn').value);
 function extras(){try{if(!busy&&A.downloadExtras())toast('מוריד רכיבי האצה וראייה ברקע…')}catch(e){}}
@@ -756,8 +858,8 @@ openProject();
   const x=refreshSetup(false);
   if(A.downloading()&&!x.hasModel){showSetup(true);dlMode(true);$('pt').textContent='ממשיך הורדה...';return}
   updEng();
-  const haveFast=x.models.some(m=>m.have&&PACK.includes(m.id));
-  if(x.hasModel&&!haveFast&&!localStorage.getItem('gc_pack_offered')){localStorage.setItem('gc_pack_offered','1');setTimeout(()=>{if(confirm('יש מודלים חדשים מהירים פי 5–20 (Qwen3.5 + LFM2.5, ללא צנזורה, עם ראייה). להוריד את חבילת המהירות (‎~2.4GB) ברקע?'))A.downloadPack(JSON.stringify(PACK))},1200)}
+  loadLib(true);
+  if(x.hasModel&&LIB.models.length<2&&!localStorage.getItem('gc_lib_offered')){localStorage.setItem('gc_lib_offered','1');setTimeout(openModels,1200)}
   if(!x.storage&&!localStorage.getItem('gc_stor_offered')){localStorage.setItem('gc_stor_offered','1');setTimeout(()=>{if(confirm('לשמור את המודלים בתיקיית ההורדות כדי שלא תצטרך להוריד שוב אחרי מחיקה והתקנה מחדש?'))A.requestStorage()},2600)}
   if(x.hasModel&&!x.loaded){showOv(true);A.preload(cfg.ctx|0)}else if(x.hasModel)setTimeout(extras,1500)
 })();

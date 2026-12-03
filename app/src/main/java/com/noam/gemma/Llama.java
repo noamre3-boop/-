@@ -14,6 +14,8 @@ public final class Llama {
     public static native String loadMtp(String mtpPath);
     public static native boolean hasMtp();
     public static native boolean canRollback();
+    /** messages rendered with the model's own chat template (UTF-8); empty if unavailable */
+    public static native byte[] applyTemplate(byte[][] roles, byte[][] contents, boolean think);
     public static native boolean isLoaded();
     public static native void stop();
     public static native void unload();
