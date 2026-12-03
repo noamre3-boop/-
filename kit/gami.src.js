@@ -206,6 +206,7 @@
       start: function () { start(); }
     };
     Gami.g = g;
+    ['rand', 'randInt', 'pick', 'chance', 'clamp', 'lerp', 'dist', 'angle', 'hit', 'store', 'toast', 'confetti'].forEach(function (k) { if (!g[k]) g[k] = Gami[k]; });   // models mix up g.* and Gami.*
     /* ------------------------------------------------ building blocks --------
        Entities (x,y = CENTER) move, bounce, collide, get drawn and cleaned up by the kit.
        The model only composes them: spawn + control + onHit + onTap + background + map. */
@@ -224,7 +225,8 @@
       if (e.x == null) e.x = g.W / 2; if (e.y == null) e.y = g.H / 2;
       if (e.r == null && e.w == null && e.h == null) e.r = (e.size || 32) / 2;
       e.vx = e.vx || 0; e.vy = e.vy || 0; e.angle = e.angle || 0; e.age = 0;
-      e.kill = function () { e.dead = true; }; ents.push(e); return e;
+      e.kill = function () { e.dead = true; }; e.toward = function (t, sp) { if (t === e) { t = sp; sp = arguments[2]; } return g.toward(e, t, sp || e.speed || 120); };
+      ents.push(e); return e;
     };
     g.all = function (group) { var o = []; for (var i = 0; i < ents.length; i++) if (!ents[i].dead && (!group || ents[i].group === group)) o.push(ents[i]); return o; };
     g.first = function (group) { for (var i = 0; i < ents.length; i++) if (!ents[i].dead && ents[i].group === group) return ents[i]; return null; };
