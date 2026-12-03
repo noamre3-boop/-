@@ -197,7 +197,7 @@ button{font:inherit;color:inherit;cursor:pointer}
   <label>יצירתיות: <span id="tv"></span></label><input type="range" id="temp" min="0" max="1.2" step="0.1">
   <label>רמת פירוט בתמונות (פחות = מהיר יותר)</label>
   <select id="imgq"><option value="70">מהיר מאוד</option><option value="140">מהיר (מומלץ)</option><option value="280">מפורט</option><option value="560">מפורט מאוד (איטי)</option></select>
-  <button class="wide pri" id="bench">בדיקת מהירות</button><div id="br" class="meta"></div>
+  <button class="wide pri" id="bench">בדיקת מהירות + כוונון אוטומטי</button><div id="br" class="meta"></div>
   <button class="wide red" id="del">מחק את המודל הפעיל</button>
   <button class="wide" id="cls">סגור</button>
 </div></div>
@@ -346,7 +346,7 @@ function runRound(){
 }
 let lastR=0,rTimer=null;
 window.onToken=t=>{if(!task)return;stopTick();task.raw+=t;scheduleRender()};
-function scheduleRender(){const now=Date.now();if(now-lastR>180){lastR=now;renderTask(false)}else if(!rTimer)rTimer=setTimeout(()=>{rTimer=null;lastR=Date.now();renderTask(false)},190)}
+function scheduleRender(){const now=Date.now();if(now-lastR>350){lastR=now;renderTask(false)}else if(!rTimer)rTimer=setTimeout(()=>{rTimer=null;lastR=Date.now();renderTask(false)},360)}
 window.onSpeed=v=>toast(v.toFixed(1)+' tok/s');
 let tick=null,tick0=0;
 function stopTick(){if(tick){clearInterval(tick);tick=null}}
@@ -380,7 +380,7 @@ window.onRaw=(raw,js)=>{
 function doTool(seg){
   const pr=proj();const arg=seg.body.trim();
   const done=res=>{pr.hist.push({role:'tool',text:res.slice(0,6000)});save();
-    const rows=task.el.querySelectorAll('.tool[data-k="'+seg.t+'"]');const row=rows[rows.length-1];if(row){row.querySelector('.st').textContent='✓';row.querySelector('.st').className='st ok';row.querySelector('.tb pre').textContent=res.slice(0,4000)}
+    const rows=task.el.querySelectorAll('.tool[data-k="'+seg.t+'"]');const row=rows[rows.length-1];if(row){row.querySelector('.st').textContent='✓';row.querySelector('.st').className='st ok';row.dataset.filled=1;row.querySelector('.tb pre').textContent=res.slice(0,4000)}
     runRound()};
   if(seg.t==='read'){const f=pr.files[arg];done(f===undefined?'File not found: '+arg+'. Existing files: '+(Object.keys(pr.files).join(', ')||'none'):'=== '+arg+' ===\n'+f);return}
   if(!cfg.web){done('Internet access is disabled by the user. Continue without it.');return}
@@ -436,16 +436,18 @@ function textNodes(v){const frag=document.createDocumentFragment();const parts=v
 function diffHtml(o,n){return o.split('\n').map(l=>'<span class="dl del">- '+esc(l)+'</span>').join('')+n.split('\n').map(l=>'<span class="dl add">+ '+esc(l)+'</span>').join('')}
 function toolRow(s,i,status){
   const d=document.createElement('div');d.className='tool';d.dataset.k=s.t;d.dataset.i=i;
-  let ic='',nm='',ar='',body='',stt='';
-  const lines=s.body?stripFence(s.body).split('\n').length:0;
-  if(s.t==='write'){ic='📝';nm='Write';ar=s.path;stt=s.closed?(lines+' שורות'):'<span class="spin"></span> '+lines;body='<pre>'+esc(stripFence(s.body))+'</pre>'}
-  else if(s.t==='edit'){ic='✏️';nm='Edit';ar=s.path;const ol=s.old.split('\n').length,nl=s.nw.split('\n').length;stt=!s.closed?'<span class="spin"></span>':status?'✗':'−'+ol+' +'+nl;body='<pre>'+diffHtml(s.old,s.nw)+(status?'\n<span class="dl del">'+esc(status)+'</span>':'')+'</pre>'}
-  else if(s.t==='read'){ic='📖';nm='Read';ar=s.body.trim();stt=s.closed?'<span class="spin"></span>':'';body='<pre></pre>'}
-  else if(s.t==='search'){ic='🔎';nm='Search';ar=s.body.trim();stt=s.closed?'<span class="spin"></span>':'';body='<pre></pre>'}
-  else if(s.t==='open'){ic='🌐';nm='Open';ar=s.body.trim();stt=s.closed?'<span class="spin"></span>':'';body='<pre></pre>'}
+  let ic='',nm='',ar='',body=()=>'',stt='';
+  const lines=s.body?(s.body.match(/\n/g)||[]).length:0;
+  if(s.t==='write'){ic='📝';nm='Write';ar=s.path;stt=s.closed?(lines+' שורות'):'<span class="spin"></span> '+lines;body=()=>'<pre>'+esc(stripFence(s.body))+'</pre>'}
+  else if(s.t==='edit'){ic='✏️';nm='Edit';ar=s.path;const ol=s.old.split('\n').length,nl=s.nw.split('\n').length;stt=!s.closed?'<span class="spin"></span>':status?'✗':'−'+ol+' +'+nl;body=()=>'<pre>'+diffHtml(s.old,s.nw)+(status?'\n<span class="dl del">'+esc(status)+'</span>':'')+'</pre>'}
+  else if(s.t==='read'){ic='📖';nm='Read';ar=s.body.trim();stt=s.closed?'<span class="spin"></span>':'';body=()=>'<pre></pre>'}
+  else if(s.t==='search'){ic='🔎';nm='Search';ar=s.body.trim();stt=s.closed?'<span class="spin"></span>':'';body=()=>'<pre></pre>'}
+  else if(s.t==='open'){ic='🌐';nm='Open';ar=s.body.trim();stt=s.closed?'<span class="spin"></span>':'';body=()=>'<pre></pre>'}
   const cls=s.t==='edit'&&s.closed?(status?'er':'ok'):s.closed&&s.t==='write'?'ok':'';
-  d.innerHTML='<div class="th"><span class="ic">'+ic+'</span><span class="nm">'+nm+'</span><span class="ar">'+esc(ar)+'</span><span class="st '+cls+'">'+stt+'</span></div><div class="tb">'+body+'</div>';
-  d.querySelector('.th').onclick=()=>d.classList.toggle('open');
+  // body (file content / diff) is built lazily: rendering big files every frame steals CPU from the model
+  d.innerHTML='<div class="th"><span class="ic">'+ic+'</span><span class="nm">'+nm+'</span><span class="ar">'+esc(ar)+'</span><span class="st '+cls+'">'+stt+'</span></div><div class="tb"><pre></pre></div>';
+  const fill=()=>{if(d.dataset.filled)return;d.dataset.filled=1;const tb=d.querySelector('.tb');tb.innerHTML=body()};
+  d.querySelector('.th').onclick=()=>{fill();d.classList.toggle('open')};d.fill=fill;
   return d}
 function todoBox(s){const d=document.createElement('div');d.className='tool';d.innerHTML='<div class="th"><span class="ic">📋</span><span class="nm">משימות</span></div><div class="todo"></div>';
   const box=d.querySelector('.todo');s.body.split('\n').forEach(l=>{const m=l.match(/^\s*[-*]\s*\[( |x|X)\]\s*(.+)/);if(!m)return;const done=m[1]!==' ';
@@ -456,7 +458,7 @@ function renderSegs(body,segs,execMap){
   segs.forEach((s,i)=>{
     if(s.t==='text'){if(s.v.trim())body.appendChild(textNodes(s.v));return}
     if(s.t==='todo'){body.appendChild(todoBox(s));return}
-    const r=toolRow(s,i,execMap?execMap[i]:'');if(openState.includes(String(i)))r.classList.add('open');body.appendChild(r)});
+    const r=toolRow(s,i,execMap?execMap[i]:'');if(openState.includes(String(i))){r.fill();r.classList.add('open')}body.appendChild(r)});
 }
 function renderTask(final){
   if(!task||!task.el)return;const segs=parseRaw(task.raw);execSegs(segs,final);
@@ -615,8 +617,10 @@ $('imgq').onchange=e=>A.setImageTokens(+e.target.value);
 $('th').oninput=e=>$('thv').textContent=e.target.value;$('th').onchange=e=>A.setThreads(+e.target.value);
 $('msel').onchange=e=>{if(busy)return;A.select(e.target.value);$('set').classList.add('hidden');showOv(true);A.preload(cfg.ctx|0)};
 $('more').onclick=()=>{$('set').classList.add('hidden');picked=null;refreshSetup(true)};
-$('bench').onclick=()=>{if(busy)return;benching=true;$('bench').disabled=true;$('br').textContent='בודק... (כ-30 שניות)';A.benchmark(cfg.ctx|0)};
-window.onBench=(tps,pps,th)=>{benching=false;showOv(false);$('bench').disabled=false;$('br').textContent='כתיבה '+tps.toFixed(1)+' tok/s · קריאה '+pps.toFixed(0)+' tok/s · '+th+' ליבות';toast(tps.toFixed(1)+' tok/s')};
+$('bench').onclick=()=>{if(busy)return;benching=true;$('bench').disabled=true;$('br').textContent='בודק... (כדקה, השאר את המסך פתוח)';A.benchmark(cfg.ctx|0)};
+window.onBenchStep=t=>{$('br').textContent=t};
+window.onBench=(best,pps,th,tNo,tDr)=>{benching=false;showOv(false);$('bench').disabled=false;$('th').value=th;$('thv').textContent=th+' (נבחר אוטומטית)';
+  $('br').innerHTML='כתיבה: <b>'+best.toFixed(1)+'</b> tok/s · קריאה: <b>'+pps.toFixed(0)+'</b> tok/s<br>העתקת טקסט עם ניחוש מראש: <b>'+tDr.toFixed(1)+'</b> tok/s (בלי: '+tNo.toFixed(1)+')<br>נבחרו '+th+' ליבות';toast(best.toFixed(1)+' tok/s')};
 $('del').onclick=()=>{if(busy)return;const x=st();if(confirm('למחוק את המודל הפעיל?')){A.deleteModel(x.active);$('set').classList.add('hidden');refreshSetup(false)}};
 
 // ================= boot =================

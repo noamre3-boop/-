@@ -8,6 +8,7 @@ public final class Llama {
     public static native String load(String path, int threads, int threadsBatch, int nCtx, LoadCallback cb);
     public static native String loadVision(String mmprojPath, int maxImageTokens);
     public static native boolean hasVision();
+    public static native void setThreads(int n, int nBatch);
     public static native boolean isLoaded();
     public static native void stop();
     public static native void unload();

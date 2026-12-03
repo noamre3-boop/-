@@ -642,25 +642,46 @@ public class MainActivity extends Activity {
         }
     }
 
+    private String benchOnce(String prompt, int maxTok, int draft) {
+        Llama.resetCache();
+        return Llama.generate(prompt.getBytes(StandardCharsets.UTF_8), null, maxTok, 0f, draft, new Llama.GenCallback() {
+            @Override public boolean onToken(byte[] utf8) { return true; }
+            @Override public void onPrefill(int done, int total) { }
+        });
+    }
+    private static double tps(String r) { String[] st = r.split(","); return Double.parseDouble(st[2]) * 1000 / Math.max(1, Double.parseDouble(st[3])); }
+    private static double pps(String r) { String[] st = r.split(","); return Double.parseDouble(st[0]) * 1000 / Math.max(1, Double.parseDouble(st[1])); }
+
+    /** Speed test + automatic CPU-thread tuning (picks the fastest thread count for this phone). */
     private void bench(int nCtx) {
         boost();
         keepAwake(true);
         try {
             ensureLoaded(nCtx);
+            int cores = Runtime.getRuntime().availableProcessors();
+            String shortP = "<|turn>user\nWrite a long story about a fox in a forest.<turn|>\n<|turn>model\n";
+            js("onBenchStep", "מחמם...");
+            benchOnce(shortP, 16, 0);
+            int best = threads(); double bestT = 0;
+            for (int t = 2; t <= Math.min(cores, 8); t++) {
+                Llama.setThreads(t, t);
+                js("onBenchStep", "בודק " + t + " ליבות...");
+                String r = benchOnce(shortP, 40, 0);
+                if (r == null || r.startsWith("ERR:")) continue;
+                double v = tps(r);
+                js("onBenchStep", t + " ליבות: " + String.format(java.util.Locale.US, "%.1f", v) + " tok/s");
+                if (v > bestT * 1.03) { bestT = v; best = t; }
+            }
+            Llama.setThreads(best, best);
+            prefs.edit().putInt("threads", best).apply();
+            StringBuilder p = new StringBuilder("<|turn>user\nRepeat this text exactly:\n");
+            for (int i = 0; i < 30; i++) p.append("The quick brown fox jumps over the lazy dog number ").append(i).append(". ");
+            p.append("<turn|>\n<|turn>model\n");
+            js("onBenchStep", "בודק קריאה וניחוש מראש...");
+            String rNo = benchOnce(p.toString(), 120, 0);
+            String rDr = benchOnce(p.toString(), 120, prefs.getInt("draft", 10));
             Llama.resetCache();
-            StringBuilder p = new StringBuilder("<|turn>user\n");
-            for (int i = 0; i < 40; i++) p.append("The quick brown fox jumps over the lazy dog. ");
-            p.append("Now write a long story about a fox.<turn|>\n<|turn>model\n");
-            String r = Llama.generate(p.toString().getBytes(StandardCharsets.UTF_8), null, 128, 0f, prefs.getInt("draft", 8), new Llama.GenCallback() {
-                @Override public boolean onToken(byte[] utf8) { return true; }
-                @Override public void onPrefill(int done, int total) { js("onPrefill", done, total); }
-            });
-            Llama.resetCache();
-            if (r == null || r.startsWith("ERR:")) throw new Exception(r);
-            String[] st = r.split(",");
-            double pps = Double.parseDouble(st[0]) * 1000 / Math.max(1, Double.parseDouble(st[1]));
-            double tps = Double.parseDouble(st[2]) * 1000 / Math.max(1, Double.parseDouble(st[3]));
-            js("onBench", tps, pps, threads());
+            js("onBench", bestT, pps(rNo), best, tps(rNo), tps(rDr));
         } catch (Throwable e) {
             js("onError", "בדיקה נכשלה: " + e.getMessage());
         } finally {
@@ -864,7 +885,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void setThreads(int t) {
             prefs.edit().putInt("threads", t).apply();
-            loadedPath = null;   // reload with new thread count on next use
+            if (Llama.isLoaded()) Llama.setThreads(t, t);
         }
 
         @JavascriptInterface

@@ -125,6 +125,12 @@ Java_com_noam_gemma_Llama_loadVision(JNIEnv *env, jclass, jstring jpath, jint ma
     return env->NewStringUTF("");
 }
 
+extern "C" JNIEXPORT void JNICALL
+Java_com_noam_gemma_Llama_setThreads(JNIEnv *, jclass, jint n, jint nb) {
+    if (g_ctx) llama_set_n_threads(g_ctx, n, nb);
+    g_threads = n;
+}
+
 extern "C" JNIEXPORT jboolean JNICALL
 Java_com_noam_gemma_Llama_hasVision(JNIEnv *, jclass) { return g_mtmd != nullptr; }
 
@@ -150,7 +156,7 @@ Java_com_noam_gemma_Llama_resetCache(JNIEnv *, jclass) {
 static void ngram_draft(const std::vector<llama_token> &h, int maxDraft, std::vector<llama_token> &out) {
     out.clear();
     const int N = (int) h.size();
-    for (int n = 4; n >= 2; n--) {
+    for (int n = 5; n >= 3; n--) {   // n>=3: short matches are mostly noise and waste compute
         if (N < n + 1) continue;
         const llama_token *key = h.data() + N - n;
         for (int j = N - n - 1; j >= 0; j--) {
@@ -309,6 +315,9 @@ Java_com_noam_gemma_Llama_generate(JNIEnv *env, jclass, jbyteArray jprompt, jobj
         n_past++;
     };
 
+    // Adaptive drafting: every draft token costs a full forward + a 262k-vocab logits row,
+    // so only draft while guesses are being accepted; back off fast when they are not.
+    int dmax = std::min(maxD, 4), cooldown = 0, misses = 0;
     llama_token cur = llama_sampler_sample(g_smpl, g_ctx, -1);
     while (!stop && !g_stop && gen < maxTok) {
         if (llama_vocab_is_eog(vocab, cur)) break;
@@ -318,9 +327,10 @@ Java_com_noam_gemma_Llama_generate(JNIEnv *env, jclass, jbyteArray jprompt, jobj
 
         // build draft from history + current token
         draft.clear();
-        if (!stop && maxD > 0) {
+        if (cooldown > 0) cooldown--;
+        else if (!stop && dmax > 0) {
             hist.push_back(cur);
-            ngram_draft(hist, std::min(maxD, g_nctx - n_past - 2), draft);
+            ngram_draft(hist, std::min(dmax, g_nctx - n_past - 2), draft);
             hist.pop_back();
         }
         if (gen + (int) draft.size() > maxTok) draft.resize(std::max(0, maxTok - gen));
@@ -352,6 +362,11 @@ Java_com_noam_gemma_Llama_generate(JNIEnv *env, jclass, jbyteArray jprompt, jobj
         if (i < draft.size() || stop) {
             // drop rejected draft tokens from the KV cache
             llama_memory_seq_rm(mem, 0, n_past, -1);
+        }
+        if (!draft.empty()) {
+            if (i == draft.size()) { dmax = std::min(maxD, dmax + 2); misses = 0; }          // all accepted: be bolder
+            else if (i == 0) { dmax = std::max(2, dmax / 2); if (++misses >= 2) { cooldown = 12; misses = 0; } }
+            else { dmax = std::max(2, (int) i + 1); misses = 0; }
         }
         cur = next;
     }
