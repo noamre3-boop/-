@@ -60,6 +60,7 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient());
         web.addJavascriptInterface(new Bridge(), "Android");
         web.loadUrl("file:///android_asset/index.html");
+        web.postDelayed(this::resumePendingDownload, 1500);
         setContentView(web);
     }
 
@@ -91,8 +92,13 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) { }
     }
 
-    private File fileFor(String id) { return new File(getFilesDir(), "model_" + id + ".gguf"); }
-    private File partFor(String id) { return new File(getFilesDir(), "model_" + id + ".gguf.part"); }
+    private File extDir() { File d = getExternalFilesDir(null); return d != null ? d : getFilesDir(); }
+    private File fileFor(String id) {
+        File in = new File(getFilesDir(), "model_" + id + ".gguf");
+        return in.exists() ? in : new File(extDir(), "model_" + id + ".gguf");
+    }
+    private File partFor(String id) { return new File(extDir(), "model_" + id + ".gguf.dl"); }
+    private File copyTmp() { return new File(getFilesDir(), "model_custom.gguf.part"); }
 
     private void migrateOldModel() {
         File old = new File(getFilesDir(), "model.gguf");
@@ -141,55 +147,92 @@ public class MainActivity extends Activity {
 
     // ---------- model download / import ----------
     private void download(String id, String url) {
-        File part = partFor(id);
-        File target = fileFor(id);
+        android.app.DownloadManager dm = (android.app.DownloadManager) getSystemService(DOWNLOAD_SERVICE);
         try {
-            long have = part.exists() ? part.length() : 0;
-            HttpURLConnection c = open(url, have);
-            int code = c.getResponseCode();
-            if (code == 200) have = 0;
-            else if (code != 206) throw new Exception("HTTP " + code);
-            long total = have + c.getContentLengthLong();
-            try (InputStream in = c.getInputStream(); RandomAccessFile out = new RandomAccessFile(part, "rw")) {
-                if (have == 0) out.setLength(0);
-                out.seek(have);
-                byte[] buf = new byte[1 << 16];
-                long done = have, lastT = 0;
-                int r;
-                while ((r = in.read(buf)) > 0) {
-                    out.write(buf, 0, r);
-                    done += r;
-                    long now = System.currentTimeMillis();
-                    if (now - lastT > 400) { lastT = now; js("onProgress", done, total); }
-                }
-                if (total > 0 && done < total) throw new Exception("החיבור נקטע, לחץ שוב כדי להמשיך");
+            long dlId = prefs.getLong("dl_" + id, -1);
+            if (dlId < 0 || status(dm, dlId)[0] < 0) {
+                File part = partFor(id);
+                if (part.exists()) part.delete();
+                android.app.DownloadManager.Request r = new android.app.DownloadManager.Request(Uri.parse(url));
+                r.setDestinationInExternalFilesDir(MainActivity.this, null, part.getName());
+                r.setTitle("Gemma model");
+                r.setDescription(id);
+                r.addRequestHeader("User-Agent", UA);
+                r.setAllowedOverMetered(true);
+                r.setAllowedOverRoaming(true);
+                r.setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                dlId = dm.enqueue(r);
+                prefs.edit().putLong("dl_" + id, dlId).putString("dl_active", id).apply();
             }
-            if (target.exists()) target.delete();
-            if (!part.renameTo(target)) throw new Exception("rename failed");
-            setActive(id);
-            js("onDownloaded");
+            watch(dm, id, dlId);
         } catch (Exception e) {
             js("onError", "הורדה נכשלה: " + e.getMessage());
-        } finally { busy = false; keepAwake(false); }
+            busy = false; keepAwake(false);
+        }
     }
 
-    private HttpURLConnection open(String url, long from) throws Exception {
-        for (int i = 0; i < 6; i++) {
-            HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-            c.setInstanceFollowRedirects(false);
-            c.setConnectTimeout(20000);
-            c.setReadTimeout(60000);
-            c.setRequestProperty("User-Agent", UA);
-            if (from > 0) c.setRequestProperty("Range", "bytes=" + from + "-");
-            int code = c.getResponseCode();
-            if (code >= 300 && code < 400) {
-                url = new URL(new URL(url), c.getHeaderField("Location")).toString();
-                c.disconnect();
-                continue;
+    /** {status, done, total, reason}; status -1 if unknown */
+    private static long[] status(android.app.DownloadManager dm, long dlId) {
+        try (android.database.Cursor c = dm.query(new android.app.DownloadManager.Query().setFilterById(dlId))) {
+            if (c == null || !c.moveToFirst()) return new long[]{-1, 0, 0, 0};
+            return new long[]{
+                c.getInt(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS)),
+                c.getLong(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)),
+                c.getLong(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES)),
+                c.getInt(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_REASON))};
+        } catch (Exception e) { return new long[]{-1, 0, 0, 0}; }
+    }
+
+    private void watch(android.app.DownloadManager dm, String id, long dlId) {
+        try {
+            while (true) {
+                long[] st = status(dm, dlId);
+                int s = (int) st[0];
+                if (s == android.app.DownloadManager.STATUS_SUCCESSFUL) {
+                    File part = partFor(id), target = new File(extDir(), "model_" + id + ".gguf");
+                    if (target.exists()) target.delete();
+                    if (!part.renameTo(target)) throw new Exception("שמירת הקובץ נכשלה");
+                    prefs.edit().remove("dl_" + id).remove("dl_active").apply();
+                    setActive(id);
+                    busy = false;
+                    js("onDownloaded");
+                    return;
+                }
+                if (s == android.app.DownloadManager.STATUS_FAILED || s < 0) {
+                    prefs.edit().remove("dl_" + id).remove("dl_active").apply();
+                    if (s >= 0) dm.remove(dlId);
+                    throw new Exception(s < 0 ? "ההורדה בוטלה" : reasonText((int) st[3]));
+                }
+                String note = "";
+                if (s == android.app.DownloadManager.STATUS_PAUSED) note = st[3] == 2 ? "ממתין לרשת..." : st[3] == 3 ? "ממתין ל-Wi-Fi..." : "מושהה, ימשיך אוטומטית...";
+                if (s == android.app.DownloadManager.STATUS_PENDING) note = "מתחיל...";
+                js("onProgress", st[1], st[2], note);
+                Thread.sleep(700);
             }
-            return c;
+        } catch (Exception e) {
+            busy = false;
+            js("onError", "הורדה נכשלה: " + e.getMessage());
+        } finally { keepAwake(false); }
+    }
+
+    private static String reasonText(int r) {
+        switch (r) {
+            case 1006: return "אין מספיק מקום פנוי בטלפון";
+            case 1001: return "שגיאת קובץ";
+            case 1002: case 1004: return "שגיאת רשת, נסה שוב";
+            case 1008: return "השרת לא תומך בהמשך הורדה, נסה שוב";
+            case 1009: return "הקובץ כבר קיים";
+            default: return r >= 400 && r < 600 ? "השרת החזיר שגיאה " + r : "קוד " + r;
         }
-        throw new Exception("too many redirects");
+    }
+
+    private void resumePendingDownload() {
+        String id = prefs.getString("dl_active", null);
+        long dlId = id == null ? -1 : prefs.getLong("dl_" + id, -1);
+        if (dlId < 0) return;
+        busy = true;
+        android.app.DownloadManager dm = (android.app.DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+        new Thread(() -> watch(dm, id, dlId)).start();
     }
 
     @Override
@@ -200,7 +243,7 @@ public class MainActivity extends Activity {
         final Uri uri = data.getData();
         new Thread(() -> {
             keepAwake(true);
-            File tmp = partFor("custom");
+            File tmp = copyTmp();
             try (InputStream in = getContentResolver().openInputStream(uri); OutputStream out = new FileOutputStream(tmp)) {
                 long total = -1;
                 try (android.content.res.AssetFileDescriptor fd = getContentResolver().openAssetFileDescriptor(uri, "r")) {
@@ -216,7 +259,7 @@ public class MainActivity extends Activity {
                     if (now - lastT > 400) { lastT = now; js("onProgress", done, total); }
                 }
                 out.close();
-                File dst = fileFor("custom");
+                File dst = new File(getFilesDir(), "model_custom.gguf");
                 if (dst.exists()) dst.delete();
                 tmp.renameTo(dst);
                 setActive("custom");
@@ -504,6 +547,22 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void stop() { Llama.stop(); }
+
+        @JavascriptInterface
+        public void cancelDownload() {
+            String id = prefs.getString("dl_active", null);
+            if (id == null) return;
+            long dlId = prefs.getLong("dl_" + id, -1);
+            if (dlId >= 0) ((android.app.DownloadManager) getSystemService(DOWNLOAD_SERVICE)).remove(dlId);
+        }
+
+        @JavascriptInterface
+        public void openInBrowser(String url) {
+            runOnUiThread(() -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))));
+        }
+
+        @JavascriptInterface
+        public String downloading() { return prefs.getString("dl_active", ""); }
 
         @JavascriptInterface
         public void deleteModel(String id) {

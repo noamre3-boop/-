@@ -67,6 +67,8 @@ textarea{flex:1;resize:none;height:50px;max-height:140px;background:#141821;colo
   <div id="opts"></div>
   <button class="btn wide" id="dl">הורד</button>
   <button class="btn wide gray" id="pick">יש לי קובץ GGUF בטלפון</button>
+  <button class="btn wide gray" id="brw">הורד דרך הדפדפן (גיבוי)</button>
+  <button class="btn wide red" id="cnl" style="display:none">בטל הורדה</button>
   <div class="bar"><div id="pb"></div></div>
   <div id="pt"></div>
 </div>
@@ -138,10 +140,15 @@ window.onLoaded=th=>{showOv(false);$('spd').textContent='מוכן · '+th+' לי
 
 $('dl').onclick=()=>{const x=st();const m=x.models.find(m=>m.id===picked);if(!m)return;
   if(m.have){Android.select(m.id);refresh(false);showOv(true);Android.preload(cfg.ctx|0);return}
-  $('dl').disabled=$('pick').disabled=true;$('pt').textContent='מתחיל...';Android.download(m.id,m.url)};
+  dlMode(true);$('pt').textContent='מתחיל...';Android.download(m.id,m.url)};
 $('pick').onclick=()=>{$('dl').disabled=$('pick').disabled=true;$('pt').textContent='בחר קובץ .gguf';Android.pickFile()};
-window.onProgress=(d,t)=>{const p=t>0?d/t*100:0;$('pb').style.width=p+'%';$('pt').textContent=gb(d)+(t>0?' / '+gb(t)+' ('+p.toFixed(1)+'%)':'')};
-window.onDownloaded=()=>{$('pt').textContent='מוכן!';$('dl').disabled=$('pick').disabled=false;refresh(false);showOv(true);Android.preload(cfg.ctx|0)};
+function dlMode(on){$('dl').disabled=$('pick').disabled=$('brw').disabled=on;$('cnl').style.display=on?'block':'none'}
+window.onProgress=(d,t,note)=>{dlMode(true);const p=t>0?d/t*100:0;$('pb').style.width=p+'%';$('pt').textContent=(note?note+' ':'')+gb(d)+(t>0?' / '+gb(t)+' ('+p.toFixed(1)+'%)':'')+' · אפשר לצאת מהאפליקציה, ההורדה ממשיכה'};
+$('cnl').onclick=()=>{Android.cancelDownload()};
+$('brw').onclick=()=>{const m=st().models.find(m=>m.id===picked);if(!m)return;
+  $('pt').textContent='הקובץ יירד לתיקיית ההורדות. בסיום חזור לכאן ולחץ "יש לי קובץ GGUF בטלפון" ובחר אותו.';Android.openInBrowser(m.url)};
+if(Android.downloading()){showSetup(true);dlMode(true);$('pt').textContent='ממשיך הורדה...'}
+window.onDownloaded=()=>{$('pt').textContent='מוכן!';dlMode(false);refresh(false);showOv(true);Android.preload(cfg.ctx|0)};
 
 window.onPrefill=(d,t)=>{if(!cur)return;const lt=cur.querySelector('.lt');if(!lt)return;
   const p=t>0?Math.round(d/t*100):100;lt.textContent='קורא את ההקשר '+p+'%';cur.querySelector('.mini div').style.width=p+'%'};
@@ -153,7 +160,7 @@ window.onDone=(t,js)=>{let text=(t||'').trim();if(!text&&cur&&!cur.dataset.fresh
   try{const o=JSON.parse(js||'{}');if(o.tps){add('st',o.tps.toFixed(1)+' tok/s · prompt '+Math.round(o.pps)+' tok/s · cached '+o.reused);$('spd').textContent=o.tps.toFixed(1)+' tok/s'}}catch(e){}
   save();end()};
 window.onError=e=>{showOv(false);if(benching){benching=false;$('br').textContent=e;$('bench').disabled=false;return}
-  if(gen){if(cur)cur.textContent='שגיאה: '+e;end()}else{$('pt').textContent=e;$('dl').disabled=$('pick').disabled=false;refresh(false)}};
+  if(gen){if(cur)cur.textContent='שגיאה: '+e;end()}else{dlMode(false);refresh(false);$('pt').textContent=e}};
 function end(){gen=false;cur=null;s.textContent='שלח';s.disabled=false}
 
 $('f').onsubmit=e=>{e.preventDefault();
