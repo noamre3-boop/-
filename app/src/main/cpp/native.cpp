@@ -8,6 +8,9 @@
 #include "llama.h"
 #include "mtmd.h"
 #include "mtmd-helper.h"
+#include "common.h"
+#include "sampling.h"
+#include "speculative.h"
 
 static llama_model *g_model = nullptr;
 static llama_context *g_ctx = nullptr;
@@ -19,6 +22,24 @@ static int g_threads = 4;
 static std::vector<llama_token> g_cache;   // tokens in KV cache (text path)
 static bool g_dirty = false;               // KV holds image tokens -> must clear
 static std::atomic<bool> g_stop{false};
+
+// ---- Gemma 4 MTP drafter (official multi-token-prediction heads, speculative decoding)
+static common_params g_cp;
+static common_speculative *g_spec = nullptr;
+static common_speculative_init_result_ptr g_spec_init;
+static llama_context *g_ctx_dft = nullptr;
+static common_sampler *g_csmpl = nullptr;
+static float g_ctemp = -1.f;
+static int g_mtp_n = 3;
+static bool g_want_mtp = false;
+
+static void free_mtp() {
+    if (g_spec) { common_speculative_free(g_spec); g_spec = nullptr; }
+    g_spec_init.reset();
+    g_ctx_dft = nullptr;
+    if (g_csmpl) { common_sampler_free(g_csmpl); g_csmpl = nullptr; }
+    g_ctemp = -1.f;
+}
 
 struct LoadCb { JNIEnv *env; jobject obj; jmethodID mid; };
 
@@ -48,6 +69,7 @@ static std::string jbytes(JNIEnv *env, jbyteArray a) {
 static void free_vision() { if (g_mtmd) { mtmd_free(g_mtmd); g_mtmd = nullptr; } }
 
 static void free_all() {
+    free_mtp();
     free_vision();
     if (g_smpl) { llama_sampler_free(g_smpl); g_smpl = nullptr; }
     if (g_ctx) { llama_free(g_ctx); g_ctx = nullptr; }
@@ -94,6 +116,7 @@ Java_com_noam_gemma_Llama_load(JNIEnv *env, jclass, jstring jpath, jint threads,
     cp.type_v = GGML_TYPE_Q8_0;
     cp.swa_full = true;                 // allows KV reuse + speculative rollback
     cp.no_perf = true;
+    if (g_want_mtp) cp.n_rs_seq = (uint32_t) g_mtp_n;
     g_ctx = llama_init_from_model(g_model, cp);
     if (!g_ctx) {
         cp.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_AUTO;
@@ -126,6 +149,61 @@ Java_com_noam_gemma_Llama_loadVision(JNIEnv *env, jclass, jstring jpath, jint ma
 }
 
 extern "C" JNIEXPORT void JNICALL
+Java_com_noam_gemma_Llama_wantMtp(JNIEnv *, jclass, jboolean on, jint nDraft) {
+    g_want_mtp = on;
+    g_mtp_n = std::max(1, std::min((int) nDraft, 6));
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_noam_gemma_Llama_loadMtp(JNIEnv *env, jclass, jstring jpath) {
+    if (!g_ctx) return env->NewStringUTF("המודל לא טעון");
+    free_mtp();
+    const char *p = env->GetStringUTFChars(jpath, nullptr);
+    std::string path(p);
+    env->ReleaseStringUTFChars(jpath, p);
+    try {
+        if (common_context_can_seq_rm(g_ctx) != COMMON_CONTEXT_SEQ_RM_TYPE_PART &&
+            common_context_can_seq_rm(g_ctx) != COMMON_CONTEXT_SEQ_RM_TYPE_RS)
+            return env->NewStringUTF("ההקשר לא תומך בגלגול לאחור");
+        g_cp = common_params();
+        g_cp.n_ctx = g_nctx;
+        g_cp.n_batch = 512;
+        g_cp.n_ubatch = 512;
+        g_cp.n_gpu_layers = 0;
+        g_cp.cpuparams.n_threads = g_threads;
+        g_cp.cpuparams_batch.n_threads = g_threads;
+        g_cp.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_AUTO;
+        g_cp.swa_full = true;
+        g_cp.speculative.types = { COMMON_SPECULATIVE_TYPE_DRAFT_MTP };
+        g_cp.speculative.draft.mparams.path = path;
+        g_cp.speculative.draft.n_max = g_mtp_n;
+        g_cp.speculative.draft.n_min = 0;
+        g_cp.speculative.draft.n_gpu_layers = 0;
+        g_cp.speculative.draft.backend_sampling = false;
+        g_cp.speculative.draft.cpuparams.n_threads = g_threads;
+        g_cp.speculative.draft.cpuparams_batch.n_threads = g_threads;
+        common_params pd = common_base_params_to_speculative(g_cp);
+        g_spec_init = common_speculative_init_from_params(pd, g_model, g_ctx);
+        g_ctx_dft = g_spec_init ? g_spec_init->context() : nullptr;
+        if (!g_ctx_dft) { free_mtp(); return env->NewStringUTF("טעינת ה-MTP נכשלה"); }
+        if (g_spec_init->model() && !common_speculative_are_compatible(g_model, g_spec_init->model())) { free_mtp(); return env->NewStringUTF("קובץ ה-MTP לא מתאים למודל"); }
+        g_cp.speculative.draft.ctx_tgt = g_ctx;
+        g_cp.speculative.draft.ctx_dft = g_ctx_dft;
+        g_spec = common_speculative_init(g_cp.speculative, 1);
+        if (!g_spec) { free_mtp(); return env->NewStringUTF("אתחול MTP נכשל"); }
+        llama_memory_clear(llama_get_memory(g_ctx), true);
+        g_cache.clear();
+    } catch (const std::exception &e) {
+        free_mtp();
+        return env->NewStringUTF((std::string("MTP: ") + e.what()).c_str());
+    }
+    return env->NewStringUTF("");
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_noam_gemma_Llama_hasMtp(JNIEnv *, jclass) { return g_spec != nullptr; }
+
+extern "C" JNIEXPORT void JNICALL
 Java_com_noam_gemma_Llama_setThreads(JNIEnv *, jclass, jint n, jint nb) {
     if (g_ctx) llama_set_n_threads(g_ctx, n, nb);
     g_threads = n;
@@ -146,6 +224,7 @@ Java_com_noam_gemma_Llama_unload(JNIEnv *, jclass) { free_all(); }
 extern "C" JNIEXPORT void JNICALL
 Java_com_noam_gemma_Llama_resetCache(JNIEnv *, jclass) {
     if (g_ctx) llama_memory_clear(llama_get_memory(g_ctx), true);
+    if (g_ctx_dft) llama_memory_clear(llama_get_memory(g_ctx_dft), true);
     g_cache.clear();
     g_dirty = false;
 }
@@ -171,6 +250,120 @@ static void ngram_draft(const std::vector<llama_token> &h, int maxDraft, std::ve
     }
 }
 
+// Speculative generation with the official Gemma 4 MTP drafter (common_speculative).
+// Keeps the target's KV-cache prefix between turns; the drafter context is trimmed in lockstep.
+static jstring gen_mtp(JNIEnv *env, jobject cb, jmethodID onTok, jmethodID onPre, const llama_vocab *vocab,
+                       const std::vector<llama_token> &toks, int maxTok, float temp) {
+    llama_memory_t mem = llama_get_memory(g_ctx), memd = llama_get_memory(g_ctx_dft);
+    const size_t n = toks.size();
+    size_t common = 0;
+    while (common < g_cache.size() && common + 1 < n && g_cache[common] == toks[common]) common++;
+    if (common < g_cache.size()) {
+        bool ok = llama_memory_seq_rm(mem, 0, (llama_pos) common, -1) && llama_memory_seq_rm(memd, 0, (llama_pos) common, -1);
+        if (!ok) { llama_memory_clear(mem, true); llama_memory_clear(memd, true); common = 0; }
+        g_cache.resize(common);
+    }
+    const int reused = (int) common;
+    const int total = (int) (n - 1 - common);
+    double t0 = now_ms();
+    try {
+        for (size_t i = common; i + 1 < n;) {
+            int len = (int) std::min<size_t>(512, n - 1 - i);
+            common_batch b(g_ctx);
+            for (int k = 0; k < len; k++) b.add(toks[i + k], (llama_pos) (i + k), 0, false);
+            if (llama_process(g_ctx, LLAMA_PROCESS_TYPE_DECODE, b.get()) != 0 || !common_speculative_process(g_spec, b)) {
+                llama_memory_clear(mem, true); llama_memory_clear(memd, true); g_cache.clear();
+                return env->NewStringUTF("ERR:decode failed (out of memory?)");
+            }
+            g_cache.insert(g_cache.end(), toks.begin() + i, toks.begin() + i + len);
+            i += len;
+            env->CallVoidMethod(cb, onPre, (jint) (i - common), (jint) total);
+            if (g_stop) return env->NewStringUTF("0,0,0,0,0,0,0");
+        }
+    } catch (const std::exception &e) {
+        llama_memory_clear(mem, true); llama_memory_clear(memd, true); g_cache.clear();
+        return env->NewStringUTF((std::string("ERR:") + e.what()).c_str());
+    }
+    double t1 = now_ms();
+
+    if (!g_csmpl || g_ctemp != temp) {
+        if (g_csmpl) common_sampler_free(g_csmpl);
+        common_params_sampling sp;
+        sp.temp = temp <= 0.01f ? 0.0f : temp;
+        sp.top_k = 40;
+        sp.top_p = 0.95f;
+        sp.min_p = 0.05f;
+        g_csmpl = common_sampler_init(g_model, sp);
+        g_ctemp = temp;
+    } else {
+        common_sampler_reset(g_csmpl);
+    }
+
+    llama_tokens prompt_tgt(toks.begin(), toks.end() - 1);
+    llama_token id_last = toks.back();
+    int n_past = (int) n - 1;
+    common_speculative_begin(g_spec, 0, prompt_tgt);
+    common_batch bt(g_ctx);
+    llama_tokens draft;
+    std::string pending;
+    char buf[256];
+    int gen = 0, drafted = 0, accepted = 0;
+    bool stop = false, eos = false;
+    try {
+        while (!stop && !eos && !g_stop && gen < maxTok && n_past + 2 < g_nctx) {
+            int nmax = std::min({g_mtp_n, g_nctx - n_past - 3, maxTok - gen - 1});
+            draft.clear();
+            if (nmax > 0) {
+                common_speculative_get_draft_params(g_spec, 0) = {true, nmax, (llama_pos) n_past, id_last, &prompt_tgt, &draft};
+                common_speculative_draft(g_spec);
+                if ((int) draft.size() > nmax) draft.resize(nmax);
+            }
+            llama_memory_seq_rm(memd, 0, n_past, -1);
+            bt.clear();
+            bt.add(id_last, n_past, 0, true);
+            for (size_t i = 0; i < draft.size(); i++) bt.add(draft[i], n_past + 1 + (llama_pos) i, 0, true);
+            if (llama_process(g_ctx, LLAMA_PROCESS_TYPE_DECODE, bt.get()) != 0) break;
+            if (!common_speculative_process(g_spec, bt)) break;
+            n_past++;
+            auto ids = common_sampler_sample_and_accept_n(g_csmpl, g_ctx, draft);
+            if (ids.empty()) break;
+            common_speculative_accept(g_spec, 0, (uint16_t) (ids.size() - 1));
+            drafted += (int) draft.size();
+            accepted += (int) ids.size() - 1;
+            n_past += (int) ids.size() - 1;
+            for (size_t i = 0; i < ids.size(); i++) {
+                prompt_tgt.push_back(id_last);
+                id_last = ids[i];
+                if (llama_vocab_is_eog(vocab, id_last)) { eos = true; break; }
+                int k = llama_token_to_piece(vocab, id_last, buf, sizeof(buf), 0, true);
+                if (k > 0) pending.append(buf, k);
+                gen++;
+                size_t c = utf8_complete(pending);
+                if (c > 0) {
+                    jbyteArray arr = env->NewByteArray((jsize) c);
+                    env->SetByteArrayRegion(arr, 0, (jsize) c, (const jbyte *) pending.data());
+                    jboolean go = env->CallBooleanMethod(cb, onTok, arr);
+                    env->DeleteLocalRef(arr);
+                    pending.erase(0, c);
+                    if (!go) { stop = true; break; }
+                }
+                if (gen >= maxTok) break;
+            }
+            n_past = (int) prompt_tgt.size();
+            llama_memory_seq_rm(mem, 0, n_past, -1);
+            llama_memory_seq_rm(memd, 0, n_past, -1);
+        }
+    } catch (const std::exception &e) {
+        llama_memory_clear(mem, true); llama_memory_clear(memd, true); g_cache.clear();
+        return env->NewStringUTF((std::string("ERR:") + e.what()).c_str());
+    }
+    g_cache = prompt_tgt;
+    double t2 = now_ms();
+    char out[160];
+    snprintf(out, sizeof(out), "%d,%.0f,%d,%.0f,%d,%d,%d", total, t1 - t0, gen, t2 - t1, reused, drafted, accepted);
+    return env->NewStringUTF(out);
+}
+
 // returns "prefillTok,prefillMs,genTok,genMs,reused,drafted,accepted" or "ERR:..."
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_noam_gemma_Llama_generate(JNIEnv *env, jclass, jbyteArray jprompt, jobjectArray jimages,
@@ -186,7 +379,11 @@ Java_com_noam_gemma_Llama_generate(JNIEnv *env, jclass, jbyteArray jprompt, jobj
     jmethodID onTok = env->GetMethodID(cls, "onToken", "([B)Z");
     jmethodID onPre = env->GetMethodID(cls, "onPrefill", "(II)V");
 
-    if (g_dirty) { llama_memory_clear(mem, true); g_cache.clear(); g_dirty = false; }
+    if (g_dirty) {
+        llama_memory_clear(mem, true);
+        if (g_ctx_dft) llama_memory_clear(llama_get_memory(g_ctx_dft), true);
+        g_cache.clear(); g_dirty = false;
+    }
 
     std::vector<llama_token> hist;   // text tokens used for n-gram lookup
     int n_past = 0, total = 0, reused = 0;
@@ -247,6 +444,10 @@ Java_com_noam_gemma_Llama_generate(JNIEnv *env, jclass, jbyteArray jprompt, jobj
         int keep = g_nctx - maxTok - 8;
         if (keep < 256) { maxTok = g_nctx / 4; keep = g_nctx - maxTok - 8; }
         if ((int) toks.size() > keep) toks.erase(toks.begin() + 1, toks.end() - (keep - 1));
+
+        if (g_spec && g_ctx_dft && toks.size() >= 2) {
+            return gen_mtp(env, cb, onTok, onPre, vocab, toks, maxTok, temp);
+        }
 
         size_t common = 0;
         while (common < g_cache.size() && common < toks.size() && g_cache[common] == toks[common]) common++;

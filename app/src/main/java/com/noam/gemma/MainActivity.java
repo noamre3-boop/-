@@ -38,12 +38,19 @@ public class MainActivity extends Activity {
         {"e4b_q40", "Gemma 4 E4B · Q4_0 (מהיר, מומלץ)", "https://huggingface.co/BernTheCreator/Gemma-4-E4B-it-abliterated/resolve/main/Gemma-4-E4B-it-abliterated-q4_0.gguf", "5.19"},
         {"e2b_q4km", "Gemma 4 E2B · Q4_K_M (הכי מהיר)", "https://huggingface.co/llmfan46/gemma-4-E2B-it-ultra-uncensored-heretic-GGUF/resolve/main/gemma-4-E2B-it-ultra-uncensored-heretic-Q4_K_M.gguf", "3.43"},
         {"e4b_q4km", "Gemma 4 E4B · Q4_K_M (איכותי, איטי יותר)", "https://huggingface.co/llmfan46/gemma-4-E4B-it-ultra-uncensored-heretic-GGUF/resolve/main/gemma-4-E4B-it-ultra-uncensored-heretic-Q4_K_M.gguf", "5.34"},
+        {"turbo_e2b", "⚡ טורבו GPU · Gemma 4 E2B (רשמי, הכי מהיר)", "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it-gpu.litertlm", "2.34"},
+        {"turbo_e4b", "⚡ טורבו GPU · Gemma 4 E4B (רשמי)", "https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/main/gemma-4-E4B-it-gpu.litertlm", "3.31"},
     };
     // 8-bit vision encoders: ~half the size of BF16 and much faster on phone CPUs (int8 dot-product kernels)
     static final String MMPROJ_E4B = "https://huggingface.co/ggml-org/gemma-4-E4B-it-GGUF/resolve/main/mmproj-gemma-4-E4B-it-Q8_0.gguf";
     static final String MMPROJ_E2B = "https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF/resolve/main/mmproj-gemma-4-E2B-it-Q8_0.gguf";
+    static final String MTP_E4B = "https://huggingface.co/ggml-org/gemma-4-E4B-it-GGUF/resolve/main/mtp-gemma-4-E4B-it-Q4_0.gguf";
+    static final String MTP_E2B = "https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF/resolve/main/mtp-gemma-4-E2B-it-Q4_0.gguf";
     private volatile boolean inForeground = true;
+    private volatile boolean dlRunning = false;
+    private String mtpNote = "";
     private int visionTokensLoaded = 0;
+    private boolean mtpTried = false;
     private final java.util.Map<String, byte[]> images = new java.util.concurrent.ConcurrentHashMap<>();
     private static final int PICK_IMG = 8;
     private static final int SAVE_FILE = 9;
@@ -70,7 +77,11 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Bridge(), "Android");
         web.loadUrl("file:///android_asset/index.html");
         web.postDelayed(this::resumePendingDownload, 1500);
-        for (String old : new String[]{"mmproj_e4b", "mmproj_e2b"}) { File f = fileFor(old); if (f.exists()) f.delete(); }
+        // crash guard: if the app died while MTP was being loaded/used, turn MTP off automatically
+        if (prefs.getBoolean("mtp_guard", false)) {
+            prefs.edit().putBoolean("mtp", false).putBoolean("mtp_guard", false).apply();
+            mtpNote = "MTP כובה אוטומטית אחרי קריסה";
+        }
         if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 11);
         setContentView(web);
@@ -108,11 +119,23 @@ public class MainActivity extends Activity {
     }
 
     private File extDir() { File d = getExternalFilesDir(null); return d != null ? d : getFilesDir(); }
+    private static boolean isTurbo(String id) { return id.startsWith("turbo"); }
+    private static String ext(String id) { return isTurbo(id) ? ".litertlm" : ".gguf"; }
     private File fileFor(String id) {
-        File in = new File(getFilesDir(), "model_" + id + ".gguf");
-        return in.exists() ? in : new File(extDir(), "model_" + id + ".gguf");
+        File in = new File(getFilesDir(), "model_" + id + ext(id));
+        return in.exists() ? in : new File(extDir(), "model_" + id + ext(id));
     }
-    private File partFor(String id) { return new File(extDir(), "model_" + id + ".gguf.dl"); }
+    private File partFor(String id) { return new File(extDir(), "model_" + id + ext(id) + ".dl"); }
+    private static String fam(String id) { return id.startsWith("e2b") || id.endsWith("e2b") ? "e2b" : "e4b"; }
+    private static String mtpFor(String id) { return "mtp_" + fam(id); }
+    private static String mtpUrl(String mtp) { return mtp.endsWith("e2b") ? MTP_E2B : MTP_E4B; }
+    /** vision encoder: the 8-bit one, or an older BF16 one that is already on the phone (never re-download) */
+    private File visionFile() {
+        File q8 = fileFor(mmFor(activeId()));
+        if (q8.exists()) return q8;
+        File old = fileFor("mmproj_" + fam(activeId()));
+        return old.exists() ? old : q8;
+    }
     private File copyTmp() { return new File(getFilesDir(), "model_custom.gguf.part"); }
 
     private void migrateOldModel() {
@@ -147,18 +170,42 @@ public class MainActivity extends Activity {
         return t > 0 ? t : perfCores();
     }
 
+    private boolean mtpWanted() { return prefs.getBoolean("mtp", true) && fileFor(mtpFor(activeId())).exists(); }
+
     private synchronized void ensureLoaded(int nCtx) throws Exception {
         String path = modelFile.getAbsolutePath();
-        if (Llama.isLoaded() && path.equals(loadedPath) && nCtx == loadedCtx) return;
+        if (isTurbo(activeId())) {
+            if (TurboEngine.isLoaded() && path.equals(loadedPath)) return;
+            if (!modelFile.exists()) throw new Exception("אין מודל");
+            Llama.unload();
+            js("onLoadProgress", 10);
+            String err = TurboEngine.load(path, getCacheDir().getAbsolutePath(), prefs.getBoolean("mtp", true));
+            if (err != null && !err.isEmpty()) { loadedPath = null; throw new Exception(err); }
+            loadedPath = path;
+            js("onLoaded", 0);
+            return;
+        }
+        boolean wantMtp = mtpWanted();
+        if (Llama.isLoaded() && path.equals(loadedPath) && nCtx == loadedCtx && (Llama.hasMtp() || !wantMtp || mtpTried)) return;
         if (!modelFile.exists()) throw new Exception("אין מודל");
+        TurboEngine.close();
         js("onLoadProgress", 0);
         int th = threads();
+        Llama.wantMtp(wantMtp, prefs.getInt("mtpN", 3));
         String err = Llama.load(path, th, th, nCtx, p -> js("onLoadProgress", (int) (p * 100)));
         if (err != null && !err.isEmpty()) { loadedPath = null; throw new Exception(err); }
         loadedPath = path;
         loadedCtx = nCtx;
+        mtpTried = false;
+        if (wantMtp) {
+            mtpTried = true;
+            prefs.edit().putBoolean("mtp_guard", true).commit();
+            String me = Llama.loadMtp(fileFor(mtpFor(activeId())).getAbsolutePath());
+            prefs.edit().putBoolean("mtp_guard", false).commit();
+            mtpNote = me == null || me.isEmpty() ? "" : me;
+        }
         visionTokensLoaded = 0;
-        if (fileFor(visionId()).exists()) { try { js("onLoadProgress", 100); ensureVision(); } catch (Exception ignored) { } }
+        if (visionFile().exists()) { try { js("onLoadProgress", 100); ensureVision(); } catch (Exception ignored) { } }
         js("onLoaded", th);
     }
 
@@ -173,7 +220,7 @@ public class MainActivity extends Activity {
             StringBuilder set = new StringBuilder();
             for (int i = 0; i < ids.length; i++) {
                 String id = ids[i];
-                if (new File(extDir(), "model_" + id + ".gguf").exists() || new File(getFilesDir(), "model_" + id + ".gguf").exists()) continue;
+                if (fileFor(id).exists()) continue;
                 long dlId = prefs.getLong("dl_" + id, -1);
                 if (dlId < 0 || status(dm, dlId)[0] < 0) {
                     File part = partFor(id);
@@ -198,7 +245,7 @@ public class MainActivity extends Activity {
             watchSet(dm);
         } catch (Exception e) {
             js("onError", "הורדה נכשלה: " + e.getMessage());
-            busy = false; keepAwake(false);
+            dlRunning = false; keepAwake(false);
         }
     }
 
@@ -229,7 +276,7 @@ public class MainActivity extends Activity {
                     long[] st = status(dm, dlId);
                     int s = (int) st[0];
                     if (s == android.app.DownloadManager.STATUS_SUCCESSFUL) {
-                        File part = partFor(id), target = new File(extDir(), "model_" + id + ".gguf");
+                        File part = partFor(id), target = new File(extDir(), "model_" + id + ext(id));
                         if (target.exists()) target.delete();
                         if (!part.renameTo(target)) throw new Exception("שמירת הקובץ נכשלה");
                         prefs.edit().remove("dl_" + id).apply();
@@ -249,11 +296,11 @@ public class MainActivity extends Activity {
                     if (s == android.app.DownloadManager.STATUS_PENDING && note.isEmpty()) note = "מתחיל...";
                 }
                 if (allDone) {
-                    GenService.stop(MainActivity.this);
+                    if (!busy) GenService.stop(MainActivity.this);
                     String main = prefs.getString("dl_main", "");
                     prefs.edit().remove("dl_set").remove("dl_main").apply();
                     if (!main.isEmpty()) setActive(main);
-                    busy = false;
+                    dlRunning = false;
                     js("onDownloaded");
                     return;
                 }
@@ -261,7 +308,7 @@ public class MainActivity extends Activity {
                 Thread.sleep(700);
             }
         } catch (Exception e) {
-            busy = false;
+            dlRunning = false;
             GenService.stop(MainActivity.this);
             js("onError", "הורדה נכשלה: " + e.getMessage());
         } finally { keepAwake(false); }
@@ -280,7 +327,7 @@ public class MainActivity extends Activity {
 
     private void resumePendingDownload() {
         if (prefs.getString("dl_set", "").isEmpty()) return;
-        busy = true;
+        dlRunning = true;
         keepAwake(true);
         android.app.DownloadManager dm = (android.app.DownloadManager) getSystemService(DOWNLOAD_SERVICE);
         new Thread(() -> watchSet(dm)).start();
@@ -359,14 +406,14 @@ public class MainActivity extends Activity {
 
     private String activeId() { return prefs.getString("active", MODELS[0][0]); }
     private String visionId() { return mmFor(activeId()); }
-    private static boolean isAux(String id) { return id.startsWith("mm"); }
+    private static boolean isAux(String id) { return id.startsWith("mm") || id.startsWith("mtp"); }
     private static void boost() { try { android.os.Process.setThreadPriority(-8); } catch (Exception ignored) { } }
     private String visionUrl() { return activeId().startsWith("e2b") ? MMPROJ_E2B : MMPROJ_E4B; }
 
     private void ensureVision() throws Exception {
         int tok = prefs.getInt("imgTokens", 140);
         if (Llama.hasVision() && visionTokensLoaded == tok) return;
-        File f = fileFor(visionId());
+        File f = visionFile();
         if (!f.exists()) throw new Exception("NEED_VISION");
         js("onStatus", "טוען רכיב ראייה...");
         String err = Llama.loadVision(f.getAbsolutePath(), tok);
@@ -480,7 +527,7 @@ public class MainActivity extends Activity {
             ensureLoaded(nCtx);
             JSONArray imgIds = new JSONArray(imgJson == null || imgJson.isEmpty() ? "[]" : imgJson);
             byte[][] imgs = null;
-            if (imgIds.length() > 0) {
+            if (imgIds.length() > 0 && !isTurbo(activeId())) {
                 ensureVision();
                 imgs = new byte[imgIds.length()][];
                 for (int k = 0; k < imgs.length; k++) {
@@ -562,15 +609,67 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Turbo engine (LiteRT-LM GPU): same contract as runRaw, but takes structured messages. */
+    private void runTurbo(String msgsJson, String imgJson, String stopsJson, float temp) throws Exception {
+        JSONObject mj = new JSONObject(msgsJson);
+        JSONArray arr = mj.getJSONArray("msgs");
+        String[] roles = new String[arr.length()], texts = new String[arr.length()];
+        for (int i = 0; i < arr.length(); i++) { roles[i] = arr.getJSONObject(i).getString("role"); texts[i] = arr.getJSONObject(i).getString("text"); }
+        JSONArray imgIds = new JSONArray(imgJson == null || imgJson.isEmpty() ? "[]" : imgJson);
+        byte[] img = imgIds.length() > 0 ? images.get(imgIds.getString(0)) : null;
+        JSONArray sj = new JSONArray(stopsJson == null || stopsJson.isEmpty() ? "[]" : stopsJson);
+        final String[] stops = new String[sj.length()];
+        for (int k = 0; k < sj.length(); k++) stops[k] = sj.getString(k);
+        final StringBuilder out = new StringBuilder(), uiBuf = new StringBuilder();
+        final long[] t = {0, 0, 0};
+        final String[] hit = {null};
+        js("onPrefill", 0, 1);
+        long t0 = System.nanoTime();
+        String err = TurboEngine.generate(mj.getString("system"), roles, texts, img, temp, piece -> {
+            int before = out.length();
+            out.append(piece);
+            for (String st : stops) {
+                int i = out.indexOf(st, Math.max(0, before - 16));
+                if (i >= 0) { hit[0] = st; out.setLength(i + st.length()); if (out.length() > before) uiBuf.append(out.substring(before)); return false; }
+            }
+            uiBuf.append(piece);
+            long now = System.nanoTime();
+            if (t[1] == 0) { t[1] = now; js("onPrefill", 1, 1); }
+            t[2] += Math.max(1, piece.length() / 3);
+            if (now - t[0] > 80_000_000L) {
+                t[0] = now;
+                js("onToken", uiBuf.toString());
+                uiBuf.setLength(0);
+                if (now > t[1]) js("onSpeed", t[2] * 1e9 / (now - t[1]));
+            }
+            return true;
+        });
+        if (uiBuf.length() > 0) js("onToken", uiBuf.toString());
+        if (err != null && !err.isEmpty() && hit[0] == null) throw new Exception(err);
+        long t2 = System.nanoTime();
+        JSONObject stats = new JSONObject();
+        double genS = t[1] > 0 ? (t2 - t[1]) / 1e9 : 0;
+        stats.put("tps", genS > 0 ? t[2] / genS : 0);
+        stats.put("pps", 0);
+        stats.put("gen", t[2]);
+        stats.put("engine", "turbo " + TurboEngine.backend());
+        stats.put("stop", hit[0] == null ? "" : hit[0]);
+        busy = false;
+        js("onRaw", out.toString(), stats.toString());
+    }
+
     /** Raw generation for the JS agent loop: prompt is fully built by JS, stops on any stop string. */
-    private void runRaw(String prompt, String imgJson, String stopsJson, int nCtx, int maxTok, float temp, int draft) {
+    private void runRaw(String prompt, String msgsJson, String imgJson, String stopsJson, int nCtx, int maxTok, float temp, int draft) {
         boost();
         keepAwake(true);
         try {
             ensureLoaded(nCtx);
+            if (isTurbo(activeId())) { runTurbo(msgsJson, imgJson, stopsJson, temp); return; }
+            boolean guard = Llama.hasMtp();
+            if (guard) prefs.edit().putBoolean("mtp_guard", true).commit();
             JSONArray imgIds = new JSONArray(imgJson == null || imgJson.isEmpty() ? "[]" : imgJson);
             byte[][] imgs = null;
-            if (imgIds.length() > 0) {
+            if (imgIds.length() > 0 && !isTurbo(activeId())) {
                 ensureVision();
                 imgs = new byte[imgIds.length()][];
                 for (int k = 0; k < imgs.length; k++) {
@@ -617,9 +716,11 @@ public class MainActivity extends Activity {
                 @Override public void onPrefill(int done, int total) { js("onPrefill", done, total); }
             });
             if (uiBuf.length() > 0) js("onToken", uiBuf.toString());
+            if (guard) prefs.edit().putBoolean("mtp_guard", false).apply();
             if (res == null || res.startsWith("ERR:")) throw new Exception(res == null ? "error" : res.substring(4));
             String[] st = res.split(",");
             JSONObject stats = new JSONObject();
+            stats.put("engine", Llama.hasMtp() ? "MTP" : "");
             double pMs = Double.parseDouble(st[1]), gMs = Double.parseDouble(st[3]);
             stats.put("tps", gMs > 0 ? Integer.parseInt(st[2]) * 1000.0 / gMs : 0);
             stats.put("pps", pMs > 0 ? Integer.parseInt(st[0]) * 1000.0 / pMs : 0);
@@ -657,6 +758,7 @@ public class MainActivity extends Activity {
         boost();
         keepAwake(true);
         try {
+            if (isTurbo(activeId())) throw new Exception("במנוע טורבו המהירות מוצגת למעלה בזמן הכתיבה");
             ensureLoaded(nCtx);
             int cores = Runtime.getRuntime().availableProcessors();
             String shortP = "<|turn>user\nWrite a long story about a fox in a forest.<turn|>\n<|turn>model\n";
@@ -722,11 +824,12 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void download(String id, String url) {
-            if (busy) return;
-            busy = true;
+            if (dlRunning) return;
+            dlRunning = true;
             keepAwake(true);
-            String mm = mmFor(id);
-            new Thread(() -> downloadSet(new String[]{id, mm}, new String[]{url, mmUrl(mm)})).start();
+            if (isTurbo(id)) { new Thread(() -> downloadSet(new String[]{id}, new String[]{url})).start(); return; }
+            String mm = mmFor(id), mt = mtpFor(id);
+            new Thread(() -> downloadSet(new String[]{id, mm, mt}, new String[]{url, mmUrl(mm), mtpUrl(mt)})).start();
         }
 
         @JavascriptInterface
@@ -802,15 +905,15 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void downloadVision() {
-            if (busy) return;
-            busy = true;
+            if (dlRunning) return;
+            dlRunning = true;
             keepAwake(true);
             String id = visionId(), url = visionUrl();
             new Thread(() -> downloadSet(new String[]{id}, new String[]{url})).start();
         }
 
         @JavascriptInterface
-        public boolean visionReady() { return fileFor(visionId()).exists(); }
+        public boolean visionReady() { return isTurbo(activeId()) || visionFile().exists(); }
 
         @JavascriptInterface
         public void copy(String text) {
@@ -821,10 +924,49 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void run(String prompt, String imgJson, String stopsJson, int nCtx, int maxTok, float temp, int draft) {
+        public void run(String prompt, String msgsJson, String imgJson, String stopsJson, int nCtx, int maxTok, float temp, int draft) {
             if (busy) { js("onError", "עסוק, המתן"); return; }
             busy = true;
-            new Thread(() -> runRaw(prompt, imgJson, stopsJson, nCtx, maxTok, temp, draft)).start();
+            new Thread(() -> runRaw(prompt, msgsJson, imgJson, stopsJson, nCtx, maxTok, temp, draft)).start();
+        }
+
+        @JavascriptInterface
+        public String engineInfo() {
+            try {
+                JSONObject o = new JSONObject();
+                String a = activeId();
+                o.put("turbo", isTurbo(a));
+                o.put("backend", TurboEngine.backend());
+                o.put("mtp", Llama.hasMtp());
+                o.put("mtpFile", fileFor(mtpFor(a)).exists());
+                o.put("mtpOn", prefs.getBoolean("mtp", true));
+                o.put("mtpN", prefs.getInt("mtpN", 3));
+                o.put("note", mtpNote);
+                o.put("vision", isTurbo(a) || visionFile().exists());
+                o.put("dl", dlRunning);
+                return o.toString();
+            } catch (Exception e) { return "{}"; }
+        }
+
+        @JavascriptInterface
+        public void setMtp(boolean on, int n) {
+            prefs.edit().putBoolean("mtp", on).putInt("mtpN", n).apply();
+            loadedPath = null;   // reload with the new setting on next use
+        }
+
+        /** small extra components (MTP drafter, vision) download quietly in the background */
+        @JavascriptInterface
+        public boolean downloadExtras() {
+            if (dlRunning) return false;
+            String a = activeId();
+            if (isTurbo(a)) return false;
+            java.util.ArrayList<String> ids = new java.util.ArrayList<>(), urls = new java.util.ArrayList<>();
+            if (!fileFor(mtpFor(a)).exists()) { ids.add(mtpFor(a)); urls.add(mtpUrl(mtpFor(a))); }
+            if (!visionFile().exists()) { ids.add(mmFor(a)); urls.add(mmUrl(mmFor(a))); }
+            if (ids.isEmpty()) return false;
+            dlRunning = true;
+            new Thread(() -> downloadSet(ids.toArray(new String[0]), urls.toArray(new String[0]))).start();
+            return true;
         }
 
         @JavascriptInterface

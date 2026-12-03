@@ -5,17 +5,23 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <title>Gemma Code</title>
 <style>
-:root{--bg:#0b0d12;--pn:#11151d;--pn2:#171c26;--bd:#252c3a;--tx:#e7eaf0;--mu:#8b93a6;--ac:#d97757;--ac2:#3b82f6;--ok:#3fb950;--er:#f85149;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace}
+:root{--bg:#0a0b10;--pn:#10131a;--pn2:#161a24;--bd:#232938;--tx:#eceef4;--mu:#8a92a6;--ac:#e07a55;--ac2:#7c5cff;--ok:#3fb950;--er:#f85149;--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;--grad:linear-gradient(135deg,#ff8a5c,#e0557a 55%,#7c5cff)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,Roboto,Arial}
 body{display:flex;flex-direction:column;overflow:hidden}
 button{font:inherit;color:inherit;cursor:pointer}
 .hidden{display:none!important}
 /* header */
-#top{display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--bd);background:var(--pn)}
+#top{display:flex;align-items:center;gap:8px;padding:9px 10px;border-bottom:1px solid var(--bd);background:rgba(16,19,26,.92);backdrop-filter:blur(10px)}
+#eng{display:flex;align-items:center;gap:5px;border:1px solid var(--bd);background:var(--pn2);border-radius:20px;padding:4px 10px;font-size:12px;white-space:nowrap}
+#eng .dot{width:7px;height:7px;border-radius:50%;background:var(--mu)}
+#eng.on .dot{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+#eng.turbo{border-color:#7c5cff88;background:linear-gradient(135deg,#7c5cff22,#e0557a22)}
+#dlbar{height:2px;background:transparent;position:relative;overflow:hidden}
+#dlbar div{position:absolute;inset:0;width:0;background:var(--grad);transition:width .4s}
 #proj{display:flex;align-items:center;gap:6px;background:none;border:1px solid var(--bd);border-radius:10px;padding:5px 10px;max-width:46%;overflow:hidden}
 #proj b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
-.logo{width:20px;height:20px;border-radius:6px;background:var(--ac);display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#fff;flex:none}
+.logo{width:20px;height:20px;border-radius:6px;background:var(--grad);display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#fff;flex:none}
 #stat{flex:1;font-size:12px;color:var(--mu);direction:ltr;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ib{background:none;border:1px solid var(--bd);border-radius:10px;padding:5px 9px;font-size:15px}
 /* views */
@@ -26,7 +32,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 #tabs{display:flex;border-top:1px solid var(--bd);background:var(--pn);padding-bottom:env(safe-area-inset-bottom)}
 #tabs button{flex:1;background:none;border:0;padding:9px 4px;font-size:13px;color:var(--mu);display:flex;flex-direction:column;align-items:center;gap:1px;position:relative}
 #tabs button.on{color:var(--tx)}
-#tabs button.on::before{content:"";position:absolute;top:0;left:25%;right:25%;height:2px;background:var(--ac);border-radius:2px}
+#tabs button.on::before{content:"";position:absolute;top:0;left:25%;right:25%;height:2px;background:var(--grad);border-radius:2px}
 #tabs i{font-style:normal;font-size:17px}
 .badge{position:absolute;top:4px;right:calc(50% - 22px);background:var(--ac);color:#fff;border-radius:8px;font-size:10px;padding:0 5px}
 /* input */
@@ -34,19 +40,20 @@ button{font:inherit;color:inherit;cursor:pointer}
 #thumbs{display:flex;gap:6px;margin-bottom:6px;overflow-x:auto}
 #thumbs div{position:relative}#thumbs img{height:52px;border-radius:8px}
 #thumbs b{position:absolute;top:-5px;left:-5px;background:var(--er);border-radius:50%;width:19px;height:19px;font-size:11px;text-align:center;line-height:19px}
-#inrow{display:flex;gap:6px;align-items:flex-end;background:var(--pn2);border:1px solid var(--bd);border-radius:14px;padding:6px}
+#inrow{display:flex;gap:6px;align-items:flex-end;background:var(--pn2);border:1px solid var(--bd);border-radius:18px;padding:6px 6px 6px 8px;transition:border-color .2s}
+#inrow:focus-within{border-color:#e0557a88}
 #q{flex:1;resize:none;border:0;background:none;color:var(--tx);font:inherit;font-size:16px;max-height:150px;height:24px;outline:none;padding:4px 2px}
 #att{background:none;border:0;font-size:19px;padding:2px 6px;opacity:.85}
-#send{background:var(--ac);border:0;border-radius:10px;color:#fff;width:38px;height:34px;font-size:17px;flex:none}
+#send{background:var(--grad);border:0;border-radius:11px;color:#fff;width:40px;height:36px;font-size:18px;flex:none;box-shadow:0 4px 14px #e0557a44}
 #send.stop{background:#444c5e}
 #hints{display:flex;gap:6px;overflow-x:auto;margin-top:6px}
 #hints button{white-space:nowrap;background:none;border:1px solid var(--bd);border-radius:14px;padding:3px 10px;font-size:12.5px;color:var(--mu)}
 /* transcript */
 .msg{margin:0 0 14px}
-.um{background:var(--pn2);border:1px solid var(--bd);border-radius:14px;padding:9px 12px;white-space:pre-wrap;unicode-bidi:plaintext;word-wrap:break-word}
+.um{background:linear-gradient(135deg,#1c2130,#181c28);border:1px solid var(--bd);border-radius:16px 16px 4px 16px;padding:9px 12px;white-space:pre-wrap;unicode-bidi:plaintext;word-wrap:break-word}
 .um img{max-width:140px;border-radius:8px;display:block;margin-bottom:6px}
 .am{position:relative;padding-right:16px}
-.am::before{content:"";position:absolute;right:3px;top:9px;width:7px;height:7px;border-radius:50%;background:var(--ac)}
+.am::before{content:"";position:absolute;right:2px;top:8px;width:8px;height:8px;border-radius:50%;background:var(--grad)}
 .txt{white-space:pre-wrap;unicode-bidi:plaintext;word-wrap:break-word;margin:3px 0}
 .txt code{font-family:var(--mono);font-size:13px;background:var(--pn2);padding:1px 5px;border-radius:5px}
 .cb{direction:ltr;text-align:left;background:#07090d;border:1px solid var(--bd);border-radius:10px;margin:6px 0;overflow:hidden}
@@ -76,12 +83,23 @@ button{font:inherit;color:inherit;cursor:pointer}
 .res .h b{flex:1;font-size:13.5px;min-width:80px}
 .res iframe{width:100%;height:320px;border:0;background:#fff;display:block}
 .sm{background:var(--pn2);border:1px solid var(--bd);border-radius:8px;padding:4px 9px;font-size:12.5px}
-.sm.pri{background:var(--ac);border-color:var(--ac);color:#fff}
+.sm.pri{background:var(--grad);border-color:transparent;color:#fff}
 .chips{display:flex;gap:6px;padding:0 8px 8px;overflow-x:auto}
 .chips button{white-space:nowrap;background:none;border:1px solid var(--bd);border-radius:14px;padding:3px 10px;font-size:12.5px;color:#cfd5e2}
 .err{color:var(--er);font-size:13.5px}
-.welcome{color:var(--mu);text-align:center;padding:30px 10px}
-.welcome .logo{width:44px;height:44px;font-size:22px;border-radius:12px;margin-bottom:10px}
+.welcome{color:var(--mu);text-align:center;padding:26px 6px}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:18px;text-align:right}
+.cards button{background:var(--pn);border:1px solid var(--bd);border-radius:14px;padding:12px;font-size:13px;color:var(--tx);text-align:right;line-height:1.4}
+.cards button b{display:block;font-size:18px;margin-bottom:4px}
+.cards button span{color:var(--mu);font-size:12px}
+.mcard{border:1px solid var(--bd);border-radius:14px;padding:12px;margin-top:10px;background:var(--pn2)}
+.mcard.on{border-color:#e0557a;box-shadow:0 0 0 1px #e0557a55 inset}
+.mcard .t{display:flex;align-items:center;gap:8px}.mcard .t b{flex:1}
+.mcard small{display:block;color:var(--mu);margin-top:4px;line-height:1.5}
+.tag{font-size:11px;border-radius:10px;padding:1px 8px;border:1px solid var(--bd);color:var(--mu)}
+.tag.g{color:#aff5b4;border-color:#2f6b3b}.tag.v{color:#d2c4ff;border-color:#5a46b0}.tag.o{color:#ffc9b3;border-color:#8a4a33}
+.comp{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.welcome .logo{width:52px;height:52px;font-size:26px;border-radius:15px;margin-bottom:10px;box-shadow:0 8px 30px #e0557a55}
 .welcome h2{color:var(--tx);margin:4px 0 6px;font-size:19px}
 /* files */
 #files{overflow:auto}
@@ -115,7 +133,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 .sheet input[type=range]{width:100%}
 .sheet select,.sheet input[type=text]{width:100%;background:var(--pn2);color:var(--tx);border:1px solid var(--bd);border-radius:9px;padding:9px;font-size:14px}
 .wide{width:100%;padding:11px;margin-top:10px;border-radius:11px;border:1px solid var(--bd);background:var(--pn2)}
-.wide.pri{background:var(--ac);border-color:var(--ac);color:#fff}.wide.red{background:#5c1f26;border-color:#5c1f26}
+.wide.pri{background:var(--grad);border-color:transparent;color:#fff;font-weight:600}.wide.red{background:#5c1f26;border-color:#5c1f26}
 .prow{display:flex;align-items:center;gap:8px;padding:10px;border:1px solid var(--bd);border-radius:10px;margin-top:8px}
 .prow.on{border-color:var(--ac)}
 .prow b{flex:1}
@@ -137,8 +155,10 @@ button{font:inherit;color:inherit;cursor:pointer}
 <div id="top">
   <button id="proj"><span class="logo">G</span><b id="pname">פרויקט</b><span style="color:var(--mu)">▾</span></button>
   <span id="stat"></span>
+  <button id="eng"><span class="dot"></span><span id="engt">טוען…</span></button>
   <button class="ib" id="gear">⚙</button>
 </div>
+<div id="dlbar"><div id="dlp"></div></div>
 
 <div id="views">
   <div class="view" id="chat"></div>
@@ -185,6 +205,16 @@ button{font:inherit;color:inherit;cursor:pointer}
   <button class="wide" id="pclose">סגור</button>
 </div></div>
 
+<div id="msheet" class="sheet hidden"><div class="box">
+  <b>מנועים ומודלים</b>
+  <div class="meta" style="text-align:right;margin-top:4px">מערכת מרובת מודלים: מודל ראשי + מנחש MTP (מאיץ כתיבה) + רכיב ראייה. הכול רץ על הטלפון.</div>
+  <div id="mlist"></div>
+  <label><input type="checkbox" id="mtpon"> האצת MTP (ניחוש מראש רשמי של Google)</label>
+  <label>מספר ניחושים בכל צעד: <span id="mtpv"></span></label><input type="range" id="mtpn" min="1" max="6" step="1">
+  <div id="mnote" class="meta"></div>
+  <button class="wide" id="mclose">סגור</button>
+</div></div>
+
 <div id="set" class="sheet hidden"><div class="box">
   <b>הגדרות</b>
   <label>מודל פעיל</label><select id="msel"></select>
@@ -205,7 +235,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 <div id="setup" class="hidden">
   <span class="logo" style="width:40px;height:40px;font-size:20px;border-radius:11px">G</span>
   <h2>Gemma Code</h2>
-  <p>מוריד פעם אחת את כל מה שצריך — המודל + רכיב הראייה (כ-560MB) — ביחד. עדיף ב-Wi-Fi. אחרי זה הכול רץ על הטלפון.</p>
+  <p>בחר מנוע. מורידים פעם אחת את כל מה שצריך ביחד (מודל + מנחש MTP + ראייה), ואחר כך הכול רץ על הטלפון.<br><b>🔓 ללא צנזורה</b> — llama.cpp על המעבד. <b>⚡ טורבו</b> — Google LiteRT-LM על המעבד הגרפי, המהיר ביותר (רשמי, עם צנזורה).</p>
   <p id="ram"></p>
   <div id="opts"></div>
   <button class="wide pri" id="dl">הורד הכול</button>
@@ -311,6 +341,15 @@ function msgText(m,gi,taskStart){
   if(m.role==='user')return '<|turn>user\n'+(m.nimg&&gi===taskStart?'<__media__>\n'.repeat(m.nimg):'')+m.text+(gi===taskStart?m.snap:'')+'<turn|>\n';
   if(m.role==='tool')return '<|turn>user\n<result>\n'+m.text+'\n</result><turn|>\n';
   return '<|turn>model\n'+(gi>=taskStart?m.raw:compact(m.raw))+'<turn|>\n'}
+function buildMsgs(h,taskStart){
+  // structured version of buildPrompt for the turbo (LiteRT-LM) engine
+  const budget=Math.max(4000,((cfg.ctx|0)-(cfg.max|0)-300)*3);
+  const out=h.map((m,gi)=>m.role==='assistant'?{role:'model',text:gi>=taskStart?m.raw:compact(m.raw)}:
+    m.role==='tool'?{role:'user',text:'<result>\n'+m.text+'\n</result>'}:{role:'user',text:m.text+(gi===taskStart?m.snap:'')});
+  let start=0,total=out.reduce((a,b)=>a+b.text.length,0);
+  while(total>budget&&start<taskStart){total-=out[start].text.length;start++;while(start<taskStart&&h[start].role!=='user'){total-=out[start].text.length;start++}}
+  return JSON.stringify({system:SYS,msgs:out.slice(start)});
+}
 function buildPrompt(h,taskStart){
   // keep the prompt prefix stable between turns (KV-cache reuse): older history is compacted
   // deterministically and the file snapshot is attached only to the current task's message.
@@ -342,7 +381,7 @@ function runRound(){
   task.raw='';task.exec={};task.el=addAssistant();
   const prompt=buildPrompt(pr.hist,task.start);
   const imgs=task.round===0?task.imgIds:[];
-  A.run(prompt,JSON.stringify(imgs),JSON.stringify(STOPS),cfg.ctx|0,cfg.max|0,+cfg.temp,cfg.draft|0);
+  A.run(prompt,buildMsgs(pr.hist,task.start),JSON.stringify(imgs),JSON.stringify(STOPS),cfg.ctx|0,cfg.max|0,+cfg.temp,cfg.draft|0);
 }
 let lastR=0,rTimer=null;
 window.onToken=t=>{if(!task)return;stopTick();task.raw+=t;scheduleRender()};
@@ -358,12 +397,12 @@ window.onPrefill=(d,t)=>{if(!task||!task.el)return;const th=task.el.querySelecto
   th.querySelector('.lt').textContent=p<100?'קורא הקשר '+p+'%':'חושב...';th.querySelector('.mini div').style.width=p+'%'};
 window.onStatus=t=>{if(!task||!task.el||!t)return;const x=task.el.querySelector('.think .lt');if(x)x.textContent=t};
 window.onLoadProgress=p=>{if(task&&task.el){const th=task.el.querySelector('.think');if(th){th.querySelector('.lt').textContent='טוען מודל '+p+'%';th.querySelector('.mini div').style.width=p+'%';return}}
-  if(!benching)showOv(true);$('ovb').style.width=p+'%';$('ovp').textContent=p+'%'};
-window.onLoaded=th=>{showOv(false);toast('מוכן · '+th+' ליבות')};
+  if(!benching&&ovWanted)showOv(true);else toast('טוען מודל '+p+'%');$('ovb').style.width=p+'%';$('ovp').textContent=p+'%'};
+window.onLoaded=th=>{showOv(false);ovWanted=false;updEng();const e=engInfo();toast(e.turbo?'מוכן · '+(e.backend||''):'מוכן · '+th+' ליבות'+(e.mtp?' · MTP':''));setTimeout(extras,1500)};
 window.onRaw=(raw,js)=>{
   if(!task)return;const o=JSON.parse(js||'{}');const pr=proj();
   task.raw=raw;renderTask(true);
-  task.gen+=o.gen||0;task.drafted+=o.drafted||0;task.acc+=o.accepted||0;task.tps=o.tps||task.tps;task.pps=o.pps;task.reused=o.reused;
+  task.engine=o.engine||'';task.gen+=o.gen||0;task.drafted+=o.drafted||0;task.acc+=o.accepted||0;task.tps=o.tps||task.tps;task.pps=o.pps;task.reused=o.reused;
   pr.hist.push({role:'assistant',raw});save();
   const segs=parseRaw(raw);const last=segs[segs.length-1];
   if(wantStop){return finishTask('נעצר')}
@@ -394,7 +433,7 @@ function finishTask(note){
   if(t&&t.el){const th=t.el.querySelector('.think');if(th)th.remove();
     const secs=((Date.now()-t.t0)/1000).toFixed(0);
     const meta=document.createElement('div');meta.className='meta';
-    meta.textContent=(note?note+' · ':'')+(t.tps?t.tps.toFixed(1)+' tok/s · ':'')+t.gen+' tokens · '+secs+'s'+(t.drafted?' · ניחושים '+t.acc+'/'+t.drafted:'')+(t.reused?' · cache '+t.reused:'');
+    meta.textContent=(note?note+' · ':'')+(t.engine?t.engine+' · ':'')+(t.tps?t.tps.toFixed(1)+' tok/s · ':'')+t.gen+' tokens · '+secs+'s'+(t.drafted?' · ניחושים '+t.acc+'/'+t.drafted:'')+(t.reused?' · cache '+t.reused:'');
     t.el.appendChild(meta)}
   if(t&&t.changed){const html=buildPreview(pr.files);
     if(html){const last=pr.versions[pr.versions.length-1];if(!last||last.html!==html){pr.versions.push({html,at:Date.now()});if(pr.versions.length>12)pr.versions.shift()}
@@ -404,7 +443,7 @@ function finishTask(note){
 window.onError=e=>{showOv(false);if(benching){benching=false;$('br').textContent=e;$('bench').disabled=false;return}
   if(task){const el=task.el||addAssistant();const d=document.createElement('div');d.className='err';d.textContent='שגיאה: '+e;el.appendChild(d);finishTask()}
   else if(!$('setup').classList.contains('hidden')){dlMode(false);$('pt').textContent=e}else toast(e)};
-window.onNeedVision=()=>{if(task){const d=document.createElement('div');d.className='err';d.textContent='צריך רכיב ראייה — מוריד עכשיו, נסה שוב בעוד רגע.';task.el.appendChild(d);finishTask()}A.downloadVision()};
+window.onNeedVision=()=>{if(task){const d=document.createElement('div');d.className='err';d.textContent='רכיב הראייה עוד יורד ברקע — נסה שוב כשיסתיים.';task.el.appendChild(d);finishTask()}extras()};
 
 // execute write/edit/todo as soon as their block closes (live, like Claude Code)
 function execSegs(segs,final){
@@ -482,7 +521,13 @@ function addResultCard(el){
 }
 function renderHistory(){
   chat.innerHTML='';const pr=proj();
-  if(!pr.hist.length){chat.innerHTML='<div class="welcome" id="welcome"><span class="logo">G</span><h2>מה נבנה היום?</h2><div>משחקים, אפליקציות, אתרים וכלים — הכול רץ על הטלפון.<br>אפשר לצרף תמונה של משהו קיים ולבקש "תעשה כזה".</div></div>';return}
+  if(!pr.hist.length){chat.innerHTML='<div class="welcome" id="welcome"><span class="logo">G</span><h2>מה נבנה היום?</h2><div>משחקים, אפליקציות, אתרים וכלים — הכול רץ על הטלפון.</div><div class="cards">'+
+    '<button data-h="תבנה משחק סנייק צבעוני עם שליטה במגע, ניקוד שיא ואפקטים"><b>🐍</b>משחק סנייק<br><span>מגע, ניקוד, אפקטים</span></button>'+
+    '<button data-h="תבנה אפליקציית משימות יפה עם קטגוריות ושמירה מקומית"><b>✅</b>אפליקציית משימות<br><span>שמירה מקומית</span></button>'+
+    '<button data-h="תבנה דף נחיתה מעוצב ומודרני לסטארטאפ עם אנימציות"><b>🚀</b>דף נחיתה<br><span>עיצוב מודרני</span></button>'+
+    '<button data-h="הסבר לי בפשטות איך עובד מנוע חיפוש"><b>💬</b>סתם לשאול<br><span>שיחה רגילה</span></button>'+
+    '</div><div style="margin-top:14px;font-size:12.5px">📎 צרף תמונה של משחק או אפליקציה ובקש "תעשה כזה"</div></div>';
+    chat.querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>{if(!busy)submit(b.dataset.h)});return}
   let el=null;
   pr.hist.forEach(m=>{
     if(m.role==='user'){addUser(m.text,m.thumbs);el=null}
@@ -560,7 +605,7 @@ function setSend(){$('send').textContent=busy?'■':'↑';$('send').classList.to
 $('send').onclick=()=>{if(busy){wantStop=true;A.stop();return}submit(q.value)};
 document.querySelectorAll('#hints button').forEach(b=>b.onclick=()=>{if(!busy)submit(b.dataset.h)});
 let pend=[];
-$('att').onclick=()=>{if(!A.visionReady()){if(confirm('צריך רכיב ראייה (כ-560MB). להוריד עכשיו?'))A.downloadVision();return}A.pickImage()};
+$('att').onclick=()=>{if(!A.visionReady()){extras();toast('רכיב הראייה יורד ברקע — אפשר לצרף תמונה כשיסתיים');return}A.pickImage()};
 window.onImage=(id,url)=>{pend.push({id,url});drawThumbs()};
 function drawThumbs(){const t=$('thumbs');t.innerHTML='';t.classList.toggle('hidden',!pend.length);
   pend.forEach((p,i)=>{const d=document.createElement('div');d.innerHTML='<img><b>✕</b>';d.querySelector('img').src=p.url;d.querySelector('b').onclick=()=>{A.dropImage(p.id);pend.splice(i,1);drawThumbs()};t.appendChild(d)})}
@@ -598,15 +643,16 @@ function renderOpts(x){$('opts').innerHTML='';x.models.filter(m=>m.url).forEach(
   const r=l.querySelector('input');r.checked=picked?picked===m.id:i===0;if(r.checked)picked=m.id;r.onchange=()=>{picked=m.id};$('opts').appendChild(l)})}
 function refreshSetup(force){const x=st();$('ram').textContent='RAM: '+x.ramGB+'GB · ליבות מהירות: '+x.autoThreads+'/'+x.cores;renderOpts(x);showSetup(force||!x.hasModel);return x}
 $('dl').onclick=()=>{const x=st();const m=x.models.find(m=>m.id===picked);if(!m)return;
-  if(m.have){A.select(m.id);if(!A.visionReady()){dlMode(true);$('pt').textContent='מוריד רכיב ראייה...';A.downloadVision();return}showSetup(false);showOv(true);A.preload(cfg.ctx|0);return}
+  if(m.have){A.select(m.id);showSetup(false);ovWanted=true;showOv(true);A.preload(cfg.ctx|0);return}
   dlMode(true);$('pt').textContent='מתחיל...';A.download(m.id,m.url)};
 $('pick').onclick=()=>{dlMode(true);$('pt').textContent='בחר קובץ .gguf';A.pickFile()};
 $('cnl').onclick=()=>A.cancelDownload();
 $('brw').onclick=()=>{const m=st().models.find(m=>m.id===picked);if(!m)return;$('pt').textContent='הקובץ יירד לתיקיית ההורדות. בסיום חזור ולחץ "יש לי קובץ GGUF בטלפון".';A.openInBrowser(m.url)};
-window.onProgress=(d,t,note)=>{if($('setup').classList.contains('hidden'))toast('מוריד '+(t>0?Math.round(d/t*100)+'%':gb(d)));
+window.onProgress=(d,t,note)=>{$('dlp').style.width=(t>0?d/t*100:0)+'%';if($('setup').classList.contains('hidden'))toast('מוריד '+(t>0?Math.round(d/t*100)+'%':gb(d)));
   dlMode(true);const p=t>0?d/t*100:0;$('pb').style.width=p+'%';$('pt').textContent=(note||'')+gb(d)+(t>0?' / '+gb(t)+' ('+p.toFixed(1)+'%)':'')+' · ההורדה ממשיכה גם ברקע'};
-window.onDownloaded=()=>{dlMode(false);if(!A.visionReady()){dlMode(true);$('pt').textContent='מוריד רכיב ראייה...';A.downloadVision();return}
-  $('pt').textContent='הכול מוכן!';if($('setup').classList.contains('hidden')){toast('רכיב הראייה מוכן ✓');return}showSetup(false);showOv(true);A.preload(cfg.ctx|0)};
+window.onDownloaded=()=>{dlMode(false);$('dlp').style.width='0';$('pt').textContent='הכול מוכן!';
+  if(!$('setup').classList.contains('hidden')){showSetup(false);ovWanted=true;showOv(true);A.preload(cfg.ctx|0);return}
+  toast('הורדה הושלמה ✓');updEng();if(!busy){ovWanted=false;A.preload(cfg.ctx|0)}};
 function openSet(){const x=st();$('msel').innerHTML='';x.models.filter(m=>m.have).forEach(m=>{const o=new Option(m.name,m.id);o.selected=m.id===x.active;$('msel').add(o)});
   $('th').max=x.cores;$('th').value=x.threads;$('thv').textContent=x.threads+' (אוטומטי '+x.autoThreads+')';$('web').checked=!!cfg.web;$('imgq').value=String(A.imageTokens());
   [['ctx','cv','ctx'],['mx','mv','max'],['dr','dv','draft'],['temp','tv','temp']].forEach(([i,l,k])=>{$(i).value=cfg[k];$(l).textContent=cfg[k]});$('set').classList.remove('hidden')}
@@ -615,7 +661,7 @@ $('gear').onclick=openSet;$('cls').onclick=()=>$('set').classList.add('hidden');
 $('web').onchange=e=>{cfg.web=e.target.checked;save()};
 $('imgq').onchange=e=>A.setImageTokens(+e.target.value);
 $('th').oninput=e=>$('thv').textContent=e.target.value;$('th').onchange=e=>A.setThreads(+e.target.value);
-$('msel').onchange=e=>{if(busy)return;A.select(e.target.value);$('set').classList.add('hidden');showOv(true);A.preload(cfg.ctx|0)};
+$('msel').onchange=e=>{if(busy)return;A.select(e.target.value);$('set').classList.add('hidden');ovWanted=true;showOv(true);A.preload(cfg.ctx|0)};
 $('more').onclick=()=>{$('set').classList.add('hidden');picked=null;refreshSetup(true)};
 $('bench').onclick=()=>{if(busy)return;benching=true;$('bench').disabled=true;$('br').textContent='בודק... (כדקה, השאר את המסך פתוח)';A.benchmark(cfg.ctx|0)};
 window.onBenchStep=t=>{$('br').textContent=t};
@@ -623,13 +669,40 @@ window.onBench=(best,pps,th,tNo,tDr)=>{benching=false;showOv(false);$('bench').d
   $('br').innerHTML='כתיבה: <b>'+best.toFixed(1)+'</b> tok/s · קריאה: <b>'+pps.toFixed(0)+'</b> tok/s<br>העתקת טקסט עם ניחוש מראש: <b>'+tDr.toFixed(1)+'</b> tok/s (בלי: '+tNo.toFixed(1)+')<br>נבחרו '+th+' ליבות';toast(best.toFixed(1)+' tok/s')};
 $('del').onclick=()=>{if(busy)return;const x=st();if(confirm('למחוק את המודל הפעיל?')){A.deleteModel(x.active);$('set').classList.add('hidden');refreshSetup(false)}};
 
+// ================= engines & models =================
+function engInfo(){try{return JSON.parse(A.engineInfo())}catch(e){return {}}}
+function updEng(){const e=engInfo(),x=st();const c=$('eng');c.classList.toggle('turbo',!!e.turbo);c.classList.toggle('on',!!x.loaded);
+  $('engt').textContent=e.turbo?'⚡ טורבו '+(e.backend||'GPU'):'🔓 '+(e.mtp?'MTP ⚡':'רגיל')}
+function openModels(){const x=st(),e=engInfo();const l=$('mlist');l.innerHTML='';
+  x.models.filter(m=>m.url).forEach(m=>{const turbo=m.id.startsWith('turbo');const on=m.id===x.active;
+    const d=document.createElement('div');d.className='mcard'+(on?' on':'');
+    d.innerHTML='<div class="t"><b></b>'+(on?'<span class="tag g">פעיל</span>':'')+'</div><small></small><div class="comp"></div>';
+    d.querySelector('b').textContent=m.name;
+    d.querySelector('small').textContent=turbo?'מנוע Google LiteRT-LM על המעבד הגרפי + MTP מובנה. המהיר ביותר (עד ~100 tok/s לפי Google), אבל המודל הרשמי — עם צנזורה.':'llama.cpp על המעבד · מודל ללא צנזורה · '+m.gb+'GB';
+    const comp=d.querySelector('.comp');
+    comp.insertAdjacentHTML('beforeend','<span class="tag '+(m.have?'g':'')+'">'+(m.have?'✓ מותקן':m.gb+'GB')+'</span>');
+    if(!turbo&&on){comp.insertAdjacentHTML('beforeend','<span class="tag '+(e.mtpFile?'v':'')+'">MTP '+(e.mtp?'פעיל':e.mtpFile?'מוכן':'יורד…')+'</span><span class="tag '+(e.vision?'v':'')+'">ראייה '+(e.vision?'✓':'יורד…')+'</span>')}
+    if(turbo)comp.insertAdjacentHTML('beforeend','<span class="tag o">GPU</span><span class="tag v">ראייה מובנית</span>');
+    const b=document.createElement('button');b.className='sm'+(on?'':' pri');b.style.marginTop='8px';
+    b.textContent=on?'בשימוש':m.have?'עבור למנוע הזה':'הורד ('+m.gb+'GB)';
+    b.onclick=()=>{if(busy||on)return;if(m.have){A.select(m.id);$('msheet').classList.add('hidden');ovWanted=true;showOv(true);A.preload(cfg.ctx|0)}
+      else{A.download(m.id,m.url);toast('מוריד ברקע…');$('msheet').classList.add('hidden')}};
+    d.appendChild(b);l.appendChild(d)});
+  $('mtpon').checked=!!e.mtpOn;$('mtpn').value=e.mtpN||3;$('mtpv').textContent=e.mtpN||3;$('mnote').textContent=e.note||'';
+  $('msheet').classList.remove('hidden')}
+$('eng').onclick=openModels;$('mclose').onclick=()=>$('msheet').classList.add('hidden');
+$('mtpon').onchange=()=>{A.setMtp($('mtpon').checked,+$('mtpn').value);toast('ייטען מחדש בהודעה הבאה')};
+$('mtpn').oninput=e=>$('mtpv').textContent=e.target.value;$('mtpn').onchange=()=>A.setMtp($('mtpon').checked,+$('mtpn').value);
+function extras(){try{if(!busy&&A.downloadExtras())toast('מוריד רכיבי האצה וראייה ברקע…')}catch(e){}}
+let ovWanted=true;
+
 // ================= boot =================
 openProject();
 (function boot(){
   const x=refreshSetup(false);
-  if(A.downloading()){showSetup(true);dlMode(true);$('pt').textContent='ממשיך הורדה...';return}
-  if(x.hasModel&&!A.visionReady()){showSetup(true);dlMode(true);$('pt').textContent='מוריד רכיב ראייה (פעם אחת)...';setTimeout(()=>A.downloadVision(),300);return}
-  if(x.hasModel&&!x.loaded){showOv(true);A.preload(cfg.ctx|0)}
+  if(A.downloading()&&!x.hasModel){showSetup(true);dlMode(true);$('pt').textContent='ממשיך הורדה...';return}
+  updEng();
+  if(x.hasModel&&!x.loaded){showOv(true);A.preload(cfg.ctx|0)}else if(x.hasModel)setTimeout(extras,1500)
 })();
 </script>
 </body>

@@ -9,6 +9,10 @@ public final class Llama {
     public static native String loadVision(String mmprojPath, int maxImageTokens);
     public static native boolean hasVision();
     public static native void setThreads(int n, int nBatch);
+    /** must be called before load(): reserves rollback state for MTP speculative decoding */
+    public static native void wantMtp(boolean on, int nDraft);
+    public static native String loadMtp(String mtpPath);
+    public static native boolean hasMtp();
     public static native boolean isLoaded();
     public static native void stop();
     public static native void unload();
