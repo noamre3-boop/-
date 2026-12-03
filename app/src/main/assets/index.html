@@ -376,9 +376,10 @@ the new code that replaces lines 12 to 14 (without line numbers)
 </fix>
 Several <fix> blocks are fine. To insert code, replace one line with itself plus the new lines. Rewrite the whole file only when most of it must change.
 Optional tools: <read>file</read> reads a file, <search>query</search> searches the web, <open>url</open> opens a page — after one, stop and wait for the result.`;
-const PLAN_MSG='First plan it in at most 5 short bullet points (no code): what it is, the screen layout, the controls, and which Gami Kit parts you will use.';
+const PLAN_MSG='First plan it: at most 5 bullet points of at most 12 words each (no code) — what it is, the layout, the controls, which Gami Kit parts.';
 const BUILD_MSG='Now build it. Output the complete index.html (with <script src="gami.js"><\/script> in the head) in one ```html block.';
-const STOPS=['</read>','</search>','</open>'];
+const STOPS=['</read>','</search>','</open>','<|im_start|>','<start_of_turn>','<end_of_turn>','<|turn>'];
+const STOPS_CHAT=['<|im_start|>','<start_of_turn>','<end_of_turn>','<|turn>'];
 const TAGS=/<(todo)>|<(write) path="([^"]*)">|<(edit) path="([^"]*)">|<(read)>|<(search)>|<(open)>|<(fix)\b([^>]*)>/g;
 
 const KIT=(document.getElementById('gamikit')||{}).textContent||'';
@@ -387,10 +388,60 @@ function withKit(h){
   if(!h||!KIT||h.indexOf(KIT.slice(0,80))>=0)return h;
   const tag=/<script[^>]*\ssrc=["'](?:\.\/)?gami(?:\.min)?\.js["'][^>]*>\s*<\/script>/i;
   if(tag.test(h))return h.replace(tag,()=>'<script>'+KIT+'<\/script>');
-  if(!/\bGami\.|class=["'][^"']*\b(card|topbar|tabs|btn|stage|pad)\b/.test(h))return h;
+  if(!/\bGami\./.test(h))return h;
   const m=h.match(/<head[^>]*>/i);
   if(m){const i=m.index+m[0].length;return h.slice(0,i)+'<script>'+KIT+'<\/script>'+h.slice(i)}
   return '<script>'+KIT+'<\/script>'+h}
+// ================= code doctor =================
+// Small on-device models make the same mistakes again and again. These are repaired instantly here,
+// without a model round: typographic quotes, bare #colors, model tokens, duplicated documents, unclosed tags.
+const SPECIAL_TOK=/<\|(?:im_start|im_end|endoftext|eot_id|start_header_id|turn)\|?>|<\/?(?:start_of_turn|end_of_turn)>|<turn\|>/;
+function jsError(code){try{new Function(code);return ''}catch(e){return e instanceof SyntaxError?(e.message||'SyntaxError'):''}}
+function outsideQuotes(line,idx){let q=0;for(let i=0;i<idx;i++){const c=line[i];if(c==='\\'){i++;continue}if(!q&&(c==='"'||c==="'"||c==='`'))q=c;else if(q===c)q=0}return !q}
+function fixScript(code,notes){
+  if(!jsError(code))return code;
+  let c=code;
+  const curly=(c.match(/[‘’“”]/g)||[]).length;
+  if(curly){const c2=c.replace(/[‘’]/g,"'").replace(/[“”]/g,'"');if(!jsError(c2)||curly>=4){c=c2;notes.push('typographic quotes → normal quotes')}}
+  const c3=c.split('\n').map(l=>l.replace(/([=(,:?]\s*)(#[0-9a-fA-F]{3,8})\b(?!['"])/g,(m,a,col,off)=>outsideQuotes(l,off)?a+"'"+col+"'":m)).join('\n');
+  if(c3!==c){c=c3;notes.push('quoted bare #colors')}
+  const c4=c.replace(/^[ \t]*```[\w-]*[ \t]*$/gm,'');if(c4!==c){c=c4;notes.push('removed ``` lines')}
+  return c}
+function doctor(h){
+  const notes=[];let x=h;
+  const sp=x.search(SPECIAL_TOK);if(sp>0){x=x.slice(0,sp);notes.push('removed model tokens')}
+  const end=x.search(/<\/html>/i);if(end>=0&&/<(html|body|script|!doctype|head)\b/i.test(x.slice(end+7))){x=x.slice(0,end+7);notes.push('removed a duplicated copy after </html>')}
+  x=x.replace(/(<script\b[^>]*>)([\s\S]*?)(<\/script>)/gi,(m,a,code,b)=>/\bsrc\s*=|type\s*=\s*["']?module/i.test(a)||!code.trim()?m:a+fixScript(code,notes)+b);
+  const so=(x.match(/<script\b/gi)||[]).length,sc=(x.match(/<\/script>/gi)||[]).length;
+  if(so>sc){x=x.replace(/\s*$/,'')+'\n<\/script>';notes.push('closed <script>')}
+  if(/<body\b/i.test(x)&&!/<\/body>/i.test(x))x=x.replace(/\s*$/,'')+'\n</body>';
+  if(/<html\b/i.test(x)&&!/<\/html>/i.test(x))x=x.replace(/\s*$/,'')+'\n</html>';
+  return {html:x,notes:[...new Set(notes)]}}
+// exact bracket problems with line numbers (a strong hint for small models)
+function bracketReport(code,off){
+  const st=[],open={'(':')','[':']','{':'}'};let i=0,line=1,prev=';';const n=code.length,L=k=>k+(off||0);
+  while(i<n){const ch=code[i];
+    if(ch==='\n'){line++;i++;continue}
+    if(ch==='/'&&code[i+1]==='/'){while(i<n&&code[i]!=='\n')i++;continue}
+    if(ch==='/'&&code[i+1]==='*'){i+=2;while(i<n&&!(code[i]==='*'&&code[i+1]==='/')){if(code[i]==='\n')line++;i++}i+=2;continue}
+    if(ch==='"'||ch==="'"){i++;while(i<n&&code[i]!==ch&&code[i]!=='\n'){if(code[i]==='\\')i++;i++}if(i>=n||code[i]==='\n')return 'line '+L(line)+': a string is not closed (missing '+ch+')';i++;prev='a';continue}
+    if(ch==='`'){i++;while(i<n&&code[i]!=='`'){if(code[i]==='\\')i++;else if(code[i]==='\n')line++;i++}i++;prev='a';continue}
+    if(ch==='/'&&/[(,=:[!&|?{};+\-*%<>~^]/.test(prev)){i++;while(i<n&&code[i]!=='/'&&code[i]!=='\n'){if(code[i]==='\\')i++;else if(code[i]==='['){while(i<n&&code[i]!==']'&&code[i]!=='\n')i++}i++}i++;prev='a';continue}
+    if(open[ch])st.push({ch,line});
+    else if(ch===')'||ch===']'||ch==='}'){const t=st.pop();
+      if(!t)return 'line '+L(line)+": '"+ch+"' has no matching opening bracket";
+      if(open[t.ch]!==ch)return 'line '+L(line)+": '"+ch+"' closes the '"+t.ch+"' opened at line "+L(t.line)+" (expected '"+open[t.ch]+"')"}
+    if(!/\s/.test(ch))prev=ch;i++}
+  if(st.length){const t=st[st.length-1];return 'line '+L(t.line)+": '"+t.ch+"' is never closed"}
+  return ''}
+// syntax problems of a page, with the line numbers of the page
+function syntaxProblems(h){
+  const out=[];const re=/(<script\b[^>]*>)([\s\S]*?)<\/script>/gi;let m;
+  while((m=re.exec(h))){if(/\bsrc\s*=|type\s*=\s*["']?module/i.test(m[1])||!m[2].trim())continue;
+    const e=jsError(m[2]);if(!e)continue;
+    const off=h.slice(0,m.index+m[1].length).split('\n').length-1;
+    const b=bracketReport(m[2],off);out.push('JavaScript syntax error: '+e+(b?' — '+b:''))}
+  return out}
 function numbered(c){return c.split('\n').map((l,i)=>(i+1)+'| '+l).join('\n')}
 // models sometimes copy the "12| " prefixes from a numbered listing: remove them
 function stripNums(t){const ls=t.split('\n');const ne=ls.filter(l=>l.trim());const k=ne.filter(l=>/^\s*\d{1,4}\s?\|/.test(l)).length;
@@ -398,6 +449,8 @@ function stripNums(t){const ls=t.split('\n');const ne=ls.filter(l=>l.trim());con
 function mainFile(files){return files['index.html']!==undefined?'index.html':Object.keys(files).find(k=>/\.html?$/i.test(k))||''}
 function applyFixes(files,path,fixes){
   const f=files[path];if(f===undefined)return path+' does not exist';
+  const whole=fixes.find(x=>/^\s*<(!doctype|html)\b/i.test(x.nw));
+  if(whole){files[path]=whole.nw;return ''}
   const L=f.split('\n'),errs=[];
   fixes.slice().sort((x,y)=>y.a-x.a).forEach(x=>{let a=x.a,b=x.b;
     if(!a){errs.push('a <fix> without lines="START-END"');return}
@@ -635,13 +688,23 @@ function runRound(){
   const imgs=sm&&sm.nimg?(sm.imgIds||task.imgIds||[]):[];
   // output budget: what is left of the context after the prompt (~3 chars per token)
   const room=(cfg.ctx|0)-Math.ceil(prompt.length/3)-(imgs.length*300)-200;
-  const want=task.stage==='plan'?320:task.stage==='compare'?500:task.mode==='agent'?Math.max(cfg.max|0,4096):Math.min(cfg.max|0,1536);
+  const want=task.stage==='plan'?220:task.stage==='compare'?450:task.stage==='fix'?1400:task.stage==='cont'?(task.looped?600:2048):task.mode==='agent'?3072:Math.min(cfg.max|0,1536);
   const maxT=Math.max(Math.min(want,768),Math.min(want,room));
   if(task.live){const f=task.live.querySelector('iframe');if(f)f.remove();task.live=null}   // a running preview would steal CPU from the model
-  A.run(prompt,buildMsgs(pr.hist,task.start),JSON.stringify(imgs),JSON.stringify(task.mode==='agent'&&task.stage!=='compare'?STOPS:[]),cfg.ctx|0,maxT,+cfg.temp,cfg.draft|0);
+  A.run(prompt,buildMsgs(pr.hist,task.start),JSON.stringify(imgs),JSON.stringify(task.mode==='agent'&&task.stage!=='compare'?STOPS:STOPS_CHAT),cfg.ctx|0,maxT,+cfg.temp,cfg.draft|0);
 }
 let lastR=0,rTimer=null;
-window.onToken=t=>{if(!task)return;stopTick();task.raw+=t;scheduleRender()};
+window.onToken=t=>{if(!task)return;stopTick();task.raw+=t;scheduleRender();
+  if(!task.loop&&task.raw.length-(task.loopChk||0)>400){task.loopChk=task.raw.length;if(loopStart(task.raw)>=0){task.loop=true;A.stop()}}};
+// the model repeats the same block again and again: find where the repetition starts
+function loopStart(raw){
+  const tail=raw.slice(-6000),ls=tail.split('\n');while(ls.length&&!ls[ls.length-1].trim())ls.pop();ls.pop();   // the last line may be half written
+  const t=ls.map(l=>l.trim());
+  for(let k=1;k<=20;k++){const n=t.length;if(n<k*4)break;let rep=1;
+    while(n-(rep+1)*k>=0){let same=true;for(let j=0;j<k;j++)if(t[n-1-j]!==t[n-1-j-rep*k]){same=false;break}if(!same)break;rep++}
+    const need=k===1?16:k<=3?6:3;
+    if(rep>=need&&t.slice(n-k).join('').length>20){const keepLines=ls.length-(rep-1)*k;return raw.length-tail.length+ls.slice(0,keepLines).join('\n').length}}
+  return -1}
 function scheduleRender(){const now=Date.now();if(now-lastR>350){lastR=now;renderTask(false)}else if(!rTimer)rTimer=setTimeout(()=>{rTimer=null;lastR=Date.now();renderTask(false)},360)}
 window.onSpeed=v=>toast(v.toFixed(1)+' tok/s');
 let tick=null,tick0=0;
@@ -659,6 +722,8 @@ window.onLoaded=th=>{showOv(false);ovWanted=false;updEng();setTimeout(autoMeasur
 function stopTask(){wantStop=true;if(task&&(task.stage==='test'||task.stage==='tested'))finishTask('נעצר');else A.stop()}
 window.onRaw=(raw,js)=>{
   if(!task)return;const o=JSON.parse(js||'{}');const pr=proj();raw=stripThink(raw);
+  const sp=raw.search(SPECIAL_TOK);if(sp>=0)raw=raw.slice(0,sp);
+  if(task.loop){const k=loopStart(raw);if(k>0)raw=raw.slice(0,k);task.loop=false;task.loopChk=0;task.looped=(task.looped||0)+1}
   task.raw=raw;renderTask(true);
   task.engine=o.engine||'';task.gen+=o.gen||0;task.drafted+=o.drafted||0;task.acc+=o.accepted||0;task.tps=o.tps||task.tps;task.pps=o.pps;task.reused=o.reused;
   pr.hist.push({role:'assistant',raw});save();
@@ -687,8 +752,8 @@ function nextStep(raw){
     task.compares++;
     return pushStage('fix',fixPrompt('Make the app look like the target image. Fix these visual differences:\n'+raw.trim().slice(0,1500)),{newStart:true})}
   const f=task.truncated;task.truncated=null;
-  if(f&&task.conts<3){task.conts++;task.contOf=f;const body=pr.files[f]||'';
-    return pushStage('cont','You were writing '+f+' ('+body.split('\n').length+' lines so far) and the output was cut off. These are its LAST lines:\n```\n'+body.slice(-2500)+'\n```\nContinue EXACTLY after the last line — do not repeat anything — and finish the file properly (close every tag). Output only the continuation inside one ```html block.',{newStart:true})}
+  if(f&&task.conts<(task.looped?1:3)){task.conts++;task.contOf=f;const body=pr.files[f]||'';
+    return pushStage('cont','You were writing '+f+' ('+body.split('\n').length+' lines so far) and the output was cut off. These are its LAST lines:\n```\n'+body.slice(-2500)+'\n```\n'+(task.looped?'You started repeating yourself. Finish the file NOW in at most 30 lines: close every open function, object, <script>, <body> and <html>. Do not repeat earlier code.':'Continue EXACTLY after the last line — do not repeat anything — and finish the file properly (close every tag).')+' Output only the continuation inside one ```html block.',{newStart:true})}
   task.contOf=null;
   const html=buildPreview(pr.files);
   if(!html||(cfg.loops??3)<=0||!task.changed)return finishTask();
@@ -706,17 +771,26 @@ function runTest(html){
 function fixPrompt(intro){
   const pr=proj();const f=mainFile(pr.files);const others=Object.keys(pr.files).filter(k=>k!==f&&/\.(js|css)$/i.test(k)&&new RegExp(k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).test(pr.files[f]||''));
   if(!f||others.length)return intro+'\n\nCurrent app (all files merged):\n```html\n'+buildPreview(pr.files).replace(KIT,'').replace('<script><\/script>','<script src="gami.js"><\/script>')+'\n```\nOutput the complete corrected index.html in one ```html block.';
-  return intro+'\n\n'+f+' with line numbers:\n```\n'+numbered(pr.files[f])+'\n```\nFix the cause with the smallest change. Reply with patches only:\n<fix lines="START-END">\nnew code for those lines\n</fix>\n(several <fix> blocks are fine; output the complete file in one ```html block only if it must be rebuilt).'}
+  const src=pr.files[f],lines=src.split('\n');
+  let listing=numbered(src),what=f+' with line numbers';
+  const hot=[...intro.matchAll(/line (\d+)/g)].map(x=>+x[1]).filter(n=>n>0&&n<=lines.length);
+  if(lines.length>160&&hot.length){const keep=new Set();hot.forEach(n=>{for(let k=Math.max(1,n-20);k<=Math.min(lines.length,n+20);k++)keep.add(k)});
+    let out=[],last=0;[...keep].sort((a,b)=>a-b).forEach(k=>{if(last&&k>last+1)out.push('...');out.push(k+'| '+lines[k-1]);last=k});
+    listing=out.join('\n');what='The relevant lines of '+f+' ('+lines.length+' lines in total)'}
+  const synHint=/SyntaxError/.test(intro)?'\nA syntax error means the code cannot even start: look for a missing or extra ) } ], a missing quote, a do{} without while(...), or text that is not code.':'';
+  return intro+synHint+'\n\n'+what+':\n```\n'+listing+'\n```\nFix the cause with the smallest change. Reply ONLY with patches, no explanations:\n<fix lines="START-END">\nnew code for those lines\n</fix>'}
 window.onTested=(id,js)=>{
   if(!task||id!==task.testId||task.stage!=='test')return;let r={};try{r=JSON.parse(js||'{}')}catch(e){}const pr=proj();task.stage='tested';
   const errs=[...new Set((r.errors||[]).map(e=>String(e).slice(0,220)))].slice(0,8);
-  const probs=errs.slice();const gm=r.probe&&r.probe.gami;
+  const syn=syntaxProblems(proj().files[mainFile(proj().files)]||'');
+  const probs=syn.length?syn.concat(errs.filter(e=>!/SyntaxError/.test(e))):errs.slice();const gm=r.probe&&r.probe.gami;
   if(gm){if(gm.frames<3)probs.push('The game loop does not run (no frames are drawn).');
     else if(gm.state==='menu')probs.push('Tapping or pressing Space does not start the game.');
     else if(gm.state==='over'&&gm.overAt>=0&&gm.overAt<0.4)probs.push('The game is over immediately after it starts (under half a second, without any input): check the start positions and the collision/lose conditions.')}
   if(r.probe&&r.probe.blank&&!errs.length)probs.push('The screen stays empty: nothing is drawn after the game starts.');
   const el=task.testEl;const tk=el.querySelector('.think');if(tk)tk.remove();
   const box=document.createElement('div');box.className='test '+(probs.length?'bad':'ok');
+  if(task.healed&&task.healed.length){const hd=document.createElement('div');hd.className='stage';hd.textContent='🩺 תוקן אוטומטית: '+[...new Set(task.healed)].join(', ');el.appendChild(hd);task.healed=[]}
   box.innerHTML=(r.shot?'<img>':'')+'<b>'+(probs.length?'⚠ נמצאו '+probs.length+' בעיות':'✓ האפליקציה רצה בלי שגיאות')+'</b>'+(probs.length?'<ul></ul>':'');
   if(r.shot)box.querySelector('img').src=r.shot;
   probs.forEach(p=>{const li=document.createElement('li');li.textContent=p;box.querySelector('ul').appendChild(li)});
@@ -776,6 +850,7 @@ function joinCont(a,b){
 function contFallback(raw){const pr=proj();if(task.stage!=='cont'||!task.contOf)return;if(/```/.test(raw))return;
   const add=raw.replace(/^\s+/,'');if(add.length>20){pr.files[task.contOf]=joinCont(pr.files[task.contOf],add);task.changed=true;task.truncated=null}}
 // execute write/edit/todo as soon as their block closes (live, like Claude Code)
+function heal(path){const pr=proj();const d=doctor(pr.files[path]||'');if(d.notes.length){pr.files[path]=d.html;(task.healed=task.healed||[]).push(...d.notes)}}
 function execSegs(segs,final){
   const pr=proj();const fixes=[];
   segs.forEach((s,i)=>{
@@ -788,12 +863,13 @@ function execSegs(segs,final){
       let body=s.body;
       if(task.stage==='cont'&&task.contOf&&pr.files[task.contOf]!==undefined&&(s.path===task.contOf||!/^\s*<(!doctype|html)/i.test(body))){s.path=task.contOf;body=joinCont(pr.files[task.contOf],body)}
       pr.files[s.path]=stripNums(body);task.exec[i]='';task.changed=true;task.lastFile=s.path;
+      if(s.closed&&/\.html?$/i.test(s.path))heal(s.path);
       if(!s.closed)task.truncated=s.path;
       liveFile(s.path)}
   });
   if(fixes.length){const by={};fixes.forEach(x=>{(by[x.f]=by[x.f]||[]).push(x)});
     Object.keys(by).forEach(f=>{const e=applyFixes(pr.files,f,by[f].map(x=>x.s));by[f].forEach(x=>{task.exec[x.i]=e});
-      if(e){task.editErr.push(f+': '+e);(task.editErrFiles=task.editErrFiles||[]).push(f)}else{task.changed=true;task.lastFile=f;liveFile(f)}})}
+      if(e){task.editErr.push(f+': '+e);(task.editErrFiles=task.editErrFiles||[]).push(f)}else{task.changed=true;task.lastFile=f;if(/\.html?$/i.test(f))heal(f);liveFile(f)}})}
 }
 let liveT=0;
 function liveFile(path){refreshFiles();if(view==='prev'&&/\.(html?|css|js)$/.test(path)&&Date.now()-liveT>1500){liveT=Date.now();loadPreview()}}

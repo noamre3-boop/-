@@ -44,7 +44,7 @@ await page.exposeFunction('__run', async (argsJson) => {
     if (n && imgs.length && VISION) messages.push({ role, content: [...imgs.slice(0, n).map(id => ({ type: 'image_url', image_url: { url: IMAGES.get(id) } })), { type: 'text', text }] });
     else messages.push({ role, content: text });
   }
-  const body = { messages, stream: true, max_tokens: maxTok, temperature: temp, cache_prompt: true, chat_template_kwargs: { enable_thinking: !!m.think }, timings_per_token: false };
+  const body = { messages, stream: true, max_tokens: maxTok, temperature: temp, top_k: 40, top_p: 0.95, min_p: 0.05, repeat_penalty: 1.0, cache_prompt: true, chat_template_kwargs: { enable_thinking: !!m.think }, timings_per_token: false };
   if (stops.length) body.stop = stops;
   abort = new AbortController();
   const t0 = Date.now(); let raw = '', timings = null, buf = '', pending = '', lastFlush = 0;
@@ -158,6 +158,12 @@ for (const pr of prompts) {
   summary.push(rec);
   console.log(`=> ${pr.name}: ${pass ? 'PASS' : 'FAIL'} · ${rec.secs}s · rounds ${rec.rounds} (${rec.stages}) · gen ${genTok} tok · prompt ${promptTok} tok · ${rec.srcLines} lines · final errors: ${fin.errors.slice(0, 2).join(' | ').slice(0, 200)}`);
   fs.writeFileSync(path.join(OUT, 'summary.json'), JSON.stringify(summary, null, 1));
+  // publish partial results right away (the full run takes long on CPU runners)
+  if (process.env.TAG) try {
+    const { execSync } = await import('child_process');
+    fs.copyFileSync(path.join(OUT, 'summary.json'), 'summary-' + MODEL + '.json');
+    execSync(`gh release upload ${process.env.TAG} summary-${MODEL}.json --clobber`, { stdio: 'ignore' });
+  } catch (e) { }
 }
 const passN = summary.filter(s => s.pass).length;
 console.log(`\nTOTAL ${MODEL}: ${passN}/${summary.length} pass · avg ${(summary.reduce((a, s) => a + s.secs, 0) / summary.length).toFixed(0)}s · avg gen ${(summary.reduce((a, s) => a + s.genTok, 0) / summary.length).toFixed(0)} tok`);
