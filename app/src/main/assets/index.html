@@ -408,10 +408,14 @@ function fixScript(code,notes){
   const c3=c.split('\n').map(l=>l.replace(/([=(,:?]\s*)(#[0-9a-fA-F]{3,8})\b(?!['"])/g,(m,a,col,off)=>outsideQuotes(l,off)?a+"'"+col+"'":m)).join('\n');
   if(c3!==c){c=c3;notes.push('quoted bare #colors')}
   const c4=c.replace(/^[ \t]*```[\w-]*[ \t]*$/gm,'');if(c4!==c){c=c4;notes.push('removed ``` lines')}
+  if(/&(apos|quot|#39|#34|lt|gt|amp);/.test(c)&&jsError(c)){c=c.replace(/&(apos|#39);/g,"'").replace(/&(quot|#34);/g,'"').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&');notes.push('decoded &apos; &quot; entities')}
   return c}
+function structLost(a,b){const la=a.toLowerCase(),lb=b.toLowerCase();return ['<!doctype','<html','<head','<body','<script','<\/script>','<\/body>','<\/html>'].filter(t=>la.split(t).length>lb.split(t).length)}
 function doctor(h){
   const notes=[];let x=h;
   const sp=x.search(SPECIAL_TOK);if(sp>0){x=x.slice(0,sp);notes.push('removed model tokens')}
+  {const so=(x.match(/<script\b/gi)||[]).length,sc=(x.match(/<\/script>/gi)||[]).length;
+   if(!/^\s*</.test(x)&&(sc>so||(!so&&/\bGami\.|\bfunction\s|\bconst\s/.test(x)))){x='<!DOCTYPE html><html><head><meta charset="utf-8"><script src="gami.js"><\/script></head><body><script>\n'+x;notes.push('restored the missing <head>/<script> line')}}
   const end=x.search(/<\/html>/i);if(end>=0&&/<(html|body|script|!doctype|head)\b/i.test(x.slice(end+7))){x=x.slice(0,end+7);notes.push('removed a duplicated copy after </html>')}
   x=x.replace(/(<script\b[^>]*>)([\s\S]*?)(<\/script>)/gi,(m,a,code,b)=>/\bsrc\s*=|type\s*=\s*["']?module/i.test(a)||!code.trim()?m:a+fixScript(code,notes)+b);
   const so=(x.match(/<script\b/gi)||[]).length,sc=(x.match(/<\/script>/gi)||[]).length;
@@ -453,10 +457,11 @@ function applyFixes(files,path,fixes){
   const f=files[path];if(f===undefined)return path+' does not exist';
   const whole=fixes.find(x=>/^\s*<(!doctype|html)\b/i.test(x.nw));
   if(whole){files[path]=whole.nw;return ''}
-  const L=f.split('\n'),errs=[];
+  const L=f.split('\n'),errs=[];const hdr=/^\s*<(!doctype|html)\b/i.test(L[0]||'');
   fixes.slice().sort((x,y)=>y.a-x.a).forEach(x=>{let a=x.a,b=x.b;
     if(!a){errs.push('a <fix> without lines="START-END"');return}
     if(b<a){const t=a;a=b;b=t}
+    if(hdr&&a===1&&!/^\s*</.test(x.nw)){a=2;b=Math.max(b,2)}   // line 1 is the <!DOCTYPE …<script> header: keep it
     if(a>L.length+1){errs.push('lines '+a+'-'+b+' are past the end of '+path+' ('+L.length+' lines)');return}
     b=Math.min(b,L.length);L.splice(a-1,b-a+1,...(x.nw===''?[]:x.nw.split('\n')))});
   files[path]=L.join('\n');return errs.join('; ')}
@@ -894,6 +899,7 @@ function execSegs(segs,final){
   if(fixes.length){const by={};fixes.forEach(x=>{(by[x.f]=by[x.f]||[]).push(x)});
     Object.keys(by).forEach(f=>{const before=pr.files[f],html=/\.html?$/i.test(f);const okBefore=html&&!syntaxProblems(doctor(before||'').html).length;
       let e=applyFixes(pr.files,f,by[f].map(x=>x.s));
+      if(!e&&html){const lost=structLost(before||'',pr.files[f]);if(lost.length){pr.files[f]=before;task.badPatch='it deletes '+lost.join(' ')+' — keep line 1 and the <script> tags';e='rejected: '+task.badPatch}}
       if(!e&&okBefore){const sp=syntaxProblems(doctor(pr.files[f]).html);if(sp.length){pr.files[f]=before;task.badPatch=sp[0];e='rejected: '+sp[0]}}
       by[f].forEach(x=>{task.exec[x.i]=e});if(task.badPatch&&e.startsWith('rejected'))return;
       if(e&&!e.startsWith('rejected')){task.editErr.push(f+': '+e);(task.editErrFiles=task.editErrFiles||[]).push(f)}else{task.changed=true;task.lastFile=f;if(/\.html?$/i.test(f))heal(f);liveFile(f)}})}
