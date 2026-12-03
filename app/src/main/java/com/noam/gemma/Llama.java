@@ -2,9 +2,14 @@ package com.noam.gemma;
 
 public final class Llama {
     static { System.loadLibrary("gemmajni"); }
-    public interface TokenCallback { boolean onToken(byte[] utf8); }
-    public static native boolean load(String path, int threads);
+    public interface LoadCallback { void onProgress(float p); }
+    public interface GenCallback { boolean onToken(byte[] utf8); void onPrefill(int done, int total); }
+    /** returns "" on success, otherwise an error message */
+    public static native String load(String path, int threads, int threadsBatch, int nCtx, LoadCallback cb);
     public static native boolean isLoaded();
     public static native void stop();
-    public static native String generate(byte[] prompt, int maxTokens, int nCtx, float temp, TokenCallback cb);
+    public static native void unload();
+    public static native void resetCache();
+    /** returns "prefillTok,prefillMs,genTok,genMs,reused" or "ERR:msg" */
+    public static native String generate(byte[] prompt, int maxTokens, float temp, GenCallback cb);
 }

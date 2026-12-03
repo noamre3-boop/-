@@ -34,14 +34,24 @@ public class MainActivity extends Activity {
     private static final int PICK = 7;
     private static final String UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/124 Mobile Safari/537.36";
     private WebView web;
+    static final String[][] MODELS = {
+        {"e4b_q40", "Gemma 4 E4B · Q4_0 (מהיר, מומלץ)", "https://huggingface.co/BernTheCreator/Gemma-4-E4B-it-abliterated/resolve/main/Gemma-4-E4B-it-abliterated-q4_0.gguf", "5.19"},
+        {"e2b_q4km", "Gemma 4 E2B · Q4_K_M (הכי מהיר)", "https://huggingface.co/llmfan46/gemma-4-E2B-it-ultra-uncensored-heretic-GGUF/resolve/main/gemma-4-E2B-it-ultra-uncensored-heretic-Q4_K_M.gguf", "3.43"},
+        {"e4b_q4km", "Gemma 4 E4B · Q4_K_M (איכותי, איטי יותר)", "https://huggingface.co/llmfan46/gemma-4-E4B-it-ultra-uncensored-heretic-GGUF/resolve/main/gemma-4-E4B-it-ultra-uncensored-heretic-Q4_K_M.gguf", "5.34"},
+    };
     private File modelFile;
+    private String loadedPath = null;
+    private int loadedCtx = 0;
+    private android.content.SharedPreferences prefs;
     private volatile boolean busy = false;
     private PowerManager.WakeLock wake;
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        modelFile = new File(getFilesDir(), "model.gguf");
+        prefs = getSharedPreferences("gemma", MODE_PRIVATE);
+        migrateOldModel();
+        modelFile = fileFor(prefs.getString("active", MODELS[0][0]));
         wake = ((PowerManager) getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "gemma:work");
         web = new WebView(this);
         WebSettings s = web.getSettings();
@@ -81,14 +91,58 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) { }
     }
 
-    private static int threads() {
+    private File fileFor(String id) { return new File(getFilesDir(), "model_" + id + ".gguf"); }
+    private File partFor(String id) { return new File(getFilesDir(), "model_" + id + ".gguf.part"); }
+
+    private void migrateOldModel() {
+        File old = new File(getFilesDir(), "model.gguf");
+        if (old.exists()) {
+            File dst = fileFor("custom");
+            if (!dst.exists()) old.renameTo(dst); else old.delete();
+            if (!prefs.contains("active")) prefs.edit().putString("active", "custom").apply();
+        }
+        new File(getFilesDir(), "model.gguf.part").delete();
+    }
+
+    /** number of performance cores (big + prime), detected from max CPU frequencies */
+    static int perfCores() {
         int n = Runtime.getRuntime().availableProcessors();
-        return Math.max(2, Math.min(4, n - 2));
+        long[] f = new long[n];
+        long max = 0;
+        for (int i = 0; i < n; i++) {
+            try (java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader("/sys/devices/system/cpu/cpu" + i + "/cpufreq/cpuinfo_max_freq"))) {
+                f[i] = Long.parseLong(r.readLine().trim());
+                max = Math.max(max, f[i]);
+            } catch (Exception ignored) { }
+        }
+        if (max == 0) return Math.max(2, Math.min(4, n - 2));
+        int c = 0;
+        for (long x : f) if (x >= max * 0.75) c++;
+        return Math.max(2, Math.min(6, c));
+    }
+
+    private int threads() {
+        int t = prefs.getInt("threads", 0);
+        return t > 0 ? t : perfCores();
+    }
+
+    private synchronized void ensureLoaded(int nCtx) throws Exception {
+        String path = modelFile.getAbsolutePath();
+        if (Llama.isLoaded() && path.equals(loadedPath) && nCtx == loadedCtx) return;
+        if (!modelFile.exists()) throw new Exception("אין מודל");
+        js("onLoadProgress", 0);
+        int th = threads();
+        String err = Llama.load(path, th, th, nCtx, p -> js("onLoadProgress", (int) (p * 100)));
+        if (err != null && !err.isEmpty()) { loadedPath = null; throw new Exception(err); }
+        loadedPath = path;
+        loadedCtx = nCtx;
+        js("onLoaded", th);
     }
 
     // ---------- model download / import ----------
-    private void download(String url) {
-        File part = new File(getFilesDir(), "model.gguf.part");
+    private void download(String id, String url) {
+        File part = partFor(id);
+        File target = fileFor(id);
         try {
             long have = part.exists() ? part.length() : 0;
             HttpURLConnection c = open(url, have);
@@ -110,8 +164,9 @@ public class MainActivity extends Activity {
                 }
                 if (total > 0 && done < total) throw new Exception("החיבור נקטע, לחץ שוב כדי להמשיך");
             }
-            if (modelFile.exists()) modelFile.delete();
-            if (!part.renameTo(modelFile)) throw new Exception("rename failed");
+            if (target.exists()) target.delete();
+            if (!part.renameTo(target)) throw new Exception("rename failed");
+            setActive(id);
             js("onDownloaded");
         } catch (Exception e) {
             js("onError", "הורדה נכשלה: " + e.getMessage());
@@ -145,7 +200,7 @@ public class MainActivity extends Activity {
         final Uri uri = data.getData();
         new Thread(() -> {
             keepAwake(true);
-            File tmp = new File(getFilesDir(), "model.gguf.part");
+            File tmp = partFor("custom");
             try (InputStream in = getContentResolver().openInputStream(uri); OutputStream out = new FileOutputStream(tmp)) {
                 long total = -1;
                 try (android.content.res.AssetFileDescriptor fd = getContentResolver().openAssetFileDescriptor(uri, "r")) {
@@ -161,13 +216,20 @@ public class MainActivity extends Activity {
                     if (now - lastT > 400) { lastT = now; js("onProgress", done, total); }
                 }
                 out.close();
-                if (modelFile.exists()) modelFile.delete();
-                tmp.renameTo(modelFile);
+                File dst = fileFor("custom");
+                if (dst.exists()) dst.delete();
+                tmp.renameTo(dst);
+                setActive("custom");
                 js("onDownloaded");
             } catch (Exception e) {
                 js("onError", "העתקה נכשלה: " + e.getMessage());
             } finally { busy = false; keepAwake(false); }
         }).start();
+    }
+
+    private void setActive(String id) {
+        prefs.edit().putString("active", id).apply();
+        modelFile = fileFor(id);
     }
 
     // ---------- web tools ----------
@@ -257,46 +319,94 @@ public class MainActivity extends Activity {
         return s.replace("<|turn>", "").replaceAll("(?s)<\\|channel>.*?<channel\\|>", "").trim();
     }
 
-    private void runChat(String json, boolean webOn, int nCtx, float temp) {
+    private void runChat(String json, boolean webOn, int nCtx, float temp, int maxTok) {
         keepAwake(true);
         try {
-            if (!Llama.isLoaded()) {
-                js("onStatus", "טוען מודל לזיכרון...");
-                if (!Llama.load(modelFile.getAbsolutePath(), threads())) throw new Exception("טעינת המודל נכשלה (אין מספיק זיכרון או קובץ פגום)");
-            }
+            ensureLoaded(nCtx);
             JSONArray msgs = new JSONArray(json);
             StringBuilder extra = new StringBuilder();
             Pattern tool = Pattern.compile("(?m)^\\s*(SEARCH|OPEN):\\s*(.+)$");
+            int totalGen = 0; double totalGenMs = 0;
             for (int round = 0; round < 4; round++) {
                 byte[] prompt = buildPrompt(msgs, webOn, extra).getBytes(StandardCharsets.UTF_8);
                 final StringBuilder out = new StringBuilder();
-                js("onStatus", "");
-                String err = Llama.generate(prompt, 1024, nCtx, temp, utf8 -> {
-                    String piece = new String(utf8, StandardCharsets.UTF_8);
-                    out.append(piece);
-                    if (out.indexOf("<turn|>") >= 0) return false;
-                    js("onToken", piece);
-                    return true;
+                final long[] lastTick = {0};
+                final int[] count = {0};
+                final long startGen[] = {0};
+                String res = Llama.generate(prompt, maxTok, temp, new Llama.GenCallback() {
+                    @Override public boolean onToken(byte[] utf8) {
+                        String piece = new String(utf8, StandardCharsets.UTF_8);
+                        out.append(piece);
+                        if (out.indexOf("<turn|>") >= 0) return false;
+                        long now = System.nanoTime();
+                        if (startGen[0] == 0) startGen[0] = now;
+                        count[0]++;
+                        js("onToken", piece);
+                        if (now - lastTick[0] > 500_000_000L && count[0] > 1) {
+                            lastTick[0] = now;
+                            js("onSpeed", (count[0] - 1) * 1e9 / (now - startGen[0]));
+                        }
+                        return true;
+                    }
+                    @Override public void onPrefill(int done, int total) {
+                        js("onPrefill", done, total);
+                    }
                 });
-                if (err != null && !err.isEmpty()) throw new Exception(err);
+                if (res == null || res.startsWith("ERR:")) throw new Exception(res == null ? "error" : res.substring(4));
+                String[] st = res.split(",");
+                int pTok = Integer.parseInt(st[0]), gTok = Integer.parseInt(st[2]), reused = Integer.parseInt(st[4]);
+                double pMs = Double.parseDouble(st[1]), gMs = Double.parseDouble(st[3]);
+                totalGen += gTok; totalGenMs += gMs;
                 String text = clean(out.toString());
                 Matcher m = tool.matcher(text);
                 if (webOn && round < 3 && m.find()) {
                     String kind = m.group(1), arg = m.group(2).trim();
                     js("onTool", kind, arg);
-                    String res = kind.equals("SEARCH") ? search(arg) : openUrl(arg);
+                    String r = kind.equals("SEARCH") ? search(arg) : openUrl(arg);
                     extra.append("<|turn>model\n").append(kind).append(": ").append(arg).append("<turn|>\n")
                          .append("<|turn>user\n[").append(kind.equals("SEARCH") ? "Search results" : "Page text")
-                         .append(" for ").append(arg).append("]\n").append(res)
+                         .append(" for ").append(arg).append("]\n").append(r)
                          .append("\n\nNow answer my previous question using this. You may SEARCH or OPEN again if really needed.<turn|>\n");
                     continue;
                 }
-                js("onDone", text);
+                JSONObject stats = new JSONObject();
+                stats.put("tps", totalGenMs > 0 ? totalGen * 1000.0 / totalGenMs : 0);
+                stats.put("pps", pMs > 0 ? pTok * 1000.0 / pMs : 0);
+                stats.put("prefill", pTok);
+                stats.put("reused", reused);
+                stats.put("threads", threads());
+                js("onDone", text, stats.toString());
                 return;
             }
-            js("onDone", "");
+            js("onDone", "", "{}");
         } catch (Throwable e) {
             js("onError", e.getMessage() == null ? e.toString() : e.getMessage());
+        } finally {
+            busy = false;
+            keepAwake(false);
+        }
+    }
+
+    private void bench(int nCtx) {
+        keepAwake(true);
+        try {
+            ensureLoaded(nCtx);
+            Llama.resetCache();
+            StringBuilder p = new StringBuilder("<|turn>user\n");
+            for (int i = 0; i < 40; i++) p.append("The quick brown fox jumps over the lazy dog. ");
+            p.append("Now write a long story about a fox.<turn|>\n<|turn>model\n");
+            String r = Llama.generate(p.toString().getBytes(StandardCharsets.UTF_8), 128, 0f, new Llama.GenCallback() {
+                @Override public boolean onToken(byte[] utf8) { return true; }
+                @Override public void onPrefill(int done, int total) { js("onPrefill", done, total); }
+            });
+            Llama.resetCache();
+            if (r == null || r.startsWith("ERR:")) throw new Exception(r);
+            String[] st = r.split(",");
+            double pps = Double.parseDouble(st[0]) * 1000 / Math.max(1, Double.parseDouble(st[1]));
+            double tps = Double.parseDouble(st[2]) * 1000 / Math.max(1, Double.parseDouble(st[3]));
+            js("onBench", tps, pps, threads());
+        } catch (Throwable e) {
+            js("onError", "בדיקה נכשלה: " + e.getMessage());
         } finally {
             busy = false;
             keepAwake(false);
@@ -308,23 +418,37 @@ public class MainActivity extends Activity {
         public String state() {
             try {
                 JSONObject o = new JSONObject();
+                String active = prefs.getString("active", MODELS[0][0]);
+                o.put("active", active);
                 o.put("hasModel", modelFile.exists() && modelFile.length() > 100_000_000L);
-                o.put("size", modelFile.exists() ? modelFile.length() : 0);
-                File part = new File(getFilesDir(), "model.gguf.part");
-                o.put("partial", part.exists() ? part.length() : 0);
-                o.put("loaded", Llama.isLoaded());
+                o.put("loaded", Llama.isLoaded() && modelFile.getAbsolutePath().equals(loadedPath));
                 o.put("busy", busy);
                 o.put("ramGB", Math.round(totalRam() / 1e9 * 10) / 10.0);
+                o.put("threads", threads());
+                o.put("autoThreads", perfCores());
+                o.put("cores", Runtime.getRuntime().availableProcessors());
+                JSONArray ms = new JSONArray();
+                for (String[] m : MODELS) ms.put(modelJson(m[0], m[1], m[2], m[3]));
+                if (fileFor("custom").exists()) ms.put(modelJson("custom", "קובץ מהטלפון", "", ""));
+                o.put("models", ms);
                 return o.toString();
             } catch (Exception e) { return "{}"; }
         }
 
+        private JSONObject modelJson(String id, String name, String url, String gb) throws Exception {
+            JSONObject j = new JSONObject();
+            j.put("id", id); j.put("name", name); j.put("url", url); j.put("gb", gb);
+            j.put("have", fileFor(id).exists());
+            j.put("partial", partFor(id).exists() ? partFor(id).length() : 0);
+            return j;
+        }
+
         @JavascriptInterface
-        public void download(String url) {
+        public void download(String id, String url) {
             if (busy) return;
             busy = true;
             keepAwake(true);
-            new Thread(() -> MainActivity.this.download(url)).start();
+            new Thread(() -> MainActivity.this.download(id, url)).start();
         }
 
         @JavascriptInterface
@@ -338,20 +462,55 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void send(String messagesJson, boolean webOn, int nCtx, float temp) {
+        public void select(String id) {
+            if (busy || !fileFor(id).exists()) return;
+            setActive(id);
+        }
+
+        @JavascriptInterface
+        public void preload(int nCtx) {
+            if (!modelFile.exists()) return;
+            new Thread(() -> {
+                for (int i = 0; i < 100 && busy; i++) { try { Thread.sleep(100); } catch (InterruptedException ignored) { } }
+                synchronized (MainActivity.this) { if (busy) { js("onError", "עסוק, נסה שוב"); return; } busy = true; }
+                keepAwake(true);
+                try { ensureLoaded(nCtx); } catch (Throwable e) { js("onError", e.getMessage()); }
+                finally { busy = false; keepAwake(false); }
+            }).start();
+        }
+
+        @JavascriptInterface
+        public void send(String messagesJson, boolean webOn, int nCtx, float temp, int maxTok) {
             if (busy) { js("onError", "עסוק, המתן"); return; }
             busy = true;
-            new Thread(() -> runChat(messagesJson, webOn, nCtx, temp)).start();
+            new Thread(() -> runChat(messagesJson, webOn, nCtx, temp, maxTok)).start();
         }
+
+        @JavascriptInterface
+        public void benchmark(int nCtx) {
+            if (busy) return;
+            busy = true;
+            new Thread(() -> bench(nCtx)).start();
+        }
+
+        @JavascriptInterface
+        public void setThreads(int t) {
+            prefs.edit().putInt("threads", t).apply();
+            loadedPath = null;   // reload with new thread count on next use
+        }
+
+        @JavascriptInterface
+        public void newChat() { if (!busy) new Thread(Llama::resetCache).start(); }
 
         @JavascriptInterface
         public void stop() { Llama.stop(); }
 
         @JavascriptInterface
-        public void deleteModel() {
+        public void deleteModel(String id) {
             if (busy) return;
-            modelFile.delete();
-            new File(getFilesDir(), "model.gguf.part").delete();
+            if (fileFor(id).getAbsolutePath().equals(loadedPath)) { Llama.unload(); loadedPath = null; }
+            fileFor(id).delete();
+            partFor(id).delete();
         }
     }
 
