@@ -380,8 +380,8 @@ Several <fix> blocks are fine. To insert code, replace one line with itself plus
 Optional tools: <read>file</read> reads a file, <search>query</search> searches the web, <open>url</open> opens a page — after one, stop and wait for the result.`;
 const PLAN_MSG='First plan it: at most 5 bullet points of at most 12 words each (no code) — what it is, the layout, the controls, which Gami Kit parts.';
 const BUILD_MSG='Now build it. Output the complete index.html (with <script src="gami.js"><\/script> in the head) in one ```html block.';
-const STOPS=['</read>','</search>','</open>','<|im_start|>','<start_of_turn>','<end_of_turn>','<|turn>'];
-const STOPS_CHAT=['<|im_start|>','<start_of_turn>','<end_of_turn>','<|turn>'];
+const STOPS=['</read>','</search>','</open>','<|im_start|>','<start_of_turn>','<end_of_turn>','<|turn>','<|channel>'];
+const STOPS_CHAT=['<|im_start|>','<start_of_turn>','<end_of_turn>','<|turn>','<|channel>'];
 const TAGS=/<(todo)>|<(write) path="([^"]*)">|<(edit) path="([^"]*)">|<(read)>|<(search)>|<(open)>|<(fix)\b([^>]*)>/g;
 
 const KIT=(document.getElementById('gamikit')||{}).textContent||'';
@@ -397,7 +397,7 @@ function withKit(h){
 // ================= code doctor =================
 // Small on-device models make the same mistakes again and again. These are repaired instantly here,
 // without a model round: typographic quotes, bare #colors, model tokens, duplicated documents, unclosed tags.
-const SPECIAL_TOK=/<\|(?:im_start|im_end|endoftext|eot_id|start_header_id|turn)\|?>|<\/?(?:start_of_turn|end_of_turn)>|<turn\|>/;
+const SPECIAL_TOK=/<\|(?:im_start|im_end|endoftext|eot_id|start_header_id|turn|channel)\|?>|<\/?(?:start_of_turn|end_of_turn)>|<(?:turn|channel)\|>/;
 function jsError(code){try{new Function(code);return ''}catch(e){return e instanceof SyntaxError?(e.message||'SyntaxError'):''}}
 function outsideQuotes(line,idx){let q=0;for(let i=0;i<idx;i++){const c=line[i];if(c==='\\'){i++;continue}if(!q&&(c==='"'||c==="'"||c==='`'))q=c;else if(q===c)q=0}return !q}
 function fixScript(code,notes){
@@ -489,7 +489,11 @@ function parseRaw(raw){
   while((m=TAGS.exec(raw))){
     if(m.index>pos)segs.push({t:'text',v:raw.slice(pos,m.index)});
     const kind=m[1]||m[2]||m[4]||m[6]||m[7]||m[8]||m[9];const path=m[3]||m[5]||'';
-    const close='</'+kind+'>';const start=TAGS.lastIndex;const end=raw.indexOf(close,start);
+    const close='</'+kind+'>';const start=TAGS.lastIndex;let end=raw.indexOf(close,start);
+    if(kind==='fix'){const nx=raw.indexOf('<fix',start);if(nx>=0&&(end<0||nx<end)){const body=raw.slice(start,nx);
+      const at=m[10]||'';const L=at.match(/lines?\s*=\s*["']?\s*(\d+)\s*(?:[-–:,]|to)?\s*(\d+)?/i);const P=at.match(/(?:path|file)\s*=\s*["']([^"']+)/i);
+      segs.push({t:'fix',path:P?P[1]:'',body,closed:true,a:L?+L[1]:0,b:L?+(L[2]||L[1]):0,nw:stripNums(stripFence(body.replace(/^\n/,'').replace(/\n$/,'')))});
+      pos=nx;TAGS.lastIndex=nx;continue}}
     const body=end<0?raw.slice(start):raw.slice(start,end);
     const seg={t:kind,path,body,closed:end>=0};
     if(kind==='edit'){const o=body.match(/<old>([\s\S]*?)(<\/old>|$)/),n=body.match(/<new>([\s\S]*?)(<\/new>|$)/);

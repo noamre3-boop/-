@@ -1,0 +1,10 @@
+const {JSDOM}=require('jsdom');const fs=require('fs');
+const html=fs.readFileSync('/home/claude/repo/app/src/main/assets/index.html','utf8');
+const dom=new JSDOM(html,{url:'https://app.local/',runScripts:'dangerously',beforeParse(w){w.Android=new Proxy({},{get:(_,k)=>(...a)=>k==='state'?'{"models":[]}':k==='library'?'{"models":[],"extras":[]}':k==='engineInfo'?'{}':''})}});
+const w=dom.window;let fails=0;const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)fails++};
+const raw=fs.readFileSync('/tmp/ev6/eval-gemma-e4b/gemma-e4b/snake.raw.txt','utf8').split('===== build =====\n')[1].split('\n=====')[0];
+const cut=raw.slice(0,Math.max(0,raw.search(w.eval('SPECIAL_TOK'))));
+const segs=w.parseRaw(cut).filter(s=>s.t==='fix');
+ok(segs.length===3&&segs[0].a===2&&segs[0].b===3&&segs[1].a===13&&segs[2].a===14,'3 patches split: '+segs.map(s=>s.a+'-'+s.b).join(','));
+ok(!cut.includes('<|channel>'),'thinking channel cut');
+console.log(fails?fails+' FAILED':'ALL PASS');process.exit(0);
