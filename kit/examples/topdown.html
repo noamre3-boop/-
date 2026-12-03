@@ -1,0 +1,9 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>T</title><script src="gami.js"></script></head><body><script>
+Gami.game({title:'Zombie Swarm',hint:'Move with the joystick, you shoot automatically',lives:3,
+ init(g){g.background('grid');g.hero=g.spawn('player',{emoji:'🤠',size:44});g.control(g.hero,'move8',240);
+  g.every(0.35,()=>{const z=g.all('zombie').sort((a,b)=>Gami.dist(a,g.hero)-Gami.dist(b,g.hero))[0];if(z)g.shoot(g.hero,{angle:Gami.angle(g.hero,z),speed:520})});
+  g.every(1.1,()=>{const p=g.edge();g.spawn('zombie',{x:p.x,y:p.y,emoji:'🧟',size:40,follow:g.hero,speed:60+g.t*2,hp:2,maxHp:2,keep:true})});
+  g.onHit('bullet','zombie',(b,z)=>{b.kill();z.hp--;g.burst(z.x,z.y,'#84cc16',6);if(z.hp<=0){z.kill();g.add(10);g.sound('boom')}});
+  g.onHit('player','zombie',(p,z)=>{z.kill();g.lives--;g.flash('#f43f5e');g.shake(10);g.sound('hit');if(g.lives<=0)g.over()})}
+});
+</script></body></html>

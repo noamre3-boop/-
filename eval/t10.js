@@ -20,7 +20,8 @@ let fails=0;const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)fails++};
  fs.writeFileSync('/tmp/user_fixed.html',dd.html);
  // replay what the model did: patch lines 1-2 with only CFG, entity-escaped line
  replies=["<fix lines=\"1-2\">\nconst CFG={title:'סנייק ניוון',hint:'שליטה במגע או מקלדת',bg:'#0b1020',board:'#111a33',body:'#22c55e',head:'#86efac',food:'🍎',step:0.13,size:20};\n</fix>\n<fix lines=\"6\">\n  if(g.pressed(&apos;left&apos;)&&g.dir.x==0)g.next={x:-1,y:0};if(g.pressed(&apos;right&apos;)&&g.dir.x==0)g.next={x:1,y:0};\n</fix>"];
- d.getElementById('q').value='תבנה משחק סנייק';d.getElementById('send').click();await sleep(500);
+ w.eval('proj().files["index.html"]='+JSON.stringify(fs.readFileSync('/home/claude/kit/starters/snake.html','utf8'))+';save()');
+ d.getElementById('q').value='תשנה את הכותרת לעברית';d.getElementById('send').click();await sleep(500);
  const f=files()['index.html'];
  ok(/^<!DOCTYPE/.test(f)&&f.includes("title:'סנייק ניוון'"),'header kept, CFG patched');
  ok(!f.includes('&apos;')&&!w.syntaxProblems(f).length,'entities decoded, compiles');

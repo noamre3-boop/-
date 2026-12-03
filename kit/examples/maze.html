@@ -1,0 +1,17 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>T</title><script src="gami.js"></script></head><body><script>
+Gami.game({title:'Maze Run',hint:'Reach the star before time runs out',bg:'#0f172a',
+ init(g){g.time=30;const m=g.map([
+   '###########',
+   '#P  #     #',
+   '# # # ### #',
+   '# #   #   #',
+   '# ##### # #',
+   '#   #   #*#',
+   '### # ### #',
+   '#     #   #',
+   '###########'],{'#':{group:'wall',color:'#6366f1',radius:3,glow:'#6366f1'},'P':{group:'player',emoji:'😀'},'*':{group:'goal',emoji:'⭐'}});
+  g.control(m.player,'move8',150);g.onHit('player','goal',()=>{g.add(Math.ceil(g.time));g.win()})},
+ update(g,dt){g.time-=dt;if(g.time<=0)g.over('Time is up!')},
+ draw(g){g.text(Math.ceil(g.time)+'s',g.W/2,60,20,'#facc15')}
+});
+</script></body></html>

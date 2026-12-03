@@ -1,0 +1,8 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>T</title><script src="gami.js"></script></head><body><script>
+Gami.game({title:'Fruit Catcher',hint:'Move the basket, avoid bombs',lives:3,size:[400,700],
+ init(g){g.background('sky');const p=g.spawn('player',{x:200,y:650,emoji:'🧺',size:60});g.control(p,'leftright',380);
+  g.every(0.7,()=>{const bad=Gami.chance(.25);g.spawn(bad?'bomb':'fruit',{x:Gami.rand(30,370),y:-30,vy:Gami.rand(150,250)+g.t*4,emoji:bad?'💣':Gami.pick(['🍎','🍌','🍇','🍓']),size:40,spin:Gami.rand(-2,2)})});
+  g.onHit('player','fruit',(p,f)=>{f.kill();g.add(1);g.float('+1',f.x,f.y);g.sound('coin')});
+  g.onHit('player','bomb',(p,b)=>{b.kill();g.lives--;g.burst(b.x,b.y,'#f97316',20);g.shake(10);g.sound('boom');if(g.lives<=0)g.over()})}
+});
+</script></body></html>

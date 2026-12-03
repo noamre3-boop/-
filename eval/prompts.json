@@ -1,8 +1,15 @@
 [
+ {"name":"bubbles","text":"תבנה משחק שבועות צבעוניות עולות מלמטה וצריך לפוצץ אותן בלחיצה לפני שהן בורחות"},
+ {"name":"catch","text":"תבנה משחק שתופסים מטבעות שנופלים מהשמיים ומתחמקים מאבנים"},
+ {"name":"zombies","text":"תבנה משחק הישרדות שזומבים מגיעים מכל הכיוונים והשחקן יורה בהם"},
+ {"name":"platformer","text":"תבנה משחק פלטפורמה עם קפיצות, מטבעות ודגל בסוף השלב"},
+ {"name":"maze","text":"תבנה משחק מבוך שצריך להגיע ליציאה לפני שנגמר הזמן"},
  {"name":"snake","text":"תבנה משחק סנייק"},
- {"name":"dragon","text":"תבנה משחק כמו פלאפי בירד אבל עם דרקון שעף בין עמודי אש"},
- {"name":"bubbles","text":"תבנה משחק שבו בועות צבעוניות עולות מלמטה וצריך לפוצץ אותן בלחיצה לפני שהן בורחות"},
+ {"name":"space","text":"תבנה משחק חלל שחללית יורה באסטרואידים"},
+ {"name":"breakout","text":"Build a breakout game with colorful bricks"},
+ {"name":"flappy","text":"תבנה משחק כמו פלאפי בירד עם דרקון"},
+ {"name":"whack","text":"תבנה משחק הכה את החפרפרת"},
+ {"name":"tower","text":"Build a tower stacking game: a block slides left and right and you tap to drop it on the tower"},
  {"name":"todo","text":"תבנה אפליקציית רשימת משימות יפה עם שמירה"},
- {"name":"lobby","text":"תעתיק את המסך הזה מהתמונה כמה שיותר מדויק, כולל הכפתורים והאנימציות","image":"eval/ref_lobby.jpg"},
- {"name":"tower","text":"Build a tower stacking game: a block slides left and right and you tap to drop it on the tower"}
+ {"name":"lobby","text":"תעתיק את המסך הזה מהתמונה כמה שיותר מדויק, כולל הכפתורים והאנימציות","image":"eval/ref_lobby.jpg"}
 ]

@@ -1,0 +1,18 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>T</title><script src="gami.js"></script></head><body><script>
+Gami.game({title:'Coin Jumper',hint:'Arrows/buttons to run, Space/● to jump',size:[640,400],
+ init(g){g.background('sky');
+  const m=g.map([
+   '                ',
+   '        C   C   ',
+   '   C   ###  ### ',
+   '  ###          C',
+   'P       C   ####',
+   '####  ####      ',
+   '      ^^    ^^ G',
+   '################'],{'#':{group:'wall',color:'#78716c',radius:4},'C':{group:'coin',emoji:'🪙'},'^':{group:'spike',emoji:'🔺'},'G':{group:'goal',emoji:'🚩'},'P':{group:'player',emoji:'🐸'}});
+  g.control(m.player,'platformer',{speed:230,jump:600});
+  g.onHit('player','coin',(p,c)=>{c.kill();g.add(1);g.sound('coin')});
+  g.onHit('player','spike',()=>g.over());
+  g.onHit('player','goal',()=>g.win())}
+});
+</script></body></html>

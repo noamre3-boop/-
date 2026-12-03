@@ -12,15 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: qwen4b
-            fmt: chatml
-            url: https://huggingface.co/mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF/resolve/main/Huihui-Qwen3.5-4B-abliterated.Q4_K_S.gguf
-            mm: https://huggingface.co/mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF/resolve/main/Huihui-Qwen3.5-4B-abliterated.mmproj-Q8_0.gguf
-          - name: gemma-e4b
-            fmt: gemma
-            url: https://huggingface.co/BernTheCreator/Gemma-4-E4B-it-abliterated/resolve/main/Gemma-4-E4B-it-abliterated-q4_0.gguf
-            mm: https://huggingface.co/ggml-org/gemma-4-E4B-it-GGUF/resolve/main/mmproj-gemma-4-E4B-it-Q8_0.gguf
+        prompt: [bubbles, catch, zombies, platformer, maze, snake, space, breakout, flappy, whack, tower, todo, lobby]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
@@ -34,12 +26,12 @@ jobs:
           cmake --build build -j $(nproc) --target llama-server 2>&1 | tail -3
           ls build/bin
       - uses: actions/cache@v4
-        with: { path: models, key: "model-${{ matrix.name }}-v1" }
+        with: { path: models, key: "model-qwen4b-v1" }
       - name: model
         run: |
           mkdir -p models && cd models
-          [ -s m.gguf ] || curl -sSfL -o m.gguf "${{ matrix.url }}"
-          [ -s mm.gguf ] || curl -sSfL -o mm.gguf "${{ matrix.mm }}"
+          [ -s m.gguf ] || curl -sSfL -o m.gguf "https://huggingface.co/mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF/resolve/main/Huihui-Qwen3.5-4B-abliterated.Q4_K_S.gguf"
+          [ -s mm.gguf ] || curl -sSfL -o mm.gguf "https://huggingface.co/mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF/resolve/main/Huihui-Qwen3.5-4B-abliterated.mmproj-Q8_0.gguf"
           ls -la
       - name: start llama-server
         run: |
@@ -52,17 +44,17 @@ jobs:
         run: |
           gh release create "$TAG" --prerelease --title "$TAG" --notes "Gami real-model eval" --target "${{ github.sha }}" 2>/dev/null || true
           npm i --no-save playwright-core@1.49 >/dev/null 2>&1
-          MODEL_NAME=${{ matrix.name }} FMT=${{ matrix.fmt }} VISION=1 node eval/run.mjs 2>&1 | tee eval-${{ matrix.name }}.log
+          MODEL_NAME=q4-${{ matrix.prompt }} ONLY=${{ matrix.prompt }} FMT=chatml VISION=1 node eval/run.mjs 2>&1 | tee eval-${{ matrix.prompt }}.log
       - name: publish
         if: always()
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          mkdir -p eval-out && cp server.log eval-out/server-${{ matrix.name }}.log || true
-          cd eval-out && zip -qr ../eval-${{ matrix.name }}.zip . ; cd ..
+          mkdir -p eval-out && cp server.log eval-out/server-${{ matrix.prompt }}.log || true
+          cd eval-out && zip -qr ../eval-${{ matrix.prompt }}.zip . ; cd ..
           TAG=gami-eval-${{ github.run_number }}
           gh release create "$TAG" --prerelease --title "$TAG" --notes "Gami real-model eval" --target "${{ github.sha }}" 2>/dev/null || true
           sleep 5
-          gh release upload "$TAG" eval-${{ matrix.name }}.zip eval-${{ matrix.name }}.log --clobber
+          gh release upload "$TAG" eval-${{ matrix.prompt }}.zip eval-${{ matrix.prompt }}.log --clobber
   native:
     # the app's own native engine (native.cpp + vendored llama.cpp) on a real Qwen3.5 model:
     # checks that the saved/restored state gives the same answer and how much prompt it saves

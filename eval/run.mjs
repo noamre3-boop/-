@@ -44,7 +44,7 @@ await page.exposeFunction('__run', async (argsJson) => {
     if (n && imgs.length && VISION) messages.push({ role, content: [...imgs.slice(0, n).map(id => ({ type: 'image_url', image_url: { url: IMAGES.get(id) } })), { type: 'text', text }] });
     else messages.push({ role, content: text });
   }
-  const body = { messages, stream: true, max_tokens: maxTok, temperature: temp, top_k: 40, top_p: 0.95, min_p: 0.05, repeat_penalty: 1.0, cache_prompt: true, chat_template_kwargs: { enable_thinking: !!m.think }, timings_per_token: false };
+  const body = { messages, stream: true, max_tokens: maxTok, temperature: temp, top_k: 20, top_p: 0.95, min_p: 0.05, repeat_penalty: 1.0, cache_prompt: true, chat_template_kwargs: { enable_thinking: !!m.think }, timings_per_token: false };
   if (stops.length) body.stop = stops;
   abort = new AbortController();
   const t0 = Date.now(); let raw = '', timings = null, buf = '', pending = '', lastFlush = 0;

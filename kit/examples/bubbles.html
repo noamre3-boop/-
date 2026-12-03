@@ -1,0 +1,8 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>T</title><script src="gami.js"></script></head><body><script>
+Gami.game({title:'Bubble Pop',hint:'Tap the bubbles before they escape',lives:3,
+ init(g){g.background('ocean');
+  g.every(0.6,()=>g.spawn('bubble',{x:Gami.rand(30,g.W-30),y:g.H+30,r:Gami.rand(18,34),vy:-Gami.rand(60,140)-g.t*3,color:Gami.pick(['#f472b6','#60a5fa','#34d399','#fbbf24']),alpha:.85,keep:true}));
+  g.onTap('bubble',b=>{b.kill();g.add(1);g.burst(b.x,b.y,b.color,12);g.sound('coin')})},
+ update(g){for(const b of g.all('bubble'))if(b.y<-40){b.kill();g.lives--;g.shake(6);if(g.lives<=0)g.over()}}
+});
+</script></body></html>

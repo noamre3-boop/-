@@ -562,7 +562,7 @@ Java_com_noam_gemma_Llama_generate(JNIEnv *env, jclass, jbyteArray jprompt, jobj
         if (temp <= 0.01f) {
             llama_sampler_chain_add(g_smpl, llama_sampler_init_greedy());
         } else {
-            llama_sampler_chain_add(g_smpl, llama_sampler_init_top_k(40));
+            llama_sampler_chain_add(g_smpl, llama_sampler_init_top_k(20));
             llama_sampler_chain_add(g_smpl, llama_sampler_init_top_p(0.95f, 1));
             llama_sampler_chain_add(g_smpl, llama_sampler_init_min_p(0.05f, 1));   // cuts junk tokens (curly quotes etc.)
             llama_sampler_chain_add(g_smpl, llama_sampler_init_temp(temp));
