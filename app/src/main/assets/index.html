@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Gemma Chat</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{font-family:system-ui,Roboto,Arial;background:#0d0f14;color:#e6e8ee;display:flex;flex-direction:column}
+header{padding:12px 14px;border-bottom:1px solid #222733;display:flex;gap:10px;align-items:center}
+header b{font-size:17px}
+.sp{flex:1}
+.ic{background:none;border:1px solid #2a3142;color:#e6e8ee;border-radius:9px;padding:6px 10px;font-size:14px}
+#log{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:10px}
+.m{max-width:88%;padding:10px 13px;border-radius:14px;white-space:pre-wrap;line-height:1.55;unicode-bidi:plaintext;word-wrap:break-word;font-size:15.5px}
+.u{align-self:flex-start;background:#2a5bd7}
+.a{align-self:flex-end;background:#181c25;border:1px solid #262c3a}
+.t{font-size:12.5px;opacity:.65;margin:4px 2px;align-self:flex-end}
+form{display:flex;gap:8px;padding:10px;border-top:1px solid #222733}
+textarea{flex:1;resize:none;height:50px;max-height:140px;background:#141821;color:#e6e8ee;border:1px solid #2a3142;border-radius:12px;padding:12px;font:inherit;font-size:16px}
+.btn{background:#2a5bd7;color:#fff;border:0;border-radius:12px;padding:0 18px;font-size:16px}
+.btn:disabled{opacity:.45}
+#setup{flex:1;overflow:auto;padding:20px;display:none}
+#setup h2{margin:0 0 8px}
+#setup p{opacity:.8;line-height:1.6}
+#setup input{width:100%;background:#141821;color:#e6e8ee;border:1px solid #2a3142;border-radius:10px;padding:11px;font-size:13px;direction:ltr}
+#setup .btn{padding:13px;width:100%;margin-top:10px}
+.bar{height:10px;background:#1b202b;border-radius:6px;overflow:hidden;margin-top:14px}
+.bar div{height:100%;width:0;background:#2a5bd7;transition:width .3s}
+#pt{margin-top:8px;font-size:14px;opacity:.8}
+#set{display:none;position:fixed;inset:0;background:#000a;align-items:center;justify-content:center}
+#set .box{background:#151922;border:1px solid #2a3142;border-radius:14px;padding:18px;width:86%;max-width:420px}
+#set label{display:block;margin:12px 0 4px;font-size:14px}
+#set input[type=range]{width:100%}
+</style>
+</head>
+<body>
+<header>
+  <b>Gemma 4 E4B</b><span class="sp"></span>
+  <label style="font-size:14px"><input type="checkbox" id="web" checked> אינטרנט</label>
+  <button class="ic" id="gear">⚙</button>
+  <button class="ic" id="clr">חדש</button>
+</header>
+
+<div id="setup">
+  <h2>הגדרה ראשונית</h2>
+  <p>צריך להוריד את המודל לטלפון פעם אחת (כ-5.3GB, עדיף ב-Wi-Fi). אחרי זה הכול רץ על הטלפון עצמו, גם בלי אינטרנט.</p>
+  <p id="ram"></p>
+  <input id="url" value="https://huggingface.co/llmfan46/gemma-4-E4B-it-ultra-uncensored-heretic-GGUF/resolve/main/gemma-4-E4B-it-ultra-uncensored-heretic-Q4_K_M.gguf">
+  <button class="btn" id="dl">הורד מודל</button>
+  <button class="btn" id="pick" style="background:#2a3142">כבר יש לי קובץ GGUF בטלפון</button>
+  <div class="bar"><div id="pb"></div></div>
+  <div id="pt"></div>
+</div>
+
+<div id="log"></div>
+<form id="f"><textarea id="q" placeholder="כתוב הודעה..."></textarea><button class="btn" id="s">שלח</button></form>
+
+<div id="set"><div class="box">
+  <b>הגדרות</b>
+  <label>אורך זיכרון שיחה (טוקנים): <span id="cv"></span></label>
+  <input type="range" id="ctx" min="2048" max="16384" step="1024">
+  <label>יצירתיות (temperature): <span id="tv"></span></label>
+  <input type="range" id="temp" min="0" max="1.5" step="0.1">
+  <button class="btn" id="del" style="background:#7a2230;padding:11px;width:100%;margin-top:16px">מחק מודל מהטלפון</button>
+  <button class="btn" id="cls" style="padding:11px;width:100%;margin-top:8px">סגור</button>
+</div></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const log=$('log'),q=$('q'),s=$('s');
+let hist=[],cur=null,gen=false,cfg={ctx:8192,temp:1.0};
+try{hist=JSON.parse(localStorage.getItem('hist')||'[]');cfg=Object.assign(cfg,JSON.parse(localStorage.getItem('cfg')||'{}'))}catch(e){}
+const st=()=>JSON.parse(Android.state());
+function save(){try{localStorage.setItem('hist',JSON.stringify(hist.slice(-60)));localStorage.setItem('cfg',JSON.stringify(cfg))}catch(e){}}
+function add(cls,text){const d=document.createElement('div');d.className=cls;d.textContent=text;log.appendChild(d);log.scrollTop=log.scrollHeight;return d}
+function gb(b){return (b/1e9).toFixed(2)+'GB'}
+
+function showSetup(on){$('setup').style.display=on?'block':'none';log.style.display=on?'none':'flex';$('f').style.display=on?'none':'flex'}
+function refresh(){
+  const x=st();showSetup(!x.hasModel);
+  $('ram').textContent='זיכרון RAM בטלפון: '+x.ramGB+'GB'+(x.ramGB<7.5?' — ייתכן שלא יספיק, מומלץ 8GB ומעלה':'');
+  if(x.partial>0){$('dl').textContent='המשך הורדה ('+gb(x.partial)+' ירדו)'}
+}
+hist.forEach(m=>add('m '+(m.role==='user'?'u':'a'),m.content));
+refresh();
+
+$('dl').onclick=()=>{$('dl').disabled=$('pick').disabled=true;$('pt').textContent='מתחיל...';Android.download($('url').value.trim())};
+$('pick').onclick=()=>{$('dl').disabled=$('pick').disabled=true;$('pt').textContent='בחר קובץ .gguf';Android.pickFile()};
+window.onProgress=(d,t)=>{const p=t>0?d/t*100:0;$('pb').style.width=p+'%';$('pt').textContent=gb(d)+(t>0?' / '+gb(t)+' ('+p.toFixed(1)+'%)':'')};
+window.onDownloaded=()=>{$('pt').textContent='מוכן!';$('dl').disabled=$('pick').disabled=false;refresh()};
+
+window.onStatus=t=>{if(cur&&t)cur.textContent=t};
+window.onToken=t=>{if(!cur)return;if(cur.dataset.fresh){cur.textContent='';delete cur.dataset.fresh}cur.textContent+=t;log.scrollTop=log.scrollHeight};
+window.onTool=(k,a)=>{if(cur){cur.remove()}add('t',(k==='SEARCH'?'🔎 מחפש: ':'🌐 קורא: ')+a);cur=add('m a','...');cur.dataset.fresh=1};
+window.onDone=t=>{const text=(t||cur&&cur.textContent||'').trim();if(cur)cur.textContent=text||'(אין תשובה)';if(text)hist.push({role:'assistant',content:text});save();end()};
+window.onError=e=>{if(gen){if(cur)cur.textContent='שגיאה: '+e;end()}else{$('pt').textContent=e;$('dl').disabled=$('pick').disabled=false;refresh()}};
+function end(){gen=false;cur=null;s.textContent='שלח';s.disabled=false}
+
+$('f').onsubmit=e=>{e.preventDefault();
+  if(gen){Android.stop();return}
+  const text=q.value.trim();if(!text)return;q.value='';q.style.height='';
+  add('m u',text);hist.push({role:'user',content:text});save();
+  cur=add('m a','חושב...');cur.dataset.fresh=1;gen=true;s.textContent='עצור';
+  Android.send(JSON.stringify(hist.slice(-30)),$('web').checked,cfg.ctx|0,+cfg.temp);
+};
+q.addEventListener('input',()=>{q.style.height='auto';q.style.height=Math.min(q.scrollHeight,140)+'px'});
+$('clr').onclick=()=>{if(gen)return;hist=[];save();log.innerHTML=''};
+$('gear').onclick=()=>{$('ctx').value=cfg.ctx;$('temp').value=cfg.temp;$('cv').textContent=cfg.ctx;$('tv').textContent=cfg.temp;$('set').style.display='flex'};
+$('ctx').oninput=e=>{cfg.ctx=+e.target.value;$('cv').textContent=cfg.ctx;save()};
+$('temp').oninput=e=>{cfg.temp=+e.target.value;$('tv').textContent=cfg.temp;save()};
+$('cls').onclick=()=>$('set').style.display='none';
+$('del').onclick=()=>{if(gen)return;if(confirm('למחוק את המודל (5GB)?')){Android.deleteModel();$('set').style.display='none';refresh()}};
+</script>
+</body>
+</html>
