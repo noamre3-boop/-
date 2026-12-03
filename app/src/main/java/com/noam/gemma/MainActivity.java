@@ -105,6 +105,7 @@ public class MainActivity extends Activity {
         ts.setJavaScriptEnabled(true);
         ts.setDomStorageEnabled(true);
         ts.setMediaPlaybackRequiresUserGesture(false);
+        testWeb.setLayerType(android.view.View.LAYER_TYPE_SOFTWARE, null);   // hardware WebViews draw black into a bitmap
         testWeb.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onConsoleMessage(android.webkit.ConsoleMessage m) {
                 if (m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR && testErrors.size() < 20)
