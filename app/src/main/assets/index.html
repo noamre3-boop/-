@@ -36,6 +36,13 @@ button{font:inherit;color:inherit;cursor:pointer}
 #tabs i{font-style:normal;font-size:17px}
 .badge{position:absolute;top:4px;right:calc(50% - 22px);background:var(--ac);color:#fff;border-radius:8px;font-size:10px;padding:0 5px}
 /* input */
+.live{border:1px solid var(--bd);border-radius:12px;overflow:hidden;margin:6px 0;background:#070a12}
+.live .lvh{display:flex;gap:8px;align-items:center;padding:6px 10px;font-size:12px;color:var(--mu);border-bottom:1px solid var(--bd)}
+.live .lvn{margin-inline-start:auto;font-family:var(--mono);direction:ltr}
+.live .lvd{width:8px;height:8px;border-radius:50%;background:#e0557a;animation:lvb 1s infinite}.live .lvd.off{background:var(--ok);animation:none}
+.live .lvc{margin:0;padding:8px 10px;max-height:200px;overflow:hidden;font:11.5px/1.45 var(--mono);color:#9fe6b4;direction:ltr;text-align:left;white-space:pre}
+.live .lvf{display:none;width:100%;height:320px;border:0;border-top:1px solid var(--bd);background:#0b1020}
+@keyframes lvb{50%{opacity:.25}}
 #pipe{display:flex;gap:6px;padding:6px 10px;overflow-x:auto;border-top:1px solid var(--bd);background:var(--pn);align-items:center}
 #pipe .st{white-space:nowrap;font-size:12px;border:1px solid var(--bd);border-radius:12px;padding:3px 9px;color:var(--mu)}
 #pipe .st.on{color:var(--tx);border-color:#e0557a;background:linear-gradient(135deg,#e0557a22,#7c5cff22)}
@@ -293,6 +300,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 
 <div id="ov" class="hidden"><div class="spin big"></div><div>Gami מתעורר…</div><div class="bar"><div id="ovb"></div></div><div id="ovp" style="color:var(--mu)">0%</div></div>
 
+<!--KIT--><script type="text/plain" id="gamikit">(function(){"use strict";if(window.Gami&&window.Gami.v)return;var x=window,p=document,u=x.Gami={v:1},Q=0;try{throw new Error("x")}catch(t){var Z=/:(\d+):\d+\)?\s*$/m.exec((t.stack||"").split(``)[1]||"");Q=Z?+Z[1]:0}var ct=':root{--bg:#0b1020;--bg2:#121a33;--panel:rgba(18,26,51,.78);--line:rgba(255,255,255,.1);--txt:#eef2ff;--mu:#94a3b8;--acc:#7c5cff;--acc2:#22d3ee;--ok:#22c55e;--warn:#facc15;--bad:#f43f5e;--r:14px}*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{margin:0;min-height:100%;background:radial-gradient(1200px 700px at 50% -10%,#1b2550 0%,var(--bg) 60%) fixed;color:var(--txt);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}button{font:inherit;color:inherit}.app{min-height:100vh;display:flex;flex-direction:column}.topbar{display:flex;align-items:center;gap:12px;padding:10px 16px;background:var(--panel);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5;flex-wrap:wrap}.logo{font-weight:900;letter-spacing:.06em;text-transform:uppercase;font-size:1.35em;text-shadow:0 0 18px rgba(124,92,255,.6)}.tabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;flex:1;justify-content:center}.tabs::-webkit-scrollbar{display:none}.tab{border:0;background:transparent;color:var(--mu);font-weight:700;font-size:.8em;letter-spacing:.06em;text-transform:uppercase;padding:8px 12px;border-radius:8px;cursor:pointer;white-space:nowrap;transition:.2s}.tab:hover{color:var(--txt);background:rgba(255,255,255,.06)}.tab.active{color:#111;background:var(--warn);box-shadow:0 0 16px rgba(250,204,21,.45)}.page{display:none}.page.active{display:block;animation:gfade .3s}.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px;backdrop-filter:blur(8px);box-shadow:0 8px 30px rgba(0,0,0,.25)}.card h3,.card .title{margin:0 0 6px}.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--txt);padding:10px 16px;border-radius:10px;font-weight:700;cursor:pointer;transition:transform .12s,box-shadow .2s,background .2s;user-select:none}.btn:hover{background:rgba(255,255,255,.12);box-shadow:0 0 18px rgba(124,92,255,.35)}.btn:active{transform:scale(.96)}.btn.primary{background:linear-gradient(135deg,var(--acc),var(--acc2));border:0;color:#fff}.btn.white{background:#fff;color:#0b1020;border:0}.btn.big{font-size:1.25em;padding:14px 28px;letter-spacing:.04em}.btn.ghost{background:transparent}.btn.round{border-radius:999px}.btn.full{width:100%}.btn[disabled]{opacity:.5;pointer-events:none}.bar{height:8px;background:rgba(255,255,255,.1);border-radius:99px;overflow:hidden}.bar>i{display:block;height:100%;width:50%;background:linear-gradient(90deg,var(--warn),#fb923c);border-radius:99px;transition:width .4s}.bar.green>i{background:linear-gradient(90deg,#22c55e,#86efac)}.bar.blue>i{background:linear-gradient(90deg,var(--acc2),var(--acc))}.badge,.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:99px;background:rgba(255,255,255,.08);border:1px solid var(--line);font-size:.8em;font-weight:700}.row{display:flex;gap:10px;align-items:center}.col{display:flex;flex-direction:column;gap:10px}.wrap{flex-wrap:wrap}.spread{justify-content:space-between}.center{display:flex;align-items:center;justify-content:center;text-align:center}.grow{flex:1}.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}.grid2{display:grid;gap:12px;grid-template-columns:repeat(2,1fr)}.grid3{display:grid;gap:12px;grid-template-columns:repeat(3,1fr)}.main{flex:1;padding:16px;width:100%;max-width:1100px;margin:0 auto}.muted{color:var(--mu)}.small{font-size:.82em}.big-num{font-size:2.6em;font-weight:900;line-height:1}.title{font-weight:900;letter-spacing:.03em}.upper{text-transform:uppercase;letter-spacing:.06em}.green{color:var(--ok)}.red{color:var(--bad)}.yellow{color:var(--warn)}.cyan{color:var(--acc2)}.glow{text-shadow:0 0 14px currentColor}.neon{box-shadow:0 0 22px rgba(34,211,238,.45);border-color:rgba(34,211,238,.6)}.list{display:flex;flex-direction:column;gap:8px}.item{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--line)}.input{width:100%;padding:11px 13px;border-radius:10px;border:1px solid var(--line);background:rgba(0,0,0,.25);color:var(--txt);font:inherit;outline:none}.input:focus{border-color:var(--acc)}.avatar{width:42px;height:42px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:linear-gradient(135deg,var(--acc),var(--acc2));font-weight:900;flex:none}.stage{position:relative;min-height:340px;display:flex;align-items:flex-end;justify-content:center;gap:4vw;padding:20px 10px 40px;overflow:hidden;perspective:700px}.stage:before{content:"";position:absolute;left:-50%;right:-50%;bottom:-30%;height:80%;background-image:linear-gradient(rgba(34,211,238,.22) 1px,transparent 1px),linear-gradient(90deg,rgba(34,211,238,.22) 1px,transparent 1px);background-size:46px 46px;transform:rotateX(68deg);transform-origin:bottom;-webkit-mask-image:linear-gradient(transparent,#000 60%);mask-image:linear-gradient(transparent,#000 60%)}.slot{position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;z-index:1}.pad{width:150px;height:38px;border-radius:50%;background:radial-gradient(closest-side,rgba(34,211,238,.9),rgba(34,211,238,.25) 60%,transparent);box-shadow:0 0 40px rgba(34,211,238,.6);animation:gpulse 2.4s ease-in-out infinite}.pad.off{background:radial-gradient(closest-side,rgba(148,163,184,.45),rgba(148,163,184,.1) 65%,transparent);box-shadow:none;animation:none}.figure{width:120px;height:250px;margin-bottom:-14px;animation:gfloat 4s ease-in-out infinite}.figure svg{width:100%;height:100%;filter:drop-shadow(0 10px 18px rgba(0,0,0,.5))}.plus{width:34px;height:34px;border:2px solid rgba(255,255,255,.8);border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:300;cursor:pointer;background:rgba(0,0,0,.2);transition:.2s}.plus:hover{background:rgba(255,255,255,.15);transform:scale(1.08)}.shield{width:56px;height:64px;clip-path:polygon(50% 0,100% 18%,92% 70%,50% 100%,8% 70%,0 18%);background:linear-gradient(160deg,#4ade80,#15803d);display:flex;align-items:center;justify-content:center;font-size:26px;box-shadow:0 0 20px rgba(34,197,94,.5)}.overlay{position:fixed;inset:0;background:rgba(5,8,20,.72);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;z-index:50;animation:gfade .25s}.hide{display:none!important}.fade-in{animation:gfade .4s}.pulse{animation:gpulse 1.8s infinite}.float{animation:gfloat 4s ease-in-out infinite}.spin{animation:gspin 1s linear infinite}#gami-toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(30px);opacity:0;background:rgba(15,23,42,.95);border:1px solid var(--line);color:#fff;padding:11px 18px;border-radius:12px;font-weight:600;z-index:99;transition:.3s;pointer-events:none;box-shadow:0 10px 30px rgba(0,0,0,.4);max-width:90vw;text-align:center}#gami-toast.on{opacity:1;transform:translateX(-50%) translateY(0)}#gami-err{position:fixed;left:8px;right:8px;top:8px;background:#7f1d1d;color:#fff;font:12px monospace;padding:8px 10px;border-radius:8px;z-index:100;white-space:pre-wrap}@keyframes gfade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}@keyframes gpulse{0%,100%{opacity:.75;transform:scale(1)}50%{opacity:1;transform:scale(1.05)}}@keyframes gfloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-8px)}}@keyframes gspin{to{transform:rotate(360deg)}}@media(max-width:640px){.grid3{grid-template-columns:repeat(2,1fr)}.topbar .tabs{order:9;flex:1 1 100%;justify-content:flex-start}.stage{gap:2vw}.pad{width:110px}.figure{width:96px;height:200px}}';if(!p.querySelector("meta[name=viewport]")){var D=p.createElement("meta");D.name="viewport",D.content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no",(p.head||p.documentElement).appendChild(D)}(function(){var t=p.createElement("style");t.id="gami-css",t.textContent=ct;var a=p.head||p.documentElement;a.insertBefore(t,a.firstChild)})(),u.$=function(t,a){return(a||p).querySelector(t)},u.$$=function(t,a){return Array.prototype.slice.call((a||p).querySelectorAll(t))},u.on=function(t,a,e){p.addEventListener(a,function(s){var f=s.target&&s.target.closest?s.target.closest(t):null;f&&e(f,s)})},u.rand=function(t,a){return Array.isArray(t)?t[Math.random()*t.length|0]:(a===void 0&&(a=t===void 0?1:t,t=0),t+Math.random()*(a-t))},u.randInt=function(t,a){return Math.floor(u.rand(t,a+1))},u.pick=function(t){return t[Math.random()*t.length|0]},u.chance=function(t){return Math.random()<t},u.clamp=function(t,a,e){return t<a?a:t>e?e:t},u.lerp=function(t,a,e){return t+(a-t)*e},u.dist=function(t,a,e,s){return e===void 0?Math.hypot(t.x-a.x,t.y-a.y):Math.hypot(t-e,a-s)},u.angle=function(t,a){return Math.atan2(a.y-t.y,a.x-t.x)},u.hit=function(t,a){if(!t||!a)return!1;if(t.r!=null&&a.r!=null)return Math.hypot(t.x-a.x,t.y-a.y)<t.r+a.r;if(t.r!=null||a.r!=null){var e=t.r!=null?t:a,s=t.r!=null?a:t,f=u.clamp(e.x,s.x,s.x+(s.w||0)),v=u.clamp(e.y,s.y,s.y+(s.h||0));return Math.hypot(e.x-f,e.y-v)<e.r}return t.x<a.x+(a.w||0)&&t.x+(t.w||0)>a.x&&t.y<a.y+(a.h||0)&&t.y+(t.h||0)>a.y},u.store=function(t,a){try{if(a===void 0){var e=localStorage.getItem("gami_"+t);return e==null?null:JSON.parse(e)}return localStorage.setItem("gami_"+t,JSON.stringify(a)),a}catch(s){return a===void 0?null:a}},u.vibrate=function(t){try{navigator.vibrate&&navigator.vibrate(t||20)}catch(a){}};var tt=0;u.toast=function(t,a){var e=p.getElementById("gami-toast");e||(e=p.createElement("div"),e.id="gami-toast",p.body.appendChild(e)),e.textContent=t,e.classList.add("on"),clearTimeout(tt),tt=setTimeout(function(){e.classList.remove("on")},a||2200)};var z=null;function V(){if(!z)try{z=new(x.AudioContext||x.webkitAudioContext)}catch(t){z=!1}return z&&z.state==="suspended"&&z.resume(),z}var et={jump:[[0,"square",300,640,.12,.08]],coin:[[0,"square",880,880,.06,.07],[.06,"square",1320,1320,.1,.07]],hit:[[0,"sawtooth",220,60,.18,.12]],boom:[[0,"noise",0,0,.35,.25]],shoot:[[0,"square",900,200,.1,.06]],click:[[0,"triangle",660,660,.04,.08]],power:[[0,"triangle",300,1200,.3,.1]],win:[[0,"triangle",523,523,.12,.1],[.12,"triangle",659,659,.12,.1],[.24,"triangle",784,784,.25,.1]],lose:[[0,"triangle",392,392,.15,.1],[.15,"triangle",330,330,.15,.1],[.3,"triangle",262,262,.3,.1]]};u.sound=function(t){var a=V();if(a){var e=et[t]||et.click,s=a.currentTime;try{e.forEach(function(f){var v=s+f[0],y=a.createGain();if(y.gain.setValueAtTime(f[5],v),y.gain.exponentialRampToValueAtTime(.001,v+f[4]),y.connect(a.destination),f[1]==="noise"){for(var _=a.createBuffer(1,a.sampleRate*f[4],a.sampleRate),A=_.getChannelData(0),h=0;h<A.length;h++)A[h]=(Math.random()*2-1)*(1-h/A.length);var C=a.createBufferSource();C.buffer=_,C.connect(y),C.start(v)}else{var w=a.createOscillator();w.type=f[1],w.frequency.setValueAtTime(f[2],v),w.frequency.exponentialRampToValueAtTime(Math.max(30,f[3]),v+f[4]),w.connect(y),w.start(v),w.stop(v+f[4]+.02)}})}catch(f){}}},u.confetti=function(){var t=p.createElement("canvas"),a=t.getContext("2d"),e=t.width=innerWidth,s=t.height=innerHeight,f=[],v=["#f43f5e","#facc15","#22c55e","#22d3ee","#7c5cff","#fff"];t.style.cssText="position:fixed;inset:0;pointer-events:none;z-index:98",p.body.appendChild(t);for(var y=0;y<140;y++)f.push({x:e/2,y:s/3,vx:(Math.random()-.5)*14,vy:Math.random()*-12-2,s:4+Math.random()*6,c:v[y%6],r:Math.random()*6});var _=0;(function A(){a.clearRect(0,0,e,s),f.forEach(function(h){h.vy+=.35,h.x+=h.vx,h.y+=h.vy,h.r+=.2,a.save(),a.translate(h.x,h.y),a.rotate(h.r),a.fillStyle=h.c,a.fillRect(-h.s/2,-h.s/4,h.s,h.s/2),a.restore()}),++_<150?requestAnimationFrame(A):t.remove()})()},u.figureSVG=function(t,a){return t=t||"#2dd4bf",a=a||"#f1c27d",'<svg viewBox="0 0 100 210" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="gb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="'+t+'"/><stop offset="1" stop-color="#0f172a"/></linearGradient></defs><ellipse cx="50" cy="22" rx="14" ry="16" fill="'+a+'"/><path d="M36 18c2-12 26-12 28 0c-6-5-22-5-28 0z" fill="#3b2a1a"/><rect x="44" y="36" width="12" height="8" fill="'+a+'"/><path d="M28 46q22-8 44 0l4 52q-26 8-52 0z" fill="url(#gb)"/><path d="M28 48l-12 44 8 3 12-40zM72 48l12 44-8 3-12-40z" fill="'+a+'"/><rect x="31" y="92" width="38" height="9" rx="3" fill="#1e293b"/><path d="M32 100l-2 100h14l6-78 6 78h14l-2-100z" fill="#334155"/><rect x="28" y="194" width="18" height="10" rx="4" fill="#0f172a"/><rect x="54" y="194" width="18" height="10" rx="4" fill="#0f172a"/></svg>'};function F(){u.$$(".figure").forEach(function(t){t.firstChild||(t.innerHTML=u.figureSVG(t.dataset.color,t.dataset.skin))})}p.addEventListener("click",function(t){var a=t.target&&t.target.closest?t.target.closest(".tab"):null;if(a&&a.parentNode){u.$$(".tab",a.parentNode).forEach(function(f){f.classList.toggle("active",f===a)});var e=a.dataset.page;e&&u.$$(".page").forEach(function(f){f.classList.toggle("active",f.dataset.page===e)})}var s=t.target&&t.target.closest?t.target.closest("[data-toast]"):null;s&&u.toast(s.dataset.toast),t.target&&t.target.closest&&t.target.closest(".btn,.tab,.plus")&&u.sound("click")}),p.readyState==="loading"?p.addEventListener("DOMContentLoaded",F):F(),setTimeout(F,50);var R=!1;function ft(t){for(var a=(t&&t.stack||"").split(``),e=0;e<a.length;e++){var s=/:(\d+):\d+\)?\s*$/.exec(a[e]);if(s&&+s[1]!==Q)return+s[1]}return 0}function dt(t,a){if(!R){R=!0;var e=ft(t),s=(t&&t.message||String(t))+(a?" in "+a+"()":"")+(e?" (line "+e+")":"");console.error(s);try{var f=p.createElement("div");f.id="gami-err",f.textContent="\u26A0 "+s,p.body.appendChild(f)}catch(v){}x.__gami&&x.__gami.errors.push(s)}}var W={arrowleft:"left",a:"left",arrowright:"right",d:"right",arrowup:"up",w:"up",arrowdown:"down",s:"down"," ":"action",enter:"action",z:"action",x:"action",spacebar:"action"};u.game=function(t){if(t=t||{},!p.body){p.addEventListener("DOMContentLoaded",function(){u.game(t)});return}["init","update","draw"].forEach(function(r){if(t[r]&&typeof t[r]!="function")throw new Error("Gami.game: "+r+" must be a function")});var a=p.createElement("canvas");a.id="gami",a.style.cssText="position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;background:"+(t.bg||"#0b1020"),p.body.appendChild(a),p.body.style.overflow="hidden";var e=a.getContext("2d"),s=1,f=1,v=0,y=0,_=t.title||p.title||"Game",A="best_"+_,h={},C={},w=[],P=[],B=[],G=0,Y=0,rt="#fff",K={},i={ctx:e,W:0,H:0,t:0,dt:0,frame:0,score:0,best:u.store(A)||0,lives:t.lives||1,level:1,state:"menu",mouse:{x:0,y:0,down:!1},stick:{x:0,y:0},key:function(r){return!!h[String(r).toLowerCase()]},pressed:function(r){return!!C[String(r).toLowerCase()]},add:function(r){i.score+=r==null?1:r},rect:function(r,o,n,l,c,g){e.fillStyle=c||"#fff",g?(e.beginPath(),e.roundRect?e.roundRect(r,o,n,l,g):e.rect(r,o,n,l),e.fill()):e.fillRect(r,o,n,l)},box:function(r,o,n,l,c,g){e.strokeStyle=c||"#fff",e.lineWidth=g||2,e.strokeRect(r,o,n,l)},circle:function(r,o,n,l){e.fillStyle=l||"#fff",e.beginPath(),e.arc(r,o,Math.max(0,n),0,6.2832),e.fill()},ring:function(r,o,n,l,c){e.strokeStyle=l||"#fff",e.lineWidth=c||2,e.beginPath(),e.arc(r,o,Math.max(0,n),0,6.2832),e.stroke()},line:function(r,o,n,l,c,g){e.strokeStyle=c||"#fff",e.lineWidth=g||2,e.lineCap="round",e.beginPath(),e.moveTo(r,o),e.lineTo(n,l),e.stroke()},poly:function(r,o){e.fillStyle=o||"#fff",e.beginPath(),r.forEach(function(n,l){l?e.lineTo(n[0]!=null?n[0]:n.x,n[1]!=null?n[1]:n.y):e.moveTo(n[0]!=null?n[0]:n.x,n[1]!=null?n[1]:n.y)}),e.closePath(),e.fill()},text:function(r,o,n,l,c,g){e.fillStyle=c||"#fff",e.font="800 "+(l||20)+"px system-ui,-apple-system,Segoe UI,Roboto,sans-serif",e.textAlign=g||"center",e.textBaseline="middle",e.fillText(String(r),o,n)},emoji:function(r,o,n,l,c){l=l||32;var g=r+"|"+Math.round(l*s*f),d=K[g];if(!d){d=p.createElement("canvas");var m=Math.ceil(l*s*f*1.25)+2;d.width=d.height=m;var b=d.getContext("2d");b.font=m*.78+'px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif',b.textAlign="center",b.textBaseline="middle",b.fillText(r,m/2,m/2+m*.05),K[g]=d}var T=l*1.25;c?(e.save(),e.translate(o,n),e.rotate(c),e.drawImage(d,-T/2,-T/2,T,T),e.restore()):e.drawImage(d,o-T/2,n-T/2,T,T)},glow:function(r,o){e.shadowColor=r||"#fff",e.shadowBlur=o==null?16:o},noGlow:function(){e.shadowBlur=0},alpha:function(r){e.globalAlpha=r==null?1:r},shake:function(r){G=Math.max(G,r==null?8:r)},flash:function(r){rt=r||"#fff",Y=.5},burst:function(r,o,n,l,c){l=l||14,c=c||220;for(var g=0;g<l;g++){var d=Math.random()*6.2832,m=c*(.3+Math.random()*.7);w.push({x:r,y:o,vx:Math.cos(d)*m,vy:Math.sin(d)*m,life:.5+Math.random()*.4,max:.9,c:n||"#fff",s:2+Math.random()*3})}},float:function(r,o,n,l){P.push({s:String(r),x:o,y:n,c:l||"#facc15",life:1})},sound:u.sound,vibrate:u.vibrate,every:function(r,o){B.push({every:r,left:r,fn:o})},after:function(r,o){B.push({left:r,fn:o})},grid:function(r,o,n){n=n==null?54:n;var l=10,c=Math.floor(Math.min((i.W-l*2)/r,(i.H-n-l-(H&&t.controls==="dpad"?170:0))/o)),g=Math.floor((i.W-c*r)/2),d=Math.floor(n+(i.H-n-l-c*o-(H&&t.controls==="dpad"?170:0))/2);return{cols:r,rows:o,size:c,x:g,y:d,w:c*r,h:c*o,at:function(m,b){return{x:g+m*c+c/2,y:d+b*c+c/2}},cell:function(m,b){return{c:Math.floor((m-g)/c),r:Math.floor((b-d)/c)}}}},over:function(r){i.state==="play"&&(i.state="over",i.msg=r||"Game Over",j=0,i.score>i.best&&(i.best=i.score,u.store(A,i.best),i.newBest=!0),u.sound(r?"win":"lose"),i.shake(10),u.vibrate(80),x.__gami&&(x.__gami.overAt=i.t))},win:function(r){i.over(r||"You Win!")},start:function(){N()}};u.g=i;var H="ontouchstart"in x||navigator.maxTouchPoints>0,j=0;x.__gami={frames:0,errors:[],state:"menu",startedAt:-1,overAt:-1};function at(){s=Math.min(x.devicePixelRatio||1,2);var r=innerWidth,o=innerHeight;if(a.width=Math.round(r*s),a.height=Math.round(o*s),t.size){var n=t.size[0],l=t.size[1];f=Math.min(r/n,o/l),v=(r-n*f)/2,y=(o-l*f)/2,i.W=n,i.H=l}else f=1,v=y=0,i.W=r,i.H=o;K={},gt(),t.resize&&I(t.resize,"resize")}function I(r,o,n){if(!R)try{return r.call(t,i,n)}catch(l){dt(l,o)}}function k(r){r=String(r).toLowerCase(),h[r]||(C[r]=!0),h[r]=!0}function M(r){h[String(r).toLowerCase()]=!1}x.addEventListener("keydown",function(r){var o=(r.key||"").toLowerCase();(W[o]||o.indexOf("arrow")===0||o===" ")&&r.preventDefault(),!r.repeat&&(k(o),W[o]&&k(W[o]),o==="p"&&i.state==="play"&&(L=!L),(i.state==="menu"||i.state==="over"&&j>.6)&&W[o]==="action"&&N())}),x.addEventListener("keyup",function(r){var o=(r.key||"").toLowerCase();M(o),W[o]&&M(W[o])});function nt(r,o){return{x:(r-v)/f,y:(o-y)/f}}var $=0,q=0,U=0,O={},X=null,S=null;function ut(r){for(var o=0;o<E.length;o++){var n=E[o];if(Math.hypot(r.x-n.x,r.y-n.y)<n.r*1.25)return n}return null}a.addEventListener("pointerdown",function(r){V();var o={x:r.clientX,y:r.clientY},n=nt(o.x,o.y);try{a.setPointerCapture(r.pointerId)}catch(c){}if(i.state!=="play"){(i.state==="menu"||j>.6)&&N();return}var l=ut(o);if(l){O[r.pointerId]=l.n,k(l.n);return}if(t.controls==="joystick"&&o.x<innerWidth/2){X=r.pointerId,S=o;return}i.mouse.x=n.x,i.mouse.y=n.y,i.mouse.down=!0,$=o.x,q=o.y,U=performance.now(),t.controls!=="swipe"&&k("action"),k("mouse")}),a.addEventListener("pointermove",function(r){var o=nt(r.clientX,r.clientY);if(i.mouse.x=o.x,i.mouse.y=o.y,r.pointerId===X&&S){var n=r.clientX-S.x,l=r.clientY-S.y,c=Math.hypot(n,l),g=50;c>g&&(n*=g/c,l*=g/c),i.stick.x=n/g,i.stick.y=l/g,pt()}if(t.controls==="swipe"&&i.mouse.down){var d=r.clientX-$,m=r.clientY-q;Math.hypot(d,m)>28&&(ot(d,m),$=r.clientX,q=r.clientY,U=-1)}});function it(r){if(O[r.pointerId]){M(O[r.pointerId]),delete O[r.pointerId];return}if(r.pointerId===X){X=null,S=null,i.stick.x=i.stick.y=0,["left","right","up","down"].forEach(M);return}if(t.controls==="swipe"&&i.mouse.down&&U>0){var o=r.clientX-$,n=r.clientY-q;Math.hypot(o,n)>24?ot(o,n):k("action")}i.mouse.down=!1,M("action"),M("mouse")}a.addEventListener("pointerup",it),a.addEventListener("pointercancel",it);function ot(r,o){var n=Math.abs(r)>Math.abs(o)?r>0?"right":"left":o>0?"down":"up";k(n),setTimeout(function(){M(n)},90)}function pt(){var r=.35;(i.stick.x<-r?k:M)("left"),(i.stick.x>r?k:M)("right"),(i.stick.y<-r?k:M)("up"),(i.stick.y>r?k:M)("down")}var L=!1;p.addEventListener("visibilitychange",function(){p.hidden&&i.state==="play"&&(L=!0)});var E=[];function gt(){if(E=[],!!H){var r=innerHeight,o=innerWidth,n=30;if(t.controls==="dpad"){var l=26+n*2.4,c=r-26-n*2.4;E.push({n:"up",x:l,y:c-n*1.9,r:n,l:"\u25B2"},{n:"down",x:l,y:c+n*1.9,r:n,l:"\u25BC"},{n:"left",x:l-n*1.9,y:c,r:n,l:"\u25C0"},{n:"right",x:l+n*1.9,y:c,r:n,l:"\u25B6"}),E.push({n:"action",x:o-26-n*1.6,y:r-26-n*2.2,r:n*1.4,l:"\u25CF"})}(t.controls==="joystick"||t.controls==="buttons")&&E.push({n:"action",x:o-26-n*1.6,y:r-26-n*2.2,r:n*1.4,l:"\u25CF"}),t.controls==="buttons"&&E.push({n:"left",x:30+n,y:r-26-n*2.2,r:n*1.2,l:"\u25C0"},{n:"right",x:30+n*4,y:r-26-n*2.2,r:n*1.2,l:"\u25B6"})}}function ht(){!E.length||i.state!=="play"||(e.setTransform(s,0,0,s,0,0),E.forEach(function(r){e.globalAlpha=h[r.n]?.5:.25,e.fillStyle="#fff",e.beginPath(),e.arc(r.x,r.y,r.r,0,6.2832),e.fill(),e.globalAlpha=.9,e.fillStyle="#0b1020",e.font="700 "+r.r*.8+"px sans-serif",e.textAlign="center",e.textBaseline="middle",e.fillText(r.l,r.x,r.y+1)}),S&&(e.globalAlpha=.25,e.fillStyle="#fff",e.beginPath(),e.arc(S.x,S.y,50,0,6.2832),e.fill(),e.globalAlpha=.6,e.beginPath(),e.arc(S.x+i.stick.x*50,S.y+i.stick.y*50,22,0,6.2832),e.fill()),e.globalAlpha=1)}function N(){V(),i.state="play",i.score=0,i.lives=t.lives||1,i.level=1,i.t=0,i.newBest=!1,i.msg="",w=[],P=[],B=[],h={},C={},L=!1,t.init&&I(t.init,"init"),x.__gami&&(x.__gami.startedAt=0,x.__gami.overAt=-1)}function J(r){e.fillStyle="rgba(5,8,20,.62)",e.fillRect(0,0,i.W,i.H);var o=i.H/2-(r.length-1)*22;r.forEach(function(n){if(!n){o+=22;return}i.text(n[0],i.W/2,o,n[1],n[2]),o+=n[1]*1.5})}function xt(){t.hud!==!1&&(e.shadowBlur=0,i.text(i.score,i.W/2,30,28,"#fff"),i.best&&i.text("BEST "+i.best,i.W-12,22,13,"rgba(255,255,255,.6)","right"),(t.lives||1)>1&&i.text("\u2764".repeat(Math.max(0,i.lives)),12,22,16,"#f43f5e","left"))}var lt=0;function st(r){requestAnimationFrame(st);var o=Math.min(.05,(r-(lt||r))/1e3);if(lt=r,!R){if(i.dt=o,i.frame++,x.__gami.frames++,x.__gami.state=i.state,i.state==="play"&&!L){i.t+=o,x.__gami.t=i.t;for(var n=B.length-1;n>=0;n--){var l=B[n];l.left-=o,l.left<=0&&(I(l.fn,"timer"),l.every?l.left+=l.every:B.splice(n,1))}t.update&&I(t.update,"update",o)}i.state==="over"&&(j+=o),C={},e.setTransform(s,0,0,s,0,0),e.globalAlpha=1,e.shadowBlur=0,e.fillStyle=t.bg||"#0b1020",e.fillRect(0,0,innerWidth,innerHeight);var c=G>.3?G:0;G*=.88,e.setTransform(s*f,0,0,s*f,s*(v+(c?(Math.random()-.5)*c:0)),s*(y+(c?(Math.random()-.5)*c:0))),t.size&&(e.save(),e.beginPath(),e.rect(0,0,i.W,i.H),e.clip()),t.draw&&I(t.draw,"draw"),e.globalAlpha=1,e.shadowBlur=0;for(var g=w.length-1;g>=0;g--){var d=w[g];if(d.life-=o,d.life<=0){w.splice(g,1);continue}d.x+=d.vx*o,d.y+=d.vy*o,d.vx*=.96,d.vy=d.vy*.96+300*o,e.globalAlpha=Math.max(0,d.life/d.max),e.fillStyle=d.c,e.fillRect(d.x-d.s/2,d.y-d.s/2,d.s,d.s)}for(var m=P.length-1;m>=0;m--){var b=P[m];if(b.life-=o,b.life<=0){P.splice(m,1);continue}b.y-=40*o,e.globalAlpha=b.life,i.text(b.s,b.x,b.y,18,b.c)}e.globalAlpha=1,Y>.01&&(e.globalAlpha=Y,e.fillStyle=rt,e.fillRect(0,0,i.W,i.H),Y*=.85,e.globalAlpha=1),i.state==="play"&&xt(),i.state==="menu"&&t.menu!==!1&&J([[_,Math.min(52,i.W/9),"#fff"],t.hint?[t.hint,15,"rgba(255,255,255,.75)"]:null,null,[(H?"Tap":"Click / Space")+" to start",18,"#facc15"],i.best?["Best "+i.best,14,"rgba(255,255,255,.6)"]:null]),i.state==="over"&&J([[i.msg||"Game Over",Math.min(46,i.W/9),i.msg&&i.msg!=="Game Over"?"#22c55e":"#f43f5e"],["Score "+i.score+(i.newBest?"  \u2605 NEW BEST":""),20,"#fff"],["Best "+i.best,14,"rgba(255,255,255,.6)"],null,j>.6?[(H?"Tap":"Click / Space")+" to play again",17,"#facc15"]:["",17,"#000"]]),L&&i.state==="play"&&J([["Paused",40,"#fff"],["Press P / tap",15,"rgba(255,255,255,.7)"]]),t.size&&e.restore(),ht()}}return x.addEventListener("resize",at),at(),t.init&&I(t.init,"init"),t.menu===!1&&N(),a.addEventListener("click",function(){L&&(L=!1)}),requestAnimationFrame(st),i},x.addEventListener("error",function(t){x.__gami&&x.__gami.errors.push(t.message)})})();</script><!--/KIT-->
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
@@ -321,15 +329,82 @@ function save(){try{localStorage.setItem('gc_projects',JSON.stringify(P));localS
 // ================= agent protocol =================
 const SYS=`You are Gami, an expert developer of games, apps and websites, running on the user's phone.
 Reply in the user's language. Be brief: at most two short sentences outside code.
-To create or update a program, output the COMPLETE program as ONE file in ONE fenced code block that starts with \`\`\`html — a single self-contained index.html with all CSS and JavaScript inline.
-Quality bar: works on a phone (touch controls) and with a keyboard, fills the screen responsively, has a start/restart flow, a score if it is a game, a polished modern look with smooth animation, no external files or images, no placeholders, no TODOs, no errors in the console.
-When fixing or changing a program, output the whole corrected file again in one \`\`\`html block (never a partial snippet).
-Optional tools: <read>file</read> reads a project file, <search>query</search> searches the web, <open>url</open> opens a page — after using one, stop and wait for the result.`;
-const PLAN_MSG='First write a short build plan for this request (no code yet): core idea, screens, controls, visuals and the main JavaScript parts. Max 8 bullet points.';
-const BUILD_MSG='Now build it following the plan. Output the complete index.html in one ```html block.';
-const STOPS=['</read>','</search>','</open>'];
-const TAGS=/<(todo)>|<(write) path="([^"]*)">|<(edit) path="([^"]*)">|<(read)>|<(search)>|<(open)>/g;
 
+BUILD: output the complete program as ONE self-contained index.html in ONE \`\`\`html block. Put <script src="gami.js"><\/script> in <head> — it is the built-in Gami Kit (already tested). Use it instead of writing boilerplate so your code stays short: a game is usually 40-120 lines. Plain HTML/CSS/JS is fine for anything the kit does not cover.
+
+GAMI KIT — GAMES
+Gami.game({title, hint, bg, size:[w,h] (optional fixed world, auto-scaled to the screen), lives, controls:'tap'|'swipe'|'dpad'|'joystick'|'mouse'|'buttons', init(g){}, update(g,dt){}, draw(g){}})
+The kit already makes: full-screen canvas, start menu, score + best HUD, game over and restart, pause, keyboard + on-screen touch controls, sounds, particles, screen shake. Never write these yourself.
+init(g) runs on every start: keep ALL game state on g (g.player={...}). update(g,dt): dt in seconds. draw(g): the background is already cleared.
+g.W g.H world size · g.t seconds played · g.score · g.lives · g.level · g.state
+Input: g.key('left'|'right'|'up'|'down'|'action') held · g.pressed(name) pressed this frame · g.mouse.x .y .down · g.stick.x .y (-1..1)
+Draw: g.rect(x,y,w,h,color,radius) g.circle(x,y,r,color) g.ring(x,y,r,color,width) g.line(x1,y1,x2,y2,color,width) g.poly([[x,y],...],color) g.text(str,x,y,size,color,align) g.emoji('🚀',x,y,size,angle) g.glow(color,blur) g.noGlow() g.alpha(a) g.ctx
+Game: g.add(points) g.over() g.win() g.burst(x,y,color,count) g.float('+10',x,y) g.shake(8) g.flash(color) g.sound('jump'|'coin'|'hit'|'boom'|'shoot'|'power'|'win') g.every(sec,fn) g.after(sec,fn)
+Grids: const G=g.grid(cols,rows) → G.size G.x G.y G.w G.h, G.at(col,row) = center {x,y} of a cell, G.cell(px,py) = {c,r}
+Helpers: Gami.rand(a,b) Gami.randInt(a,b) Gami.pick(arr) Gami.chance(p) Gami.clamp(v,a,b) Gami.dist(a,b) Gami.angle(a,b) Gami.hit(a,b) — rects {x,y,w,h} with x,y = top-left, circles {x,y,r} with x,y = center
+
+GAMI KIT — APPS AND SCREENS (CSS classes, dark neon theme, responsive)
+Layout: app topbar logo main row col grid grid2 grid3 spread center grow wrap
+Parts: tabs>tab (.active, data-page="x") + page (data-page="x", .active) — tabs switch by themselves · card · btn (.primary .white .big .ghost .round .full) · bar>i (style="width:60%"; .green .blue) · badge pill · list>item · input · avatar · shield · muted small title upper big-num glow neon green red yellow cyan
+Game lobby scene: stage > slot > figure (data-color="#14b8a6" draws a character) + pad (glowing platform, .off = empty) · plus (invite button)
+JS: Gami.toast(msg) Gami.confetti() Gami.sound(name) Gami.store(key[,value]) Gami.$(sel) Gami.$$(sel) Gami.on(sel,event,fn) · data-toast="text" on any element shows a toast on click
+
+EXAMPLE
+\`\`\`html
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Neon Snake</title><script src="gami.js"><\/script></head><body><script>
+Gami.game({title:'Neon Snake',hint:'Swipe or arrow keys',bg:'#0b1020',controls:'swipe',
+ init(g){g.G=g.grid(20,20);g.snake=[{x:10,y:10},{x:9,y:10}];g.dir={x:1,y:0};g.next=g.dir;g.food=newFood(g);g.step=0},
+ update(g,dt){
+  if(g.pressed('left')&&g.dir.x==0)g.next={x:-1,y:0};if(g.pressed('right')&&g.dir.x==0)g.next={x:1,y:0};
+  if(g.pressed('up')&&g.dir.y==0)g.next={x:0,y:-1};if(g.pressed('down')&&g.dir.y==0)g.next={x:0,y:1};
+  g.step+=dt;if(g.step<0.13)return;g.step=0;g.dir=g.next;
+  const h={x:g.snake[0].x+g.dir.x,y:g.snake[0].y+g.dir.y};
+  if(h.x<0||h.y<0||h.x>=20||h.y>=20||g.snake.some(s=>s.x==h.x&&s.y==h.y))return g.over();
+  g.snake.unshift(h);
+  if(h.x==g.food.x&&h.y==g.food.y){g.add(1);g.sound('coin');const p=g.G.at(h.x,h.y);g.burst(p.x,p.y,'#f43f5e',14);g.food=newFood(g)}else g.snake.pop();
+ },
+ draw(g){const G=g.G;g.rect(G.x,G.y,G.w,G.h,'#111a33',10);const f=G.at(g.food.x,g.food.y);g.emoji('🍎',f.x,f.y,G.size*.9);
+  g.glow('#22c55e',12);g.snake.forEach((s,i)=>{const p=G.at(s.x,s.y);g.rect(p.x-G.size/2+1,p.y-G.size/2+1,G.size-2,G.size-2,i?'#22c55e':'#86efac',5)});g.noGlow()}
+});
+function newFood(g){let f;do f={x:Gami.randInt(0,19),y:Gami.randInt(0,19)};while(g.snake.some(s=>s.x==f.x&&s.y==f.y));return f}
+<\/script></body></html>
+\`\`\`
+
+CHANGING EXISTING CODE: project files are shown with line numbers. Change only what is needed, with patches:
+<fix lines="12-14">
+the new code that replaces lines 12 to 14 (without line numbers)
+</fix>
+Several <fix> blocks are fine. To insert code, replace one line with itself plus the new lines. Rewrite the whole file only when most of it must change.
+Optional tools: <read>file</read> reads a file, <search>query</search> searches the web, <open>url</open> opens a page — after one, stop and wait for the result.`;
+const PLAN_MSG='First plan it in at most 5 short bullet points (no code): what it is, the screen layout, the controls, and which Gami Kit parts you will use.';
+const BUILD_MSG='Now build it. Output the complete index.html (with <script src="gami.js"><\/script> in the head) in one ```html block.';
+const STOPS=['</read>','</search>','</open>'];
+const TAGS=/<(todo)>|<(write) path="([^"]*)">|<(edit) path="([^"]*)">|<(read)>|<(search)>|<(open)>|<(fix)\b([^>]*)>/g;
+
+const KIT=(document.getElementById('gamikit')||{}).textContent||'';
+// the kit is inlined on ONE line, so line numbers in error messages still match the user's file
+function withKit(h){
+  if(!h||!KIT||h.indexOf(KIT.slice(0,80))>=0)return h;
+  const tag=/<script[^>]*\ssrc=["'](?:\.\/)?gami(?:\.min)?\.js["'][^>]*>\s*<\/script>/i;
+  if(tag.test(h))return h.replace(tag,()=>'<script>'+KIT+'<\/script>');
+  if(!/\bGami\.|class=["'][^"']*\b(card|topbar|tabs|btn|stage|pad)\b/.test(h))return h;
+  const m=h.match(/<head[^>]*>/i);
+  if(m){const i=m.index+m[0].length;return h.slice(0,i)+'<script>'+KIT+'<\/script>'+h.slice(i)}
+  return '<script>'+KIT+'<\/script>'+h}
+function numbered(c){return c.split('\n').map((l,i)=>(i+1)+'| '+l).join('\n')}
+// models sometimes copy the "12| " prefixes from a numbered listing: remove them
+function stripNums(t){const ls=t.split('\n');const ne=ls.filter(l=>l.trim());const k=ne.filter(l=>/^\s*\d{1,4}\s?\|/.test(l)).length;
+  return ne.length&&k>=ne.length*0.6?ls.map(l=>l.replace(/^\s*\d{1,4}\s?\| ?/,'')).join('\n'):t}
+function mainFile(files){return files['index.html']!==undefined?'index.html':Object.keys(files).find(k=>/\.html?$/i.test(k))||''}
+function applyFixes(files,path,fixes){
+  const f=files[path];if(f===undefined)return path+' does not exist';
+  const L=f.split('\n'),errs=[];
+  fixes.slice().sort((x,y)=>y.a-x.a).forEach(x=>{let a=x.a,b=x.b;
+    if(!a){errs.push('a <fix> without lines="START-END"');return}
+    if(b<a){const t=a;a=b;b=t}
+    if(a>L.length+1){errs.push('lines '+a+'-'+b+' are past the end of '+path+' ('+L.length+' lines)');return}
+    b=Math.min(b,L.length);L.splice(a-1,b-a+1,...(x.nw===''?[]:x.nw.split('\n')))});
+  files[path]=L.join('\n');return errs.join('; ')}
 function stripFence(b){b=b.replace(/^\r?\n/,'').replace(/\r?\n$/,'');const m=b.match(/^```[\w+-]*\n([\s\S]*?)\n?```\s*$/);return m?m[1]:b}
 const LANG_FILE={html:'index.html',htm:'index.html',css:'style.css',js:'script.js',javascript:'script.js',py:'main.py',python:'main.py',json:'data.json',ts:'main.ts',typescript:'main.ts',java:'Main.java',kotlin:'Main.kt',c:'main.c',cpp:'main.cpp',cs:'Program.cs',go:'main.go',rust:'main.rs',sh:'run.sh',bash:'run.sh',sql:'query.sql',php:'index.php',md:'README.md',markdown:'README.md',svg:'image.svg',xml:'data.xml',yaml:'config.yml'};
 function fenceFile(info,body){
@@ -358,12 +433,14 @@ function parseRaw(raw){
   const segs=[];let pos=0;TAGS.lastIndex=0;let m;
   while((m=TAGS.exec(raw))){
     if(m.index>pos)segs.push({t:'text',v:raw.slice(pos,m.index)});
-    const kind=m[1]||m[2]||m[4]||m[6]||m[7]||m[8];const path=m[3]||m[5]||'';
+    const kind=m[1]||m[2]||m[4]||m[6]||m[7]||m[8]||m[9];const path=m[3]||m[5]||'';
     const close='</'+kind+'>';const start=TAGS.lastIndex;const end=raw.indexOf(close,start);
     const body=end<0?raw.slice(start):raw.slice(start,end);
     const seg={t:kind,path,body,closed:end>=0};
     if(kind==='edit'){const o=body.match(/<old>([\s\S]*?)(<\/old>|$)/),n=body.match(/<new>([\s\S]*?)(<\/new>|$)/);
       seg.old=o?o[1].replace(/^\n/,'').replace(/\n$/,''):'';seg.nw=n?n[1].replace(/^\n/,'').replace(/\n$/,''):'';seg.hasNew=!!n}
+    if(kind==='fix'){const at=m[10]||'';const L=at.match(/lines?\s*=\s*["']?\s*(\d+)\s*(?:[-–:,]|to)?\s*(\d+)?/i);seg.a=L?+L[1]:0;seg.b=L?+(L[2]||L[1]):0;
+      const P=at.match(/(?:path|file)\s*=\s*["']([^"']+)/i);seg.path=P?P[1]:'';seg.nw=stripNums(stripFence(body.replace(/^\n/,'').replace(/\n$/,'')))}
     segs.push(seg);
     if(end<0){pos=raw.length;break}
     pos=end+close.length;TAGS.lastIndex=pos;
@@ -385,9 +462,9 @@ function applyEdit(files,path,old,nw){
 function snapshot(files){
   const keys=Object.keys(files).sort();
   if(!keys.length)return '\n\n[Project workspace is empty]';
-  let s='\n\n[Current project files]';let budget=9000;
-  for(const k of keys){const c=files[k];const n=c.split('\n').length;
-    if(c.length<=budget){s+='\n=== '+k+' ('+n+' lines) ===\n'+c;budget-=c.length}
+  let s='\n\n[Current project files]';let budget=16000;
+  for(const k of keys){const c=files[k];const n=c.split('\n').length;const code=/\.(html?|js|css)$/i.test(k)&&n<=400;
+    if(c.length<=budget){s+='\n=== '+k+' ('+n+' lines'+(code?', numbered':'')+') ===\n'+(code?numbered(c):c);budget-=c.length*(code?1.15:1)}
     else s+='\n=== '+k+' ('+n+' lines, too big to show — use <read>'+k+'</read>) ==='}
   return s;
 }
@@ -468,7 +545,7 @@ function estTps(m){if(m.cfg&&m.cfg.tps>0)return m.cfg.tps;if(m.kind==='litert')r
 function shortName(m){if(!m)return '';const c=catOf(m.file);return (c?c.name.replace(/^\S+\s/,''):(m.name||m.file)).slice(0,26)}
 
 // ================= auto router: picks the fastest model that can do the job =================
-const AGENT_RE=/(תבנה|בנה |לבנות|תכין|תצור|ליצור|צור |תכתוב קוד|קוד|משחק|אפליקצי|אתר|דף נחיתה|html|css|javascript|python|תקן|באג|תוסיף|הוסף|תשנה|שנה את|עדכן|תשפר|שפר את|build|make a|create|code|app|game|website|fix|bug|refactor)/i;
+const AGENT_RE=/(תבנה|בנה |לבנות|תכין|תצור|ליצור|צור |תכתוב קוד|קוד|משחק|אפליקצי|אתר|דף נחיתה|html|css|javascript|python|תקן|באג|תוסיף|הוסף|תשנה|שנה את|עדכן|תשפר|שפר את|תעתיק|העתק|להעתיק|תשחזר|תעשה כמו|תעצב|עיצוב של|מסך|ממשק|build|make a|create|code|app|game|website|fix|bug|refactor|copy|clone|replicate|recreate|remake|design|screen|ui\b)/i;
 const HEB=/[\u0590-\u05FF]/;
 const ORDER={agent:['qwen2b','e4b_q40','e2b_q4km','e4b_q4km','qwen08','turbo_e2b','turbo_e4b','custom','flash_lfm'],
   chatHe:['qwen08','qwen2b','turbo_e2b','e2b_q4km','e4b_q40','e4b_q4km','turbo_e4b','custom','flash_lfm'],
@@ -476,7 +553,7 @@ const ORDER={agent:['qwen2b','e4b_q40','e2b_q4km','e4b_q4km','qwen08','turbo_e2b
   vision:['qwen08','qwen2b','turbo_e2b','e2b_q4km','e4b_q40','e4b_q4km','turbo_e4b']};
 function route(text,nimg){
   const pr=proj();loadLib(false);
-  const agent=AGENT_RE.test(text)||(Object.keys(pr.files).length>0&&text.length<220&&/(זה|אותו|שנה|צבע|כפתור|מסך|רקע|גודל|מהיר|איטי|שלב|ניקוד|טקסט|עיצוב|לחצן|עובד|לא עובד|it|this|color|button|screen|level|score|faster|slower)/i.test(text));
+  const agent=AGENT_RE.test(text)||(nimg>0&&/(כמו|כזה|כזאת|הזה|הזאת|like this|same)/i.test(text))||(Object.keys(pr.files).length>0&&text.length<220&&/(זה|אותו|שנה|צבע|כפתור|מסך|רקע|גודל|מהיר|איטי|שלב|ניקוד|טקסט|עיצוב|לחצן|עובד|לא עובד|it|this|color|button|screen|level|score|faster|slower)/i.test(text));
   const mode=agent?'agent':'chat';
   const deep=/(למה|מדוע|הסבר|תסביר|תכנן|פתור|הוכח|חשב|נתח|השווה|why|explain|prove|solve|analy[sz]e|plan|compare)/i.test(text)||text.length>280;
   const type=nimg?'vision':agent?'code':deep?'think':'chat';
@@ -517,7 +594,7 @@ function startTask(text,imgs){
   loadLib(false);const am=LIB.models.find(m=>m.path===r.id)||LIB.models.find(m=>m.active);
   curModel=am?am.file.toLowerCase():'';curFmt=A.promptFormat();
   const isBuild=r.mode==='agent';
-  const fresh=isBuild&&(!Object.keys(pr.files).length||/(תבנה|בנה|לבנות|תכין|תצור|צור |build|create|make a)/i.test(text));
+  const fresh=isBuild&&(!Object.keys(pr.files).length||/(תבנה|בנה|לבנות|תכין|תצור|צור |תעתיק|העתק|תשחזר|build|create|make a|copy|clone|recreate)/i.test(text));
   const snap=snapshot(pr.files);
   pr.hist.push({role:'user',text,snap,nimg:imgs.length,imgIds:imgs.map(i=>i.id),thumbs:imgs.map(i=>i.url)});
   if(imgs.length)pr.ref=imgs[0].url;
@@ -558,8 +635,9 @@ function runRound(){
   const imgs=sm&&sm.nimg?(sm.imgIds||task.imgIds||[]):[];
   // output budget: what is left of the context after the prompt (~3 chars per token)
   const room=(cfg.ctx|0)-Math.ceil(prompt.length/3)-(imgs.length*300)-200;
-  const want=task.stage==='plan'||task.stage==='compare'?500:task.mode==='agent'?Math.max(cfg.max|0,4096):Math.min(cfg.max|0,1536);
+  const want=task.stage==='plan'?320:task.stage==='compare'?500:task.mode==='agent'?Math.max(cfg.max|0,4096):Math.min(cfg.max|0,1536);
   const maxT=Math.max(Math.min(want,768),Math.min(want,room));
+  if(task.live){const f=task.live.querySelector('iframe');if(f)f.remove();task.live=null}   // a running preview would steal CPU from the model
   A.run(prompt,buildMsgs(pr.hist,task.start),JSON.stringify(imgs),JSON.stringify(task.mode==='agent'&&task.stage!=='compare'?STOPS:[]),cfg.ctx|0,maxT,+cfg.temp,cfg.draft|0);
 }
 let lastR=0,rTimer=null;
@@ -591,7 +669,7 @@ window.onRaw=(raw,js)=>{
     return doTool(last)}
   if(task.editErr.length&&task.round<10&&!task.retried){
     task.retried=(task.retried||0)+1;
-    const msg='Some edits failed:\n'+task.editErr.join('\n')+'\nThe current content of the affected files:\n'+[...new Set(task.editErrFiles)].map(f=>'=== '+f+' ===\n'+(pr.files[f]||'')).join('\n')+'\nFix it now with correct <edit> blocks (copy <old> exactly) or <write> the full file.';
+    const msg='Some changes could not be applied:\n'+task.editErr.join('\n')+'\nThe current files with line numbers:\n'+[...new Set(task.editErrFiles)].map(f=>'=== '+f+' ===\n'+numbered(pr.files[f]||'')).join('\n')+'\nTry again with <fix lines="START-END"> patches that use these line numbers, or output the complete file in one ```html block.';
     task.editErr=[];task.editErrFiles=[];
     pr.hist.push({role:'tool',text:msg});task.round++;addToolNote('מתקן עריכות שנכשלו…');return runRound()}
   contFallback(raw);
@@ -607,7 +685,7 @@ function nextStep(raw){
     if(/\bMATCH\b/i.test(raw)||raw.trim().length<8){task.matched=true;return finishTask()}
     if(task.switchedFrom){A.useModel(task.switchedFrom);task.switchedFrom=null}
     task.compares++;
-    return pushStage('fix','Make the app look like the target image. Fix these differences:\n'+raw.trim().slice(0,1500)+'\n\nCurrent index.html:\n```html\n'+buildPreview(pr.files)+'\n```\nOutput the complete corrected index.html in one ```html block.',{newStart:true})}
+    return pushStage('fix',fixPrompt('Make the app look like the target image. Fix these visual differences:\n'+raw.trim().slice(0,1500)),{newStart:true})}
   const f=task.truncated;task.truncated=null;
   if(f&&task.conts<3){task.conts++;task.contOf=f;const body=pr.files[f]||'';
     return pushStage('cont','You were writing '+f+' ('+body.split('\n').length+' lines so far) and the output was cut off. These are its LAST lines:\n```\n'+body.slice(-2500)+'\n```\nContinue EXACTLY after the last line — do not repeat anything — and finish the file properly (close every tag). Output only the continuation inside one ```html block.',{newStart:true})}
@@ -625,10 +703,18 @@ function runTest(html){
   try{A.testApp(id,html,2600)}catch(e){return finishTask()}
   setTimeout(()=>{if(task&&task.testId===id&&task.stage==='test')window.onTested(id,'{}')},20000);
 }
+function fixPrompt(intro){
+  const pr=proj();const f=mainFile(pr.files);const others=Object.keys(pr.files).filter(k=>k!==f&&/\.(js|css)$/i.test(k)&&new RegExp(k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).test(pr.files[f]||''));
+  if(!f||others.length)return intro+'\n\nCurrent app (all files merged):\n```html\n'+buildPreview(pr.files).replace(KIT,'').replace('<script><\/script>','<script src="gami.js"><\/script>')+'\n```\nOutput the complete corrected index.html in one ```html block.';
+  return intro+'\n\n'+f+' with line numbers:\n```\n'+numbered(pr.files[f])+'\n```\nFix the cause with the smallest change. Reply with patches only:\n<fix lines="START-END">\nnew code for those lines\n</fix>\n(several <fix> blocks are fine; output the complete file in one ```html block only if it must be rebuilt).'}
 window.onTested=(id,js)=>{
   if(!task||id!==task.testId||task.stage!=='test')return;let r={};try{r=JSON.parse(js||'{}')}catch(e){}const pr=proj();task.stage='tested';
   const errs=[...new Set((r.errors||[]).map(e=>String(e).slice(0,220)))].slice(0,8);
-  const probs=errs.slice();if(r.probe&&r.probe.blank)probs.push('The screen stays empty: nothing is drawn after the game starts.');
+  const probs=errs.slice();const gm=r.probe&&r.probe.gami;
+  if(gm){if(gm.frames<3)probs.push('The game loop does not run (no frames are drawn).');
+    else if(gm.state==='menu')probs.push('Tapping or pressing Space does not start the game.');
+    else if(gm.state==='over'&&gm.overAt>=0&&gm.overAt<0.4)probs.push('The game is over immediately after it starts (under half a second, without any input): check the start positions and the collision/lose conditions.')}
+  if(r.probe&&r.probe.blank&&!errs.length)probs.push('The screen stays empty: nothing is drawn after the game starts.');
   const el=task.testEl;const tk=el.querySelector('.think');if(tk)tk.remove();
   const box=document.createElement('div');box.className='test '+(probs.length?'bad':'ok');
   box.innerHTML=(r.shot?'<img>':'')+'<b>'+(probs.length?'⚠ נמצאו '+probs.length+' בעיות':'✓ האפליקציה רצה בלי שגיאות')+'</b>'+(probs.length?'<ul></ul>':'');
@@ -640,7 +726,7 @@ window.onTested=(id,js)=>{
   if(!r.probe&&!errs.length)return finishTask();      // the tester did not run: nothing to fix
   if(probs.length&&task.fixes<(cfg.loops??3)){
     task.fixes++;
-    return pushStage('fix','I ran the app and found these problems:\n- '+probs.join('\n- ')+'\n\nCurrent index.html:\n```html\n'+buildPreview(pr.files)+'\n```\nFind the cause and output the complete corrected index.html in one ```html block.',{newStart:true})}
+    return pushStage('fix',fixPrompt('I ran the app and found these problems:\n- '+probs.join('\n- ')),{newStart:true})}
   if(task.refId&&r.shotId&&A.hasImage(task.refId)&&task.compares<(cfg.vloops??2)){
     // compare with the image the user sent; needs a model that can see
     loadLib(false);const cur=LIB.models.find(m=>m.active);
@@ -660,7 +746,9 @@ function doTool(seg){
 }
 const webCb={};window.onWeb=(id,res)=>{const f=webCb[id];delete webCb[id];if(f)f(res)};
 function finishTask(note){
-  const pr=proj();const t=task;task=null;busy=false;setSend();stopTick();pipeUpdate();
+  const pr=proj();const t=task;
+  if(t&&t.live){const f=t.live.querySelector('iframe');if(f)f.remove();t.live=null}
+  task=null;busy=false;setSend();stopTick();pipeUpdate();
   try{A.taskEnd(note||((t&&t.changed?'הפרויקט עודכן: ':'')+pr.name))}catch(e){}
   if(t&&t.el){const th=t.el.querySelector('.think');if(th)th.remove();
     const secs=((Date.now()-t.t0)/1000).toFixed(0);
@@ -689,19 +777,23 @@ function contFallback(raw){const pr=proj();if(task.stage!=='cont'||!task.contOf)
   const add=raw.replace(/^\s+/,'');if(add.length>20){pr.files[task.contOf]=joinCont(pr.files[task.contOf],add);task.changed=true;task.truncated=null}}
 // execute write/edit/todo as soon as their block closes (live, like Claude Code)
 function execSegs(segs,final){
-  const pr=proj();
+  const pr=proj();const fixes=[];
   segs.forEach((s,i)=>{
     if(task.exec[i]!==undefined)return;
     if(s.t==='write'&&s.closed&&s.path){pr.files[s.path]=stripFence(s.body);task.exec[i]='';task.changed=true;liveFile(s.path)}
     else if(s.t==='edit'&&s.closed&&s.path){const e=applyEdit(pr.files,s.path,s.old,s.nw);task.exec[i]=e;if(e){task.editErr.push(s.path+': '+e);(task.editErrFiles=task.editErrFiles||[]).push(s.path)}else{task.changed=true;liveFile(s.path)}}
     else if(s.t==='todo'&&s.closed)task.exec[i]='';
+    else if(s.t==='fix'&&s.closed&&final){const f=s.path&&pr.files[s.path]!==undefined?s.path:mainFile(pr.files);fixes.push({s,i,f})}
     if(s.t==='code'&&s.path&&(s.closed||final)){   // a fenced code block is a real file
       let body=s.body;
       if(task.stage==='cont'&&task.contOf&&pr.files[task.contOf]!==undefined&&(s.path===task.contOf||!/^\s*<(!doctype|html)/i.test(body))){s.path=task.contOf;body=joinCont(pr.files[task.contOf],body)}
-      pr.files[s.path]=body;task.exec[i]='';task.changed=true;task.lastFile=s.path;
+      pr.files[s.path]=stripNums(body);task.exec[i]='';task.changed=true;task.lastFile=s.path;
       if(!s.closed)task.truncated=s.path;
       liveFile(s.path)}
   });
+  if(fixes.length){const by={};fixes.forEach(x=>{(by[x.f]=by[x.f]||[]).push(x)});
+    Object.keys(by).forEach(f=>{const e=applyFixes(pr.files,f,by[f].map(x=>x.s));by[f].forEach(x=>{task.exec[x.i]=e});
+      if(e){task.editErr.push(f+': '+e);(task.editErrFiles=task.editErrFiles||[]).push(f)}else{task.changed=true;task.lastFile=f;liveFile(f)}})}
 }
 let liveT=0;
 function liveFile(path){refreshFiles();if(view==='prev'&&/\.(html?|css|js)$/.test(path)&&Date.now()-liveT>1500){liveT=Date.now();loadPreview()}}
@@ -729,8 +821,9 @@ function toolRow(s,i,status){
   else if(s.t==='edit'){ic='✏️';nm='Edit';ar=s.path;const ol=s.old.split('\n').length,nl=s.nw.split('\n').length;stt=!s.closed?'<span class="spin"></span>':status?'✗':'−'+ol+' +'+nl;body=()=>'<pre>'+diffHtml(s.old,s.nw)+(status?'\n<span class="dl del">'+esc(status)+'</span>':'')+'</pre>'}
   else if(s.t==='read'){ic='📖';nm='Read';ar=s.body.trim();stt=s.closed?'<span class="spin"></span>':'';body=()=>'<pre></pre>'}
   else if(s.t==='search'){ic='🔎';nm='Search';ar=s.body.trim();stt=s.closed?'<span class="spin"></span>':'';body=()=>'<pre></pre>'}
+  else if(s.t==='fix'){ic='🩹';nm='תיקון';ar=(s.path||'index.html')+' · '+(s.a===s.b?'שורה '+s.a:'שורות '+s.a+'-'+s.b);stt=!s.closed?'<span class="spin"></span>':status===undefined?'':status?'✗':'✓';body=()=>'<pre>'+esc(s.nw)+(status?'\n<span class="dl del">'+esc(status)+'</span>':'')+'</pre>'}
   else if(s.t==='open'){ic='🌐';nm='Open';ar=s.body.trim();stt=s.closed?'<span class="spin"></span>':'';body=()=>'<pre></pre>'}
-  const cls=s.t==='edit'&&s.closed?(status?'er':'ok'):s.closed&&s.t==='write'?'ok':'';
+  const cls=(s.t==='edit'||s.t==='fix')&&s.closed&&status!==undefined?(status?'er':'ok'):s.closed&&s.t==='write'?'ok':'';
   // body (file content / diff) is built lazily: rendering big files every frame steals CPU from the model
   d.innerHTML='<div class="th"><span class="ic">'+ic+'</span><span class="nm">'+nm+'</span><span class="ar">'+esc(ar)+'</span><span class="st '+cls+'">'+stt+'</span></div><div class="tb"><pre></pre></div>';
   const fill=()=>{if(d.dataset.filled)return;d.dataset.filled=1;const tb=d.querySelector('.tb');tb.innerHTML=body()};
@@ -757,10 +850,30 @@ function renderSegs(body,segs,execMap){
     if(s.t==='code'){body.appendChild(s.path?fileRow(s,execMap?execMap[i]:''):codeSnippet(s));return}
     const r=toolRow(s,i,execMap?execMap[i]:'');if(openState.includes(String(i))){r.fill();r.classList.add('open')}body.appendChild(r)});
 }
+function liveDoc(b){
+  let h=b;const lo=h.toLowerCase();const ls=lo.lastIndexOf('<script');if(ls>=0&&lo.indexOf('<\/script>',ls)<0)h=h.slice(0,ls);
+  const ss=h.toLowerCase().lastIndexOf('<style');if(ss>=0&&h.toLowerCase().indexOf('</style>',ss)<0)h+='</style>';
+  return /<(body|div|canvas|main|section|h\d|button)\b/i.test(h)||/Gami\.game\(/.test(h)?h:''}
+function liveUpdate(seg,final){
+  if(!seg)return;
+  if(!task.live){const d=document.createElement('div');d.className='live';
+    d.innerHTML='<div class="lvh"><span class="lvd"></span><span>בונה לייב</span><span class="lvn"></span></div><pre class="lvc"></pre><iframe class="lvf" sandbox="allow-scripts"></iframe>';
+    task.el.appendChild(d);task.live=d;task.liveT=0;task.liveDoc=''}
+  const d=task.live,lines=seg.body.split('\n');
+  d.querySelector('.lvn').textContent=(seg.path||'')+' · '+lines.length+' שורות';
+  const c=d.querySelector('.lvc');c.textContent=lines.slice(-12).join('\n');c.classList.toggle('hidden',!!final);
+  d.querySelector('.lvd').classList.toggle('off',!!final);
+  const now=Date.now();
+  if(final||now-task.liveT>2500){const doc=final?buildPreview(proj().files):liveDoc(seg.body);
+    if(doc&&doc!==task.liveDoc){task.liveDoc=doc;task.liveT=now;const f=d.querySelector('.lvf');if(f){f.srcdoc=withKit(doc);f.style.display='block'}}}
+}
 function renderTask(final){
   if(!task||!task.el)return;const segs=parseRaw(stripThink(task.raw));
   if(task.stage==='cont'&&task.contOf)segs.forEach(x=>{if(x.t==='code')x.path=task.contOf});   // a continuation always belongs to the cut file
   execSegs(segs,final);
+  const cs=segs.filter(x=>x.t==='code'&&x.path&&/\.html?$/i.test(x.path)).pop();
+  if(cs&&task.stage!=='cont')liveUpdate(cs,final);
+  else if(final&&task.live)liveUpdate({path:mainFile(proj().files),body:proj().files[mainFile(proj().files)]||''},true);
   const body=task.el.querySelector('.body');renderSegs(body,segs,task.exec);
   const th=task.el.querySelector('.think');
   if(th&&task.raw.trim()){const last=segs[segs.length-1];
@@ -806,12 +919,12 @@ function titleOf(h){const m=(h||'').match(/<title>([^<]{1,60})<\/title>/i);retur
 function slug(t){return (t.replace(/[^\w֐-׿ -]/g,'').trim().replace(/\s+/g,'-')||'app').slice(0,40)}
 function buildPreview(files){
   let entry=files['index.html']!==undefined?'index.html':Object.keys(files).find(k=>/\.html?$/i.test(k));
-  if(!entry){const js=Object.keys(files).find(k=>/\.js$/.test(k));if(!js)return '';return '<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><script>'+files[js]+'<\/script></body></html>'}
+  if(!entry){const js=Object.keys(files).find(k=>/\.js$/.test(k));if(!js)return '';return withKit('<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body><script>'+files[js]+'<\/script></body></html>')}
   let h=files[entry];
   h=h.replace(/<script([^>]*)\ssrc=["']([^"']+)["']([^>]*)>\s*<\/script>/gi,(m,a,src,b)=>{const k=src.replace(/^\.\//,'');return files[k]!==undefined?'<script'+a+b+'>'+files[k].replace(/<\/script/gi,'<\\/script')+'<\/script>':m});
   h=h.replace(/<link([^>]*?)href=["']([^"']+\.css)["']([^>]*)>/gi,(m,a,href)=>{const k=href.replace(/^\.\//,'');return files[k]!==undefined?'<style>'+files[k]+'</style>':m});
   if(!/<html|<body|<head/i.test(h))h='<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body>'+h+'</body></html>';
-  return h}
+  return withKit(h)}
 function loadPreview(){const html=buildPreview(proj().files);$('pempty').classList.toggle('hidden',!!html);$('pframe').classList.toggle('hidden',!html);
   if(html){$('pframe').srcdoc=html;$('ptitle').textContent=titleOf(html)+(proj().versions.length?' · v'+proj().versions.length:'')}}
 $('pref').onclick=()=>{$('pframe').srcdoc='';setTimeout(loadPreview,40)};

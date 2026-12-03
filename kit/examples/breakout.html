@@ -1,0 +1,14 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Brick Blaster</title><script src="gami.js"></script></head><body><script>
+Gami.game({title:'Brick Blaster',hint:'Drag or arrows to move',size:[420,720],lives:3,controls:'mouse',
+ init(g){g.pad={x:170,y:660,w:90,h:14};g.ball={x:210,y:620,r:8,vx:180,vy:-320};g.bricks=[];
+  const cols=['#f43f5e','#fb923c','#facc15','#22c55e','#22d3ee'];for(let r=0;r<5;r++)for(let c=0;c<7;c++)g.bricks.push({x:14+c*57,y:80+r*28,w:52,h:22,c:cols[r]})},
+ update(g,dt){const p=g.pad,b=g.ball;
+  if(g.mouse.down)p.x=g.mouse.x-p.w/2;if(g.key('left'))p.x-=420*dt;if(g.key('right'))p.x+=420*dt;p.x=Gami.clamp(p.x,0,g.W-p.w);
+  b.x+=b.vx*dt;b.y+=b.vy*dt;if(b.x<b.r||b.x>g.W-b.r)b.vx*=-1;if(b.y<b.r)b.vy=Math.abs(b.vy);
+  if(Gami.hit(b,p)&&b.vy>0){b.vy=-Math.abs(b.vy)*1.02;b.vx=(b.x-(p.x+p.w/2))*6;g.sound('click')}
+  for(const k of g.bricks)if(!k.dead&&Gami.hit(b,k)){k.dead=true;b.vy*=-1;g.add(10);g.burst(b.x,b.y,k.c,10);g.sound('hit');break}
+  g.bricks=g.bricks.filter(k=>!k.dead);if(!g.bricks.length)g.win();
+  if(b.y>g.H){g.lives--;g.shake(8);if(g.lives<=0)return g.over();b.x=210;b.y=620;b.vx=180;b.vy=-320}},
+ draw(g){for(const k of g.bricks)g.rect(k.x,k.y,k.w,k.h,k.c,5);g.glow('#22d3ee');g.rect(g.pad.x,g.pad.y,g.pad.w,g.pad.h,'#e0f2fe',7);g.circle(g.ball.x,g.ball.y,g.ball.r,'#fff');g.noGlow()}
+});
+</script></body></html>

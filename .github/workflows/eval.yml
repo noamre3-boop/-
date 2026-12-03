@@ -1,0 +1,62 @@
+name: Gami eval (real models)
+on:
+  push:
+    branches: [gami-eval]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: qwen2b
+            fmt: chatml
+            url: https://huggingface.co/mradermacher/Huihui-Qwen3.5-2B-abliterated-GGUF/resolve/main/Huihui-Qwen3.5-2B-abliterated.Q4_K_S.gguf
+            mm: https://huggingface.co/mradermacher/Huihui-Qwen3.5-2B-abliterated-GGUF/resolve/main/Huihui-Qwen3.5-2B-abliterated.mmproj-Q8_0.gguf
+          - name: qwen4b
+            fmt: chatml
+            url: https://huggingface.co/mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF/resolve/main/Huihui-Qwen3.5-4B-abliterated.Q4_K_S.gguf
+            mm: https://huggingface.co/mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF/resolve/main/Huihui-Qwen3.5-4B-abliterated.mmproj-Q8_0.gguf
+          - name: gemma-e4b
+            fmt: gemma
+            url: https://huggingface.co/BernTheCreator/Gemma-4-E4B-it-abliterated/resolve/main/Gemma-4-E4B-it-abliterated-q4_0.gguf
+            mm: https://huggingface.co/ggml-org/gemma-4-E4B-it-GGUF/resolve/main/mmproj-gemma-4-E4B-it-Q8_0.gguf
+    steps:
+      - uses: actions/checkout@v4
+      - name: llama.cpp (prebuilt)
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release download -R ggml-org/llama.cpp --pattern '*bin-ubuntu-x64.zip' -D llama
+          cd llama && unzip -q *.zip && find . -name llama-server -type f
+      - uses: actions/cache@v4
+        with: { path: models, key: "model-${{ matrix.name }}-v1" }
+      - name: model
+        run: |
+          mkdir -p models && cd models
+          [ -s m.gguf ] || curl -sSfL -o m.gguf "${{ matrix.url }}"
+          [ -s mm.gguf ] || curl -sSfL -o mm.gguf "${{ matrix.mm }}"
+          ls -la
+      - name: start llama-server
+        run: |
+          S=$(find llama -name llama-server -type f | head -1); chmod +x "$S"; D=$(dirname "$S")
+          LD_LIBRARY_PATH=$D nohup "$S" -m models/m.gguf --mmproj models/mm.gguf -c 16384 -t $(nproc) --jinja --port 8080 -np 1 > server.log 2>&1 &
+          for i in $(seq 1 150); do curl -sf localhost:8080/health >/dev/null && echo up && break; sleep 2; done
+          tail -5 server.log; nproc; lscpu | grep 'Model name'
+      - name: eval
+        run: |
+          npm i --no-save playwright-core@1.49 >/dev/null 2>&1
+          MODEL_NAME=${{ matrix.name }} FMT=${{ matrix.fmt }} VISION=1 node eval/run.mjs 2>&1 | tee eval-${{ matrix.name }}.log
+      - name: publish
+        if: always()
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          mkdir -p eval-out && cp server.log eval-out/server-${{ matrix.name }}.log || true
+          cd eval-out && zip -qr ../eval-${{ matrix.name }}.zip . ; cd ..
+          TAG=gami-eval-${{ github.run_number }}
+          gh release create "$TAG" --prerelease --title "$TAG" --notes "Gami real-model eval" --target "${{ github.sha }}" 2>/dev/null || true
+          sleep 5
+          gh release upload "$TAG" eval-${{ matrix.name }}.zip eval-${{ matrix.name }}.log --clobber

@@ -1,0 +1,18 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Neon Snake</title><script src="gami.js"></script></head><body><script>
+Gami.game({title:'Neon Snake',hint:'Swipe or arrow keys',bg:'#0b1020',controls:'swipe',
+ init(g){g.G=g.grid(20,20);g.snake=[{x:10,y:10},{x:9,y:10}];g.dir={x:1,y:0};g.next=g.dir;g.food=newFood(g);g.step=0},
+ update(g,dt){
+  if(g.pressed('left')&&g.dir.x==0)g.next={x:-1,y:0};if(g.pressed('right')&&g.dir.x==0)g.next={x:1,y:0};
+  if(g.pressed('up')&&g.dir.y==0)g.next={x:0,y:-1};if(g.pressed('down')&&g.dir.y==0)g.next={x:0,y:1};
+  g.step+=dt;if(g.step<0.13)return;g.step=0;g.dir=g.next;
+  const h={x:g.snake[0].x+g.dir.x,y:g.snake[0].y+g.dir.y};
+  if(h.x<0||h.y<0||h.x>=20||h.y>=20||g.snake.some(s=>s.x==h.x&&s.y==h.y))return g.over();
+  g.snake.unshift(h);
+  if(h.x==g.food.x&&h.y==g.food.y){g.add(1);g.sound('coin');const p=g.G.at(h.x,h.y);g.burst(p.x,p.y,'#f43f5e',14);g.float('+1',p.x,p.y);g.food=newFood(g)}else g.snake.pop();
+ },
+ draw(g){const G=g.G;g.rect(G.x,G.y,G.w,G.h,'#111a33',10);
+  const f=G.at(g.food.x,g.food.y);g.emoji('🍎',f.x,f.y,G.size*.9);
+  g.glow('#22c55e',12);g.snake.forEach((s,i)=>{const p=G.at(s.x,s.y);g.rect(p.x-G.size/2+1,p.y-G.size/2+1,G.size-2,G.size-2,i?'#22c55e':'#86efac',5)});g.noGlow()}
+});
+function newFood(g){let f;do f={x:Gami.randInt(0,19),y:Gami.randInt(0,19)};while(g.snake.some(s=>s.x==f.x&&s.y==f.y));return f}
+</script></body></html>

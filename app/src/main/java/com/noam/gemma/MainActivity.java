@@ -1315,13 +1315,14 @@ public class MainActivity extends Activity {
          */
         @JavascriptInterface
         public void testApp(String id, String html, int waitMs) {
-            final String probe = "(function(){var blank=true,cv=document.querySelectorAll('canvas');for(var i=0;i<cv.length;i++){var c=cv[i];try{var x=c.getContext('2d');if(!x){blank=false;continue}"
-                + "var w=Math.min(c.width,240),h=Math.min(c.height,240);if(!w||!h)continue;var d=x.getImageData(0,0,w,h).data,s={},n=0;for(var k=0;k<d.length;k+=64){var v=d[k]+','+d[k+1]+','+d[k+2];if(!s[v]){s[v]=1;n++}if(n>3){blank=false;break}}}catch(e){blank=false}}"
+            final String probe = "(function(){var blank=true,cv=document.querySelectorAll('canvas');for(var i=0;i<cv.length;i++){var c=cv[i];try{if(!c.width||!c.height)continue;var o=document.createElement('canvas');o.width=o.height=48;var x=o.getContext('2d');x.drawImage(c,0,0,48,48);"
+                + "var d=x.getImageData(0,0,48,48).data,s={},n=0;for(var k=0;k<d.length;k+=4){var v=(d[k]>>4)+','+(d[k+1]>>4)+','+(d[k+2]>>4);if(!s[v]){s[v]=1;n++}if(n>2){blank=false;break}}}catch(e){blank=false}}"
                 + "var b=document.body,els=b?b.getElementsByTagName('*').length:0,txt=b?(b.innerText||'').trim().length:0;if(!cv.length)blank=(els<3&&txt<3);"
+                + "var gm=window.__gami||null;"
                 + "var snap='';try{var big=null,ba=0;for(var j=0;j<cv.length;j++){var r=cv[j].getBoundingClientRect(),a=r.width*r.height;if(a>ba){ba=a;big=cv[j]}}"
-                + "if(big&&ba>innerWidth*innerHeight*0.4&&big.width&&big.height){var sc=Math.min(1,540/Math.max(big.width,big.height)),o=document.createElement('canvas');o.width=Math.max(1,Math.round(big.width*sc));o.height=Math.max(1,Math.round(big.height*sc));"
-                + "var g=o.getContext('2d');g.fillStyle=getComputedStyle(document.body).backgroundColor||'#000';g.fillRect(0,0,o.width,o.height);g.drawImage(big,0,0,o.width,o.height);snap=o.toDataURL('image/jpeg',0.8)}}catch(e){}"
-                + "return JSON.stringify({blank:blank,canvas:cv.length,els:els,txt:txt,title:document.title,snap:snap})})()";
+                + "if(big&&ba>innerWidth*innerHeight*0.4&&big.width&&big.height){var sc=Math.min(1,540/Math.max(big.width,big.height)),o2=document.createElement('canvas');o2.width=Math.max(1,Math.round(big.width*sc));o2.height=Math.max(1,Math.round(big.height*sc));"
+                + "var g=o2.getContext('2d');g.fillStyle=getComputedStyle(document.body).backgroundColor||'#000';g.fillRect(0,0,o2.width,o2.height);g.drawImage(big,0,0,o2.width,o2.height);snap=o2.toDataURL('image/jpeg',0.8)}}catch(e){}"
+                + "return JSON.stringify({blank:blank,canvas:cv.length,els:els,txt:txt,title:document.title,gami:gm?{frames:gm.frames,state:gm.state,t:gm.t||0,overAt:gm.overAt}:null,snap:snap})})()";
             final String poke = "(function(){function k(t,key){try{var e=new KeyboardEvent(t,{key:key,code:key==' '?'Space':key,bubbles:true});document.dispatchEvent(e);window.dispatchEvent(e)}catch(e){}}"
                 + "['Enter',' ','ArrowRight','ArrowUp','ArrowLeft'].forEach(function(x){k('keydown',x);k('keyup',x)});"
                 + "var x=innerWidth/2,y=innerHeight*0.6,el=(document.elementFromPoint&&document.elementFromPoint(x,y))||document.body;['pointerdown','mousedown','touchstart','pointerup','mouseup','touchend','click'].forEach(function(t){try{var ev=t.indexOf('touch')==0?new Event(t,{bubbles:true}):new MouseEvent(t,{bubbles:true,clientX:x,clientY:y});el.dispatchEvent(ev)}catch(e){}});"

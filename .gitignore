@@ -3,3 +3,5 @@ build/
 *.apk
 local.properties
 .cxx/
+node_modules/
+eval-out/

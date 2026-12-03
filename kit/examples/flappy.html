@@ -1,0 +1,17 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Sky Hopper</title><script src="gami.js"></script></head><body><script>
+Gami.game({title:'Sky Hopper',hint:'Tap or Space to flap',bg:'#7dd3fc',size:[400,700],
+ init(g){g.bird={x:110,y:330,r:16,vy:0};g.pipes=[];g.speed=170;g.every(1.5,()=>{const gap=170,top=Gami.rand(90,g.H-gap-140);g.pipes.push({x:g.W,top,gap,scored:false})})},
+ update(g,dt){const b=g.bird;
+  if(g.pressed('action')){b.vy=-330;g.sound('jump')}
+  b.vy+=900*dt;b.y+=b.vy*dt;
+  for(const p of g.pipes){p.x-=g.speed*dt;
+   if(Gami.hit(b,{x:p.x,y:0,w:64,h:p.top})||Gami.hit(b,{x:p.x,y:p.top+p.gap,w:64,h:g.H})){g.burst(b.x,b.y,'#fde047',20);return g.over()}
+   if(!p.scored&&p.x+64<b.x){p.scored=true;g.add(1);g.sound('coin')}}
+  g.pipes=g.pipes.filter(p=>p.x>-80);
+  if(b.y>g.H-60||b.y<0)g.over();
+ },
+ draw(g){g.rect(0,g.H-60,g.W,60,'#65a30d');g.rect(0,g.H-60,g.W,8,'#84cc16');
+  for(const p of g.pipes){g.rect(p.x,0,64,p.top,'#16a34a',6);g.rect(p.x,p.top+p.gap,64,g.H,'#16a34a',6);g.rect(p.x-4,p.top-20,72,20,'#15803d',4);g.rect(p.x-4,p.top+p.gap,72,20,'#15803d',4)}
+  g.emoji('🐤',g.bird.x,g.bird.y,34,Gami.clamp(g.bird.vy/600,-.5,.8))}
+});
+</script></body></html>

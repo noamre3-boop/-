@@ -1,0 +1,164 @@
+// Gami end-to-end eval: the REAL app UI (index.html) in Chrome, a REAL model behind llama-server,
+// the same hidden test procedure as the phone (MainActivity.testApp). Measures time, tokens, rounds, pass rate.
+import { chromium } from 'playwright-core';
+import fs from 'fs';
+import path from 'path';
+
+const SERVER = process.env.LLAMA || 'http://127.0.0.1:8080';
+const MODEL = process.env.MODEL_NAME || 'model';
+const FMT = process.env.FMT || 'chatml';
+const VISION = process.env.VISION === '1';
+const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
+const OUT = path.resolve('eval-out', MODEL);
+fs.mkdirSync(OUT, { recursive: true });
+
+// test procedure strings straight from the Android code, so the eval tests exactly what the phone tests
+const java = fs.readFileSync('app/src/main/java/com/noam/gemma/MainActivity.java', 'utf8');
+function javaStr(name) {
+  const m = java.match(new RegExp('final String ' + name + ' = ((?:"(?:[^"\\\\]|\\\\.)*"\\s*\\+?\\s*)+);'));
+  return [...m[1].matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(x => JSON.parse('"' + x[1] + '"')).join('');
+}
+const PROBE = javaStr('probe'), POKE = javaStr('poke');
+const ONERR = "<script>window.onerror=function(m,s,l,c,e){console.error('Uncaught '+m+(l?' (line '+l+')':''));};window.addEventListener('unhandledrejection',function(e){console.error('Unhandled promise: '+(e.reason&&e.reason.message||e.reason))});</script>";
+
+const prompts = JSON.parse(fs.readFileSync('eval/prompts.json', 'utf8')).filter(p => !ONLY.length || ONLY.includes(p.name));
+const IMAGES = new Map();
+const browser = await chromium.launch({ executablePath: process.env.CHROME || '/usr/bin/google-chrome', args: ['--no-sandbox'] });
+const ctx = await browser.newContext({ viewport: { width: 420, height: 900 } });
+const page = await ctx.newPage();
+const appErrors = [];
+page.on('pageerror', e => { appErrors.push(String(e)); console.log('APP PAGEERROR', String(e).slice(0, 300)); });
+page.on('console', m => { if (m.type() === 'error') console.log('APP console.error', m.text().slice(0, 200)); });
+
+let runs = [], abort = null, cur = null;
+await page.exposeFunction('__log', m => console.log('  ·', m));
+await page.exposeFunction('__stop', () => { if (abort) abort.abort(); });
+await page.exposeFunction('__run', async (argsJson) => {
+  const [prompt, msgsJson, imgJson, stopsJson, nCtx, maxTok, temp] = JSON.parse(argsJson);
+  const m = JSON.parse(msgsJson), imgs = JSON.parse(imgJson), stops = JSON.parse(stopsJson);
+  const stage = await page.evaluate('task&&task.stage').catch(() => '?');
+  const messages = [{ role: 'system', content: m.system }];
+  for (const x of m.msgs) {
+    const role = x.role === 'model' ? 'assistant' : 'user';
+    const n = (x.text.match(/<__media__>/g) || []).length, text = x.text.replace(/<__media__>\n?/g, '');
+    if (n && imgs.length && VISION) messages.push({ role, content: [...imgs.slice(0, n).map(id => ({ type: 'image_url', image_url: { url: IMAGES.get(id) } })), { type: 'text', text }] });
+    else messages.push({ role, content: text });
+  }
+  const body = { messages, stream: true, max_tokens: maxTok, temperature: temp, cache_prompt: true, chat_template_kwargs: { enable_thinking: !!m.think }, timings_per_token: false };
+  if (stops.length) body.stop = stops;
+  abort = new AbortController();
+  const t0 = Date.now(); let raw = '', timings = null, buf = '', pending = '', lastFlush = 0;
+  try {
+    const r = await fetch(SERVER + '/v1/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: abort.signal });
+    if (!r.ok) throw new Error('server ' + r.status + ' ' + (await r.text()).slice(0, 300));
+    const dec = new TextDecoder();
+    for await (const chunk of r.body) {
+      buf += dec.decode(chunk, { stream: true });
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+        if (!line.startsWith('data:')) continue;
+        const d = line.slice(5).trim(); if (d === '[DONE]') continue;
+        const j = JSON.parse(d); if (j.timings) timings = j.timings;
+        const t = j.choices && j.choices[0] && j.choices[0].delta && j.choices[0].delta.content;
+        if (t) { raw += t; pending += t; }
+      }
+      if (pending && Date.now() - lastFlush > 150) { const p = pending; pending = ''; lastFlush = Date.now(); await page.evaluate(t => window.onToken(t), p); }
+    }
+  } catch (e) { if (e.name !== 'AbortError') { console.log('RUN ERROR', e.message); await page.evaluate(msg => window.onError(msg), e.message); return; } }
+  if (pending) await page.evaluate(t => window.onToken(t), pending);
+  const secs = (Date.now() - t0) / 1000;
+  const rec = { stage, secs: +secs.toFixed(1), prompt_n: timings ? timings.prompt_n : 0, gen_n: timings ? timings.predicted_n : 0,
+    pps: timings ? +timings.prompt_per_second.toFixed(1) : 0, tps: timings ? +timings.predicted_per_second.toFixed(1) : 0, maxTok, imgs: imgs.length };
+  runs.push(rec);
+  console.log(`  [${stage}] prompt ${rec.prompt_n} tok @${rec.pps}/s · gen ${rec.gen_n} tok @${rec.tps}/s · ${rec.secs}s`);
+  fs.appendFileSync(path.join(OUT, cur + '.raw.txt'), '\n\n===== ' + stage + ' =====\n' + raw);
+  await page.evaluate(([r, o]) => window.onRaw(r, o), [raw, JSON.stringify({ tps: rec.tps, pps: rec.pps, gen: rec.gen_n, stop: '' })]);
+});
+
+// the hidden test runner, same steps as the phone
+async function testHtml(html, waitMs, shotPath) {
+  const c = await browser.newContext({ viewport: { width: 360, height: 640 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1.5 });
+  const p = await c.newPage(); const errors = [];
+  p.on('console', m => { if (m.type() === 'error' && errors.length < 20) errors.push(m.text()); });
+  let probe = {}, shot = '';
+  try {
+    await p.setContent(ONERR + html, { timeout: 15000 });
+    await p.waitForTimeout(Math.max(800, waitMs)); await p.evaluate(POKE); await p.waitForTimeout(900);
+    probe = JSON.parse(await p.evaluate(PROBE)); delete probe.snap;
+    const buf = await p.screenshot({ type: 'jpeg', quality: 80 }); if (shotPath) fs.writeFileSync(shotPath, buf);
+    shot = 'data:image/jpeg;base64,' + buf.toString('base64');
+  } catch (e) { errors.push('test harness: ' + e.message); }
+  await c.close();
+  return { probe, errors, shot };
+}
+let nTest = 0;
+await page.exposeFunction('__test', async (id, html, waitMs) => {
+  const r = await testHtml(html, waitMs, path.join(OUT, cur + '.test' + (++nTest) + '.jpg'));
+  IMAGES.set('shot_' + id, r.shot);
+  console.log(`  [test] errors ${r.errors.length} ${r.errors.slice(0, 2).join(' | ').slice(0, 220)} · gami ${JSON.stringify(r.probe.gami || null)} · blank ${r.probe.blank}`);
+  await page.evaluate(([id, j]) => { window.__imgs.add('shot_' + id); window.onTested(id, j); }, [id, JSON.stringify(Object.assign({ shotId: r.shot ? 'shot_' + id : '' }, r))]);
+});
+
+await page.addInitScript(([model, fmt, vision]) => {
+  window.__imgs = new Set();
+  const LIB = { models: [{ path: '/m/' + model, file: model + '.gguf', gb: 2, arch: fmt === 'gemma' ? 'gemma4' : 'qwen35', kind: 'llm', name: model, vision, visionFile: vision ? '/m/mm' : '', mtp: '', active: true, cfg: { tps: 20, roles: ['chat', 'code', 'think', 'vision', 'fast'] } }], extras: [], storage: true };
+  window.Android = new Proxy({}, { get: (_, k) => (...a) => {
+    switch (k) {
+      case 'state': return JSON.stringify({ active: 'x', hasModel: true, loaded: true, ramGB: 12, threads: 4, autoThreads: 4, cores: 8, storage: true, models: [] });
+      case 'library': return JSON.stringify(LIB);
+      case 'useModel': return true;
+      case 'promptFormat': return fmt;
+      case 'engineInfo': return '{}';
+      case 'visionReady': case 'storageOk': return true;
+      case 'hasImage': return window.__imgs.has(a[0]);
+      case 'downloading': case 'restore': case 'imageTokens': return '';
+      case 'run': window.__run(JSON.stringify(a)); return;
+      case 'testApp': window.__test(a[0], a[1], a[2]); return;
+      case 'stop': window.__stop(); return;
+      case 'dropImage': window.__imgs.delete(a[0]); return;
+      default: return undefined;
+    }
+  } });
+}, [MODEL, FMT, VISION]);
+await page.goto('file://' + path.resolve('app/src/main/assets/index.html'));
+await page.waitForTimeout(1500);
+await page.evaluate(() => { cfg.loops = 3; cfg.vloops = 2; cfg.plan = true; cfg.web = false; cfg.auto = true; save(); });
+
+const summary = [];
+for (const pr of prompts) {
+  cur = pr.name; runs = []; nTest = 0; appErrors.length = 0;
+  console.log('\n### ' + pr.name + ': ' + pr.text);
+  await page.evaluate(n => submit('/new ' + n), 'eval-' + pr.name);
+  if (pr.image) {
+    const url = 'data:image/jpeg;base64,' + fs.readFileSync(pr.image).toString('base64');
+    IMAGES.set('img_ref', url);
+    await page.evaluate(u => { window.__imgs.add('img_ref'); window.onImage('img_ref', u); }, url);
+  }
+  const t0 = Date.now();
+  await page.evaluate(t => submit(t), pr.text);
+  while (await page.evaluate('busy')) {
+    if (Date.now() - t0 > 30 * 60 * 1000) { console.log('TIMEOUT'); await page.evaluate('stopTask()'); await page.waitForTimeout(3000); break; }
+    await page.waitForTimeout(1000);
+  }
+  const secs = (Date.now() - t0) / 1000;
+  const st = await page.evaluate(() => { const p = proj(); const v = p.versions[p.versions.length - 1]; return { files: p.files, html: v ? v.html : '', tests: [...document.querySelectorAll('#chat .test')].map(e => e.classList.contains('ok')), meta: [...document.querySelectorAll('#chat .meta')].map(e => e.textContent).pop() || '' }; });
+  fs.writeFileSync(path.join(OUT, pr.name + '.html'), st.html || '');
+  if (st.files['index.html']) fs.writeFileSync(path.join(OUT, pr.name + '.src.html'), st.files['index.html']);
+  await page.screenshot({ path: path.join(OUT, pr.name + '.chat.png'), fullPage: false });
+  // independent final check: run it longer with more input
+  let fin = { errors: ['no html produced'], probe: {} };
+  if (st.html) fin = await testHtml(st.html, 1500, path.join(OUT, pr.name + '.final.jpg'));
+  const gm = fin.probe.gami;
+  const pass = !!st.html && !fin.errors.length && !fin.probe.blank && (!gm || (gm.frames > 10 && gm.state !== 'menu'));
+  const genTok = runs.reduce((a, r) => a + r.gen_n, 0), promptTok = runs.reduce((a, r) => a + r.prompt_n, 0);
+  const rec = { name: pr.name, pass, secs: +secs.toFixed(0), rounds: runs.length, stages: runs.map(r => r.stage).join('>'), genTok, promptTok,
+    avgTps: runs.length ? +(runs.reduce((a, r) => a + r.tps, 0) / runs.length).toFixed(1) : 0, avgPps: runs.length ? +(runs.reduce((a, r) => a + r.pps, 0) / runs.length).toFixed(1) : 0,
+    srcLines: (st.files['index.html'] || '').split('\n').length, tests: st.tests.map(x => x ? 'ok' : 'bad').join(','), finalErrors: fin.errors.slice(0, 3), gami: gm || null, appErrors: appErrors.slice(0, 3), meta: st.meta, runs };
+  summary.push(rec);
+  console.log(`=> ${pr.name}: ${pass ? 'PASS' : 'FAIL'} · ${rec.secs}s · rounds ${rec.rounds} (${rec.stages}) · gen ${genTok} tok · prompt ${promptTok} tok · ${rec.srcLines} lines · final errors: ${fin.errors.slice(0, 2).join(' | ').slice(0, 200)}`);
+  fs.writeFileSync(path.join(OUT, 'summary.json'), JSON.stringify(summary, null, 1));
+}
+const passN = summary.filter(s => s.pass).length;
+console.log(`\nTOTAL ${MODEL}: ${passN}/${summary.length} pass · avg ${(summary.reduce((a, s) => a + s.secs, 0) / summary.length).toFixed(0)}s · avg gen ${(summary.reduce((a, s) => a + s.genTok, 0) / summary.length).toFixed(0)} tok`);
+await browser.close();
