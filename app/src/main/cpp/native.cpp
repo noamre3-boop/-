@@ -22,6 +22,16 @@ static int g_nctx = 0;
 static bool g_can_rollback = true;   // false for recurrent / hybrid models (Qwen3.5 DeltaNet, LFM2 conv)
 static int g_threads = 4;
 static std::vector<llama_token> g_cache;   // tokens in KV cache (text path)
+// Recurrent/hybrid models (Qwen3.5 DeltaNet, LFM2) cannot roll the cache back, so a new request that only
+// shares the system prompt would re-read everything. We save the model state right after the system turn
+// and restore it instead (a few MB, saves seconds per request with the long Gami Kit system prompt).
+struct Ckpt { std::vector<llama_token> toks; std::vector<uint8_t> data; };
+static std::vector<Ckpt> g_ckpts;
+static bool force_ckpt() { const char *e = getenv("GAMI_FORCE_CKPT"); return e && *e == '1'; }
+static size_t sys_end(const llama_vocab *vocab, const std::vector<llama_token> &t) {
+    for (size_t i = 1; i + 1 < t.size() && i < 8192; i++) if (llama_vocab_is_eog(vocab, t[i])) return i + 1;
+    return 0;
+}
 static bool g_dirty = false;               // KV holds image tokens -> must clear
 static std::atomic<bool> g_stop{false};
 
@@ -78,7 +88,7 @@ static void free_all() {
     if (g_smpl) { llama_sampler_free(g_smpl); g_smpl = nullptr; }
     if (g_ctx) { llama_free(g_ctx); g_ctx = nullptr; }
     if (g_model) { llama_model_free(g_model); g_model = nullptr; }
-    g_cache.clear();
+    g_cache.clear(); g_ckpts.clear();
     g_dirty = false;
     g_temp = -1.f;
 }
@@ -198,7 +208,7 @@ Java_com_noam_gemma_Llama_loadMtp(JNIEnv *env, jclass, jstring jpath) {
         g_spec = common_speculative_init(g_cp.speculative, 1);
         if (!g_spec) { free_mtp(); return env->NewStringUTF("אתחול MTP נכשל"); }
         llama_memory_clear(llama_get_memory(g_ctx), true);
-        g_cache.clear();
+        g_cache.clear(); g_ckpts.clear();
     } catch (const std::exception &e) {
         free_mtp();
         return env->NewStringUTF((std::string("MTP: ") + e.what()).c_str());
@@ -261,7 +271,7 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_noam_gemma_Llama_resetCache(JNIEnv *, jclass) {
     if (g_ctx) llama_memory_clear(llama_get_memory(g_ctx), true);
     if (g_ctx_dft) llama_memory_clear(llama_get_memory(g_ctx_dft), true);
-    g_cache.clear();
+    g_cache.clear(); g_ckpts.clear();
     g_dirty = false;
 }
 
@@ -485,24 +495,58 @@ Java_com_noam_gemma_Llama_generate(JNIEnv *env, jclass, jbyteArray jprompt, jobj
             return gen_mtp(env, cb, onTok, onPre, vocab, toks, maxTok, temp);
         }
 
+        const bool rollback = g_can_rollback && !force_ckpt();
         size_t common = 0;
         while (common < g_cache.size() && common < toks.size() && g_cache[common] == toks[common]) common++;
         if (common == toks.size()) common--;
+        size_t lcp = 0;   // prefix shared with the previous request (a good place for a checkpoint)
         if (common < g_cache.size()) {
-            // recurrent models cannot drop a suffix: append-only reuse, otherwise start over
-            if (!g_can_rollback || !llama_memory_seq_rm(mem, 0, (llama_pos) common, -1)) { llama_memory_clear(mem, true); common = 0; }
+            // recurrent models cannot drop a suffix: restore the longest saved state that fits, otherwise start over
+            if (!rollback || !llama_memory_seq_rm(mem, 0, (llama_pos) common, -1)) {
+                lcp = common;
+                llama_memory_clear(mem, true); common = 0;
+                const Ckpt *best = nullptr;
+                for (auto &c : g_ckpts)
+                    if (c.toks.size() < toks.size() && (!best || c.toks.size() > best->toks.size()) &&
+                        std::equal(c.toks.begin(), c.toks.end(), toks.begin())) best = &c;
+                if (best) {
+                    if (llama_state_seq_set_data(g_ctx, best->data.data(), best->data.size(), 0) > 0) { common = best->toks.size(); g_cache = best->toks; }
+                    else llama_memory_clear(mem, true);
+                }
+            }
             g_cache.resize(common);
+        }
+        // recurrent models: save the state at the end of the system turn and where requests start to differ
+        std::vector<size_t> cks;
+        if (!rollback) {
+            for (size_t c : {sys_end(vocab, toks), lcp}) {
+                if (c <= common || c + 1 >= toks.size() || c < 64) continue;
+                bool have = false;
+                for (auto &k : g_ckpts) if (k.toks.size() == c && std::equal(k.toks.begin(), k.toks.end(), toks.begin())) have = true;
+                if (!have && std::find(cks.begin(), cks.end(), c) == cks.end()) cks.push_back(c);
+            }
+            std::sort(cks.begin(), cks.end());
         }
         reused = (int) common;
         total = (int) (toks.size() - common);
         for (size_t i = common; i < toks.size();) {
             int len = (int) std::min<size_t>(512, toks.size() - i);
+            for (size_t c : cks) if (i < c && i + len > c) { len = (int) (c - i); break; }
             if (llama_decode(g_ctx, llama_batch_get_one(toks.data() + i, len)) != 0) {
                 llama_memory_clear(mem, true); g_cache.clear();
                 return env->NewStringUTF("ERR:decode failed (out of memory?)");
             }
             g_cache.insert(g_cache.end(), toks.begin() + i, toks.begin() + i + len);
             i += len;
+            if (std::find(cks.begin(), cks.end(), i) != cks.end()) {
+                Ckpt c; c.toks.assign(toks.begin(), toks.begin() + i);
+                size_t sz = llama_state_seq_get_size(g_ctx, 0);
+                c.data.resize(sz);
+                if (sz && llama_state_seq_get_data(g_ctx, c.data.data(), sz, 0) == sz) {
+                    g_ckpts.insert(g_ckpts.begin(), std::move(c));
+                    if (g_ckpts.size() > 3) g_ckpts.pop_back();
+                }
+            }
             env->CallVoidMethod(cb, onPre, (jint) (i - common), (jint) total);
             if (g_stop) return env->NewStringUTF("0,0,0,0,0,0,0");
         }
