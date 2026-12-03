@@ -30,7 +30,7 @@ let fails=0;const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)fails++};
  // build -> test error at line 4 -> numbered patch -> test ok
  replies=['הנה:\n```html\n'+APP+'\n```','<fix lines="4">\n update(g,dt){g.p.x=g.mouse.x;g.rocks.forEach(r=>r.y+=r.v*dt)},\n</fix>'];
  tests=[{probe:{blank:false,gami:{frames:2,state:'play',t:0,overAt:-1}},errors:['TypeError: g.boom is not a function in update() (line 4)']}];
- d.getElementById('q').value='תבנה משחק התחמקות';d.getElementById('send').click();
+ d.getElementById('q').value='תבנה משחק התחמקות מכדורים';d.getElementById('send').click();
  await sleep(60);
  ok(!!d.querySelector('.live'),'live panel appears while writing');
  await sleep(900);

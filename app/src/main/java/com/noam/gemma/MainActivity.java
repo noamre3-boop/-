@@ -109,7 +109,7 @@ public class MainActivity extends Activity {
         testWeb.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onConsoleMessage(android.webkit.ConsoleMessage m) {
                 if (m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR && testErrors.size() < 20)
-                    testErrors.add(m.message() + (m.lineNumber() > 0 ? " (line " + m.lineNumber() + ")" : ""));
+                    testErrors.add(m.message() + (m.lineNumber() > 0 && !m.message().contains("(line ") ? " (line " + m.lineNumber() + ")" : ""));
                 return true;
             }
             @Override public boolean onJsAlert(WebView v, String u, String msg, android.webkit.JsResult r) { r.confirm(); return true; }
@@ -1329,7 +1329,7 @@ public class MainActivity extends Activity {
                 + "var bt=document.querySelector('button');if(bt)try{bt.click()}catch(e){}return 1})()";
             runOnUiThread(() -> {
                 testErrors.clear();
-                testWeb.loadDataWithBaseURL("https://gami.local/", "<script>window.onerror=function(m,s,l,c,e){console.error('Uncaught '+m+(l?' (line '+l+')':''));};window.addEventListener('unhandledrejection',function(e){console.error('Unhandled promise: '+(e.reason&&e.reason.message||e.reason))});</script>" + html, "text/html", "utf-8", null);
+                testWeb.loadDataWithBaseURL("https://gami.local/", "<script>window.onerror=function(m,s,l,c,e){console.error((/^Uncaught/.test(m)?'':'Uncaught ')+m+(l?' (line '+l+')':''));};window.addEventListener('unhandledrejection',function(e){console.error('Unhandled promise: '+(e.reason&&e.reason.message||e.reason))});</script>" + html, "text/html", "utf-8", null);
                 testWeb.postDelayed(() -> testWeb.evaluateJavascript(poke, v1 -> testWeb.postDelayed(() -> testWeb.evaluateJavascript(probe, res -> {
                     String shot = "";
                     JSONObject probeObj = new JSONObject();

@@ -1,17 +1,18 @@
 <!DOCTYPE html><html><head><meta charset="utf-8"><title>Dino Dash</title><script src="gami.js"></script></head><body><script>
-Gami.game({title:'Dino Dash',hint:'Tap / Space to jump — hold for a higher jump',bg:'#fef3c7',size:[800,450],
- init(g){g.p={x:120,y:330,w:44,h:48,vy:0,on:true};g.obs=[];g.clouds=[];g.speed=330;g.next=1;g.ground=378;
+const CFG={title:'Dino Dash',hint:'Tap / Space to jump — hold for a higher jump',bg:'#fef3c7',hero:'🦖',obstacle:'🌵',flyer:'🦅',cloud:'☁️',ground:'#d6b37a',edge:'#a16207',speed:330,jump:640};   // ← easy to customize: texts, colors, emojis, speeds
+Gami.game({title:CFG.title,hint:CFG.hint,bg:CFG.bg,size:[800,450],
+ init(g){g.p={x:120,y:330,w:44,h:48,vy:0,on:true};g.obs=[];g.clouds=[];g.speed=CFG.speed;g.next=1;g.ground=378;
   for(let i=0;i<5;i++)g.clouds.push({x:Gami.rand(0,800),y:Gami.rand(40,160)})},
  update(g,dt){const p=g.p;g.speed+=6*dt;
-  if(g.pressed('action')&&p.on){p.vy=-640;p.on=false;g.sound('jump')}
+  if(g.pressed('action')&&p.on){p.vy=-CFG.jump;p.on=false;g.sound('jump')}
   p.vy+=(g.key('action')&&p.vy<0?1500:2600)*dt;p.y+=p.vy*dt;if(p.y+p.h>=g.ground){p.y=g.ground-p.h;p.vy=0;p.on=true}
   g.next-=dt;if(g.next<=0){const big=Gami.chance(.35);g.obs.push({x:g.W+20,y:g.ground-(big?64:44),w:big?34:26,h:big?64:44,bird:Gami.chance(.2)&&g.t>8});
-   const o=g.obs[g.obs.length-1];if(o.bird){o.y=g.ground-110;o.h=32;o.w=40}g.next=Gami.rand(0.9,1.8)*(330/g.speed)}
+   const o=g.obs[g.obs.length-1];if(o.bird){o.y=g.ground-110;o.h=32;o.w=40}g.next=Gami.rand(0.9,1.8)*(CFG.speed/g.speed)}
   for(const o of g.obs){o.x-=g.speed*dt;if(Gami.hit({x:p.x+6,y:p.y+6,w:p.w-12,h:p.h-8},o)){g.burst(p.x+22,p.y+24,'#78716c',20);return g.over()}
    if(!o.passed&&o.x+o.w<p.x){o.passed=true;g.add(1)}}
   g.obs=g.obs.filter(o=>o.x>-60);g.clouds.forEach(c=>{c.x-=g.speed*0.2*dt;if(c.x<-80)c.x=g.W+40})},
- draw(g){g.clouds.forEach(c=>g.emoji('☁️',c.x,c.y,46));g.rect(0,g.ground,g.W,g.H-g.ground,'#d6b37a');g.rect(0,g.ground,g.W,4,'#a16207');
-  g.obs.forEach(o=>o.bird?g.emoji('🦅',o.x+o.w/2,o.y+o.h/2,40):g.emoji('🌵',o.x+o.w/2,o.y+o.h/2,o.h*1.05));
-  g.emoji('🦖',g.p.x+g.p.w/2,g.p.y+g.p.h/2,54)}
+ draw(g){g.clouds.forEach(c=>g.emoji(CFG.cloud,c.x,c.y,46));g.rect(0,g.ground,g.W,g.H-g.ground,CFG.ground);g.rect(0,g.ground,g.W,4,CFG.edge);
+  g.obs.forEach(o=>o.bird?g.emoji(CFG.flyer,o.x+o.w/2,o.y+o.h/2,40):g.emoji(CFG.obstacle,o.x+o.w/2,o.y+o.h/2,o.h*1.05));
+  g.emoji(CFG.hero,g.p.x+g.p.w/2,g.p.y+g.p.h/2,54)}
 });
 </script></body></html>

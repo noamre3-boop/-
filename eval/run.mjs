@@ -19,7 +19,7 @@ function javaStr(name) {
   return [...m[1].matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(x => JSON.parse('"' + x[1] + '"')).join('');
 }
 const PROBE = javaStr('probe'), POKE = javaStr('poke');
-const ONERR = "<script>window.onerror=function(m,s,l,c,e){console.error('Uncaught '+m+(l?' (line '+l+')':''));};window.addEventListener('unhandledrejection',function(e){console.error('Unhandled promise: '+(e.reason&&e.reason.message||e.reason))});</script>";
+const ONERR = "<script>window.onerror=function(m,s,l,c,e){console.error((/^Uncaught/.test(m)?'':'Uncaught ')+m+(l?' (line '+l+')':''));};window.addEventListener('unhandledrejection',function(e){console.error('Unhandled promise: '+(e.reason&&e.reason.message||e.reason))});</script>";
 
 const prompts = JSON.parse(fs.readFileSync('eval/prompts.json', 'utf8')).filter(p => !ONLY.length || ONLY.includes(p.name));
 const IMAGES = new Map();

@@ -27,7 +27,7 @@ let fails=0;const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)fails++};
  // 1) plan -> build (bug) -> test (error) -> fix -> test ok
  replies=['- canvas snake\n- arrow keys + swipe','הנה המשחק:\n```html\n'+BAD+'\n```','תוקן:\n```html\n'+GOOD+'\n```'];
  tests=[{probe:{blank:false},errors:['TypeError: Cannot read properties of undefined (reading \'x\')']},{probe:{blank:false},errors:[]}];
- await send('תבנה משחק סנייק');
+ await send('תבנה משחק בועות');
  ok(runs.length===3,'three model rounds (plan, build, fix): '+runs.length);
  ok(runs[0].msgs.at(-1).text.includes('First plan it')&&runs[0].max<=500,'plan stage asks for a plan with a small budget');
  ok(runs[1].msgs.at(-1).text.includes('Now build it'),'build stage follows the plan');
