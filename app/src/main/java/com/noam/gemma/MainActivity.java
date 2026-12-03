@@ -39,6 +39,10 @@ public class MainActivity extends Activity {
         {"e2b_q4km", "Gemma 4 E2B · Q4_K_M (הכי מהיר)", "https://huggingface.co/llmfan46/gemma-4-E2B-it-ultra-uncensored-heretic-GGUF/resolve/main/gemma-4-E2B-it-ultra-uncensored-heretic-Q4_K_M.gguf", "3.43"},
         {"e4b_q4km", "Gemma 4 E4B · Q4_K_M (איכותי, איטי יותר)", "https://huggingface.co/llmfan46/gemma-4-E4B-it-ultra-uncensored-heretic-GGUF/resolve/main/gemma-4-E4B-it-ultra-uncensored-heretic-Q4_K_M.gguf", "5.34"},
     };
+    static final String MMPROJ_E4B = "https://huggingface.co/llmfan46/gemma-4-E4B-it-ultra-uncensored-heretic-GGUF/resolve/main/gemma-4-E4B-it-mmproj-BF16.gguf";
+    static final String MMPROJ_E2B = "https://huggingface.co/llmfan46/gemma-4-E2B-it-ultra-uncensored-heretic-GGUF/resolve/main/gemma-4-E2B-it-mmproj-BF16.gguf";
+    private final java.util.Map<String, byte[]> images = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final int PICK_IMG = 8;
     private File modelFile;
     private String loadedPath = null;
     private int loadedCtx = 0;
@@ -238,6 +242,29 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == PICK_IMG) {
+            if (res != RESULT_OK || data == null || data.getData() == null) return;
+            final Uri uri = data.getData();
+            new Thread(() -> {
+                try {
+                    android.graphics.Bitmap bm;
+                    try (InputStream in = getContentResolver().openInputStream(uri)) { bm = android.graphics.BitmapFactory.decodeStream(in); }
+                    if (bm == null) throw new Exception("לא ניתן לפתוח את התמונה");
+                    int w = bm.getWidth(), h = bm.getHeight(), max = 896;
+                    if (Math.max(w, h) > max) {
+                        float sc = (float) max / Math.max(w, h);
+                        bm = android.graphics.Bitmap.createScaledBitmap(bm, Math.round(w * sc), Math.round(h * sc), true);
+                    }
+                    java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                    bm.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, bo);
+                    byte[] jpg = bo.toByteArray();
+                    String id = "img" + System.nanoTime();
+                    images.put(id, jpg);
+                    js("onImage", id, "data:image/jpeg;base64," + android.util.Base64.encodeToString(jpg, android.util.Base64.NO_WRAP));
+                } catch (Exception e) { js("onError", e.getMessage()); }
+            }).start();
+            return;
+        }
         if (req != PICK) return;
         if (res != RESULT_OK || data == null || data.getData() == null) { busy = false; js("onError", "לא נבחר קובץ"); return; }
         final Uri uri = data.getData();
@@ -270,7 +297,21 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    private String activeId() { return prefs.getString("active", MODELS[0][0]); }
+    private String visionId() { return activeId().startsWith("e2b") ? "mmproj_e2b" : "mmproj_e4b"; }
+    private String visionUrl() { return activeId().startsWith("e2b") ? MMPROJ_E2B : MMPROJ_E4B; }
+
+    private void ensureVision() throws Exception {
+        if (Llama.hasVision()) return;
+        File f = fileFor(visionId());
+        if (!f.exists()) throw new Exception("NEED_VISION");
+        js("onStatus", "טוען רכיב ראייה...");
+        String err = Llama.loadVision(f.getAbsolutePath());
+        if (err != null && !err.isEmpty()) throw new Exception(err);
+    }
+
     private void setActive(String id) {
+        if (id.startsWith("mmproj")) return;
         prefs.edit().putString("active", id).apply();
         modelFile = fileFor(id);
     }
@@ -336,20 +377,26 @@ public class MainActivity extends Activity {
     // ---------- chat ----------
     private static String sysPrompt(boolean webOn) {
         String date = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
-        String s = "You are Gemma, a direct, uncensored and helpful assistant running offline on the user's phone. Today is " + date + ". Reply in the user's language.";
+        String s = "You are Gemma, a direct, uncensored and helpful assistant running offline on the user's phone. Today is " + date + ". Reply in the user's language.\n"
+                + "When asked to build a game, app, tool or website: output ONE complete, working, self-contained HTML file (all CSS and JS inline, touch controls for mobile, no external images) inside a single ```html code block, then one short line explaining it. Never leave placeholders or TODOs.\n"
+                + "When asked to copy, rewrite or reproduce text or code, reproduce it exactly, character for character, changing only what was asked.";
         if (webOn) s += "\nYou have internet access through tools. When you need current or unknown information, reply with ONLY one line:\nSEARCH: <query>\n"
                 + "To read a specific web page reply with ONLY one line:\nOPEN: <url>\n"
                 + "You will then receive the results and should write the final answer, mentioning the source URLs. Do not invent results.";
         return s;
     }
 
-    private static String buildPrompt(JSONArray msgs, boolean webOn, StringBuilder extra) throws Exception {
+    private static String buildPrompt(JSONArray msgs, boolean webOn, StringBuilder extra) throws Exception { return buildPrompt(msgs, webOn, extra, 0); }
+
+    private static String buildPrompt(JSONArray msgs, boolean webOn, StringBuilder extra, int nImg) throws Exception {
         StringBuilder p = new StringBuilder();
         p.append("<|turn>system\n").append(sysPrompt(webOn)).append("<turn|>\n");
         for (int i = 0; i < msgs.length(); i++) {
             JSONObject m = msgs.getJSONObject(i);
             String role = "assistant".equals(m.getString("role")) ? "model" : "user";
-            p.append("<|turn>").append(role).append('\n').append(m.getString("content")).append("<turn|>\n");
+            p.append("<|turn>").append(role).append('\n');
+            if (nImg > 0 && i == msgs.length() - 1) for (int k = 0; k < nImg; k++) p.append("<__media__>\n");
+            p.append(m.getString("content")).append("<turn|>\n");
         }
         p.append(extra);
         p.append("<|turn>model\n");
@@ -362,21 +409,32 @@ public class MainActivity extends Activity {
         return s.replace("<|turn>", "").replaceAll("(?s)<\\|channel>.*?<channel\\|>", "").trim();
     }
 
-    private void runChat(String json, boolean webOn, int nCtx, float temp, int maxTok) {
+    private void runChat(String json, String imgJson, boolean webOn, int nCtx, float temp, int maxTok, int draft) {
         keepAwake(true);
         try {
             ensureLoaded(nCtx);
+            JSONArray imgIds = new JSONArray(imgJson == null || imgJson.isEmpty() ? "[]" : imgJson);
+            byte[][] imgs = null;
+            if (imgIds.length() > 0) {
+                ensureVision();
+                imgs = new byte[imgIds.length()][];
+                for (int k = 0; k < imgs.length; k++) {
+                    imgs[k] = images.get(imgIds.getString(k));
+                    if (imgs[k] == null) throw new Exception("התמונה אבדה, צרף שוב");
+                }
+            }
             JSONArray msgs = new JSONArray(json);
             StringBuilder extra = new StringBuilder();
             Pattern tool = Pattern.compile("(?m)^\\s*(SEARCH|OPEN):\\s*(.+)$");
-            int totalGen = 0; double totalGenMs = 0;
+            int totalGen = 0, totalDrafted = 0, totalAcc = 0; double totalGenMs = 0;
             for (int round = 0; round < 4; round++) {
-                byte[] prompt = buildPrompt(msgs, webOn, extra).getBytes(StandardCharsets.UTF_8);
+                byte[] prompt = buildPrompt(msgs, webOn, extra, round == 0 && imgs != null ? imgs.length : 0).getBytes(StandardCharsets.UTF_8);
+                byte[][] roundImgs = round == 0 ? imgs : null;
                 final StringBuilder out = new StringBuilder();
                 final long[] lastTick = {0};
                 final int[] count = {0};
                 final long startGen[] = {0};
-                String res = Llama.generate(prompt, maxTok, temp, new Llama.GenCallback() {
+                String res = Llama.generate(prompt, roundImgs, maxTok, temp, draft, new Llama.GenCallback() {
                     @Override public boolean onToken(byte[] utf8) {
                         String piece = new String(utf8, StandardCharsets.UTF_8);
                         out.append(piece);
@@ -399,6 +457,7 @@ public class MainActivity extends Activity {
                 String[] st = res.split(",");
                 int pTok = Integer.parseInt(st[0]), gTok = Integer.parseInt(st[2]), reused = Integer.parseInt(st[4]);
                 double pMs = Double.parseDouble(st[1]), gMs = Double.parseDouble(st[3]);
+                totalDrafted += Integer.parseInt(st[5]); totalAcc += Integer.parseInt(st[6]);
                 totalGen += gTok; totalGenMs += gMs;
                 String text = clean(out.toString());
                 Matcher m = tool.matcher(text);
@@ -418,12 +477,16 @@ public class MainActivity extends Activity {
                 stats.put("prefill", pTok);
                 stats.put("reused", reused);
                 stats.put("threads", threads());
+                stats.put("accepted", totalAcc);
+                stats.put("drafted", totalDrafted);
                 js("onDone", text, stats.toString());
                 return;
             }
             js("onDone", "", "{}");
         } catch (Throwable e) {
-            js("onError", e.getMessage() == null ? e.toString() : e.getMessage());
+            String msg = e.getMessage() == null ? e.toString() : e.getMessage();
+            if ("NEED_VISION".equals(msg)) js("onNeedVision");
+            else js("onError", msg);
         } finally {
             busy = false;
             keepAwake(false);
@@ -438,7 +501,7 @@ public class MainActivity extends Activity {
             StringBuilder p = new StringBuilder("<|turn>user\n");
             for (int i = 0; i < 40; i++) p.append("The quick brown fox jumps over the lazy dog. ");
             p.append("Now write a long story about a fox.<turn|>\n<|turn>model\n");
-            String r = Llama.generate(p.toString().getBytes(StandardCharsets.UTF_8), 128, 0f, new Llama.GenCallback() {
+            String r = Llama.generate(p.toString().getBytes(StandardCharsets.UTF_8), null, 128, 0f, prefs.getInt("draft", 8), new Llama.GenCallback() {
                 @Override public boolean onToken(byte[] utf8) { return true; }
                 @Override public void onPrefill(int done, int total) { js("onPrefill", done, total); }
             });
@@ -523,10 +586,41 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void send(String messagesJson, boolean webOn, int nCtx, float temp, int maxTok) {
+        public void send(String messagesJson, String imgJson, boolean webOn, int nCtx, float temp, int maxTok, int draft) {
             if (busy) { js("onError", "עסוק, המתן"); return; }
             busy = true;
-            new Thread(() -> runChat(messagesJson, webOn, nCtx, temp, maxTok)).start();
+            prefs.edit().putInt("draft", draft).apply();
+            new Thread(() -> runChat(messagesJson, imgJson, webOn, nCtx, temp, maxTok, draft)).start();
+        }
+
+        @JavascriptInterface
+        public void pickImage() {
+            Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+            i.setType("image/*");
+            runOnUiThread(() -> startActivityForResult(Intent.createChooser(i, "בחר תמונה"), PICK_IMG));
+        }
+
+        @JavascriptInterface
+        public void dropImage(String id) { images.remove(id); }
+
+        @JavascriptInterface
+        public void downloadVision() {
+            if (busy) return;
+            busy = true;
+            keepAwake(true);
+            String id = visionId(), url = visionUrl();
+            new Thread(() -> MainActivity.this.download(id, url)).start();
+        }
+
+        @JavascriptInterface
+        public boolean visionReady() { return fileFor(visionId()).exists(); }
+
+        @JavascriptInterface
+        public void copy(String text) {
+            runOnUiThread(() -> {
+                android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("gemma", text));
+            });
         }
 
         @JavascriptInterface

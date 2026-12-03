@@ -50,6 +50,22 @@ textarea{flex:1;resize:none;height:50px;max-height:140px;background:#141821;colo
 #set input[type=range]{width:100%}
 #set select{width:100%;background:#141821;color:#e6e8ee;border:1px solid #2a3142;border-radius:9px;padding:9px;font-size:14px}
 #br{font-size:14px;margin-top:8px;direction:ltr;text-align:right}
+.code{direction:ltr;text-align:left;background:#0a0c10;border:1px solid #262c3a;border-radius:10px;margin:8px 0;overflow:hidden}
+.code pre{margin:0;padding:10px;overflow:auto;max-height:340px;font:12.5px/1.45 ui-monospace,Menlo,monospace;white-space:pre}
+.cbar{display:flex;gap:6px;padding:6px;background:#141821;border-bottom:1px solid #262c3a;align-items:center}
+.cbar span{flex:1;font-size:12px;opacity:.6}
+.sm{background:#2a3142;color:#e6e8ee;border:0;border-radius:8px;padding:5px 10px;font-size:13px}
+.sm.go{background:#1f8a4c}
+.acts{display:flex;gap:6px;margin-top:6px;justify-content:flex-end}
+.u img{max-width:160px;border-radius:8px;display:block;margin-bottom:6px}
+#thumbs{display:none;gap:6px;padding:6px 10px 0;overflow-x:auto}
+#thumbs div{position:relative}
+#thumbs img{height:56px;border-radius:8px}
+#thumbs b{position:absolute;top:-4px;left:-4px;background:#7a2230;border-radius:50%;width:20px;height:20px;font-size:12px;text-align:center;line-height:20px}
+#att{background:#2a3142;border:0;border-radius:12px;color:#fff;font-size:20px;padding:0 12px}
+#pv{display:none;position:fixed;inset:0;background:#000;z-index:20;flex-direction:column}
+#pv .pb{display:flex;gap:8px;padding:8px;background:#151922}
+#pv iframe{flex:1;border:0;background:#fff;width:100%}
 </style>
 </head>
 <body>
@@ -74,7 +90,9 @@ textarea{flex:1;resize:none;height:50px;max-height:140px;background:#141821;colo
 </div>
 
 <div id="log"></div>
-<form id="f"><textarea id="q" placeholder="כתוב הודעה..."></textarea><button class="btn" id="s">שלח</button></form>
+<div id="thumbs"></div>
+<form id="f"><button type="button" id="att">📎</button><textarea id="q" placeholder="כתוב הודעה, בקש משחק או אפליקציה..."></textarea><button class="btn" id="s">שלח</button></form>
+<div id="pv"><div class="pb"><button class="sm" id="pvx">✕ סגור</button><button class="sm" id="pvr">⟳ הפעל מחדש</button><button class="sm" id="pvc">העתק קוד</button></div><iframe id="pvf" sandbox="allow-scripts allow-modals allow-pointer-lock allow-same-origin allow-forms"></iframe></div>
 
 <div id="ov"><div class="spin"></div><div id="ovt">טוען מודל לזיכרון...</div><div class="bar"><div id="ovb"></div></div><div id="ovp" style="opacity:.7">0%</div></div>
 
@@ -89,6 +107,8 @@ textarea{flex:1;resize:none;height:50px;max-height:140px;background:#141821;colo
   <input type="range" id="ctx" min="2048" max="16384" step="1024">
   <label>אורך תשובה מקסימלי: <span id="mv"></span></label>
   <input type="range" id="mx" min="128" max="4096" step="128">
+  <label>ניחוש מראש — מאיץ העתקה/קוד (0=כבוי): <span id="dv"></span></label>
+  <input type="range" id="dr" min="0" max="16" step="1">
   <label>יצירתיות (temperature): <span id="tv"></span></label>
   <input type="range" id="temp" min="0" max="1.5" step="0.1">
   <button class="btn wide" id="bench">בדיקת מהירות</button>
@@ -100,11 +120,40 @@ textarea{flex:1;resize:none;height:50px;max-height:140px;background:#141821;colo
 <script>
 const $=id=>document.getElementById(id);
 const log=$('log'),q=$('q'),s=$('s');
-let hist=[],cur=null,gen=false,benching=false,cfg={ctx:4096,temp:0.8,max:1024};
+let hist=[],cur=null,gen=false,benching=false,cfg={ctx:6144,temp:0.7,max:2048,draft:8};
 try{hist=JSON.parse(localStorage.getItem('hist')||'[]');cfg=Object.assign(cfg,JSON.parse(localStorage.getItem('cfg')||'{}'))}catch(e){}
 const st=()=>JSON.parse(Android.state());
 function save(){try{localStorage.setItem('hist',JSON.stringify(hist.slice(-200)));localStorage.setItem('cfg',JSON.stringify(cfg))}catch(e){}}
 function add(cls,text){const d=document.createElement('div');d.className=cls;d.textContent=text;log.appendChild(d);log.scrollTop=log.scrollHeight;return d}
+function esc(t){return t.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[c])}
+let codes=[];
+function render(el,text){
+  el.innerHTML='';const parts=text.split(/```/);
+  parts.forEach((part,i)=>{
+    if(i%2===0){if(part.trim()){const d=document.createElement('div');d.textContent=part.replace(/^\n+|\n+$/g,'');el.appendChild(d)}return}
+    const nl=part.indexOf('\n');const lang=(nl>0?part.slice(0,nl):'').trim().toLowerCase();const code=nl>=0?part.slice(nl+1):part;
+    const id=codes.push(code)-1;const runnable=lang==='html'||/<(html|canvas|body|script)[\s>]/i.test(code);
+    const box=document.createElement('div');box.className='code';
+    box.innerHTML='<div class="cbar"><span>'+esc(lang||'code')+'</span>'+(runnable?'<button class="sm go" data-run="'+id+'">▶ הפעל</button>':'')+'<button class="sm" data-copy="'+id+'">העתק</button></div><pre></pre>';
+    box.querySelector('pre').textContent=code;el.appendChild(box)});
+  const a=document.createElement('div');a.className='acts';a.innerHTML='<button class="sm">העתק הכול</button>';a.firstChild.onclick=()=>{Android.copy(text);toast('הועתק')};el.appendChild(a);
+}
+function toast(t){$('spd').textContent=t}
+log.addEventListener('click',e=>{const b=e.target;if(b.dataset.copy!==undefined){Android.copy(codes[+b.dataset.copy]);toast('הועתק')}
+  if(b.dataset.run!==undefined)openPv(codes[+b.dataset.run])});
+let pvCode='';
+function openPv(code){pvCode=/<html|<body|<head/i.test(code)?code:'<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body>'+code+'</body></html>';
+  $('pvf').srcdoc=pvCode;$('pv').style.display='flex'}
+$('pvx').onclick=()=>{$('pv').style.display='none';$('pvf').srcdoc=''};
+$('pvr').onclick=()=>{$('pvf').srcdoc='';setTimeout(()=>$('pvf').srcdoc=pvCode,50)};
+$('pvc').onclick=()=>{Android.copy(pvCode);toast('הועתק')};
+let pend=[];
+$('att').onclick=()=>{if(!Android.visionReady()){if(confirm('כדי לראות תמונות צריך להוריד רכיב ראייה (כ-1GB) פעם אחת. להוריד עכשיו?'))Android.downloadVision();return}Android.pickImage()};
+window.onImage=(id,url)=>{pend.push({id,url});drawThumbs()};
+function drawThumbs(){const t=$('thumbs');t.innerHTML='';t.style.display=pend.length?'flex':'none';
+  pend.forEach((p,i)=>{const d=document.createElement('div');d.innerHTML='<img><b>✕</b>';d.querySelector('img').src=p.url;d.querySelector('b').onclick=()=>{Android.dropImage(p.id);pend.splice(i,1);drawThumbs()};t.appendChild(d)})}
+window.onNeedVision=()=>{if(cur)cur.textContent='צריך רכיב ראייה. לחץ 📎 כדי להוריד.';end()};
+window.onStatus=t=>{if(!cur||!t)return;const lt=cur.querySelector('.lt');if(lt)lt.textContent=t};
 function gb(b){return (b/1e9).toFixed(2)+'GB'}
 function loader(text){const d=document.createElement('div');d.className='m a';d.dataset.fresh=1;
   d.innerHTML='<div class="ld"><span class="dots"><span></span><span></span><span></span></span><span class="lt"></span></div><div class="mini"><div></div></div>';
@@ -129,7 +178,7 @@ function refresh(forceSetup){
   showSetup(forceSetup||!x.hasModel);
   return x;
 }
-hist.forEach(m=>add('m '+(m.role==='user'?'u':'a'),m.content));
+hist.forEach(m=>{const d=add('m '+(m.role==='user'?'u':'a'),m.content);if(m.role!=='user')render(d,m.content)});
 const x0=refresh(false);
 if(x0.hasModel&&!x0.loaded){showOv(true);Android.preload(cfg.ctx|0)}
 
@@ -143,12 +192,12 @@ $('dl').onclick=()=>{const x=st();const m=x.models.find(m=>m.id===picked);if(!m)
   dlMode(true);$('pt').textContent='מתחיל...';Android.download(m.id,m.url)};
 $('pick').onclick=()=>{$('dl').disabled=$('pick').disabled=true;$('pt').textContent='בחר קובץ .gguf';Android.pickFile()};
 function dlMode(on){$('dl').disabled=$('pick').disabled=$('brw').disabled=on;$('cnl').style.display=on?'block':'none'}
-window.onProgress=(d,t,note)=>{dlMode(true);const p=t>0?d/t*100:0;$('pb').style.width=p+'%';$('pt').textContent=(note?note+' ':'')+gb(d)+(t>0?' / '+gb(t)+' ('+p.toFixed(1)+'%)':'')+' · אפשר לצאת מהאפליקציה, ההורדה ממשיכה'};
+window.onProgress=(d,t,note)=>{if($('setup').style.display!=='block'){$('spd').textContent='מוריד '+(t>0?Math.round(d/t*100)+'%':gb(d))}dlMode(true);const p=t>0?d/t*100:0;$('pb').style.width=p+'%';$('pt').textContent=(note?note+' ':'')+gb(d)+(t>0?' / '+gb(t)+' ('+p.toFixed(1)+'%)':'')+' · אפשר לצאת מהאפליקציה, ההורדה ממשיכה'};
 $('cnl').onclick=()=>{Android.cancelDownload()};
 $('brw').onclick=()=>{const m=st().models.find(m=>m.id===picked);if(!m)return;
   $('pt').textContent='הקובץ יירד לתיקיית ההורדות. בסיום חזור לכאן ולחץ "יש לי קובץ GGUF בטלפון" ובחר אותו.';Android.openInBrowser(m.url)};
 if(Android.downloading()){showSetup(true);dlMode(true);$('pt').textContent='ממשיך הורדה...'}
-window.onDownloaded=()=>{$('pt').textContent='מוכן!';dlMode(false);refresh(false);showOv(true);Android.preload(cfg.ctx|0)};
+window.onDownloaded=()=>{$('pt').textContent='מוכן!';dlMode(false);if($('setup').style.display!=='block'){toast('רכיב הראייה מוכן — לחץ 📎');return}refresh(false);showOv(true);Android.preload(cfg.ctx|0)};
 
 window.onPrefill=(d,t)=>{if(!cur)return;const lt=cur.querySelector('.lt');if(!lt)return;
   const p=t>0?Math.round(d/t*100):100;lt.textContent='קורא את ההקשר '+p+'%';cur.querySelector('.mini div').style.width=p+'%'};
@@ -156,8 +205,8 @@ window.onToken=t=>{if(!cur)return;if(cur.dataset.fresh){cur.textContent='';delet
 window.onSpeed=v=>{$('spd').textContent=v.toFixed(1)+' tok/s'};
 window.onTool=(k,a)=>{if(cur)cur.remove();add('t',(k==='SEARCH'?'🔎 מחפש: ':'🌐 קורא: ')+a);cur=loader(k==='SEARCH'?'מחפש באינטרנט...':'קורא את הדף...')};
 window.onDone=(t,js)=>{let text=(t||'').trim();if(!text&&cur&&!cur.dataset.fresh)text=cur.textContent.trim();
-  if(cur)cur.textContent=text||'(אין תשובה)';if(text)hist.push({role:'assistant',content:text});
-  try{const o=JSON.parse(js||'{}');if(o.tps){add('st',o.tps.toFixed(1)+' tok/s · prompt '+Math.round(o.pps)+' tok/s · cached '+o.reused);$('spd').textContent=o.tps.toFixed(1)+' tok/s'}}catch(e){}
+  if(cur){if(text)render(cur,text);else cur.textContent='(אין תשובה)'}if(text)hist.push({role:'assistant',content:text});
+  try{const o=JSON.parse(js||'{}');if(o.tps){add('st',o.tps.toFixed(1)+' tok/s · prompt '+Math.round(o.pps)+' tok/s · cached '+o.reused+(o.drafted?' · ניחושים '+o.accepted+'/'+o.drafted:''));$('spd').textContent=o.tps.toFixed(1)+' tok/s'}}catch(e){}
   save();end()};
 window.onError=e=>{showOv(false);if(benching){benching=false;$('br').textContent=e;$('bench').disabled=false;return}
   if(gen){if(cur)cur.textContent='שגיאה: '+e;end()}else{dlMode(false);refresh(false);$('pt').textContent=e}};
@@ -165,10 +214,11 @@ function end(){gen=false;cur=null;s.textContent='שלח';s.disabled=false}
 
 $('f').onsubmit=e=>{e.preventDefault();
   if(gen){Android.stop();return}
-  const text=q.value.trim();if(!text)return;q.value='';q.style.height='';
-  add('m u',text);hist.push({role:'user',content:text});save();
+  let text=q.value.trim();if(!text&&!pend.length)return;if(!text)text='מה רואים בתמונה?';q.value='';q.style.height='';
+  const ub=add('m u',text);pend.forEach(p=>{const im=document.createElement('img');im.src=p.url;ub.prepend(im)});
+  const ids=pend.map(p=>p.id);hist.push({role:'user',content:(ids.length?'[תמונה] ':'')+text});pend=[];drawThumbs();save();
   cur=loader(st().loaded?'חושב...':'טוען מודל...');gen=true;s.textContent='עצור';
-  Android.send(JSON.stringify(hist.slice(-200)),$('web').checked,cfg.ctx|0,+cfg.temp,cfg.max|0);
+  Android.send(JSON.stringify(hist.slice(-200)),JSON.stringify(ids),$('web').checked,cfg.ctx|0,+cfg.temp,cfg.max|0,cfg.draft|0);
 };
 q.addEventListener('input',()=>{q.style.height='auto';q.style.height=Math.min(q.scrollHeight,140)+'px'});
 $('clr').onclick=()=>{if(gen)return;hist=[];save();log.innerHTML='';Android.newChat()};
@@ -177,7 +227,7 @@ function openSet(){const x=st();
   $('msel').innerHTML='';x.models.filter(m=>m.have).forEach(m=>{const o=document.createElement('option');o.value=m.id;o.textContent=m.name;o.selected=m.id===x.active;$('msel').appendChild(o)});
   $('th').max=x.cores;$('th').value=x.threads;$('thv').textContent=x.threads+' (אוטומטי: '+x.autoThreads+')';
   $('ctx').value=cfg.ctx;$('cv').textContent=cfg.ctx;$('mx').value=cfg.max;$('mv').textContent=cfg.max;
-  $('temp').value=cfg.temp;$('tv').textContent=cfg.temp;$('set').style.display='flex'}
+  $('dr').value=cfg.draft;$('dv').textContent=cfg.draft;$('temp').value=cfg.temp;$('tv').textContent=cfg.temp;$('set').style.display='flex'}
 $('gear').onclick=openSet;
 $('msel').onchange=e=>{if(gen)return;Android.select(e.target.value);$('set').style.display='none';showOv(true);Android.preload(cfg.ctx|0)};
 $('more').onclick=()=>{$('set').style.display='none';picked=null;refresh(true)};
@@ -185,6 +235,7 @@ $('th').oninput=e=>{$('thv').textContent=e.target.value};
 $('th').onchange=e=>Android.setThreads(+e.target.value);
 $('ctx').oninput=e=>{cfg.ctx=+e.target.value;$('cv').textContent=cfg.ctx;save()};
 $('mx').oninput=e=>{cfg.max=+e.target.value;$('mv').textContent=cfg.max;save()};
+$('dr').oninput=e=>{cfg.draft=+e.target.value;$('dv').textContent=cfg.draft;save()};
 $('temp').oninput=e=>{cfg.temp=+e.target.value;$('tv').textContent=cfg.temp;save()};
 $('cls').onclick=()=>$('set').style.display='none';
 $('bench').onclick=()=>{if(gen)return;benching=true;$('bench').disabled=true;$('br').textContent='בודק... (כ-30 שניות)';Android.benchmark(cfg.ctx|0)};
