@@ -108,7 +108,7 @@ Java_com_noam_gemma_Llama_load(JNIEnv *env, jclass, jstring jpath, jint threads,
 }
 
 extern "C" JNIEXPORT jstring JNICALL
-Java_com_noam_gemma_Llama_loadVision(JNIEnv *env, jclass, jstring jpath) {
+Java_com_noam_gemma_Llama_loadVision(JNIEnv *env, jclass, jstring jpath, jint maxImgTokens) {
     if (!g_model) return env->NewStringUTF("המודל לא טעון");
     free_vision();
     const char *p = env->GetStringUTFChars(jpath, nullptr);
@@ -118,7 +118,7 @@ Java_com_noam_gemma_Llama_loadVision(JNIEnv *env, jclass, jstring jpath) {
     mp.print_timings = false;
     mp.warmup = false;
     mp.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_AUTO;
-    mp.image_max_tokens = 280;          // keep image encoding fast on phone
+    mp.image_max_tokens = maxImgTokens > 0 ? maxImgTokens : 140;   // fewer image tokens = much faster encode
     g_mtmd = mtmd_init_from_file(p, g_model, mp);
     env->ReleaseStringUTFChars(jpath, p);
     if (!g_mtmd || !mtmd_support_vision(g_mtmd)) { free_vision(); return env->NewStringUTF("טעינת רכיב הראייה נכשלה"); }
@@ -216,11 +216,20 @@ Java_com_noam_gemma_Llama_generate(JNIEnv *env, jclass, jbyteArray jprompt, jobj
         llama_memory_clear(mem, true);
         g_cache.clear();
         g_dirty = true;
-        env->CallVoidMethod(cb, onPre, 0, total);
         llama_pos np = 0;
-        r = mtmd_helper_eval_chunks(g_mtmd, g_ctx, chunks, 0, 0, 512, true, &np);
+        const size_t nch = mtmd_input_chunks_size(chunks);
+        int done = 0;
+        for (size_t ci = 0; ci < nch && r == 0; ci++) {
+            auto *ch = mtmd_input_chunks_get(chunks, ci);
+            const bool img = mtmd_input_chunk_get_type(ch) != MTMD_INPUT_CHUNK_TYPE_TEXT;
+            env->CallVoidMethod(cb, onPre, img ? -1 : done, total);   // -1 = encoding image
+            r = mtmd_helper_eval_chunk_single(g_mtmd, g_ctx, ch, np, 0, 512, ci + 1 == nch, &np);
+            done += (int) mtmd_input_chunk_get_n_tokens(ch);
+            if (g_stop) { r = 0; break; }
+        }
         mtmd_input_chunks_free(chunks);
         if (r != 0) { llama_memory_clear(mem, true); return env->NewStringUTF("ERR:פענוח התמונה נכשל"); }
+        if (g_stop) return env->NewStringUTF("0,0,0,0,0,0,0");
         n_past = (int) np;
         env->CallVoidMethod(cb, onPre, total, total);
     } else {

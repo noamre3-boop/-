@@ -195,6 +195,8 @@ button{font:inherit;color:inherit;cursor:pointer}
   <label>אורך תגובה מקסימלי: <span id="mv"></span></label><input type="range" id="mx" min="512" max="8192" step="256">
   <label>ניחוש מראש (מאיץ עריכות/העתקה, 0=כבוי): <span id="dv"></span></label><input type="range" id="dr" min="0" max="16" step="1">
   <label>יצירתיות: <span id="tv"></span></label><input type="range" id="temp" min="0" max="1.2" step="0.1">
+  <label>רמת פירוט בתמונות (פחות = מהיר יותר)</label>
+  <select id="imgq"><option value="70">מהיר מאוד</option><option value="140">מהיר (מומלץ)</option><option value="280">מפורט</option><option value="560">מפורט מאוד (איטי)</option></select>
   <button class="wide pri" id="bench">בדיקת מהירות</button><div id="br" class="meta"></div>
   <button class="wide red" id="del">מחק את המודל הפעיל</button>
   <button class="wide" id="cls">סגור</button>
@@ -203,7 +205,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 <div id="setup" class="hidden">
   <span class="logo" style="width:40px;height:40px;font-size:20px;border-radius:11px">G</span>
   <h2>Gemma Code</h2>
-  <p>מוריד פעם אחת את כל מה שצריך — המודל + רכיב הראייה (כ-1GB) — ביחד. עדיף ב-Wi-Fi. אחרי זה הכול רץ על הטלפון.</p>
+  <p>מוריד פעם אחת את כל מה שצריך — המודל + רכיב הראייה (כ-560MB) — ביחד. עדיף ב-Wi-Fi. אחרי זה הכול רץ על הטלפון.</p>
   <p id="ram"></p>
   <div id="opts"></div>
   <button class="wide pri" id="dl">הורד הכול</button>
@@ -332,6 +334,7 @@ function startTask(text,imgs){
   const um=addUser(text,imgs.map(i=>i.url));
   task={start:pr.hist.length-1,imgIds:imgs.map(i=>i.id),round:0,raw:'',el:null,exec:{},editErr:[],t0:Date.now(),gen:0,tps:0,drafted:0,acc:0,changed:false};
   busy=true;wantStop=false;setSend();
+  try{A.taskBegin(text.slice(0,60))}catch(e){}
   runRound();
 }
 function runRound(){
@@ -342,11 +345,18 @@ function runRound(){
   A.run(prompt,JSON.stringify(imgs),JSON.stringify(STOPS),cfg.ctx|0,cfg.max|0,+cfg.temp,cfg.draft|0);
 }
 let lastR=0,rTimer=null;
-window.onToken=t=>{if(!task)return;task.raw+=t;scheduleRender()};
+window.onToken=t=>{if(!task)return;stopTick();task.raw+=t;scheduleRender()};
 function scheduleRender(){const now=Date.now();if(now-lastR>180){lastR=now;renderTask(false)}else if(!rTimer)rTimer=setTimeout(()=>{rTimer=null;lastR=Date.now();renderTask(false)},190)}
 window.onSpeed=v=>toast(v.toFixed(1)+' tok/s');
-window.onPrefill=(d,t)=>{if(!task||!task.el)return;const th=task.el.querySelector('.think');if(!th)return;const p=t>0?Math.round(d/t*100):100;
+let tick=null,tick0=0;
+function stopTick(){if(tick){clearInterval(tick);tick=null}}
+window.onPrefill=(d,t)=>{if(!task||!task.el)return;const th=task.el.querySelector('.think');if(!th)return;
+  if(d<0){// encoding an image: show elapsed time so it never looks frozen
+    if(!tick){tick0=Date.now();tick=setInterval(()=>{const x=task&&task.el&&task.el.querySelector('.think .lt');if(x)x.textContent='מנתח את התמונה… '+Math.round((Date.now()-tick0)/1000)+'s (אפשר לצאת מהאפליקציה)'},500)}
+    th.querySelector('.mini div').style.width='30%';return}
+  stopTick();const p=t>0?Math.round(d/t*100):100;
   th.querySelector('.lt').textContent=p<100?'קורא הקשר '+p+'%':'חושב...';th.querySelector('.mini div').style.width=p+'%'};
+window.onStatus=t=>{if(!task||!task.el||!t)return;const x=task.el.querySelector('.think .lt');if(x)x.textContent=t};
 window.onLoadProgress=p=>{if(task&&task.el){const th=task.el.querySelector('.think');if(th){th.querySelector('.lt').textContent='טוען מודל '+p+'%';th.querySelector('.mini div').style.width=p+'%';return}}
   if(!benching)showOv(true);$('ovb').style.width=p+'%';$('ovp').textContent=p+'%'};
 window.onLoaded=th=>{showOv(false);toast('מוכן · '+th+' ליבות')};
@@ -379,7 +389,8 @@ function doTool(seg){
 }
 const webCb={};window.onWeb=(id,res)=>{const f=webCb[id];delete webCb[id];if(f)f(res)};
 function finishTask(note){
-  const pr=proj();const t=task;task=null;busy=false;setSend();
+  const pr=proj();const t=task;task=null;busy=false;setSend();stopTick();
+  try{A.taskEnd(note||((t&&t.changed?'הפרויקט עודכן: ':'')+pr.name))}catch(e){}
   if(t&&t.el){const th=t.el.querySelector('.think');if(th)th.remove();
     const secs=((Date.now()-t.t0)/1000).toFixed(0);
     const meta=document.createElement('div');meta.className='meta';
@@ -547,7 +558,7 @@ function setSend(){$('send').textContent=busy?'■':'↑';$('send').classList.to
 $('send').onclick=()=>{if(busy){wantStop=true;A.stop();return}submit(q.value)};
 document.querySelectorAll('#hints button').forEach(b=>b.onclick=()=>{if(!busy)submit(b.dataset.h)});
 let pend=[];
-$('att').onclick=()=>{if(!A.visionReady()){if(confirm('צריך רכיב ראייה (כ-1GB). להוריד עכשיו?'))A.downloadVision();return}A.pickImage()};
+$('att').onclick=()=>{if(!A.visionReady()){if(confirm('צריך רכיב ראייה (כ-560MB). להוריד עכשיו?'))A.downloadVision();return}A.pickImage()};
 window.onImage=(id,url)=>{pend.push({id,url});drawThumbs()};
 function drawThumbs(){const t=$('thumbs');t.innerHTML='';t.classList.toggle('hidden',!pend.length);
   pend.forEach((p,i)=>{const d=document.createElement('div');d.innerHTML='<img><b>✕</b>';d.querySelector('img').src=p.url;d.querySelector('b').onclick=()=>{A.dropImage(p.id);pend.splice(i,1);drawThumbs()};t.appendChild(d)})}
@@ -595,11 +606,12 @@ window.onProgress=(d,t,note)=>{if($('setup').classList.contains('hidden'))toast(
 window.onDownloaded=()=>{dlMode(false);if(!A.visionReady()){dlMode(true);$('pt').textContent='מוריד רכיב ראייה...';A.downloadVision();return}
   $('pt').textContent='הכול מוכן!';if($('setup').classList.contains('hidden')){toast('רכיב הראייה מוכן ✓');return}showSetup(false);showOv(true);A.preload(cfg.ctx|0)};
 function openSet(){const x=st();$('msel').innerHTML='';x.models.filter(m=>m.have).forEach(m=>{const o=new Option(m.name,m.id);o.selected=m.id===x.active;$('msel').add(o)});
-  $('th').max=x.cores;$('th').value=x.threads;$('thv').textContent=x.threads+' (אוטומטי '+x.autoThreads+')';$('web').checked=!!cfg.web;
+  $('th').max=x.cores;$('th').value=x.threads;$('thv').textContent=x.threads+' (אוטומטי '+x.autoThreads+')';$('web').checked=!!cfg.web;$('imgq').value=String(A.imageTokens());
   [['ctx','cv','ctx'],['mx','mv','max'],['dr','dv','draft'],['temp','tv','temp']].forEach(([i,l,k])=>{$(i).value=cfg[k];$(l).textContent=cfg[k]});$('set').classList.remove('hidden')}
 $('gear').onclick=openSet;$('cls').onclick=()=>$('set').classList.add('hidden');
 [['ctx','cv','ctx'],['mx','mv','max'],['dr','dv','draft'],['temp','tv','temp']].forEach(([i,l,k])=>$(i).oninput=e=>{cfg[k]=+e.target.value;$(l).textContent=cfg[k];save()});
 $('web').onchange=e=>{cfg.web=e.target.checked;save()};
+$('imgq').onchange=e=>A.setImageTokens(+e.target.value);
 $('th').oninput=e=>$('thv').textContent=e.target.value;$('th').onchange=e=>A.setThreads(+e.target.value);
 $('msel').onchange=e=>{if(busy)return;A.select(e.target.value);$('set').classList.add('hidden');showOv(true);A.preload(cfg.ctx|0)};
 $('more').onclick=()=>{$('set').classList.add('hidden');picked=null;refreshSetup(true)};

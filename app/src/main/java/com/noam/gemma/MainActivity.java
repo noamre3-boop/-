@@ -39,8 +39,11 @@ public class MainActivity extends Activity {
         {"e2b_q4km", "Gemma 4 E2B · Q4_K_M (הכי מהיר)", "https://huggingface.co/llmfan46/gemma-4-E2B-it-ultra-uncensored-heretic-GGUF/resolve/main/gemma-4-E2B-it-ultra-uncensored-heretic-Q4_K_M.gguf", "3.43"},
         {"e4b_q4km", "Gemma 4 E4B · Q4_K_M (איכותי, איטי יותר)", "https://huggingface.co/llmfan46/gemma-4-E4B-it-ultra-uncensored-heretic-GGUF/resolve/main/gemma-4-E4B-it-ultra-uncensored-heretic-Q4_K_M.gguf", "5.34"},
     };
-    static final String MMPROJ_E4B = "https://huggingface.co/llmfan46/gemma-4-E4B-it-ultra-uncensored-heretic-GGUF/resolve/main/gemma-4-E4B-it-mmproj-BF16.gguf";
-    static final String MMPROJ_E2B = "https://huggingface.co/llmfan46/gemma-4-E2B-it-ultra-uncensored-heretic-GGUF/resolve/main/gemma-4-E2B-it-mmproj-BF16.gguf";
+    // 8-bit vision encoders: ~half the size of BF16 and much faster on phone CPUs (int8 dot-product kernels)
+    static final String MMPROJ_E4B = "https://huggingface.co/ggml-org/gemma-4-E4B-it-GGUF/resolve/main/mmproj-gemma-4-E4B-it-Q8_0.gguf";
+    static final String MMPROJ_E2B = "https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF/resolve/main/mmproj-gemma-4-E2B-it-Q8_0.gguf";
+    private volatile boolean inForeground = true;
+    private int visionTokensLoaded = 0;
     private final java.util.Map<String, byte[]> images = new java.util.concurrent.ConcurrentHashMap<>();
     private static final int PICK_IMG = 8;
     private static final int SAVE_FILE = 9;
@@ -67,8 +70,14 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Bridge(), "Android");
         web.loadUrl("file:///android_asset/index.html");
         web.postDelayed(this::resumePendingDownload, 1500);
+        for (String old : new String[]{"mmproj_e4b", "mmproj_e2b"}) { File f = fileFor(old); if (f.exists()) f.delete(); }
+        if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED)
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 11);
         setContentView(web);
     }
+
+    @Override protected void onResume() { super.onResume(); inForeground = true; }
+    @Override protected void onPause() { super.onPause(); inForeground = false; }
 
     @Override
     public void onBackPressed() {
@@ -148,14 +157,17 @@ public class MainActivity extends Activity {
         if (err != null && !err.isEmpty()) { loadedPath = null; throw new Exception(err); }
         loadedPath = path;
         loadedCtx = nCtx;
+        visionTokensLoaded = 0;
+        if (fileFor(visionId()).exists()) { try { js("onLoadProgress", 100); ensureVision(); } catch (Exception ignored) { } }
         js("onLoaded", th);
     }
 
     // ---------- downloads (model + vision together, via Android DownloadManager) ----------
-    private static String mmFor(String id) { return id.startsWith("e2b") ? "mmproj_e2b" : "mmproj_e4b"; }
-    private static String mmUrl(String mm) { return mm.equals("mmproj_e2b") ? MMPROJ_E2B : MMPROJ_E4B; }
+    private static String mmFor(String id) { return id.startsWith("e2b") ? "mmq8_e2b" : "mmq8_e4b"; }
+    private static String mmUrl(String mm) { return mm.equals("mmq8_e2b") ? MMPROJ_E2B : MMPROJ_E4B; }
 
     private void downloadSet(String[] ids, String[] urls) {
+        GenService.start(MainActivity.this, "מוריד קבצי מודל...");
         android.app.DownloadManager dm = (android.app.DownloadManager) getSystemService(DOWNLOAD_SERVICE);
         try {
             StringBuilder set = new StringBuilder();
@@ -168,7 +180,7 @@ public class MainActivity extends Activity {
                     if (part.exists()) part.delete();
                     android.app.DownloadManager.Request r = new android.app.DownloadManager.Request(Uri.parse(urls[i]));
                     r.setDestinationInExternalFilesDir(MainActivity.this, null, part.getName());
-                    r.setTitle(id.startsWith("mmproj") ? "Gemma vision" : "Gemma model");
+                    r.setTitle(isAux(id) ? "Gemma vision" : "Gemma model");
                     r.setDescription(id);
                     r.addRequestHeader("User-Agent", UA);
                     r.setAllowedOverMetered(true);
@@ -181,7 +193,7 @@ public class MainActivity extends Activity {
                 set.append(id);
             }
             String main = null;
-            for (String id : ids) if (!id.startsWith("mmproj")) main = id;
+            for (String id : ids) if (!isAux(id)) main = id;
             prefs.edit().putString("dl_set", set.toString()).putString("dl_main", main == null ? "" : main).apply();
             watchSet(dm);
         } catch (Exception e) {
@@ -237,6 +249,7 @@ public class MainActivity extends Activity {
                     if (s == android.app.DownloadManager.STATUS_PENDING && note.isEmpty()) note = "מתחיל...";
                 }
                 if (allDone) {
+                    GenService.stop(MainActivity.this);
                     String main = prefs.getString("dl_main", "");
                     prefs.edit().remove("dl_set").remove("dl_main").apply();
                     if (!main.isEmpty()) setActive(main);
@@ -249,6 +262,7 @@ public class MainActivity extends Activity {
             }
         } catch (Exception e) {
             busy = false;
+            GenService.stop(MainActivity.this);
             js("onError", "הורדה נכשלה: " + e.getMessage());
         } finally { keepAwake(false); }
     }
@@ -344,20 +358,24 @@ public class MainActivity extends Activity {
     }
 
     private String activeId() { return prefs.getString("active", MODELS[0][0]); }
-    private String visionId() { return activeId().startsWith("e2b") ? "mmproj_e2b" : "mmproj_e4b"; }
+    private String visionId() { return mmFor(activeId()); }
+    private static boolean isAux(String id) { return id.startsWith("mm"); }
+    private static void boost() { try { android.os.Process.setThreadPriority(-8); } catch (Exception ignored) { } }
     private String visionUrl() { return activeId().startsWith("e2b") ? MMPROJ_E2B : MMPROJ_E4B; }
 
     private void ensureVision() throws Exception {
-        if (Llama.hasVision()) return;
+        int tok = prefs.getInt("imgTokens", 140);
+        if (Llama.hasVision() && visionTokensLoaded == tok) return;
         File f = fileFor(visionId());
         if (!f.exists()) throw new Exception("NEED_VISION");
         js("onStatus", "טוען רכיב ראייה...");
-        String err = Llama.loadVision(f.getAbsolutePath());
+        String err = Llama.loadVision(f.getAbsolutePath(), tok);
         if (err != null && !err.isEmpty()) throw new Exception(err);
+        visionTokensLoaded = tok;
     }
 
     private void setActive(String id) {
-        if (id.startsWith("mmproj")) return;
+        if (isAux(id)) return;
         prefs.edit().putString("active", id).apply();
         modelFile = fileFor(id);
     }
@@ -546,6 +564,7 @@ public class MainActivity extends Activity {
 
     /** Raw generation for the JS agent loop: prompt is fully built by JS, stops on any stop string. */
     private void runRaw(String prompt, String imgJson, String stopsJson, int nCtx, int maxTok, float temp, int draft) {
+        boost();
         keepAwake(true);
         try {
             ensureLoaded(nCtx);
@@ -624,6 +643,7 @@ public class MainActivity extends Activity {
     }
 
     private void bench(int nCtx) {
+        boost();
         keepAwake(true);
         try {
             ensureLoaded(nCtx);
@@ -708,6 +728,7 @@ public class MainActivity extends Activity {
         public void preload(int nCtx) {
             if (!modelFile.exists()) return;
             new Thread(() -> {
+                boost();
                 for (int i = 0; i < 100 && busy; i++) { try { Thread.sleep(100); } catch (InterruptedException ignored) { } }
                 synchronized (MainActivity.this) { if (busy) { js("onError", "עסוק, נסה שוב"); return; } busy = true; }
                 keepAwake(true);
@@ -784,6 +805,21 @@ public class MainActivity extends Activity {
             busy = true;
             new Thread(() -> runRaw(prompt, imgJson, stopsJson, nCtx, maxTok, temp, draft)).start();
         }
+
+        @JavascriptInterface
+        public void taskBegin(String text) { GenService.start(MainActivity.this, text); }
+
+        @JavascriptInterface
+        public void taskEnd(String summary) {
+            GenService.stop(MainActivity.this);
+            if (!inForeground) GenService.done(MainActivity.this, summary);
+        }
+
+        @JavascriptInterface
+        public void setImageTokens(int n) { prefs.edit().putInt("imgTokens", n).apply(); }
+
+        @JavascriptInterface
+        public int imageTokens() { return prefs.getInt("imgTokens", 140); }
 
         @JavascriptInterface
         public void webSearch(String id, String q) {
