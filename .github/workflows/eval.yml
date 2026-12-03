@@ -30,8 +30,11 @@ jobs:
       - name: llama.cpp (prebuilt)
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          gh release download -R ggml-org/llama.cpp --pattern '*bin-ubuntu-x64.zip' -D llama
-          cd llama && unzip -q *.zip && find . -name llama-server -type f
+          gh release view -R ggml-org/llama.cpp --json assets --jq '.assets[].name' | grep -i ubuntu || true
+          A=$(gh release view -R ggml-org/llama.cpp --json assets --jq '.assets[].name' | grep -i 'ubuntu' | grep -i 'x64' | grep -viE 'vulkan|rocm|sycl|cuda|openvino|s390|arm|kleidi' | head -1)
+          echo "asset: $A"
+          gh release download -R ggml-org/llama.cpp --pattern "$A" -D llama
+          cd llama && (unzip -q *.zip 2>/dev/null || tar xf *.tar.* ) && find . -name llama-server -type f
       - uses: actions/cache@v4
         with: { path: models, key: "model-${{ matrix.name }}-v1" }
       - name: model
