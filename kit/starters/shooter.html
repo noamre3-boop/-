@@ -1,0 +1,23 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Star Blaster</title><script src="gami.js"></script></head><body><script>
+Gami.game({title:'Star Blaster',hint:'Drag or arrows to move · auto fire',bg:'#05060f',size:[420,760],lives:3,controls:'mouse',
+ init(g){g.ship={x:210,y:670,r:18};g.shots=[];g.rocks=[];g.stars=[];g.fire=0;g.inv=0;
+  for(let i=0;i<70;i++)g.stars.push({x:Gami.rand(0,420),y:Gami.rand(0,760),s:Gami.rand(.5,2)});
+  g.every(0.8,()=>{const r=Gami.rand(16,34);g.rocks.push({x:Gami.rand(r,g.W-r),y:-r,r,v:Gami.rand(90,170)+g.t*3,rot:0,spin:Gami.rand(-2,2),hp:r>26?2:1})})},
+ update(g,dt){const s=g.ship;
+  if(g.mouse.down){s.x+=(g.mouse.x-s.x)*Math.min(1,dt*12);s.y+=(g.mouse.y-60-s.y)*Math.min(1,dt*12)}
+  if(g.key('left'))s.x-=360*dt;if(g.key('right'))s.x+=360*dt;if(g.key('up'))s.y-=360*dt;if(g.key('down'))s.y+=360*dt;
+  s.x=Gami.clamp(s.x,20,g.W-20);s.y=Gami.clamp(s.y,g.H*0.35,g.H-30);
+  g.fire-=dt;if(g.fire<=0){g.fire=0.2;g.shots.push({x:s.x,y:s.y-20,r:4});g.sound('shoot')}
+  g.stars.forEach(t=>{t.y+=t.s*60*dt;if(t.y>g.H)t.y=0});
+  g.shots.forEach(b=>b.y-=620*dt);g.shots=g.shots.filter(b=>b.y>-10);
+  g.inv-=dt;
+  for(const r of g.rocks){r.y+=r.v*dt;r.rot+=r.spin*dt;
+   for(const b of g.shots)if(!b.dead&&Gami.hit(b,r)){b.dead=true;r.hp--;g.burst(b.x,b.y,'#fde68a',6);if(r.hp<=0){r.dead=true;g.add(10);g.float('+10',r.x,r.y);g.burst(r.x,r.y,'#fb923c',18);g.sound('boom');g.shake(4)}}
+   if(!r.dead&&g.inv<=0&&Gami.hit(s,{x:r.x,y:r.y,r:r.r*0.8})){r.dead=true;g.lives--;g.inv=1.5;g.flash('#f43f5e');g.shake(12);g.sound('hit');if(g.lives<=0)return g.over()}}
+  g.shots=g.shots.filter(b=>!b.dead);g.rocks=g.rocks.filter(r=>!r.dead&&r.y<g.H+50)},
+ draw(g){g.stars.forEach(t=>g.circle(t.x,t.y,t.s,'rgba(255,255,255,.7)'));
+  g.glow('#fde047',10);g.shots.forEach(b=>g.rect(b.x-2,b.y-8,4,14,'#fde047',2));g.noGlow();
+  g.rocks.forEach(r=>g.emoji('🪨',r.x,r.y,r.r*2,r.rot));
+  if(g.inv<=0||Math.floor(g.t*10)%2)g.emoji('🚀',g.ship.x,g.ship.y,40,-Math.PI/4)}
+});
+</script></body></html>

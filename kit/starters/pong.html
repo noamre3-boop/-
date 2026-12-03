@@ -1,0 +1,16 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Neon Pong</title><script src="gami.js"></script></head><body><script>
+Gami.game({title:'Neon Pong',hint:'Drag or arrows — first to 7',bg:'#020617',size:[420,740],controls:'mouse',
+ init(g){g.me={x:170,y:690,w:80,h:12};g.cpu={x:170,y:38,w:80,h:12};g.cpuScore=0;serve(g,1)},
+ update(g,dt){const b=g.ball,m=g.me,c=g.cpu;
+  if(g.mouse.down)m.x=g.mouse.x-m.w/2;if(g.key('left'))m.x-=460*dt;if(g.key('right'))m.x+=460*dt;m.x=Gami.clamp(m.x,0,g.W-m.w);
+  c.x+=Gami.clamp(b.x-(c.x+c.w/2),-260*dt,260*dt);c.x=Gami.clamp(c.x,0,g.W-c.w);
+  b.x+=b.vx*dt;b.y+=b.vy*dt;if(b.x<b.r||b.x>g.W-b.r){b.vx*=-1;g.sound('click')}
+  for(const p of [m,c])if(Gami.hit(b,p)){b.vy=-b.vy*1.05;b.vx=(b.x-(p.x+p.w/2))*7;b.y=p===m?p.y-b.r-1:p.y+p.h+b.r+1;g.sound('hit');g.burst(b.x,b.y,'#22d3ee',8)}
+  if(b.y>g.H){g.cpuScore++;g.shake(8);if(g.cpuScore>=7)return g.over('Computer wins');serve(g,-1)}
+  if(b.y<0){g.add(1);g.sound('coin');if(g.score>=7)return g.win();serve(g,1)}},
+ draw(g){for(let y=0;y<g.H;y+=24)g.rect(g.W/2-1,y,2,12,'rgba(255,255,255,.08)');g.line(0,g.H/2,g.W,g.H/2,'rgba(255,255,255,.15)',2);
+  g.text(g.cpuScore,g.W-30,g.H/2-30,34,'rgba(244,63,94,.7)');g.text(g.score,g.W-30,g.H/2+30,34,'rgba(34,211,238,.7)');
+  g.glow('#22d3ee');g.rect(g.me.x,g.me.y,g.me.w,g.me.h,'#22d3ee',6);g.glow('#f43f5e');g.rect(g.cpu.x,g.cpu.y,g.cpu.w,g.cpu.h,'#f43f5e',6);g.glow('#fff');g.circle(g.ball.x,g.ball.y,g.ball.r,'#fff');g.noGlow()}
+});
+function serve(g,dir){g.ball={x:g.W/2,y:g.H/2,r:9,vx:Gami.rand(-160,160),vy:300*dir}}
+</script></body></html>

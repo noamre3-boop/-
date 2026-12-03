@@ -161,6 +161,11 @@
     D.body.appendChild(cv); D.body.style.overflow = 'hidden';
     var ctx = cv.getContext('2d'), dpr = 1, scale = 1, ox = 0, oy = 0;
     var title = def.title || D.title || 'Game', bestKey = 'best_' + title;
+    var he = def.lang ? def.lang === 'he' : /[\u0590-\u05FF]/.test(title + (def.hint || ''));
+    var T = he ? { tap: 'לחצו כדי להתחיל', key: 'לחצו או רווח כדי להתחיל', over: 'המשחק נגמר', win: 'ניצחתם!', score: 'ניקוד', best: 'שיא', nb: '★ שיא חדש', again: 'לחצו כדי לשחק שוב', paused: 'הפסקה', resume: 'לחצו כדי להמשיך' }
+      : { tap: 'Tap to start', key: 'Click / Space to start', over: 'Game Over', win: 'You Win!', score: 'Score', best: 'Best', nb: '★ NEW BEST', again: 'Tap to play again', paused: 'Paused', resume: 'Press P / tap' };
+    var light = (function (c) { var m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c || ''); if (!m) return false; var h = m[1]; if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2]; var n = parseInt(h, 16); return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 150; })(def.bg);
+    var HUD = def.hudColor || (light ? '#1f2937' : '#fff');
     var held = {}, pressed = {}, parts = [], floats = [], timers = [], shakeA = 0, flashA = 0, flashC = '#fff', emo = {};
     var g = {
       ctx: ctx, W: 0, H: 0, t: 0, dt: 0, frame: 0, score: 0, best: Gami.store(bestKey) || 0, lives: def.lives || 1, level: 1, state: 'menu',
@@ -196,8 +201,8 @@
         return { cols: cols, rows: rows, size: size, x: x, y: y, w: size * cols, h: size * rows, at: function (c, r) { return { x: x + c * size + size / 2, y: y + r * size + size / 2 }; },
           cell: function (px, py) { return { c: Math.floor((px - x) / size), r: Math.floor((py - y) / size) }; } };
       },
-      over: function (msg) { if (g.state !== 'play') return; g.state = 'over'; g.msg = msg || 'Game Over'; overT = 0; if (g.score > g.best) { g.best = g.score; Gami.store(bestKey, g.best); g.newBest = true; } Gami.sound(msg ? 'win' : 'lose'); g.shake(10); Gami.vibrate(80); if (W.__gami) W.__gami.overAt = g.t; },
-      win: function (msg) { g.over(msg || 'You Win!'); },
+      over: function (msg) { if (g.state !== 'play') return; g.state = 'over'; g.won = !!g.winning; g.winning = false; g.msg = msg || (g.won ? T.win : T.over); overT = 0; if (g.score > g.best) { g.best = g.score; Gami.store(bestKey, g.best); g.newBest = true; } Gami.sound(g.won ? 'win' : 'lose'); if (!g.won) g.shake(10); Gami.vibrate(80); if (W.__gami) W.__gami.overAt = g.t; },
+      win: function (msg) { g.winning = true; g.over(msg || T.win); },
       start: function () { start(); }
     };
     Gami.g = g;
@@ -272,14 +277,14 @@
       if (W.__gami) { W.__gami.startedAt = 0; W.__gami.overAt = -1; }
     }
     function overlay(lines) {
-      ctx.fillStyle = 'rgba(5,8,20,.62)'; ctx.fillRect(0, 0, g.W, g.H);
+      ctx.fillStyle = 'rgba(5,8,20,.62)'; ctx.fillRect(0, 0, g.W, g.H); if (he) ctx.direction = 'rtl';
       var y = g.H / 2 - (lines.length - 1) * 22;
       lines.forEach(function (l) { if (!l) { y += 22; return; } g.text(l[0], g.W / 2, y, l[1], l[2]); y += l[1] * 1.5; });
     }
     function hud() {
       if (def.hud === false) return;
-      ctx.shadowBlur = 0; g.text(g.score, g.W / 2, 30, 28, '#fff');
-      if (g.best) g.text('BEST ' + g.best, g.W - 12, 22, 13, 'rgba(255,255,255,.6)', 'right');
+      ctx.shadowBlur = 0; g.text(g.score, g.W / 2, 30, 28, HUD);
+      if (g.best) { ctx.globalAlpha = .6; g.text(T.best + ' ' + g.best, g.W - 12, 22, 13, HUD, 'right'); ctx.globalAlpha = 1; }
       if ((def.lives || 1) > 1) g.text('❤'.repeat(Math.max(0, g.lives)), 12, 22, 16, '#f43f5e', 'left');
     }
     var last = 0;
@@ -307,9 +312,10 @@
       ctx.globalAlpha = 1;
       if (flashA > .01) { ctx.globalAlpha = flashA; ctx.fillStyle = flashC; ctx.fillRect(0, 0, g.W, g.H); flashA *= .85; ctx.globalAlpha = 1; }
       if (g.state === 'play') hud();
-      if (g.state === 'menu' && def.menu !== false) overlay([[title, Math.min(52, g.W / 9), '#fff'], def.hint ? [def.hint, 15, 'rgba(255,255,255,.75)'] : null, null, [(touch ? 'Tap' : 'Click / Space') + ' to start', 18, '#facc15'], g.best ? ['Best ' + g.best, 14, 'rgba(255,255,255,.6)'] : null]);
-      if (g.state === 'over') overlay([[g.msg || 'Game Over', Math.min(46, g.W / 9), g.msg && g.msg !== 'Game Over' ? '#22c55e' : '#f43f5e'], ['Score ' + g.score + (g.newBest ? '  ★ NEW BEST' : ''), 20, '#fff'], ['Best ' + g.best, 14, 'rgba(255,255,255,.6)'], null, overT > .6 ? [(touch ? 'Tap' : 'Click / Space') + ' to play again', 17, '#facc15'] : ['', 17, '#000']]);
-      if (paused && g.state === 'play') overlay([['Paused', 40, '#fff'], ['Press P / tap', 15, 'rgba(255,255,255,.7)']]);
+      if (g.state === 'menu' && def.menu !== false) overlay([[title, Math.min(52, g.W / 9), '#fff'], def.hint ? [def.hint, 15, 'rgba(255,255,255,.75)'] : null, null, [touch ? T.tap : T.key, 18, '#facc15'], g.best ? [T.best + ' ' + g.best, 14, 'rgba(255,255,255,.6)'] : null]);
+      if (g.state === 'over') overlay([[g.msg, Math.min(46, g.W / 9), g.won ? '#22c55e' : '#f43f5e'], [T.score + ' ' + g.score + (g.newBest ? '  ' + T.nb : ''), 20, '#fff'], [T.best + ' ' + g.best, 14, 'rgba(255,255,255,.6)'], null, overT > .6 ? [T.again, 17, '#facc15'] : ['', 17, '#000']]);
+      if (paused && g.state === 'play') overlay([[T.paused, 40, '#fff'], [T.resume, 15, 'rgba(255,255,255,.7)']]);
+      ctx.direction = 'inherit';
       if (def.size) ctx.restore();
       drawPads();
     }

@@ -1,0 +1,18 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>2048</title><script src="gami.js"></script></head><body><script>
+const COLORS={2:'#eee4da',4:'#ede0c8',8:'#f2b179',16:'#f59563',32:'#f67c5f',64:'#f65e3b',128:'#edcf72',256:'#edcc61',512:'#edc850',1024:'#edc53f',2048:'#edc22e'};
+Gami.game({title:'2048',hint:'Swipe or arrow keys to merge tiles',bg:'#faf8ef',controls:'swipe',
+ init(g){g.G=g.grid(4,4,90);g.b=[...Array(4)].map(()=>[0,0,0,0]);addTile(g);addTile(g)},
+ update(g){for(const [k,dx,dy] of [['left',-1,0],['right',1,0],['up',0,-1],['down',0,1]])if(g.pressed(k)&&move(g,dx,dy)){addTile(g);g.sound('click');if(!canMove(g))g.over()}},
+ draw(g){const G=g.G,p=G.size*0.06;g.rect(G.x-p,G.y-p,G.w+p*2,G.h+p*2,'#bbada0',12);g.text('2048',g.W/2,G.y-70,40,'#776e65');
+  for(let r=0;r<4;r++)for(let c=0;c<4;c++){const v=g.b[r][c],q=G.at(c,r);g.rect(q.x-G.size/2+p,q.y-G.size/2+p,G.size-p*2,G.size-p*2,v?COLORS[v]||'#3c3a32':'#cdc1b4',8);
+   if(v)g.text(v,q.x,q.y,G.size*(v<100?.42:v<1000?.34:.27),v<8?'#776e65':'#f9f6f2')}}
+});
+function addTile(g){const e=[];for(let r=0;r<4;r++)for(let c=0;c<4;c++)if(!g.b[r][c])e.push([r,c]);if(!e.length)return;const [r,c]=Gami.pick(e);g.b[r][c]=Gami.chance(.9)?2:4}
+function move(g,dx,dy){let moved=false;const order=[0,1,2,3];if(dx>0||dy>0)order.reverse();
+ for(const i of order)for(const j of order){const r=dy?i:j,c=dx?i:j;if(!g.b[r][c])continue;let nr=r,nc=c;
+  while(true){const tr=nr+dy,tc=nc+dx;if(tr<0||tr>3||tc<0||tc>3)break;if(!g.b[tr][tc]){nr=tr;nc=tc;continue}
+   if(g.b[tr][tc]===g.b[r][c]&&!(g.m&&g.m[tr+','+tc])){nr=tr;nc=tc}break}
+  if(nr!==r||nc!==c){const v=g.b[r][c];g.b[r][c]=0;if(g.b[nr][nc]){g.b[nr][nc]=v*2;g.add(v*2);(g.m=g.m||{})[nr+','+nc]=1;const q=g.G.at(nc,nr);g.burst(q.x,q.y,COLORS[v*2]||'#edc22e',8);if(v*2===2048)g.win()}else g.b[nr][nc]=v;moved=true}}
+ g.m=null;return moved}
+function canMove(g){for(let r=0;r<4;r++)for(let c=0;c<4;c++){const v=g.b[r][c];if(!v||(c<3&&g.b[r][c+1]===v)||(r<3&&g.b[r+1][c]===v))return true}return false}
+</script></body></html>
