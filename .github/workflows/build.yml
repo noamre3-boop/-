@@ -10,21 +10,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Probe library versions
-        run: |
-          curl -sL https://dl.google.com/android/maven2/com/google/ai/edge/litertlm/litertlm-android/maven-metadata.xml > info.txt || true
-          for v in $(grep -o '<version>[^<]*' info.txt | sed 's/<version>//' | tail -14); do
-            curl -sL -o x.aar "https://dl.google.com/android/maven2/com/google/ai/edge/litertlm/litertlm-android/$v/litertlm-android-$v.aar" && unzip -o -q x.aar classes.jar -d aar_$v 2>/dev/null && (cd aar_$v && unzip -o -q classes.jar 'com/google/ai/edge/litertlm/Engine.class' && echo "$v classfile-major: $(od -An -j6 -N2 -tu1 com/google/ai/edge/litertlm/Engine.class | awk '{print $1*256+$2}') mtp: $(unzip -l classes.jar | grep -c ExperimentalFlags)") >> info.txt
-          done
-          cat info.txt | tail -20
-      - name: Publish probe
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: gemma-info-${{ github.run_number }}
-          name: info ${{ github.run_number }}
-          target_commitish: ${{ github.sha }}
-          prerelease: true
-          files: info.txt
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
       - name: Install NDK and CMake
