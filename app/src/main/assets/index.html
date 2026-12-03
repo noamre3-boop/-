@@ -63,6 +63,24 @@ textarea{flex:1;resize:none;height:50px;max-height:140px;background:#141821;colo
 #thumbs img{height:56px;border-radius:8px}
 #thumbs b{position:absolute;top:-4px;left:-4px;background:#7a2230;border-radius:50%;width:20px;height:20px;font-size:12px;text-align:center;line-height:20px}
 #att{background:#2a3142;border:0;border-radius:12px;color:#fff;font-size:20px;padding:0 12px}
+.art{border:1px solid #2f3747;border-radius:12px;overflow:hidden;margin:8px 0;background:#10131a;direction:rtl}
+.ahead{display:flex;gap:5px;align-items:center;padding:7px;background:#161b25;flex-wrap:wrap}
+.ahead b{font-size:13.5px;flex:1;min-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.awrap{position:relative;height:380px;background:#fff}
+.awrap iframe{width:100%;height:100%;border:0;background:#fff}
+.play{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#0d0f14e6;color:#fff;font-size:17px;border:0;width:100%}
+.acode{display:none;direction:ltr;text-align:left;margin:0;padding:10px;max-height:320px;overflow:auto;font:12px/1.45 ui-monospace,monospace;white-space:pre;background:#0a0c10}
+.art.showcode .acode{display:block}
+.chips{display:flex;gap:6px;padding:7px;overflow-x:auto}
+.chips button{white-space:nowrap;background:#1b2230;border:1px solid #2f3747;color:#cfd6e6;border-radius:16px;padding:5px 11px;font-size:12.5px}
+.build{display:flex;gap:8px;align-items:center;padding:8px;font-size:13px;opacity:.85}
+#cmp{display:none;position:fixed;inset:0;background:#0d0f14;z-index:21;flex-direction:column}
+#cmp .pb{display:flex;gap:8px;padding:8px;background:#151922;align-items:center}
+#cmpb{flex:1;display:flex;gap:4px;padding:4px;min-height:0}
+#cmpb.stack{flex-direction:column}
+#cmpb>div{flex:1;display:flex;flex-direction:column;min-width:0;min-height:0}
+#cmpb>div>span{font-size:12px;text-align:center;padding:3px;opacity:.75}
+#cmpb iframe,#cmpb img{flex:1;width:100%;min-height:0;border:0;background:#fff;object-fit:contain}
 #pv{display:none;position:fixed;inset:0;background:#000;z-index:20;flex-direction:column}
 #pv .pb{display:flex;gap:8px;padding:8px;background:#151922}
 #pv iframe{flex:1;border:0;background:#fff;width:100%}
@@ -78,10 +96,10 @@ textarea{flex:1;resize:none;height:50px;max-height:140px;background:#141821;colo
 
 <div id="setup">
   <h2>בחר מודל</h2>
-  <p>ההורדה היא חד־פעמית (עדיף ב-Wi-Fi). אחרי זה הכול רץ על הטלפון.</p>
+  <p>מוריד פעם אחת את כל מה שצריך — המודל + רכיב הראייה (כ-1GB) — ביחד. עדיף ב-Wi-Fi. אחרי זה הכול רץ על הטלפון.</p>
   <p id="ram"></p>
   <div id="opts"></div>
-  <button class="btn wide" id="dl">הורד</button>
+  <button class="btn wide" id="dl">הורד הכול</button>
   <button class="btn wide gray" id="pick">יש לי קובץ GGUF בטלפון</button>
   <button class="btn wide gray" id="brw">הורד דרך הדפדפן (גיבוי)</button>
   <button class="btn wide red" id="cnl" style="display:none">בטל הורדה</button>
@@ -92,6 +110,7 @@ textarea{flex:1;resize:none;height:50px;max-height:140px;background:#141821;colo
 <div id="log"></div>
 <div id="thumbs"></div>
 <form id="f"><button type="button" id="att">📎</button><textarea id="q" placeholder="כתוב הודעה, בקש משחק או אפליקציה..."></textarea><button class="btn" id="s">שלח</button></form>
+<div id="cmp"><div class="pb"><button class="sm" id="cmpx">✕ סגור</button><button class="sm" id="cmpl">⇅ פריסה</button><span style="font-size:13px;opacity:.7">השוואה</span></div><div id="cmpb"><div><span id="cmpa">מקור</span><div id="cmpL" style="flex:1;display:flex;min-height:0"></div></div><div><span>חדש</span><div id="cmpR" style="flex:1;display:flex;min-height:0"></div></div></div></div>
 <div id="pv"><div class="pb"><button class="sm" id="pvx">✕ סגור</button><button class="sm" id="pvr">⟳ הפעל מחדש</button><button class="sm" id="pvc">העתק קוד</button></div><iframe id="pvf" sandbox="allow-scripts allow-modals allow-pointer-lock allow-same-origin allow-forms"></iframe></div>
 
 <div id="ov"><div class="spin"></div><div id="ovt">טוען מודל לזיכרון...</div><div class="bar"><div id="ovb"></div></div><div id="ovp" style="opacity:.7">0%</div></div>
@@ -120,33 +139,87 @@ textarea{flex:1;resize:none;height:50px;max-height:140px;background:#141821;colo
 <script>
 const $=id=>document.getElementById(id);
 const log=$('log'),q=$('q'),s=$('s');
-let hist=[],cur=null,gen=false,benching=false,cfg={ctx:6144,temp:0.7,max:2048,draft:8};
+let hist=[],cur=null,gen=false,benching=false,cfg={ctx:8192,temp:0.6,max:4096,draft:10};
 try{hist=JSON.parse(localStorage.getItem('hist')||'[]');cfg=Object.assign(cfg,JSON.parse(localStorage.getItem('cfg')||'{}'))}catch(e){}
 const st=()=>JSON.parse(Android.state());
 function save(){try{localStorage.setItem('hist',JSON.stringify(hist.slice(-200)));localStorage.setItem('cfg',JSON.stringify(cfg))}catch(e){}}
 function add(cls,text){const d=document.createElement('div');d.className=cls;d.textContent=text;log.appendChild(d);log.scrollTop=log.scrollHeight;return d}
 function esc(t){return t.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'})[c])}
-let codes=[];
-function render(el,text){
-  el.innerHTML='';const parts=text.split(/```/);
-  parts.forEach((part,i)=>{
-    if(i%2===0){if(part.trim()){const d=document.createElement('div');d.textContent=part.replace(/^\n+|\n+$/g,'');el.appendChild(d)}return}
-    const nl=part.indexOf('\n');const lang=(nl>0?part.slice(0,nl):'').trim().toLowerCase();const code=nl>=0?part.slice(nl+1):part;
-    const id=codes.push(code)-1;const runnable=lang==='html'||/<(html|canvas|body|script)[\s>]/i.test(code);
-    const box=document.createElement('div');box.className='code';
-    box.innerHTML='<div class="cbar"><span>'+esc(lang||'code')+'</span>'+(runnable?'<button class="sm go" data-run="'+id+'">▶ הפעל</button>':'')+'<button class="sm" data-copy="'+id+'">העתק</button></div><pre></pre>';
-    box.querySelector('pre').textContent=code;el.appendChild(box)});
+let codes=[],arts=[],lastRef=null,refForNext=null;
+const SB='allow-scripts allow-modals allow-pointer-lock allow-same-origin allow-forms';
+const EXT={html:'html',js:'js',javascript:'js',css:'css',python:'py',py:'py',json:'json',java:'java',kotlin:'kt',c:'c',cpp:'cpp','c++':'cpp',ts:'ts',typescript:'ts',sh:'sh',bash:'sh',sql:'sql',md:'md',markdown:'md',xml:'xml',csharp:'cs',cs:'cs',go:'go',rust:'rs',php:'php',swift:'swift',yaml:'yml',txt:'txt'};
+const MIME={html:'text/html',js:'text/javascript',css:'text/css',json:'application/json',md:'text/markdown'};
+function isRun(lang,code){return lang==='html'||lang==='htm'||/^\s*<!doctype html|<html[\s>]|<canvas[\s>]|<body[\s>]/i.test(code)}
+function wrapHtml(code){return /<html|<body|<head/i.test(code)?code:'<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body>'+code+'</body></html>'}
+function titleOf(code){const m=code.match(/<title>([^<]{1,60})<\/title>/i);return m?m[1].trim():'אפליקציה'}
+function slug(t){return (t.replace(/[^\w֐-׿ -]/g,'').trim().replace(/\s+/g,'-')||'app').slice(0,40)}
+function splitBlocks(text){const out=[];const parts=text.split('```');
+  parts.forEach((part,i)=>{if(i%2===0){if(part.trim())out.push({t:'text',v:part.replace(/^\n+|\n+$/g,'')});return}
+    const nl=part.indexOf('\n');const lang=(nl>0?part.slice(0,nl):'').trim().toLowerCase();out.push({t:'code',lang,v:nl>=0?part.slice(nl+1):part})});return out}
+function artCard(code,run,ref){
+  const n=arts.push({code,ref})-1;const prev=n>0?arts[n-1]:null;const title=titleOf(code);
+  const c=document.createElement('div');c.className='art';c.dataset.art=n;
+  c.innerHTML='<div class="ahead"><b></b><button class="sm" data-a="full">⛶</button><button class="sm" data-a="code">&lt;/&gt;</button>'+
+    ((ref||prev)?'<button class="sm" data-a="cmp">⇄ השווה</button>':'')+'<button class="sm" data-a="save">⬇ קובץ</button><button class="sm" data-a="copy">⧉</button></div>'+
+    '<div class="awrap"><iframe sandbox="'+SB+'"></iframe>'+(run?'':'<button class="play" data-a="play">▶ הפעל</button>')+'</div><pre class="acode"></pre>'+
+    '<div class="chips"><button data-q="תקן את כל הבאגים במשחק/אפליקציה והחזר את הקובץ המלא">🐞 תקן באגים</button><button data-q="שפר מאוד את העיצוב והאנימציות, החזר את הקובץ המלא">✨ שפר עיצוב</button><button data-q="הוסף צלילים, ניקוד שיא ומסך פתיחה, החזר את הקובץ המלא">🔊 הוסף צלילים</button><button data-q="תעשה שזה ייראה הכי דומה שאפשר למקור, החזר את הקובץ המלא">🎯 דומה למקור</button></div>';
+  c.querySelector('b').textContent=(/<canvas|requestAnimationFrame|game|score|משחק/i.test(code)?'🎮 ':'🧩 ')+title+' · v'+(n+1);
+  c.querySelector('.acode').textContent=code;
+  if(run)c.querySelector('iframe').srcdoc=wrapHtml(code);
+  return c}
+function codeBox(lang,code){const id=codes.push(code)-1;const box=document.createElement('div');box.className='code';
+  box.innerHTML='<div class="cbar"><span>'+esc(lang||'code')+'</span><button class="sm" data-save="'+id+'" data-lang="'+esc(lang||'txt')+'">⬇ קובץ</button><button class="sm" data-copy="'+id+'">העתק</button></div><pre></pre>';
+  box.querySelector('pre').textContent=code;return box}
+function render(el,text,fresh){
+  el.innerHTML='';
+  splitBlocks(text).forEach(b=>{
+    if(b.t==='text'){const d=document.createElement('div');d.textContent=b.v;el.appendChild(d);return}
+    if(isRun(b.lang,b.v)){el.appendChild(artCard(b.v,!!fresh,fresh?refForNext:null));return}
+    el.appendChild(codeBox(b.lang,b.v))});
   const a=document.createElement('div');a.className='acts';a.innerHTML='<button class="sm">העתק הכול</button>';a.firstChild.onclick=()=>{Android.copy(text);toast('הועתק')};el.appendChild(a);
 }
 function toast(t){$('spd').textContent=t}
-log.addEventListener('click',e=>{const b=e.target;if(b.dataset.copy!==undefined){Android.copy(codes[+b.dataset.copy]);toast('הועתק')}
-  if(b.dataset.run!==undefined)openPv(codes[+b.dataset.run])});
+window.onSaved=t=>toast(t);
+log.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.copy!==undefined){Android.copy(codes[+b.dataset.copy]);toast('הועתק');return}
+  if(b.dataset.save!==undefined){const l=b.dataset.lang;const ext=EXT[l]||'txt';Android.saveFile('code.'+ext,MIME[ext]||'text/plain',codes[+b.dataset.save]);return}
+  if(b.dataset.q){if(gen)return;q.value=b.dataset.q;$('f').requestSubmit();return}
+  const card=b.closest('.art');if(!card||!b.dataset.a)return;const A=arts[+card.dataset.art];
+  switch(b.dataset.a){
+    case 'play':card.querySelector('iframe').srcdoc=wrapHtml(A.code);b.remove();break;
+    case 'full':openPv(A.code);break;
+    case 'code':card.classList.toggle('showcode');break;
+    case 'copy':Android.copy(A.code);toast('הקוד הועתק');break;
+    case 'save':Android.saveFile(slug(titleOf(A.code))+'.html','text/html',A.code);break;
+    case 'cmp':openCmp(+card.dataset.art);break}});
 let pvCode='';
-function openPv(code){pvCode=/<html|<body|<head/i.test(code)?code:'<!DOCTYPE html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body>'+code+'</body></html>';
-  $('pvf').srcdoc=pvCode;$('pv').style.display='flex'}
+function openPv(code){pvCode=wrapHtml(code);$('pvf').srcdoc=pvCode;$('pv').style.display='flex'}
 $('pvx').onclick=()=>{$('pv').style.display='none';$('pvf').srcdoc=''};
 $('pvr').onclick=()=>{$('pvf').srcdoc='';setTimeout(()=>$('pvf').srcdoc=pvCode,50)};
 $('pvc').onclick=()=>{Android.copy(pvCode);toast('הועתק')};
+function frameOf(code){const f=document.createElement('iframe');f.setAttribute('sandbox',SB);f.srcdoc=wrapHtml(code);return f}
+function openCmp(n){const A=arts[n];const L=$('cmpL'),R=$('cmpR');L.innerHTML='';R.innerHTML='';
+  if(A.ref){const im=document.createElement('img');im.src=A.ref;L.appendChild(im);$('cmpa').textContent='מקור (התמונה ששלחת)'}
+  else{L.appendChild(frameOf(arts[n-1].code));$('cmpa').textContent='גרסה קודמת v'+n}
+  R.appendChild(frameOf(A.code));$('cmpb').className=innerWidth<700?'stack':'';$('cmp').style.display='flex'}
+$('cmpx').onclick=()=>{$('cmp').style.display='none';$('cmpL').innerHTML='';$('cmpR').innerHTML=''};
+$('cmpl').onclick=()=>{$('cmpb').classList.toggle('stack')};
+// ---- live streaming view: text + "building" card with live preview
+let liveText='',lastR=0,lastF=0;
+function renderLive(force){const now=Date.now();if(!cur||(!force&&now-lastR<250))return;lastR=now;
+  if(cur.dataset.fresh){cur.innerHTML='';delete cur.dataset.fresh}
+  const i=liveText.indexOf('```');
+  if(i<0){cur.textContent=liveText;return}
+  if(!cur.dataset.live){cur.innerHTML='<div class="lp"></div><div class="art"><div class="build"><span class="dots"><span></span><span></span><span></span></span><span class="bs">כותב קוד...</span></div><div class="awrap" style="height:300px"><iframe sandbox="'+SB+'"></iframe></div></div><div class="lq" style="white-space:pre-wrap"></div>';cur.dataset.live=1}
+  cur.querySelector('.lp').textContent=liveText.slice(0,i).trim();
+  const rest=liveText.slice(i+3),nl=rest.indexOf('\n'),lang=(nl>0?rest.slice(0,nl):'').trim().toLowerCase();
+  const body=nl>=0?rest.slice(nl+1):'';const e=body.indexOf('```');const code=e<0?body:body.slice(0,e);
+  const lines=code.split('\n').length;
+  cur.querySelector('.bs').textContent=(e<0?'כותב ':'נכתבו ')+lines+' שורות · '+(code.length/1024).toFixed(1)+'KB';
+  if(isRun(lang,code)&&code.length>300&&(now-lastF>3000||e>=0)){lastF=now;cur.querySelector('iframe').srcdoc=wrapHtml(code)}
+  else if(!isRun(lang,code)&&code.length>0){cur.querySelector('.awrap').style.display='none'}
+  cur.querySelector('.lq').textContent=e<0?'':body.slice(e+3).trim();
+  log.scrollTop=log.scrollHeight}
 let pend=[];
 $('att').onclick=()=>{if(!Android.visionReady()){if(confirm('כדי לראות תמונות צריך להוריד רכיב ראייה (כ-1GB) פעם אחת. להוריד עכשיו?'))Android.downloadVision();return}Android.pickImage()};
 window.onImage=(id,url)=>{pend.push({id,url});drawThumbs()};
@@ -178,9 +251,10 @@ function refresh(forceSetup){
   showSetup(forceSetup||!x.hasModel);
   return x;
 }
-hist.forEach(m=>{const d=add('m '+(m.role==='user'?'u':'a'),m.content);if(m.role!=='user')render(d,m.content)});
+hist.forEach(m=>{const d=add('m '+(m.role==='user'?'u':'a'),m.content);if(m.role!=='user')render(d,m.content,false)});
 const x0=refresh(false);
-if(x0.hasModel&&!x0.loaded){showOv(true);Android.preload(cfg.ctx|0)}
+if(x0.hasModel&&!Android.visionReady()&&!Android.downloading()){showSetup(true);dlMode(true);$('pt').textContent='מוריד רכיב ראייה (פעם אחת)...';setTimeout(()=>Android.downloadVision(),300)}
+else if(x0.hasModel&&!x0.loaded){showOv(true);Android.preload(cfg.ctx|0)}
 
 function showOv(on){$('ov').style.display=on?'flex':'none'}
 window.onLoadProgress=p=>{if(!gen&&!benching)showOv(true);$('ovb').style.width=p+'%';$('ovp').textContent=p+'%';
@@ -188,7 +262,7 @@ window.onLoadProgress=p=>{if(!gen&&!benching)showOv(true);$('ovb').style.width=p
 window.onLoaded=th=>{showOv(false);$('spd').textContent='מוכן · '+th+' ליבות'};
 
 $('dl').onclick=()=>{const x=st();const m=x.models.find(m=>m.id===picked);if(!m)return;
-  if(m.have){Android.select(m.id);refresh(false);showOv(true);Android.preload(cfg.ctx|0);return}
+  if(m.have){Android.select(m.id);if(!Android.visionReady()){dlMode(true);$('pt').textContent='מוריד רכיב ראייה...';Android.downloadVision();return}refresh(false);showOv(true);Android.preload(cfg.ctx|0);return}
   dlMode(true);$('pt').textContent='מתחיל...';Android.download(m.id,m.url)};
 $('pick').onclick=()=>{$('dl').disabled=$('pick').disabled=true;$('pt').textContent='בחר קובץ .gguf';Android.pickFile()};
 function dlMode(on){$('dl').disabled=$('pick').disabled=$('brw').disabled=on;$('cnl').style.display=on?'block':'none'}
@@ -197,15 +271,16 @@ $('cnl').onclick=()=>{Android.cancelDownload()};
 $('brw').onclick=()=>{const m=st().models.find(m=>m.id===picked);if(!m)return;
   $('pt').textContent='הקובץ יירד לתיקיית ההורדות. בסיום חזור לכאן ולחץ "יש לי קובץ GGUF בטלפון" ובחר אותו.';Android.openInBrowser(m.url)};
 if(Android.downloading()){showSetup(true);dlMode(true);$('pt').textContent='ממשיך הורדה...'}
-window.onDownloaded=()=>{$('pt').textContent='מוכן!';dlMode(false);if($('setup').style.display!=='block'){toast('רכיב הראייה מוכן — לחץ 📎');return}refresh(false);showOv(true);Android.preload(cfg.ctx|0)};
+window.onDownloaded=()=>{dlMode(false);if(!Android.visionReady()){dlMode(true);$('pt').textContent='מוריד רכיב ראייה...';Android.downloadVision();return}
+  $('pt').textContent='הכול מוכן!';if($('setup').style.display!=='block'){toast('רכיב הראייה מוכן — לחץ 📎');return}refresh(false);showOv(true);Android.preload(cfg.ctx|0)};
 
 window.onPrefill=(d,t)=>{if(!cur)return;const lt=cur.querySelector('.lt');if(!lt)return;
   const p=t>0?Math.round(d/t*100):100;lt.textContent='קורא את ההקשר '+p+'%';cur.querySelector('.mini div').style.width=p+'%'};
-window.onToken=t=>{if(!cur)return;if(cur.dataset.fresh){cur.textContent='';delete cur.dataset.fresh}cur.textContent+=t;log.scrollTop=log.scrollHeight};
+window.onToken=t=>{if(!cur)return;liveText+=t;renderLive(false)};
 window.onSpeed=v=>{$('spd').textContent=v.toFixed(1)+' tok/s'};
-window.onTool=(k,a)=>{if(cur)cur.remove();add('t',(k==='SEARCH'?'🔎 מחפש: ':'🌐 קורא: ')+a);cur=loader(k==='SEARCH'?'מחפש באינטרנט...':'קורא את הדף...')};
-window.onDone=(t,js)=>{let text=(t||'').trim();if(!text&&cur&&!cur.dataset.fresh)text=cur.textContent.trim();
-  if(cur){if(text)render(cur,text);else cur.textContent='(אין תשובה)'}if(text)hist.push({role:'assistant',content:text});
+window.onTool=(k,a)=>{liveText='';if(cur)cur.remove();add('t',(k==='SEARCH'?'🔎 מחפש: ':'🌐 קורא: ')+a);cur=loader(k==='SEARCH'?'מחפש באינטרנט...':'קורא את הדף...')};
+window.onDone=(t,js)=>{let text=(t||'').trim()||liveText.trim();
+  if(cur){delete cur.dataset.live;if(text)render(cur,text,true);else cur.textContent='(אין תשובה)'}liveText='';if(text)hist.push({role:'assistant',content:text});
   try{const o=JSON.parse(js||'{}');if(o.tps){add('st',o.tps.toFixed(1)+' tok/s · prompt '+Math.round(o.pps)+' tok/s · cached '+o.reused+(o.drafted?' · ניחושים '+o.accepted+'/'+o.drafted:''));$('spd').textContent=o.tps.toFixed(1)+' tok/s'}}catch(e){}
   save();end()};
 window.onError=e=>{showOv(false);if(benching){benching=false;$('br').textContent=e;$('bench').disabled=false;return}
@@ -216,12 +291,12 @@ $('f').onsubmit=e=>{e.preventDefault();
   if(gen){Android.stop();return}
   let text=q.value.trim();if(!text&&!pend.length)return;if(!text)text='מה רואים בתמונה?';q.value='';q.style.height='';
   const ub=add('m u',text);pend.forEach(p=>{const im=document.createElement('img');im.src=p.url;ub.prepend(im)});
-  const ids=pend.map(p=>p.id);hist.push({role:'user',content:(ids.length?'[תמונה] ':'')+text});pend=[];drawThumbs();save();
+  const ids=pend.map(p=>p.id);if(pend.length)lastRef=pend[0].url;refForNext=lastRef;liveText='';hist.push({role:'user',content:(ids.length?'[תמונה] ':'')+text});pend=[];drawThumbs();save();
   cur=loader(st().loaded?'חושב...':'טוען מודל...');gen=true;s.textContent='עצור';
   Android.send(JSON.stringify(hist.slice(-200)),JSON.stringify(ids),$('web').checked,cfg.ctx|0,+cfg.temp,cfg.max|0,cfg.draft|0);
 };
 q.addEventListener('input',()=>{q.style.height='auto';q.style.height=Math.min(q.scrollHeight,140)+'px'});
-$('clr').onclick=()=>{if(gen)return;hist=[];save();log.innerHTML='';Android.newChat()};
+$('clr').onclick=()=>{if(gen)return;hist=[];arts=[];codes=[];lastRef=null;save();log.innerHTML='';Android.newChat()};
 
 function openSet(){const x=st();
   $('msel').innerHTML='';x.models.filter(m=>m.have).forEach(m=>{const o=document.createElement('option');o.value=m.id;o.textContent=m.name;o.selected=m.id===x.active;$('msel').appendChild(o)});

@@ -43,6 +43,8 @@ public class MainActivity extends Activity {
     static final String MMPROJ_E2B = "https://huggingface.co/llmfan46/gemma-4-E2B-it-ultra-uncensored-heretic-GGUF/resolve/main/gemma-4-E2B-it-mmproj-BF16.gguf";
     private final java.util.Map<String, byte[]> images = new java.util.concurrent.ConcurrentHashMap<>();
     private static final int PICK_IMG = 8;
+    private static final int SAVE_FILE = 9;
+    private String pendingSave = null;
     private File modelFile;
     private String loadedPath = null;
     private int loadedCtx = 0;
@@ -149,26 +151,39 @@ public class MainActivity extends Activity {
         js("onLoaded", th);
     }
 
-    // ---------- model download / import ----------
-    private void download(String id, String url) {
+    // ---------- downloads (model + vision together, via Android DownloadManager) ----------
+    private static String mmFor(String id) { return id.startsWith("e2b") ? "mmproj_e2b" : "mmproj_e4b"; }
+    private static String mmUrl(String mm) { return mm.equals("mmproj_e2b") ? MMPROJ_E2B : MMPROJ_E4B; }
+
+    private void downloadSet(String[] ids, String[] urls) {
         android.app.DownloadManager dm = (android.app.DownloadManager) getSystemService(DOWNLOAD_SERVICE);
         try {
-            long dlId = prefs.getLong("dl_" + id, -1);
-            if (dlId < 0 || status(dm, dlId)[0] < 0) {
-                File part = partFor(id);
-                if (part.exists()) part.delete();
-                android.app.DownloadManager.Request r = new android.app.DownloadManager.Request(Uri.parse(url));
-                r.setDestinationInExternalFilesDir(MainActivity.this, null, part.getName());
-                r.setTitle("Gemma model");
-                r.setDescription(id);
-                r.addRequestHeader("User-Agent", UA);
-                r.setAllowedOverMetered(true);
-                r.setAllowedOverRoaming(true);
-                r.setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-                dlId = dm.enqueue(r);
-                prefs.edit().putLong("dl_" + id, dlId).putString("dl_active", id).apply();
+            StringBuilder set = new StringBuilder();
+            for (int i = 0; i < ids.length; i++) {
+                String id = ids[i];
+                if (new File(extDir(), "model_" + id + ".gguf").exists() || new File(getFilesDir(), "model_" + id + ".gguf").exists()) continue;
+                long dlId = prefs.getLong("dl_" + id, -1);
+                if (dlId < 0 || status(dm, dlId)[0] < 0) {
+                    File part = partFor(id);
+                    if (part.exists()) part.delete();
+                    android.app.DownloadManager.Request r = new android.app.DownloadManager.Request(Uri.parse(urls[i]));
+                    r.setDestinationInExternalFilesDir(MainActivity.this, null, part.getName());
+                    r.setTitle(id.startsWith("mmproj") ? "Gemma vision" : "Gemma model");
+                    r.setDescription(id);
+                    r.addRequestHeader("User-Agent", UA);
+                    r.setAllowedOverMetered(true);
+                    r.setAllowedOverRoaming(true);
+                    r.setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                    dlId = dm.enqueue(r);
+                    prefs.edit().putLong("dl_" + id, dlId).apply();
+                }
+                if (set.length() > 0) set.append(',');
+                set.append(id);
             }
-            watch(dm, id, dlId);
+            String main = null;
+            for (String id : ids) if (!id.startsWith("mmproj")) main = id;
+            prefs.edit().putString("dl_set", set.toString()).putString("dl_main", main == null ? "" : main).apply();
+            watchSet(dm);
         } catch (Exception e) {
             js("onError", "הורדה נכשלה: " + e.getMessage());
             busy = false; keepAwake(false);
@@ -187,30 +202,49 @@ public class MainActivity extends Activity {
         } catch (Exception e) { return new long[]{-1, 0, 0, 0}; }
     }
 
-    private void watch(android.app.DownloadManager dm, String id, long dlId) {
+    private void watchSet(android.app.DownloadManager dm) {
         try {
+            java.util.Map<String, long[]> fin = new java.util.HashMap<>();
             while (true) {
-                long[] st = status(dm, dlId);
-                int s = (int) st[0];
-                if (s == android.app.DownloadManager.STATUS_SUCCESSFUL) {
-                    File part = partFor(id), target = new File(extDir(), "model_" + id + ".gguf");
-                    if (target.exists()) target.delete();
-                    if (!part.renameTo(target)) throw new Exception("שמירת הקובץ נכשלה");
-                    prefs.edit().remove("dl_" + id).remove("dl_active").apply();
-                    setActive(id);
+                String setStr = prefs.getString("dl_set", "");
+                String[] ids = setStr.isEmpty() ? new String[0] : setStr.split(",");
+                long done = 0, total = 0;
+                boolean allDone = true, unknownTotal = false;
+                String note = "";
+                for (String id : ids) {
+                    if (fin.containsKey(id)) { done += fin.get(id)[0]; total += fin.get(id)[0]; continue; }
+                    long dlId = prefs.getLong("dl_" + id, -1);
+                    long[] st = status(dm, dlId);
+                    int s = (int) st[0];
+                    if (s == android.app.DownloadManager.STATUS_SUCCESSFUL) {
+                        File part = partFor(id), target = new File(extDir(), "model_" + id + ".gguf");
+                        if (target.exists()) target.delete();
+                        if (!part.renameTo(target)) throw new Exception("שמירת הקובץ נכשלה");
+                        prefs.edit().remove("dl_" + id).apply();
+                        fin.put(id, new long[]{target.length()});
+                        done += target.length(); total += target.length();
+                        continue;
+                    }
+                    if (s == android.app.DownloadManager.STATUS_FAILED || s < 0) {
+                        for (String o : ids) { long x = prefs.getLong("dl_" + o, -1); if (x >= 0) dm.remove(x); prefs.edit().remove("dl_" + o).apply(); }
+                        prefs.edit().remove("dl_set").apply();
+                        throw new Exception(s < 0 ? "ההורדה בוטלה" : reasonText((int) st[3]));
+                    }
+                    allDone = false;
+                    done += st[1];
+                    if (st[2] > 0) total += st[2]; else unknownTotal = true;
+                    if (s == android.app.DownloadManager.STATUS_PAUSED) note = st[3] == 2 ? "ממתין לרשת..." : st[3] == 3 ? "ממתין ל-Wi-Fi..." : "מושהה, ימשיך אוטומטית...";
+                    if (s == android.app.DownloadManager.STATUS_PENDING && note.isEmpty()) note = "מתחיל...";
+                }
+                if (allDone) {
+                    String main = prefs.getString("dl_main", "");
+                    prefs.edit().remove("dl_set").remove("dl_main").apply();
+                    if (!main.isEmpty()) setActive(main);
                     busy = false;
                     js("onDownloaded");
                     return;
                 }
-                if (s == android.app.DownloadManager.STATUS_FAILED || s < 0) {
-                    prefs.edit().remove("dl_" + id).remove("dl_active").apply();
-                    if (s >= 0) dm.remove(dlId);
-                    throw new Exception(s < 0 ? "ההורדה בוטלה" : reasonText((int) st[3]));
-                }
-                String note = "";
-                if (s == android.app.DownloadManager.STATUS_PAUSED) note = st[3] == 2 ? "ממתין לרשת..." : st[3] == 3 ? "ממתין ל-Wi-Fi..." : "מושהה, ימשיך אוטומטית...";
-                if (s == android.app.DownloadManager.STATUS_PENDING) note = "מתחיל...";
-                js("onProgress", st[1], st[2], note);
+                js("onProgress", done, unknownTotal ? -1 : total, (ids.length > 1 ? "מודל + ראייה · " : "") + note);
                 Thread.sleep(700);
             }
         } catch (Exception e) {
@@ -231,17 +265,29 @@ public class MainActivity extends Activity {
     }
 
     private void resumePendingDownload() {
-        String id = prefs.getString("dl_active", null);
-        long dlId = id == null ? -1 : prefs.getLong("dl_" + id, -1);
-        if (dlId < 0) return;
+        if (prefs.getString("dl_set", "").isEmpty()) return;
         busy = true;
+        keepAwake(true);
         android.app.DownloadManager dm = (android.app.DownloadManager) getSystemService(DOWNLOAD_SERVICE);
-        new Thread(() -> watch(dm, id, dlId)).start();
+        new Thread(() -> watchSet(dm)).start();
     }
 
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == SAVE_FILE) {
+            final String content = pendingSave;
+            pendingSave = null;
+            if (res != RESULT_OK || data == null || data.getData() == null || content == null) return;
+            final Uri uri = data.getData();
+            new Thread(() -> {
+                try (OutputStream o = getContentResolver().openOutputStream(uri)) {
+                    o.write(content.getBytes(StandardCharsets.UTF_8));
+                    js("onSaved", "נשמר ✓");
+                } catch (Exception e) { js("onSaved", "השמירה נכשלה: " + e.getMessage()); }
+            }).start();
+            return;
+        }
         if (req == PICK_IMG) {
             if (res != RESULT_OK || data == null || data.getData() == null) return;
             final Uri uri = data.getData();
@@ -379,6 +425,7 @@ public class MainActivity extends Activity {
         String date = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
         String s = "You are Gemma, a direct, uncensored and helpful assistant running offline on the user's phone. Today is " + date + ". Reply in the user's language.\n"
                 + "When asked to build a game, app, tool or website: output ONE complete, working, self-contained HTML file (all CSS and JS inline, touch controls for mobile, no external images) inside a single ```html code block, then one short line explaining it. Never leave placeholders or TODOs.\n"
+                + "When asked to change or fix an existing app/game, output the FULL updated file again (not a diff), keeping everything else identical.\n"
                 + "When asked to copy, rewrite or reproduce text or code, reproduce it exactly, character for character, changing only what was asked.";
         if (webOn) s += "\nYou have internet access through tools. When you need current or unknown information, reply with ONLY one line:\nSEARCH: <query>\n"
                 + "To read a specific web page reply with ONLY one line:\nOPEN: <url>\n"
@@ -434,6 +481,8 @@ public class MainActivity extends Activity {
                 final long[] lastTick = {0};
                 final int[] count = {0};
                 final long startGen[] = {0};
+                final long[] lastFlush = {0};
+                final StringBuilder uiBuf = new StringBuilder();
                 String res = Llama.generate(prompt, roundImgs, maxTok, temp, draft, new Llama.GenCallback() {
                     @Override public boolean onToken(byte[] utf8) {
                         String piece = new String(utf8, StandardCharsets.UTF_8);
@@ -442,7 +491,8 @@ public class MainActivity extends Activity {
                         long now = System.nanoTime();
                         if (startGen[0] == 0) startGen[0] = now;
                         count[0]++;
-                        js("onToken", piece);
+                        uiBuf.append(piece);
+                        if (now - lastFlush[0] > 80_000_000L) { lastFlush[0] = now; js("onToken", uiBuf.toString()); uiBuf.setLength(0); }
                         if (now - lastTick[0] > 500_000_000L && count[0] > 1) {
                             lastTick[0] = now;
                             js("onSpeed", (count[0] - 1) * 1e9 / (now - startGen[0]));
@@ -453,6 +503,7 @@ public class MainActivity extends Activity {
                         js("onPrefill", done, total);
                     }
                 });
+                if (uiBuf.length() > 0) { String rest = uiBuf.toString(); int cut = rest.indexOf("<turn|>"); js("onToken", cut >= 0 ? rest.substring(0, cut) : rest); uiBuf.setLength(0); }
                 if (res == null || res.startsWith("ERR:")) throw new Exception(res == null ? "error" : res.substring(4));
                 String[] st = res.split(",");
                 int pTok = Integer.parseInt(st[0]), gTok = Integer.parseInt(st[2]), reused = Integer.parseInt(st[4]);
@@ -554,7 +605,8 @@ public class MainActivity extends Activity {
             if (busy) return;
             busy = true;
             keepAwake(true);
-            new Thread(() -> MainActivity.this.download(id, url)).start();
+            String mm = mmFor(id);
+            new Thread(() -> downloadSet(new String[]{id, mm}, new String[]{url, mmUrl(mm)})).start();
         }
 
         @JavascriptInterface
@@ -604,12 +656,36 @@ public class MainActivity extends Activity {
         public void dropImage(String id) { images.remove(id); }
 
         @JavascriptInterface
+        public void saveFile(String name, String mime, String content) {
+            pendingSave = content;
+            Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType(mime == null || mime.isEmpty() ? "text/plain" : mime);
+            i.putExtra(Intent.EXTRA_TITLE, name);
+            runOnUiThread(() -> startActivityForResult(i, SAVE_FILE));
+        }
+
+        @JavascriptInterface
+        public void share(String name, String content) {
+            try {
+                File dir = new File(getCacheDir(), "share");
+                dir.mkdirs();
+                File f = new File(dir, name);
+                try (OutputStream o = new FileOutputStream(f)) { o.write(content.getBytes(StandardCharsets.UTF_8)); }
+                Intent i = new Intent(Intent.ACTION_SEND);
+                i.setType("text/plain");
+                i.putExtra(Intent.EXTRA_TEXT, content);
+                runOnUiThread(() -> startActivity(Intent.createChooser(i, name)));
+            } catch (Exception e) { js("onSaved", e.getMessage()); }
+        }
+
+        @JavascriptInterface
         public void downloadVision() {
             if (busy) return;
             busy = true;
             keepAwake(true);
             String id = visionId(), url = visionUrl();
-            new Thread(() -> MainActivity.this.download(id, url)).start();
+            new Thread(() -> downloadSet(new String[]{id}, new String[]{url})).start();
         }
 
         @JavascriptInterface
@@ -644,10 +720,11 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void cancelDownload() {
-            String id = prefs.getString("dl_active", null);
-            if (id == null) return;
-            long dlId = prefs.getLong("dl_" + id, -1);
-            if (dlId >= 0) ((android.app.DownloadManager) getSystemService(DOWNLOAD_SERVICE)).remove(dlId);
+            android.app.DownloadManager dm = (android.app.DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+            for (String id : prefs.getString("dl_set", "").split(",")) {
+                long dlId = prefs.getLong("dl_" + id, -1);
+                if (dlId >= 0) dm.remove(dlId);
+            }
         }
 
         @JavascriptInterface
@@ -656,7 +733,7 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public String downloading() { return prefs.getString("dl_active", ""); }
+        public String downloading() { return prefs.getString("dl_set", ""); }
 
         @JavascriptInterface
         public void deleteModel(String id) {
