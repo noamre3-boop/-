@@ -326,7 +326,8 @@ if((cfg.v|0)<6){cfg.ctx=Math.max(cfg.ctx|0,12288);cfg.max=Math.max(cfg.max|0,409
 if((cfg.v|0)<7){cfg.temp=0.6;cfg.starters=false;cfg.single=true;cfg.v=7}
 if((cfg.v|0)<8){cfg.main='lfm';cfg.duo=false;cfg.mt=true;cfg.v=8}
 if((cfg.v|0)<9){cfg.lfmOnly=true;cfg.v=9}
-if((cfg.v|0)<10){cfg.lfmOnly=true;cfg.duo=false;cfg.ctx=32768;cfg.max=Math.max(cfg.max|0,8192);cfg.auto=false;cfg.v=10}
+if((cfg.v|0)<11&&(cfg.v|0)>=10){cfg.duo=true;cfg.v=11}
+if((cfg.v|0)<10){cfg.lfmOnly=true;cfg.duo=false;cfg.ctx=32768;cfg.max=Math.max(cfg.max|0,8192);cfg.auto=false;cfg.duo=true;cfg.v=11}
 try{P=JSON.parse(localStorage.getItem('gc_projects')||'{}');cur=localStorage.getItem('gc_cur')}catch(e){}
 // after a reinstall: restore projects from the public backup folder
 try{if(!Object.keys(P).length){const b=A.restore();if(b){const o=JSON.parse(b);P=o.P||{};cur=o.cur}}}catch(e){}
@@ -917,7 +918,8 @@ function nextStep(raw){
 }
 // ================= duo: a small fast model works at the same time as the main one =================
 function fastModel(){loadLib(false);const act=LIB.models.find(m=>m.active);
-  if(oneMode())return null;   // one model only: no second engine
+  // duo: while Qwen Coder builds/fixes, LFM 450M races it with a quick draft / fix (kept only if it passes the tests)
+  if(oneMode()){const one=LIB.models.find(m=>isOne(m.file));return act&&isCoder(act.file)&&one?one:null}
   const small=cfg.lfmOnly!==false?m=>isLfm(m.file)&&!/[-_.]vl[-_.]/i.test(m.file)&&(!act||m.gb<act.gb*0.6):m=>/qwen3\.?5[^\/]*\b(0\.8|1\.7|2)b/i.test(m.file);
   const c=LIB.models.filter(m=>m.kind==='llm'&&(!act||m.path!==act.path)&&small(m)).sort((a,b)=>a.gb-b.gb);return c[0]||null}
 function duoOn(){return cfg.duo!==false&&!!fastModel()}
@@ -975,6 +977,28 @@ window.onTested=(id,js)=>{if(!tBusy||tBusy.id!==id)return;const t=tBusy;tBusy=nu
   try{t.cb(r)}finally{pumpTest()}};
 // browser warnings that are not bugs of the app
 const NOISE=/Blocked call to navigator\.vibrate|chromestatus\.com|AudioContext was not allowed|play\(\) failed because the user|The AudioContext|autoplay|DevTools|favicon/i;
+// mistakes the code model makes again and again, found by reading the code (no need to run it)
+function logicProblems(src){
+  const js=(src||'').replace(/^[\s\S]*?<script>(?![\s\S]*<script>)/,'');const out=[];
+  if(!/Gami\.game\s*\(/.test(js))return out;
+  const groups=new Set();let m;
+  const sp=/\.spawn\(\s*['"]([\w-]+)['"]/g;while((m=sp.exec(js)))groups.add(m[1]);
+  const gp=/\bgroup\s*:\s*['"]([\w-]+)['"]/g;while((m=gp.exec(js)))groups.add(m[1]);
+  if(/\.shoot\(/.test(js))groups.add('bullet');
+  if(/\.map\(\s*\[/.test(js)){const lg=/['"]?(\w)['"]?\s*:\s*\{[^}]*?group\s*:\s*['"](\w+)/g;while((m=lg.exec(js)))groups.add(m[2])}
+  const dyn=/\.spawn\(\s*[^'"\s]/.test(js);   // spawn(someVar,...) -> cannot know the group
+  const seen=new Set(),gl=[...groups].join(', ')||'none';
+  const rule=/\.(onHit|onTap)\(\s*['"]([\w-]+)['"](?:\s*,\s*['"]([\w-]+)['"])?/g;
+  while((m=rule.exec(js))){const key=m[0].replace(/\s/g,'');
+    if(seen.has(key)){out.push('g.'+m[1]+"('"+m[2]+(m[3]?"','"+m[3]:'')+"') is written more than once: keep ONE rule per pair.");continue}seen.add(key);
+    if(dyn)continue;
+    [m[2],m[3]].filter(Boolean).forEach(gname=>{if(!groups.has(gname))out.push('g.'+m[1]+"('"+m[2]+(m[3]?"','"+m[3]:'')+"',...) can never happen: nothing is spawned in group '"+gname+"'. Groups that exist: "+gl+". Use g.spawn('"+gname+"',{...}) or the right group name.")})}
+  // entity methods: only kill() and toward() exist
+  const ents=new Set();const ev=/(?:const|let|var)\s+(\w+)\s*=\s*g\.spawn\(/g;while((m=ev.exec(js)))ents.add(m[1]);
+  const cb=/\.on(?:Hit|Tap)\([^)]*?,\s*\(?\s*(\w+)\s*(?:,\s*(\w+))?\s*\)?\s*=>/g;while((m=cb.exec(js))){ents.add(m[1]);if(m[2])ents.add(m[2])}
+  ents.forEach(n=>{const call=new RegExp('\\b'+n+'\\.(\\w+)\\s*\\(','g');let c;const bad=new Set();while((c=call.exec(js)))if(!/^(kill|toward)$/.test(c[1]))bad.add(c[1]);
+    bad.forEach(f=>out.push(n+'.'+f+'() does not exist. An entity only has kill() and toward(); change it by setting properties, e.g. '+n+'.x=g.rand(30,g.W-30); '+n+'.y=g.rand(80,g.H-80) to move it to a new place.'))});
+  return [...new Set(out)].slice(0,6)}
 function testProblems(r,src){
   const errs=[...new Set((r.errors||[]).filter(e=>!NOISE.test(e)).map(e=>String(e).slice(0,220)))].slice(0,8);
   const syn=syntaxProblems(src||'');
@@ -988,6 +1012,7 @@ function testProblems(r,src){
     else if(gm.state==='over'&&gm.overAt>=0&&gm.overAt<0.8)probs.push('The game is over right after it starts (under a second): check the start positions, timers and the lose conditions.');
     else if(gm.state==='play'&&gm.ents===0&&!gm.custom)probs.push('The game is empty: only the background is shown. Create the player and the objects in init with g.spawn(...), g.control(...), g.every(...) and g.onHit(...).')}
   if(r.probe&&r.probe.blank&&!errs.length)probs.push('The screen stays empty: nothing is drawn after the game starts.');
+  logicProblems(src).forEach(p=>{if(!probs.some(q=>q.includes(p.slice(0,40))))probs.push(p)});
   return {errs,probs}}
 function runTest(html){
   task.stage='test';task.tests++;if(!task.steps.includes('test'))task.steps.push('test');pipeUpdate();

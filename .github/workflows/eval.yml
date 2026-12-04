@@ -12,7 +12,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        prompt: [star, pong, calc, shooter, catch, snake]
+        prompt: [star, pong, calc, shooter]
+        duo: [0, 1]
         model:
           - { id: coder15, file: qwen2.5-coder-1.5b-instruct-q4_k_m.gguf, repo: Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF, gb: "1.12" }
     steps:
@@ -40,22 +41,28 @@ jobs:
           LD_LIBRARY_PATH=$D nohup "$S" -m models/m.gguf -c 32768 -t 4 --jinja --port 8080 -np 1 > server.log 2>&1 &
           for i in $(seq 1 150); do curl -sf localhost:8080/health >/dev/null && echo up && break; sleep 2; done
           tail -5 server.log; nproc; lscpu | grep 'Model name'
+      - name: fast model (duo)
+        if: matrix.duo == 1
+        run: |
+          [ -s models/fast.gguf ] || curl -sSfL -o models/fast.gguf "https://huggingface.co/LiquidAI/LFM2.5-VL-450M-GGUF/resolve/main/LFM2.5-VL-450M-Q8_0.gguf"
+          D=lcpp/build/bin; LD_LIBRARY_PATH=$D nohup $D/llama-server -m models/fast.gguf -c 8192 -t 2 --jinja --port 8081 -np 1 > fast.log 2>&1 &
+          for i in $(seq 1 90); do curl -sf localhost:8081/health >/dev/null && echo fast up && break; sleep 2; done
       - name: eval
         env: { GH_TOKEN: "${{ github.token }}", TAG: "gami-eval-${{ github.run_number }}" }
         run: |
           gh release create "$TAG" --prerelease --title "$TAG" --notes "Gami real-model eval" --target "${{ github.sha }}" 2>/dev/null || true
           npm i --no-save playwright-core@1.49 >/dev/null 2>&1
-          MODEL_NAME=${{ matrix.model.id }}-${{ matrix.prompt }} MODEL_FILE=${{ matrix.model.file }} MODEL_GB=${{ matrix.model.gb }} ONLY=${{ matrix.prompt }} FMT=chatml VISION=0 node eval/run.mjs 2>&1 | tee eval-${{ matrix.model.id }}-${{ matrix.prompt }}.log
+          MODEL_NAME=${{ matrix.model.id }}-d${{ matrix.duo }}-${{ matrix.prompt }} FAST=${{ matrix.duo == 1 && 'http://localhost:8081' || '' }} MODEL_FILE=${{ matrix.model.file }} MODEL_GB=${{ matrix.model.gb }} ONLY=${{ matrix.prompt }} FMT=chatml VISION=0 node eval/run.mjs 2>&1 | tee eval-${{ matrix.model.id }}-d${{ matrix.duo }}-${{ matrix.prompt }}.log
       - name: publish
         if: always()
         env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           mkdir -p eval-out && cp server.log eval-out/server-${{ matrix.prompt }}.log || true
-          cd eval-out && zip -qr ../eval-${{ matrix.model.id }}-${{ matrix.prompt }}.zip . ; cd ..
+          cd eval-out && zip -qr ../eval-${{ matrix.model.id }}-d${{ matrix.duo }}-${{ matrix.prompt }}.zip . ; cd ..
           TAG=gami-eval-${{ github.run_number }}
           gh release create "$TAG" --prerelease --title "$TAG" --notes "Gami real-model eval" --target "${{ github.sha }}" 2>/dev/null || true
           sleep 5
-          gh release upload "$TAG" eval-${{ matrix.model.id }}-${{ matrix.prompt }}.zip eval-${{ matrix.model.id }}-${{ matrix.prompt }}.log --clobber
+          gh release upload "$TAG" eval-${{ matrix.model.id }}-d${{ matrix.duo }}-${{ matrix.prompt }}.zip eval-${{ matrix.model.id }}-d${{ matrix.duo }}-${{ matrix.prompt }}.log --clobber
   native:
     # the app's own native engine (native.cpp + vendored llama.cpp) on a real Qwen3.5 model:
     # checks that the saved/restored state gives the same answer and how much prompt it saves
