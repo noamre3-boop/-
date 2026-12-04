@@ -414,7 +414,7 @@ Several <fix> blocks are fine. Never remove line 1 or the <script> tags. To inse
 Optional tools: <read>file</read> reads a file, <search>query</search> searches the web, <open>url</open> opens a page — after one, stop and wait for the result.`;
 // building blocks picked for THIS request (like skills): exact working lines the model can reuse — never a whole game
 const RECIPES=[
- {k:/pong|paddle|ball|tennis|breakout|brick|פונג|מחבט|כדור|לבנים/i,t:`// pong / ball game
+ {k:/\b(pong|paddles?|ball|tennis|breakout|bricks?)\b|פונג|מחבט|כדור|לבנים/i,t:`// pong / ball game
 const ball=g.spawn('ball',{x:g.W/2,y:g.H/2,r:10,vx:300,vy:120,bounce:'y',color:'#fff'});
 const me=g.spawn('paddle',{x:30,y:g.H/2,w:16,h:100,color:'#22d3ee'}); g.control(me,'drag');
 const cpu=g.spawn('paddle',{x:g.W-30,y:g.H/2,w:16,h:100,color:'#f43f5e',track:ball,axis:'y',speed:240});
@@ -423,28 +423,28 @@ g.vars={me:0,cpu:0};
 g.update(g=>{ if(ball.x<-20){g.vars.cpu++;ball.moveTo(g.W/2,g.H/2);ball.vx=300} if(ball.x>g.W+20){g.vars.me++;g.add(1);ball.moveTo(g.W/2,g.H/2);ball.vx=-300}
   if(g.vars.me>=5)g.win('You win!'); if(g.vars.cpu>=5)g.over('Computer wins'); });
 g.draw(g=>g.text(g.vars.me+' : '+g.vars.cpu,g.W/2,40,32,'#fff'));`},
- {k:/shoot|shooter|space|enem|alien|wave|invader|יריות|חלל|אויב|גל/i,t:`// shooter: auto fire + waves that get harder
+ {k:/\b(shoot\w*|space ?ship|enem\w+|aliens?|waves?|invaders?)\b|יריות|חללית|אויב|גלים/i,t:`// shooter: auto fire + waves that get harder
 const ship=g.spawn('player',{x:g.W/2,y:g.H-80,emoji:'🚀',size:48}); g.control(ship,'drag');
 g.autoFire(ship,0.25,{speed:700});
 g.every(0.8,()=>{for(let i=0;i<Math.ceil(g.difficulty);i++)g.spawn('enemy',{x:Gami.rand(30,g.W-30),y:-30,vy:120*g.difficulty,emoji:'👾',size:40})});
 g.onHit('bullet','enemy',(b,e)=>{b.kill();e.kill();g.add(10);g.burst(e.x,e.y,'#f97316',16);g.sound('boom')});
 g.onHit('player','enemy',(p,e)=>{e.kill();g.hurt()});`},
- {k:/collect|star|coin|touch|gem|cookie|כוכב|מטבע|לאסוף|אוסף/i,t:`// collect: touch the item -> point, item jumps somewhere else
+ {k:/\b(collect\w*|stars?|coins?|gems?|cookies?)\b|כוכב|מטבע|לאסוף|אוסף/i,t:`// collect: touch the item -> point, item jumps somewhere else
 const p=g.spawn('player',{x:g.W/2,y:g.H/2,r:22,color:'#3b82f6'}); g.control(p,'move8',300);
 const star=g.spawn('star',{emoji:'⭐',size:36}); star.teleport();
 g.onHit('player','star',(p,s)=>{g.add(1);g.float('+1',s.x,s.y);g.sound('coin');s.teleport()});`},
- {k:/snake|נחש/i,t:`// snake on a grid
+ {k:/\bsnake\b|נחש/i,t:`// snake on a grid
 const G=g.grid(20,20); let body=[{c:10,r:10}],dir={c:1,r:0},food={c:5,r:5},step=0;
 g.update((g,dt)=>{ if(g.pressed('left')&&dir.c!==1)dir={c:-1,r:0}; if(g.pressed('right')&&dir.c!==-1)dir={c:1,r:0}; if(g.pressed('up')&&dir.r!==1)dir={c:0,r:-1}; if(g.pressed('down')&&dir.r!==-1)dir={c:0,r:1};
   step+=dt; if(step<0.12)return; step=0; const h={c:body[0].c+dir.c,r:body[0].r+dir.r};
   if(h.c<0||h.r<0||h.c>=20||h.r>=20||body.some(b=>b.c===h.c&&b.r===h.r))return g.over(); body.unshift(h);
   if(h.c===food.c&&h.r===food.r){g.add(1);g.sound('coin');food={c:Gami.randInt(0,19),r:Gami.randInt(0,19)}}else body.pop(); });
 g.draw(g=>{ const f=G.at(food.c,food.r); g.emoji('🍎',f.x,f.y,G.size); body.forEach(b=>{const q=G.at(b.c,b.r);g.rect(q.x-G.size/2+1,q.y-G.size/2+1,G.size-2,G.size-2,'#22c55e',4)}); });`},
- {k:/jump|platform|mario|runner|קפיצ|פלטפורמ|רץ/i,t:`// platformer
+ {k:/\b(jump\w*|platform\w*|mario|runner)\b|קפיצ|פלטפורמ/i,t:`// platformer
 const lv=g.map(['..........','.....C....','...###....','P.........','##########'],{'#':{group:'ground',color:'#64748b'},'P':{group:'player',emoji:'🐸'},'C':{group:'coin',emoji:'🪙'}});
 g.control(lv.player,'platformer',{speed:260,jump:640});
 g.onHit('player','coin',(p,c)=>{c.kill();g.add(1);g.sound('coin')});`},
- {k:/calculat|מחשבון/i,t:`<!-- calculator (no Gami.game: an app) -->
+ {k:/\bcalculat\w*|מחשבון/i,t:`<!-- calculator (no Gami.game: an app) -->
 <div class="card" style="max-width:360px;margin:20px auto"><input id="d" class="input" readonly style="font-size:2em;text-align:right">
 <div class="grid" style="grid-template-columns:repeat(4,1fr);margin-top:10px" id="k"></div></div>
 <script>
@@ -838,7 +838,7 @@ function startTask(text,imgs){
   addUser(text,imgs.map(i=>i.url));
   task={mode:r.mode,think:r.think,why:r.why,model:shortName(am),codeModel:r.id,start:pr.hist.length-1,imgIds:imgs.map(i=>i.id),refId:imgs.length?imgs[0].id:null,
     round:0,raw:'',el:null,exec:{},editErr:[],t0:Date.now(),gen:0,tps:0,drafted:0,acc:0,changed:false,
-    stage:isBuild?(fresh&&!useStarter&&cfg.plan!==false?'plan':'build'):'chat',fixes:0,compares:0,conts:0,tests:0,steps:[]};
+    stage:isBuild?(fresh&&!useStarter&&cfg.plan!==false&&!isAppReq(text)?'plan':'build'):'chat',fixes:0,compares:0,conts:0,tests:0,steps:[]};
   if(task.stage==='plan')pr.hist[pr.hist.length-1].text=text+'\n\n'+PLAN_MSG;
   else if(task.stage==='build'&&fresh&&!useStarter)pr.hist[pr.hist.length-1].text=text+recipesFor(text);
   task.start0=pr.hist.length-1;task.baseFiles=fresh?{}:Object.assign({},pr.files);
@@ -1052,6 +1052,7 @@ function logicProblems(src){
     bad.forEach(f=>out.push(n+'.'+f+'() does not exist. Entity functions: kill() toward() teleport() moveTo(x,y) jump() stop() bounceX() bounceY() hide() show().'))});
   return [...new Set(out)].slice(0,6)}
 // does the code even try to do what the user asked? (a copy of the example, or no game at all, "passes" a crash test)
+function isAppReq(t){return /\b(calculator|to-?do|notes?|form|list|tracker|timer|clock|converter|website|landing|page|dashboard)\b|מחשבון|משימות|פתקים|טופס|רשימה|שעון|טיימר|ממיר|אתר|דף/i.test(t||'')&&!/\b(game|play)\b|משחק/i.test(t||'')}
 function requestProblems(src){
   if(!task||task.mode!=='agent'||!src)return [];const pr=proj(),um=pr.hist[task.start0??task.start]||{},req=(um.mt||um.text||'').replace('\n\n'+PLAN_MSG,'');const out=[];
   const marks=['Fruit Catcher','Coin Jumper','Move the basket','🧺',"bad?'bomb':'fruit'","['🍎','🍌','🍇']",'g.t*4',"emoji:bad?'💣'",'🪙'].filter(k=>src.includes(k)).length;
@@ -1059,6 +1060,9 @@ function requestProblems(src){
     out.push('This is a copy of the example game, not what the user asked for. Build exactly this request instead: '+req.slice(0,300));
   if(/\b(game|play|shooter|pong|snake|score)\b|משחק/i.test(req)&&!/Gami\.game\s*\(|<canvas|requestAnimationFrame|getContext\(/.test(src))
     out.push('The user asked for a GAME but this page has no game code (no Gami.game(...), no canvas, no game loop). Write the game with Gami.game({...}) in a <script>.');
+  const isApp=isAppReq(req);
+  if(isApp&&/Gami\.game\s*\(/.test(src))out.push('This is an APP, not a game: do not use Gami.game. Build it from HTML elements (div, input, button) with the UI kit classes (card, btn, input, grid, row) and plain JavaScript event handlers.');
+  if(isApp&&!/<(button|input|textarea|select)\b/i.test(src))out.push('An app needs real controls: add <button>/<input> elements the user can press and type in.');
   if(/<div class="([\w-]+)">\s*(?:<div class="\1">\s*){5,}/.test(src))out.push('The page repeats the same empty <div> again and again — that is not an app. Remove it and write real code.');
   return out}
 function testProblems(r,src){
