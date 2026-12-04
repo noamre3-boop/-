@@ -164,7 +164,7 @@ Java_com_noam_gemma_Llama_loadVision(JNIEnv *env, jclass, jstring jpath, jint ma
     mp.image_max_tokens = maxImgTokens > 0 ? maxImgTokens : 140;   // fewer image tokens = much faster encode
     g_mtmd = mtmd_init_from_file(p, g_model, mp);
     env->ReleaseStringUTFChars(jpath, p);
-    if (!g_mtmd || !mtmd_support_vision(g_mtmd)) { free_vision(); return env->NewStringUTF("טעינת רכיב הראייה נכשלה"); }
+    if (!g_mtmd || !mtmd_support_vision(g_mtmd)) { free_vision(); return env->NewStringUTF("קובץ הראייה לא מתאים למודל הזה. ראייה עובדת רק עם מודל VL (למשל LFM2.5 VL 450M) יחד עם קובץ ה-mmproj שלו."); }
     return env->NewStringUTF("");
 }
 

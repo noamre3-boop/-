@@ -252,8 +252,8 @@ button{font:inherit;color:inherit;cursor:pointer}
   <div id="xlist" class="meta" style="text-align:right;margin-top:6px"></div>
   <div style="margin-top:16px;font-weight:600">קטלוג מומלץ (גיבוי להורדה)</div>
   <div id="catlist"></div>
-  <label style="margin-top:14px"><input type="checkbox" id="mtpon"> האצת MTP למודלי Gemma</label>
-  <label>מספר ניחושים בכל צעד: <span id="mtpv"></span></label><input type="range" id="mtpn" min="1" max="6" step="1">
+  <div id="mtpbox" class="hidden"><label style="margin-top:14px"><input type="checkbox" id="mtpon"> האצת MTP למודלי Gemma</label>
+  <label>מספר ניחושים בכל צעד: <span id="mtpv"></span></label><input type="range" id="mtpn" min="1" max="6" step="1"></div>
   <div id="mnote" class="meta"></div>
 </div></div>
 
@@ -263,8 +263,8 @@ button{font:inherit;color:inherit;cursor:pointer}
   <label>סבבי בדיקה ותיקון אוטומטיים: <b id="lpv"></b></label><input type="range" id="loops" min="0" max="8" step="1">
   <label>סבבי השוואה לתמונה (כשמעתיקים מתמונה): <b id="vlv"></b></label><input type="range" id="vloops" min="0" max="5" step="1">
   <label><input type="checkbox" id="planon"> 📋 תכנון לפני בנייה</label>
-  <label><input type="checkbox" id="mton"> 🌍 עברית עם תרגום על המכשיר (למודל Flash LFM שיודע רק אנגלית)</label>
-  <label><input type="checkbox" id="duoon"> ⚡ מודל מהיר במקביל (Qwen3.5 0.8B: תכנון, טיוטה ותיקונים)</label>
+  <label><input type="checkbox" id="mton"> 🌍 עברית עם תרגום על המכשיר (מומלץ: LFM חזק באנגלית)</label>
+  <label><input type="checkbox" id="duoon"> ⚡ מודל LFM קטן במקביל (תכנון, טיוטה ותיקונים — כשמותקנים שני מודלי LFM)</label>
 
   <label><input type="checkbox" id="web"> 🌐 גישה לאינטרנט</label>
   <button class="wide" id="libbtn">🧩 מנועים ומודלים (מתקדם)</button>
@@ -286,8 +286,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 
 <div id="setup" class="hidden">
   <span class="logo" style="width:40px;height:40px;font-size:20px;border-radius:11px">G</span>
-  <h2>Gemma Code</h2>
-  <p>מערכת מרובת מודלים: כמה מודלים קטנים ומהירים שעובדים ביחד — האפליקציה בוחרת לבד את המהיר ביותר לכל הודעה. הכול רץ על הטלפון.</p>
+  <h2>Gami</h2>
+  <p>רץ רק על מודלי LFM של Liquid AI — מהירים מאוד, הכול על הטלפון. עברית דרך תרגום על המכשיר.</p>
   <p id="ram"></p>
   <button class="wide pri" id="dlpack">📚 פתח את ספריית המודלים</button>
   <div class="meta" style="text-align:right">בחר מהקטלוג והורד בדפדפן או באפליקציה. כל קובץ GGUF שתוריד לתיקיית Download יימצא אוטומטית.</div>
@@ -296,7 +296,7 @@ button{font:inherit;color:inherit;cursor:pointer}
   <details style="margin-top:12px"><summary style="color:var(--mu)">בחירה ידנית של מודל</summary>
   <div id="opts"></div>
   <button class="wide" id="dl">הורד את המודל שנבחר</button></details>
-  <button class="wide" id="pick">יש לי קובץ GGUF בטלפון</button>
+  <button class="wide" id="pick">📎 יש לי קובץ GGUF בטלפון (מודל LFM או קובץ ראייה)</button>
   <button class="wide" id="brw">הורד דרך הדפדפן (גיבוי)</button>
   <button class="wide red hidden" id="cnl">בטל הורדה</button>
   <div class="bar"><div id="pb"></div></div>
@@ -324,6 +324,7 @@ try{cfg=Object.assign(cfg,JSON.parse(localStorage.getItem('gc_cfg')||'{}'))}catc
 if((cfg.v|0)<6){cfg.ctx=Math.max(cfg.ctx|0,12288);cfg.max=Math.max(cfg.max|0,4096);cfg.loops=cfg.loops??3;cfg.vloops=cfg.vloops??2;cfg.plan=cfg.plan??true;cfg.v=6}
 if((cfg.v|0)<7){cfg.temp=0.6;cfg.starters=false;cfg.single=true;cfg.v=7}
 if((cfg.v|0)<8){cfg.main='lfm';cfg.duo=false;cfg.mt=true;cfg.v=8}
+if((cfg.v|0)<9){cfg.lfmOnly=true;cfg.v=9}
 try{P=JSON.parse(localStorage.getItem('gc_projects')||'{}');cur=localStorage.getItem('gc_cur')}catch(e){}
 // after a reinstall: restore projects from the public backup folder
 try{if(!Object.keys(P).length){const b=A.restore();if(b){const o=JSON.parse(b);P=o.P||{};cur=o.cur}}}catch(e){}
@@ -628,6 +629,14 @@ const HFR='https://huggingface.co/';
 const CATALOG=[
  {name:'⚡ LFM2.5 230M',desc:'הכי מהיר שיש (מאות טוקנים בשנייה בטלפון חזק). חלש, בעיקר אנגלית.',roles:['fast'],unc:false,
   files:[{file:'LFM2.5-230M-Q4_0.gguf',url:HFR+'unsloth/LFM2.5-230M-GGUF/resolve/main/LFM2.5-230M-Q4_0.gguf',gb:0.15}]},
+ {name:'👁 LFM2.5 VL 450M',desc:'LFM קטן ומהיר שגם רואה תמונות (מודל + קובץ ראייה).',roles:['chat','fast','vision'],unc:false,
+  files:[{file:'LFM2.5-VL-450M-Q4_0.gguf',url:HFR+'LiquidAI/LFM2.5-VL-450M-GGUF/resolve/main/LFM2.5-VL-450M-Q4_0.gguf',gb:0.22},
+         {file:'mmproj-LFM2.5-VL-450m-Q8_0.gguf',url:HFR+'LiquidAI/LFM2.5-VL-450M-GGUF/resolve/main/mmproj-LFM2.5-VL-450m-Q8_0.gguf',gb:0.1}]},
+ {name:'🧠 LFM2.5 1.2B',desc:'LFM חכם יותר ועדיין מהיר מאוד: שיחה וקוד פשוט.',roles:['chat','code','fast'],unc:false,
+  files:[{file:'LFM2.5-1.2B-Instruct-Q4_0.gguf',url:HFR+'LiquidAI/LFM2.5-1.2B-Instruct-GGUF/resolve/main/LFM2.5-1.2B-Instruct-Q4_0.gguf',gb:0.7}]},
+ {name:'👁 LFM2.5 VL 1.6B',desc:'LFM שרואה תמונות טוב יותר (מודל + קובץ ראייה).',roles:['chat','vision'],unc:false,
+  files:[{file:'LFM2.5-VL-1.6B-Q4_0.gguf',url:HFR+'LiquidAI/LFM2.5-VL-1.6B-GGUF/resolve/main/LFM2.5-VL-1.6B-Q4_0.gguf',gb:0.7},
+         {file:'mmproj-LFM2.5-VL-1.6b-Q8_0.gguf',url:HFR+'LiquidAI/LFM2.5-VL-1.6B-GGUF/resolve/main/mmproj-LFM2.5-VL-1.6b-Q8_0.gguf',gb:0.58}]},
  {name:'🚀 Qwen3.5 0.8B ללא צנזורה',desc:'מהיר, מבין עברית, רואה תמונות.',roles:['chat','fast','vision'],unc:true,
   files:[{file:'Huihui-Qwen3.5-0.8B-abliterated.Q4_K_S.gguf',url:HFR+'mradermacher/Huihui-Qwen3.5-0.8B-abliterated-GGUF/resolve/main/Huihui-Qwen3.5-0.8B-abliterated.Q4_K_S.gguf',gb:0.5},
          {file:'Huihui-Qwen3.5-0.8B-abliterated.mmproj-Q8_0.gguf',url:HFR+'mradermacher/Huihui-Qwen3.5-0.8B-abliterated-GGUF/resolve/main/Huihui-Qwen3.5-0.8B-abliterated.mmproj-Q8_0.gguf',gb:0.12}]},
@@ -650,7 +659,11 @@ const CATALOG=[
 ];
 const ROLES=[['chat','💬 שיחה'],['fast','⚡ מהיר'],['code','🧠 קוד'],['vision','👁 ראייה'],['think','🔍 חשיבה']];
 let LIB={models:[],extras:[]};
-function loadLib(rescan){try{LIB=JSON.parse(A.library(!!rescan))}catch(e){LIB={models:[],extras:[]}}return LIB}
+function isLfm(f){return /lfm/i.test(f||'')}
+const OTHER_RE=/qwen|gemma|huihui|llama|mistral|phi|smol/i;
+function loadLib(rescan){try{LIB=JSON.parse(A.library(!!rescan))}catch(e){LIB={models:[],extras:[]}}
+  if(cfg.lfmOnly!==false){LIB.models=LIB.models.filter(m=>isLfm(m.file));LIB.extras=(LIB.extras||[]).filter(m=>isLfm(m.file)||m.kind==='mmproj'&&!OTHER_RE.test(m.file))}
+  return LIB}
 function catOf(file){const f=(file||'').toLowerCase();return CATALOG.find(c=>c.files[0].file.toLowerCase()===f)}
 function defaultRoles(m){const c=catOf(m.file);if(c)return c.roles.filter(r=>r!=='vision'||m.vision);
   const r=m.gb<0.3?['fast']:m.gb<0.9?['chat','fast']:m.gb<2.2?['chat','code']:['code','think','chat'];if(m.vision)r.push('vision');return r}
@@ -675,6 +688,13 @@ function route(text,nimg){
   const deep=/(למה|מדוע|הסבר|תסביר|תכנן|פתור|הוכח|חשב|נתח|השווה|why|explain|prove|solve|analy[sz]e|plan|compare)/i.test(text)||text.length>280;
   const type=nimg?'vision':agent?'code':deep?'think':'chat';
   const all=LIB.models;const act=all.find(m=>m.active);
+  if(cfg.lfmOnly!==false&&all.length){
+    // images -> an LFM that can see; builds -> the strongest text LFM; chat -> the model the user chose (else the fastest)
+    const vl=m=>/[-_.]vl[-_.]/i.test(m.file),power=m=>m.gb*(isMoe(m)?2:1)-(vl(m)?0.5:0);
+    const vis=all.filter(m=>m.vision).sort((a,b)=>(b===act)-(a===act)||a.gb-b.gb);
+    if(nimg)return {id:(vis[0]||act||all[0]).path,mode,type,think:false,why:'LFM',noVision:!vis.length};
+    const pick=agent?all.slice().sort((a,b)=>power(b)-power(a))[0]:(act||all.slice().sort((a,b)=>vl(a)-vl(b)||a.gb-b.gb)[0]);
+    return {id:pick.path,mode,type,think:false,why:'LFM'}}
   const lfm=all.find(m=>/lfm2\.?5-230m/i.test(m.file));
   const q4=all.find(m=>/qwen3\.?5[^\/]*\b4b/i.test(m.file));
   // Flash LFM talks (fast); games and apps are built by Qwen 4B when it is installed (the 230M model cannot build them)
@@ -736,10 +756,12 @@ function freezeFrames(on){document.querySelectorAll('#chat iframe').forEach(f=>{
 function startTask(text,imgs){
   const pr=proj();freezeFrames(true);
   const r=route(text,imgs.length);
+  if(r.noVision&&imgs.length){addUser(text,imgs.map(i=>i.url));addToolNote('👁 כדי לראות תמונות צריך LFM עם ראייה: הורד את "LFM2.5 VL 450M" בספרייה (⚙ ← מנועים ומודלים), או הוסף קובץ ראייה (mmproj) מתאים עם 📎.');return}
   if(r.id)A.useModel(r.id);
   loadLib(false);const am=LIB.models.find(m=>m.path===r.id)||LIB.models.find(m=>m.active);
   curModel=am?am.file.toLowerCase():'';curFmt=A.promptFormat();
   const isBuild=r.mode==='agent';
+  if(isBuild&&cfg.lfmOnly!==false&&am&&am.gb<0.5&&!window._buildTip){window._buildTip=1;setTimeout(()=>toast('💡 לבנייה טובה בהרבה: הורד LFM2.5 8B-A1B (חזק) או 1.2B (קל) בספרייה'),400)}
   const fresh=isBuild&&(!Object.keys(pr.files).length||/(תבנה|בנה|לבנות|תכין|תצור|צור |תעתיק|העתק|תשחזר|build|create|make a|copy|clone|recreate)/i.test(text));
   const starter=fresh&&cfg.starters===true?pickStarter(text):'';
   const useStarter=starter&&(!imgs.length||starter==='lobby');
@@ -878,7 +900,8 @@ function nextStep(raw){
 }
 // ================= duo: a small fast model works at the same time as the main one =================
 function fastModel(){loadLib(false);const act=LIB.models.find(m=>m.active);
-  const c=LIB.models.filter(m=>m.kind==='llm'&&(!act||m.path!==act.path)&&/qwen3\.?5[^\/]*\b(0\.8|1\.7|2)b/i.test(m.file)).sort((a,b)=>a.gb-b.gb);return c[0]||null}
+  const small=cfg.lfmOnly!==false?m=>isLfm(m.file)&&!/[-_.]vl[-_.]/i.test(m.file)&&(!act||m.gb<act.gb*0.6):m=>/qwen3\.?5[^\/]*\b(0\.8|1\.7|2)b/i.test(m.file);
+  const c=LIB.models.filter(m=>m.kind==='llm'&&(!act||m.path!==act.path)&&small(m)).sort((a,b)=>a.gb-b.gb);return c[0]||null}
 function duoOn(){return cfg.duo!==false&&!!fastModel()}
 const FL={};
 window.onFastToken=(tag,t)=>{const l=FL[tag];if(l&&l.tok)l.tok(t)};
@@ -1027,7 +1050,7 @@ function finishTask(note){
 window.onError=e=>{showOv(false);if(benching){benching=false;$('br').textContent=e;$('bench').disabled=false;return}
   if(task){const el=task.el||addAssistant();const d=document.createElement('div');d.className='err';d.textContent='שגיאה: '+e;el.appendChild(d);finishTask()}
   else if(!$('setup').classList.contains('hidden')){dlMode(false);$('pt').textContent=e}else toast(e)};
-window.onNeedVision=()=>{if(task){const d=document.createElement('div');d.className='err';d.textContent='רכיב הראייה עוד יורד ברקע — נסה שוב כשיסתיים.';task.el.appendChild(d);finishTask()}extras()};
+window.onNeedVision=()=>{if(task){const d=document.createElement('div');d.className='err';d.textContent=cfg.lfmOnly!==false?'אין קובץ ראייה למודל הזה. הורד "LFM2.5 VL 450M" בספרייה (⚙ ← מנועים ומודלים), או הוסף קובץ mmproj מתאים עם 📎.':'רכיב הראייה עוד יורד ברקע — נסה שוב כשיסתיים.';task.el.appendChild(d);finishTask()}extras()};
 
 function joinCont(a,b){
   if(/^\s*<(!doctype|html)/i.test(b))return b;           // model restarted the whole file
@@ -1284,7 +1307,8 @@ let picked=null,benching=false;
 function showOv(on){$('ov').classList.toggle('hidden',!on)}
 function showSetup(on){$('setup').classList.toggle('hidden',!on)}
 function dlMode(on){$('dl').disabled=$('pick').disabled=$('brw').disabled=$('dlpack').disabled=on;$('cnl').classList.toggle('hidden',!on);$('stor2').classList.toggle('hidden',A.storageOk())}
-function renderOpts(x){$('opts').innerHTML='';x.models.filter(m=>m.url).forEach((m,i)=>{const l=document.createElement('label');l.className='opt';
+function lfmOpt(m){return cfg.lfmOnly===false||/lfm/i.test(m.id+' '+m.name)}
+function renderOpts(x){$('opts').innerHTML='';x.models.filter(m=>m.url&&lfmOpt(m)).forEach((m,i)=>{const l=document.createElement('label');l.className='opt';
   l.innerHTML='<input type="radio" name="mdl"> <b></b><small></small>';l.querySelector('b').textContent=m.name;
   l.querySelector('small').textContent=m.gb+'GB'+(m.have?' · מותקן':m.partial>0?' · ירדו '+gb(m.partial):'');
   const r=l.querySelector('input');r.checked=picked?picked===m.id:i===0;if(r.checked)picked=m.id;r.onchange=()=>{picked=m.id};$('opts').appendChild(l)})}
@@ -1295,7 +1319,7 @@ $('dl').onclick=()=>{const x=st();const m=x.models.find(m=>m.id===picked);if(!m)
 $('dlpack').onclick=()=>{openModels()};
 $('scan2').onclick=()=>{loadLib(true);if(LIB.models.length){showSetup(false);ovWanted=true;showOv(true);A.useModel((LIB.models.find(m=>m.active)||LIB.models[0]).path);A.preload(cfg.ctx|0)}else $('pt').textContent='לא נמצאו קבצי GGUF. ודא שאישרת גישה לקבצים ושההורדה הסתיימה.'};
 $('stor2').onclick=()=>A.requestStorage();
-$('pick').onclick=()=>{dlMode(true);$('pt').textContent='בחר קובץ .gguf';A.pickFile()};
+$('pick').onclick=()=>{try{A.importFile();$('pt').textContent='בחר קובץ .gguf'}catch(e){dlMode(true);$('pt').textContent='בחר קובץ .gguf';A.pickFile()}};
 $('cnl').onclick=()=>A.cancelDownload();
 $('brw').onclick=()=>{const m=st().models.find(m=>m.id===picked);if(!m)return;$('pt').textContent='הקובץ יירד לתיקיית ההורדות. בסיום חזור ולחץ "יש לי קובץ GGUF בטלפון".';A.openInBrowser(m.url)};
 window.onProgress=(d,t,note)=>{$('dlp').style.width=(t>0?d/t*100:0)+'%';if($('setup').classList.contains('hidden'))toast('מוריד '+(t>0?Math.round(d/t*100)+'%':gb(d)));
@@ -1304,7 +1328,7 @@ window.onDownloaded=()=>{dlMode(false);$('dlp').style.width='0';$('pt').textCont
   if(!$('setup').classList.contains('hidden')){showSetup(false);ovWanted=true;showOv(true);A.preload(cfg.ctx|0);return}
   toast('הורדה הושלמה ✓');updEng();if(!busy){ovWanted=false;A.preload(cfg.ctx|0)}};
 function openSet(){const x=st();$('spd2').value=cfg.speed??40;$('spv2').textContent=spdLabel();$('loops').value=cfg.loops??3;$('lpv').textContent=cfg.loops??3;
-  $('vloops').value=cfg.vloops??2;$('vlv').textContent=cfg.vloops??2;$('planon').checked=cfg.plan!==false;$('duoon').checked=cfg.duo!==false;$('mton').checked=cfg.mt!==false;$('msel').innerHTML='';x.models.filter(m=>m.have).forEach(m=>{const o=new Option(m.name,m.id);o.selected=m.id===x.active;$('msel').add(o)});
+  $('vloops').value=cfg.vloops??2;$('vlv').textContent=cfg.vloops??2;$('planon').checked=cfg.plan!==false;$('duoon').checked=cfg.duo!==false;$('mton').checked=cfg.mt!==false;$('msel').innerHTML='';x.models.filter(m=>m.have&&lfmOpt(m)).forEach(m=>{const o=new Option(m.name,m.id);o.selected=m.id===x.active;$('msel').add(o)});
   $('th').max=x.cores;$('th').value=x.threads;$('thv').textContent=x.threads+' (אוטומטי '+x.autoThreads+')';$('web').checked=!!cfg.web;$('imgq').value=String(A.imageTokens());
   [['ctx','cv','ctx'],['mx','mv','max'],['dr','dv','draft'],['temp','tv','temp']].forEach(([i,l,k])=>{$(i).value=cfg[k];$(l).textContent=cfg[k]});$('set').classList.remove('hidden')}
 $('gear').onclick=openSet;
@@ -1335,19 +1359,28 @@ function updEng(){const e=engInfo(),x=st();loadLib(false);const am=LIB.models.fi
   $('engt').textContent=(cfg.auto?'🤖 ':'')+(am?shortName(am):'אין מודל')+(e.mtp?' ⚡MTP':'')+(e.turbo?' · '+(e.backend||'GPU'):'')}
 function roleBtns(m){const rs=rolesOf(m);return ROLES.filter(([k])=>k!=='vision'||m.vision).map(([k,l])=>'<button class="role'+(rs.includes(k)?' on':'')+'" data-role="'+k+'">'+l+'</button>').join('')}
 function openModels(){renderLib(false);$('msheet').classList.remove('hidden')}
+window.onImported=(name,err)=>{if(err){toast('הייבוא נכשל: '+err);$('pt').textContent='הייבוא נכשל: '+err;return}
+  toast('נוסף: '+name);loadLib(true);
+  if(!isLfm(name)&&!/mmproj|clip|vision/i.test(name)&&cfg.lfmOnly!==false)toast('שים לב: Gami מציג רק מודלי LFM — הקובץ נשמר אבל מוסתר');
+  if(!$('setup').classList.contains('hidden')&&LIB.models.length){showSetup(false);ovWanted=true;showOv(true);A.useModel((LIB.models.find(m=>m.active)||LIB.models[0]).path);A.preload(cfg.ctx|0)}
+  if(!$('msheet').classList.contains('hidden'))renderLib(false)};
+window.onImportProgress=(name,mb)=>{toast('מעתיק '+name+'… '+Math.round(mb)+'MB');$('pt').textContent='מעתיק '+name+'… '+Math.round(mb)+'MB'};
 function renderLib(rescan){
-  loadLib(rescan);const e=engInfo();
+  loadLib(rescan);
+  // delete buttons need the full list, not the LFM-only view
+  const full=(()=>{try{return JSON.parse(A.library(false))}catch(e){return {models:[],extras:[]}}})();LIB.allFiles=full.models.concat(full.extras||[]);const e=engInfo();
   $('stor').classList.toggle('hidden',!!LIB.storage);
   $('spd').value=cfg.speed??40;$('spv').textContent=spdLabel();$('quick').checked=!!cfg.quick;$('thinkon').checked=!!cfg.think;$('autoon').checked=!!cfg.auto;
   const l=$('mlist');l.innerHTML='';
+  {const ib=document.createElement('button');ib.className='wide';ib.textContent='📎 הוסף קובץ מהטלפון (מודל LFM או קובץ ראייה mmproj)';ib.onclick=()=>{try{A.importFile()}catch(e){toast('לא נתמך בגרסה הזאת')}};l.appendChild(ib)}
   const isL=m=>/lfm2\.?5-230m/i.test(m.file),isQ=m=>/qwen3\.?5[^\/]*\b4b/i.test(m.file);
-  const delBtn=(keep,label,warn)=>{const others=LIB.models.concat(LIB.extras).filter(m=>!keep(m));if(!others.length)return;
+  const delBtn=(keep,label,warn)=>{const others=(LIB.allFiles||LIB.models.concat(LIB.extras)).filter(m=>!keep(m));if(!others.length)return;
     const b=document.createElement('button');b.className='wide red';b.textContent=label+' ('+others.length+' קבצים)';
     b.onclick=()=>{if(busy)return;if(confirm(warn+'\n\nיימחקו:\n'+others.map(m=>m.file).join('\n')+'\n\nאי אפשר לבטל — כדי להחזיר צריך להוריד שוב.')){others.forEach(m=>{try{A.deleteFile(m.path)}catch(e){}});cfg.main='lfm';save();renderLib(true)}};l.appendChild(b)};
-  if(LIB.models.some(isL)){
-    if(LIB.models.some(isQ))delBtn(m=>isL(m)||isQ(m)||/qwen3\.?5[^\/]*4b.*mmproj|mmproj.*4b/i.test(m.file),'🗑 להשאיר רק Flash LFM + Qwen 4B (מומלץ)','להשאיר את Flash LFM לשיחה מהירה ואת Qwen 4B לבניית משחקים, ולמחוק את כל השאר?');
-    delBtn(isL,'🗑 להשאיר רק את Flash LFM','שים לב: Flash LFM (230M) לא מצליח לבנות משחקים — בבדיקות הוא יצר משחקים ריקים. בלי Qwen 4B הבנייה כמעט לא תעבוד. למחוק בכל זאת את כל השאר?')}
-  if(!LIB.models.length)l.innerHTML='<div class="meta" style="text-align:right">לא נמצאו מודלים. הורד מהקטלוג למטה, או הורד בדפדפן לתיקיית Download ולחץ 🔄 סרוק.</div>';
+  if(LIB.models.length){
+    if(cfg.lfmOnly===false&&LIB.models.some(isQ))delBtn(m=>isL(m)||isQ(m)||/qwen3\.?5[^\/]*4b.*mmproj|mmproj.*4b/i.test(m.file),'🗑 להשאיר רק Flash LFM + Qwen 4B (מומלץ)','להשאיר את Flash LFM לשיחה מהירה ואת Qwen 4B לבניית משחקים, ולמחוק את כל השאר?');
+    delBtn(m=>isLfm(m.file)||m.kind==='mmproj'&&!OTHER_RE.test(m.file),'🗑 למחוק את כל המודלים שאינם LFM','למחוק מהטלפון את כל המודלים שאינם LFM?')}
+  if(!LIB.models.length)l.insertAdjacentHTML('beforeend','<div class="meta" style="text-align:right">לא נמצאו מודלי LFM. הורד מהקטלוג למטה, או הוסף קובץ עם 📎.</div>');
   const mms=LIB.extras.filter(x=>x.kind==='mmproj');
   LIB.models.forEach(m=>{const d=document.createElement('div');d.className='mcard'+(m.active?' on':'');
     const tps=m.cfg&&m.cfg.tps>0?m.cfg.tps.toFixed(1)+' tok/s':'~'+estTps(m).toFixed(0)+' tok/s (הערכה)';
@@ -1366,7 +1399,7 @@ function renderLib(rescan){
     l.appendChild(d)});
   $('xlist').textContent=LIB.extras.length?'רכיבים נלווים: '+LIB.extras.map(x=>(x.kind==='mmproj'?'👁 ':'⚡ ')+x.file).join(' · '):'';
   const cl=$('catlist');cl.innerHTML='';
-  CATALOG.forEach(c=>{const sameF=(a,b)=>a.toLowerCase()===b.toLowerCase();const have=c.files.every(f=>LIB.models.concat(LIB.extras).some(m=>sameF(m.file,f.file)));const gbt=c.files.reduce((a,f)=>a+f.gb,0);
+  CATALOG.filter(c=>cfg.lfmOnly===false||isLfm(c.files[0].file)).forEach(c=>{const sameF=(a,b)=>a.toLowerCase()===b.toLowerCase();const have=c.files.every(f=>LIB.models.concat(LIB.extras).some(m=>sameF(m.file,f.file)));const gbt=c.files.reduce((a,f)=>a+f.gb,0);
     const d=document.createElement('div');d.className='mcard';
     d.innerHTML='<div class="t"><b></b>'+(c.unc?'<span class="tag v">ללא צנזורה</span>':'<span class="tag">רשמי</span>')+(have?'<span class="tag g">✓ קיים</span>':'')+'</div><small></small><div class="comp"></div>';
     d.querySelector('b').textContent=c.name;d.querySelector('small').textContent=c.desc+' · '+gbt.toFixed(2)+'GB';
@@ -1374,7 +1407,7 @@ function renderLib(rescan){
     if(!have){const b=document.createElement('button');b.className='sm pri';b.textContent='⬇ הורד באפליקציה';b.onclick=()=>{A.downloadFiles(JSON.stringify(c.files.filter(f=>!LIB.models.concat(LIB.extras).some(m=>sameF(m.file,f.file)))));toast('מוריד ברקע…')};comp.appendChild(b)}
     c.files.forEach(f=>{const b=document.createElement('button');b.className='sm';b.textContent='🌐 '+(f.file.includes('mmproj')?'ראייה':f.file.startsWith('mtp')?'MTP':'מודל')+' בדפדפן';b.onclick=()=>A.openInBrowser(f.url);comp.appendChild(b)});
     cl.appendChild(d)});
-  $('mtpon').checked=!!e.mtpOn;$('mtpn').value=e.mtpN||3;$('mtpv').textContent=e.mtpN||3;$('mnote').textContent=e.note||'';
+  $('mtpbox').classList.toggle('hidden',cfg.lfmOnly!==false);$('mtpon').checked=!!e.mtpOn;$('mtpn').value=e.mtpN||3;$('mtpv').textContent=e.mtpN||3;$('mnote').textContent=e.note||'';
 }
 function spdLabel(){const v=cfg.speed??40;return v>=90?'מקסימום מהירות':v<=10?'מקסימום איכות':'יעד ~'+(3+v)+' טוקנים/שנייה'}
 $('spd').oninput=e=>{cfg.speed=+e.target.value;$('spv').textContent=spdLabel();save()};
@@ -1388,7 +1421,7 @@ function autoMeasure(){if(busy||benching)return;loadLib(false);const m=LIB.model
 $('eng').onclick=openModels;
 $('autoon').onchange=e=>{cfg.auto=e.target.checked;save();updEng()};
 $('mclose').onclick=()=>$('msheet').classList.add('hidden');
-const PACK=['flash_lfm','qwen08','qwen2b'];
+const PACK=['flash_lfm'];
 function dlPack(){A.downloadPack(JSON.stringify(PACK));toast('מוריד את חבילת המהירות ברקע…');$('msheet').classList.add('hidden')}
 $('stor').onclick=()=>A.requestStorage();
 window.onStorage=()=>{loadLib(true);if(!$('setup').classList.contains('hidden')&&LIB.models.length){showSetup(false);ovWanted=true;showOv(true);A.preload(cfg.ctx|0)}toast('📁 המודלים נשמרים עכשיו בתיקיית Download/GemmaCode ✓');updEng();try{A.backup(JSON.stringify({P,cur}))}catch(e){}};$('mclose').onclick=()=>$('msheet').classList.add('hidden');
@@ -1404,6 +1437,9 @@ openProject();
   if(A.downloading()&&!x.hasModel){showSetup(true);dlMode(true);$('pt').textContent='ממשיך הורדה...';return}
   updEng();
   loadLib(true);
+  // LFM only: never start on another model; with no LFM installed show the (LFM-only) setup
+  if(cfg.lfmOnly!==false&&!A.downloading()){if(!LIB.models.length){showSetup(true);return}
+    if(!LIB.models.some(m=>m.active)){const r=route('',0);if(r.id&&A.useModel(r.id))x.loaded=false}}
   setTimeout(()=>{try{if(needsMT()&&A.prepareTranslate)A.prepareTranslate()}catch(e){}},3000);   // fetch the Hebrew<->English packs once
   if(x.hasModel&&LIB.models.length<2&&!localStorage.getItem('gc_lib_offered')){localStorage.setItem('gc_lib_offered','1');setTimeout(openModels,1200)}
   if(!x.storage&&!localStorage.getItem('gc_stor_offered')){localStorage.setItem('gc_stor_offered','1');setTimeout(()=>{if(confirm('לשמור את המודלים בתיקיית ההורדות כדי שלא תצטרך להוריד שוב אחרי מחיקה והתקנה מחדש?'))A.requestStorage()},2600)}

@@ -130,7 +130,8 @@ await page.exposeFunction('__test', async (id, html, waitMs) => {
 
 await page.addInitScript(([model, fmt, vision, fast]) => {
   window.__imgs = new Set();
-  const LIB = { models: [{ path: '/m/LFM2.5-230M-Q4_0.gguf', file: 'LFM2.5-230M-Q4_0.gguf', gb: 0.15, arch: fmt === 'gemma' ? 'gemma4' : 'qwen35', kind: 'llm', name: model, vision, visionFile: vision ? '/m/mm' : '', mtp: '', active: true, cfg: { tps: 20, roles: ['chat', 'code', 'think', 'vision', 'fast'] } }].concat(fast ? [{ path: '/m/Huihui-Qwen3.5-0.8B-abliterated.Q4_K_S.gguf', file: 'Huihui-Qwen3.5-0.8B-abliterated.Q4_K_S.gguf', gb: 0.5, arch: 'qwen35', kind: 'llm', name: 'fast', vision: false, visionFile: '', mtp: '', active: false, cfg: { tps: 50 } }] : []), extras: [], storage: true };
+  const MF = process.env.MODEL_FILE || 'LFM2.5-230M-Q4_0.gguf', MGB = +(process.env.MODEL_GB || 0.15);
+  const LIB = { models: [{ path: '/m/' + MF, file: MF, gb: MGB, arch: fmt === 'gemma' ? 'gemma4' : 'qwen35', kind: 'llm', name: model, vision, visionFile: vision ? '/m/mm' : '', mtp: '', active: true, cfg: { tps: 20, roles: ['chat', 'code', 'think', 'vision', 'fast'] } }].concat(fast ? [{ path: '/m/Huihui-Qwen3.5-0.8B-abliterated.Q4_K_S.gguf', file: 'Huihui-Qwen3.5-0.8B-abliterated.Q4_K_S.gguf', gb: 0.5, arch: 'qwen35', kind: 'llm', name: 'fast', vision: false, visionFile: '', mtp: '', active: false, cfg: { tps: 50 } }] : []), extras: [], storage: true };
   window.Android = new Proxy({}, { get: (_, k) => (...a) => {
     switch (k) {
       case 'state': return JSON.stringify({ active: 'x', hasModel: true, loaded: true, ramGB: 12, threads: 4, autoThreads: 4, cores: 8, storage: true, models: [] });

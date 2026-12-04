@@ -61,6 +61,7 @@ public class MainActivity extends Activity {
     private String visionPathLoaded = "";
     private final java.util.Map<String, byte[]> images = new java.util.concurrent.ConcurrentHashMap<>();
     private static final int PICK_IMG = 8;
+    private static final int PICK_FILE = 7713;
     private static final int SAVE_FILE = 9;
     private byte[] pendingSave = null;
     private File modelFile;
@@ -213,7 +214,8 @@ public class MainActivity extends Activity {
         if (chosen.equals("none")) return new File("/nonexistent");
         if (!chosen.equals("auto") && new File(chosen).exists()) return new File(chosen);
         Library.Meta m = metaOf(p);
-        if (m != null) { Library.Meta v = Library.pair(m, lib(false), "mmproj"); if (v != null) return new File(v.path); }
+        if (m != null) { Library.Meta v = Library.pair(m, lib(false), "mmproj"); if (v != null) return new File(v.path);
+            if (m.arch.startsWith("lfm")) return new File("/nonexistent"); }
         if (mmFor(activeId()).isEmpty()) return new File("/nonexistent");
         File q8 = fileFor(mmFor(activeId()));
         if (q8.exists()) return q8;
@@ -456,6 +458,31 @@ public class MainActivity extends Activity {
                     o.write(content);
                     js("onSaved", "נשמר ✓");
                 } catch (Exception e) { js("onSaved", "השמירה נכשלה: " + e.getMessage()); }
+            }).start();
+            return;
+        }
+        if (req == PICK_FILE) {
+            // a model or vision (mmproj) file chosen from anywhere on the phone: copy it next to the models
+            if (res != RESULT_OK || data == null || data.getData() == null) return;
+            final Uri uri = data.getData();
+            new Thread(() -> {
+                try {
+                    String name = "imported.gguf";
+                    try (android.database.Cursor c = getContentResolver().query(uri, null, null, null, null)) {
+                        if (c != null && c.moveToFirst()) { int i = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME); if (i >= 0) name = c.getString(i); }
+                    }
+                    name = name.replaceAll("[\\\\/:*?\"<>|]", "_");
+                    if (!name.toLowerCase(Locale.ROOT).endsWith(".gguf")) throw new Exception("צריך קובץ ‎.gguf");
+                    File d = storeDir(); d.mkdirs();
+                    File out = new File(d, name), tmp = new File(d, name + ".copy");
+                    try (InputStream in = getContentResolver().openInputStream(uri); OutputStream o = new java.io.FileOutputStream(tmp)) {
+                        byte[] b = new byte[1 << 20]; int n; long tot = 0, last = 0;
+                        while ((n = in.read(b)) > 0) { o.write(b, 0, n); tot += n; if (tot - last > 50L << 20) { last = tot; js("onImportProgress", name, (double) tot / (1 << 20)); } }
+                    }
+                    if (out.exists()) out.delete();
+                    if (!tmp.renameTo(out)) throw new Exception("rename failed");
+                    js("onImported", name, "");
+                } catch (Exception e) { js("onImported", "", e.getMessage() == null ? e.toString() : e.getMessage()); }
             }).start();
             return;
         }
@@ -1279,6 +1306,14 @@ public class MainActivity extends Activity {
             busy = true;
             prefs.edit().putInt("draft", draft).apply();
             new Thread(() -> runChat(messagesJson, imgJson, webOn, nCtx, temp, maxTok, draft)).start();
+        }
+
+        @JavascriptInterface
+        public void importFile() {
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("*/*");
+            runOnUiThread(() -> startActivityForResult(i, PICK_FILE));
         }
 
         @JavascriptInterface

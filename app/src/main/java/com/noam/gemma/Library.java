@@ -149,7 +149,8 @@ final class Library {
             else if (mk.length() >= 3 && (k.endsWith(mk) || k.contains(mk))) sc += 60;   // e.g. "gemma4e4b" <-> "e4b"
             else if (k.length() >= 3 && (mk.endsWith(k) || mk.contains(k))) sc += 60;
             if (!m.arch.isEmpty() && !model.arch.isEmpty() && kind.equals("mtp") && !m.arch.equals(model.arch)) sc -= 50;
-            if (sc > bestScore && sc >= 3) { bestScore = sc; best = m; }
+            // a vision file must really belong to the model (a wrong one fails to load or answers garbage)
+            if (sc > bestScore && sc >= (kind.equals("mmproj") ? 60 : 3)) { bestScore = sc; best = m; }
         }
         return best;
     }
