@@ -210,7 +210,9 @@
     /* ------------------------------------------------ building blocks --------
        Entities (x,y = CENTER) move, bounce, collide, get drawn and cleaned up by the kit.
        The model only composes them: spawn + control + onHit + onTap + background + map. */
-    var ents = [], hitRules = [], tapRules = [], ctrls = [], taps = [], bgKind = null, bgA, bgB, bgDots = [];
+    var ents = [], hitRules = [], tapRules = [], ctrls = [], taps = [], bgKind = null, bgA, bgB, bgDots = [], extraU = [], extraD = [];
+    g.update = function (fn) { if (typeof fn === 'function') extraU.push(fn); };   // models also register loops this way
+    g.draw = function (fn) { if (typeof fn === 'function') extraD.push(fn); };
     var SOLID = { wall: 1, solid: 1, ground: 1, platform: 1, block: 1 };
     function half(e) { return e.r != null ? [e.r, e.r] : [(e.w || e.size || 32) / 2, (e.h || e.size || 32) / 2]; }
     function overlap(a, b) {
@@ -439,7 +441,7 @@
     function start() {
       ac(); g.state = 'play'; g.score = 0; g.lives = def.lives || 1; g.level = 1; g.t = 0; g.newBest = false; g.msg = '';
       parts = []; floats = []; timers = []; held = {}; pressed = {}; paused = false;
-      ents = []; hitRules = []; tapRules = []; ctrls = []; taps = [];
+      ents = []; hitRules = []; tapRules = []; ctrls = []; taps = []; extraU = []; extraD = [];
       if (def.init) safe(def.init, 'init');
       if (W.__gami) { W.__gami.startedAt = 0; W.__gami.overAt = -1; }
     }
@@ -463,6 +465,7 @@
         g.t += dt; W.__gami.t = g.t;
         for (var i = timers.length - 1; i >= 0; i--) { var tm = timers[i]; tm.left -= dt; if (tm.left <= 0) { safe(tm.fn, 'timer'); if (tm.every) tm.left += tm.every; else timers.splice(i, 1); } }
         if (def.update) safe(def.update, 'update', dt);
+        for (var u = 0; u < extraU.length && !failed; u++) safe(function () { extraU[u](g, dt); }, 'update');
         if (!failed && g.state === 'play') world(dt);
       }
       if (g.state === 'over') overT += dt;
@@ -475,6 +478,7 @@
       if (def.size) { ctx.save(); ctx.beginPath(); ctx.rect(0, 0, g.W, g.H); ctx.clip(); }
       drawBg(dt);
       if (def.draw) safe(def.draw, 'draw');
+      for (var dd = 0; dd < extraD.length && !failed; dd++) safe(function () { extraD[dd](g); }, 'draw');
       ctx.globalAlpha = 1; ctx.shadowBlur = 0;
       drawEnts();
       for (var j = parts.length - 1; j >= 0; j--) { var p = parts[j]; p.life -= dt; if (p.life <= 0) { parts.splice(j, 1); continue; } p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= .96; p.vy = p.vy * .96 + 300 * dt; ctx.globalAlpha = Math.max(0, p.life / p.max); ctx.fillStyle = p.c; ctx.fillRect(p.x - p.s / 2, p.y - p.s / 2, p.s, p.s); }
