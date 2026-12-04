@@ -532,6 +532,9 @@ function fenceFile(info,body){
   return name||null}
 // split a text segment into text + code blocks (open block at the end = still streaming)
 function splitFences(v,out){
+  // small models often write the page without a ``` fence: an HTML document in plain text is still the file
+  if(v.indexOf('```')<0){const mm=v.match(/(^|\n)[ \t]*(<!doctype html|<html[\s>])/i),k=mm?mm.index+mm[0].length-mm[2].length:-1;
+    if(k>=0){if(k>0)out.push({t:'text',v:v.slice(0,k)});const body=v.slice(k).replace(/\s+$/,'');out.push({t:'code',info:'html',path:'index.html',body,closed:/<\/html>$/i.test(body)});return}}
   const re=/```([^\n`]*)\n/g;let pos=0,m;
   while((m=re.exec(v))){
     if(m.index>pos)out.push({t:'text',v:v.slice(pos,m.index)});
@@ -893,6 +896,9 @@ function nextStep(raw){
   if(f&&task.conts<(task.looped?1:oneMode()?6:3)){task.conts++;task.contOf=f;const body=pr.files[f]||'';
     return pushStage('cont','You were writing '+f+' ('+body.split('\n').length+' lines so far) and the output was cut off. These are its LAST lines:\n```\n'+body.slice(-2500)+'\n```\n'+(task.looped?'You started repeating yourself. Finish the file NOW in at most 30 lines: close every open function, object, <script>, <body> and <html>. Do not repeat earlier code.':'Continue EXACTLY after the last line — do not repeat anything — and finish the file properly (close every tag).')+' Output only the continuation inside one ```html block.',{newStart:true})}
   task.contOf=null;
+  // the build round wrote no code at all (only text): ask once more, very directly
+  if(task.stage==='build'&&task.mode==='agent'&&!task.changed&&!task.rebuilt){task.rebuilt=true;
+    return pushStage('build','You did not write the code. Write the COMPLETE game/app now: ONE ```html block with <!DOCTYPE html>, <script src="gami.js"><\/script> in the head and ALL the code in a <script> in the body. Code only, no explanation.')}
   const html=buildPreview(pr.files);
   if(!html||(cfg.loops??3)<=0||!task.changed)return finishTask();
   if(html===task.lastTested){
