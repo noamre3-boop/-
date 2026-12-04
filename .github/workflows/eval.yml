@@ -15,10 +15,7 @@ jobs:
         prompt: [star, pong, calc, shooter]
         duo: [0]
         model:
-          - { id: lfm8b, file: LFM2.5-8B-A1B-Q4_0.gguf, repo: LiquidAI/LFM2.5-8B-A1B-GGUF, gb: "4.84", draft: "" }
-          - { id: lfm8bds, file: LFM2.5-8B-A1B-Q4_0.gguf, repo: LiquidAI/LFM2.5-8B-A1B-GGUF, gb: "4.84", draft: "LiquidAI/LFM2.5-8B-A1B-DSpark-GGUF/resolve/main/LFM2.5-8B-A1B-DSpark-Q8_0.gguf" }
-          - { id: granite7b, file: granite-4.0-h-tiny-Q4_K_M.gguf, repo: ibm-granite/granite-4.0-h-tiny-GGUF, gb: "4.23", draft: "" }
-          - { id: qwen4b, file: Huihui-Qwen3.5-4B-abliterated.Q4_K_S.gguf, repo: mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF, gb: "2.56", draft: "" }
+          - { id: granite, file: granite-4.0-h-tiny-Q4_0.gguf, repo: ibm-granite/granite-4.0-h-tiny-GGUF, gb: "3.96", draft: "" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
@@ -57,7 +54,7 @@ jobs:
         run: |
           gh release create "$TAG" --prerelease --title "$TAG" --notes "Gami real-model eval" --target "${{ github.sha }}" 2>/dev/null || true
           npm i --no-save playwright-core@1.49 >/dev/null 2>&1
-          MODEL_NAME=${{ matrix.model.id }}-d${{ matrix.duo }}-${{ matrix.prompt }} FAST=${{ matrix.duo == 1 && 'http://localhost:8081' || '' }} MODEL_FILE=${{ matrix.model.file }} MODEL_GB=${{ matrix.model.gb }} ONLY=${{ matrix.prompt }} OPEN=1 FMT=chatml VISION=0 node eval/run.mjs 2>&1 | tee eval-${{ matrix.model.id }}-d${{ matrix.duo }}-${{ matrix.prompt }}.log
+          MODEL_NAME=${{ matrix.model.id }}-d${{ matrix.duo }}-${{ matrix.prompt }} FAST=${{ matrix.duo == 1 && 'http://localhost:8081' || '' }} MODEL_FILE=${{ matrix.model.file }} MODEL_GB=${{ matrix.model.gb }} ONLY=${{ matrix.prompt }} FMT=chatml VISION=0 node eval/run.mjs 2>&1 | tee eval-${{ matrix.model.id }}-d${{ matrix.duo }}-${{ matrix.prompt }}.log
       - name: publish
         if: always()
         env: { GH_TOKEN: "${{ github.token }}" }

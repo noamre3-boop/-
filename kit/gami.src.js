@@ -201,8 +201,10 @@
         return { cols: cols, rows: rows, size: size, x: x, y: y, w: size * cols, h: size * rows, at: function (c, r) { return { x: x + c * size + size / 2, y: y + r * size + size / 2 }; },
           cell: function (px, py) { return { c: Math.floor((px - x) / size), r: Math.floor((py - y) / size) }; } };
       },
-      over: function (msg) { if (g.state !== 'play') return; g.state = 'over'; g.won = !!g.winning; g.winning = false; g.msg = msg || (g.won ? T.win : T.over); overT = 0; if (g.score > g.best) { g.best = g.score; Gami.store(bestKey, g.best); g.newBest = true; } Gami.sound(g.won ? 'win' : 'lose'); if (!g.won) g.shake(10); Gami.vibrate(80); if (W.__gami) W.__gami.overAt = g.t; },
-      win: function (msg) { g.winning = true; g.over(msg || T.win); },
+      over: function (msg, fn) { if (typeof fn === 'function' || typeof msg === 'function') return; if (g.state !== 'play') return; g.state = 'over'; g.won = !!g.winning; g.winning = false; g.msg = msg || (g.won ? T.win : T.over); overT = 0; if (g.score > g.best) { g.best = g.score; Gami.store(bestKey, g.best); g.newBest = true; } Gami.sound(g.won ? 'win' : 'lose'); if (!g.won) g.shake(10); Gami.vibrate(80); if (W.__gami) W.__gami.overAt = g.t; },
+      win: function (msg, fn) { if (typeof fn === 'function' || typeof msg === 'function') return; g.winning = true; g.over(msg || T.win); },
+      // hurt(): lose a life, flash + shake, game over at 0 — the usual "player got hit"
+      hurt: function (n) { g.lives -= (n || 1); g.shake(10); g.flash('#f43f5e'); Gami.sound('hit'); Gami.vibrate(60); if (g.lives <= 0) g.over(); },
       start: function () { start(); }
     };
     Gami.g = g;
@@ -213,7 +215,7 @@
     var ents = [], hitRules = [], tapRules = [], ctrls = [], taps = [], bgKind = null, bgA, bgB, bgDots = [], extraU = [], extraD = [];
     g.update = function (fn) { if (typeof fn === 'function') extraU.push(fn); };   // models also register loops this way
     g.draw = function (fn) { if (typeof fn === 'function') extraD.push(fn); };
-    var SOLID = { wall: 1, solid: 1, ground: 1, platform: 1, block: 1 };
+    var SOLID = { wall: 1, solid: 1, ground: 1, platform: 1, block: 1 }, bounceRules = [];
     function half(e) { return e.r != null ? [e.r, e.r] : [(e.w || e.size || 32) / 2, (e.h || e.size || 32) / 2]; }
     function overlap(a, b) {
       if (a.r != null && b.r != null) return Math.hypot(a.x - b.x, a.y - b.y) < a.r + b.r;
@@ -228,6 +230,14 @@
       if (e.r == null && e.w == null && e.h == null) e.r = (e.size || 32) / 2;
       e.vx = e.vx || 0; e.vy = e.vy || 0; e.angle = e.angle || 0; e.age = 0;
       e.kill = function () { e.dead = true; }; e.toward = function (t, sp) { if (t === e) { t = sp; sp = arguments[2]; } return g.toward(e, t, sp || e.speed || 120); };
+      // helpers small models reach for: they simply work
+      e.moveTo = function (x, y) { e.x = x; e.y = y; return e; };
+      e.teleport = e.respawn = e.relocate = e.randomize = e.reset = function () { var H = half(e); e.x = Gami.rand(H[0] + 10, g.W - H[0] - 10); e.y = Gami.rand(H[1] + 60, g.H - H[1] - 10); e.dead = false; return e; };
+      e.jump = function (p) { if (e.gravity) { if (e.onGround || e.coyote > 0 || p) { e.vy = -(p || e.jumpPower || 640); e.onGround = false; Gami.sound('jump'); } } else e.teleport(); return e; };
+      e.bounceX = function () { e.vx = -e.vx; return e; }; e.bounceY = function () { e.vy = -e.vy; return e; };
+      e.stop = function () { e.vx = e.vy = 0; return e; };
+      e.hide = function () { e.hidden = true; return e; }; e.show = function () { e.hidden = false; return e; };
+      e.remove = e.destroy = e.die = e.kill;
       ents.push(e); return e;
     };
     g.all = function (group) { var o = []; for (var i = 0; i < ents.length; i++) if (!ents[i].dead && (!group || ents[i].group === group)) o.push(ents[i]); return o; };
@@ -236,7 +246,11 @@
     g.clear = function (group) { ents.forEach(function (e) { if (!group || e.group === group) e.dead = true; }); };
     g.touching = function (a, b) { return !!a && !!b && !a.dead && !b.dead && overlap(a, b); };
     g.out = function (e, m) { m = m || 0; return e.x < -m || e.x > g.W + m || e.y < -m || e.y > g.H + m; };
-    g.onHit = function (a, b, fn) { hitRules.push([a, b, fn]); };
+    g.onHit = function (a, b, fn) { if (typeof fn !== 'function') return; for (var i = 0; i < hitRules.length; i++) if (hitRules[i][0] === a && hitRules[i][1] === b && String(hitRules[i][2]) === String(fn)) return; hitRules.push([a, b, fn]); };
+    // ball games in one line: group a bounces off group b (paddles, bricks…); the hit point steers it like real pong
+    g.bounce = function (a, b, fn) { bounceRules.push([a, b, fn]); };
+    // shooters in one line: e fires every `every` seconds while playing
+    g.autoFire = function (e, every, o) { g.every(every || 0.25, function () { if (!e.dead && g.state === 'play') { var s = g.shoot(e, o); Gami.sound('shoot'); return s; } }); return e; };
     g.onTap = function (group, fn) { tapRules.push([group, fn]); };
     var CTRL_PAD = { move8: 'joystick', move: 'joystick', platformer: 'buttons', leftright: 'mouse', flap: 'tap', drag: 'mouse' };
     g.control = function (e, kind, o) {
@@ -300,7 +314,13 @@
       e.y += e.vy * dt; if (e.gravity) e.onGround = false;
       if (e.walls && solids.length) for (var j = 0; j < solids.length; j++) { var q = solids[j]; if (q === e || !overlap(e, q)) continue; var Q = half(q);
         if (e.vy > 0) { e.y = q.y - Q[1] - H[1]; e.onGround = true; } else if (e.vy < 0) e.y = q.y + Q[1] + H[1]; else continue; if (e.bounce) e.vy = -e.vy; else e.vy = 0; }
-      if (e.bounce) {
+      if (e.bounce === 'y') {   // top/bottom only: left/right are open (pong goals)
+        if (e.y < H[1]) { e.y = H[1]; e.vy = Math.abs(e.vy); } if (e.y > g.H - H[1]) { e.y = g.H - H[1]; e.vy = -Math.abs(e.vy); }
+        if (!e.keep && g.out(e, 400)) e.dead = true;
+      } else if (e.bounce === 'x') {
+        if (e.x < H[0]) { e.x = H[0]; e.vx = Math.abs(e.vx); } if (e.x > g.W - H[0]) { e.x = g.W - H[0]; e.vx = -Math.abs(e.vx); }
+        if (!e.keep && g.out(e, 400)) e.dead = true;
+      } else if (e.bounce) {
         if (e.x < H[0]) { e.x = H[0]; e.vx = Math.abs(e.vx); } if (e.x > g.W - H[0]) { e.x = g.W - H[0]; e.vx = -Math.abs(e.vx); }
         if (e.y < H[1]) { e.y = H[1]; e.vy = Math.abs(e.vy); } if (e.y > g.H - H[1] && !e.gravity) { e.y = g.H - H[1]; e.vy = -Math.abs(e.vy); }
       } else if (e.wrap) {
@@ -317,6 +337,8 @@
         var e = ents[i]; if (e.dead) continue; e.age += dt;
         if (e.life != null && e.age >= e.life) { e.dead = true; continue; }
         if (e.follow && !e.follow.dead) g.toward(e, e.follow, e.speed || 120);
+        if (e.track && !e.track.dead) { var ax = e.axis || 'y', dd = e.track[ax] - e[ax], mx = (e.speed || 220) * dt; e[ax] += Math.max(-mx, Math.min(mx, dd)); }
+        if (typeof e.update === 'function') safe(function () { e.update.call(e, g, dt, e); }, 'update');
         if (e.gravity) e.vy += e.gravity * dt; if (e.ax) e.vx += e.ax * dt; if (e.ay) e.vy += e.ay * dt;
         if (e.friction) { var f = Math.max(0, 1 - e.friction * dt); e.vx *= f; if (!e.gravity) e.vy *= f; }
         if (e.spin) e.angle += e.spin * dt;
@@ -326,6 +348,13 @@
         tapRules.forEach(function (rule) { var L = g.all(rule[0]); for (var k = L.length - 1; k >= 0; k--) { var e = L[k]; var H = half(e);
           if (Math.abs(p.x - e.x) < H[0] + 14 && Math.abs(p.y - e.y) < H[1] + 14) { safe(function () { rule[1](e, p); }, 'onTap'); break; } } });
       }); taps = [];
+      bounceRules.forEach(function (rule) {
+        g.all(rule[0]).forEach(function (b) { g.all(rule[1]).forEach(function (p) { if (b === p || b.dead || p.dead || !overlap(b, p)) return; var P = half(p), B = half(b);
+          var dx = (b.x - p.x) / (P[0] + B[0]), dy = (b.y - p.y) / (P[1] + B[1]), sp = Math.min(Math.hypot(b.vx, b.vy) * 1.04, 1400) || 300;
+          if (Math.abs(dx) * (P[1] + B[1]) >= Math.abs(dy) * (P[0] + B[0])) { var a = dy * 1.0472, sx = dx >= 0 ? 1 : -1; b.vx = sx * Math.cos(a) * sp; b.vy = Math.sin(a) * sp; b.x = p.x + sx * (P[0] + B[0] + 1); }
+          else { var a2 = dx * 1.0472, sy = dy >= 0 ? 1 : -1; b.vy = sy * Math.cos(a2) * sp; b.vx = Math.sin(a2) * sp; b.y = p.y + sy * (P[1] + B[1] + 1); }
+          Gami.sound('click'); if (rule[2]) safe(function () { rule[2](b, p); }, 'bounce'); }); });
+      });
       hitRules.forEach(function (rule) {
         var A = g.all(rule[0]), B = rule[0] === rule[1] ? A : g.all(rule[1]);
         for (var i = 0; i < A.length; i++) for (var j = rule[0] === rule[1] ? i + 1 : 0; j < B.length; j++) {
@@ -441,7 +470,7 @@
     function start() {
       ac(); g.state = 'play'; g.score = 0; g.lives = def.lives || 1; g.level = 1; g.t = 0; g.newBest = false; g.msg = '';
       parts = []; floats = []; timers = []; held = {}; pressed = {}; paused = false;
-      ents = []; hitRules = []; tapRules = []; ctrls = []; taps = []; extraU = []; extraD = [];
+      ents = []; hitRules = []; bounceRules = []; tapRules = []; ctrls = []; taps = []; extraU = []; extraD = [];
       if (def.init) safe(def.init, 'init');
       if (W.__gami) { W.__gami.startedAt = 0; W.__gami.overAt = -1; }
     }
@@ -466,7 +495,7 @@
       var dt = Math.min(.05, (now - (last || now)) / 1000); last = now; if (failed) return;
       g.dt = dt; g.frame++; W.__gami.frames++; W.__gami.state = g.state; W.__gami.ents = ents.length; W.__gami.custom = !!(def.draw || def.update || extraU.length || extraD.length);
       if (g.state === 'play' && !paused) {
-        g.t += dt; W.__gami.t = g.t;
+        g.t += dt; W.__gami.t = g.t; g.difficulty = 1 + g.t / 30;   // grows with time: use it for harder waves
         for (var i = timers.length - 1; i >= 0; i--) { var tm = timers[i]; tm.left -= dt; if (tm.left <= 0) { safe(tm.fn, 'timer'); if (tm.every) tm.left += tm.every; else timers.splice(i, 1); } }
         if (def.update) safe(def.update, 'update', dt);
         for (var u = 0; u < extraU.length && !failed; u++) safe(function () { extraU[u](g, dt); }, 'update');
