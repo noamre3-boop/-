@@ -22,4 +22,12 @@ public final class Llama {
     public static native void resetCache();
     /** returns "prefillTok,prefillMs,genTok,genMs,reused,drafted,accepted" or "ERR:msg" */
     public static native String generate(byte[] prompt, byte[][] images, int maxTokens, float temp, int maxDraft, GenCallback cb);
+    // second, fast engine that can run at the same time as the main one (text only)
+    public static native String fastLoad(String path, int threads, int nCtx);
+    public static native void fastUnload();
+    public static native boolean fastLoaded();
+    public static native void fastStop();
+    public static native void fastThreads(int n);
+    public static native byte[] fastTemplate(byte[][] roles, byte[][] contents, boolean think);
+    public static native String fastGenerate(byte[] prompt, int maxTok, float temp, GenCallback cb);
 }

@@ -32,19 +32,21 @@ jobs:
           mkdir -p models && cd models
           [ -s m.gguf ] || curl -sSfL -o m.gguf "https://huggingface.co/mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF/resolve/main/Huihui-Qwen3.5-4B-abliterated.Q4_K_S.gguf"
           [ -s mm.gguf ] || curl -sSfL -o mm.gguf "https://huggingface.co/mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF/resolve/main/Huihui-Qwen3.5-4B-abliterated.mmproj-Q8_0.gguf"
+          [ -s q08.gguf ] || curl -sSfL -o q08.gguf "https://huggingface.co/mradermacher/Huihui-Qwen3.5-0.8B-abliterated-GGUF/resolve/main/Huihui-Qwen3.5-0.8B-abliterated.Q4_K_S.gguf"
           ls -la
       - name: start llama-server
         run: |
           S=lcpp/build/bin/llama-server; D=lcpp/build/bin
-          LD_LIBRARY_PATH=$D nohup "$S" -m models/m.gguf --mmproj models/mm.gguf -c 16384 -t $(nproc) --jinja --port 8080 -np 1 > server.log 2>&1 &
-          for i in $(seq 1 150); do curl -sf localhost:8080/health >/dev/null && echo up && break; sleep 2; done
+          LD_LIBRARY_PATH=$D nohup "$S" -m models/m.gguf --mmproj models/mm.gguf -c 16384 -t 3 --jinja --port 8080 -np 1 > server.log 2>&1 &
+          LD_LIBRARY_PATH=$D nohup "$S" -m models/q08.gguf -c 8192 -t 1 --jinja --port 8081 -np 1 > fast.log 2>&1 &
+          for i in $(seq 1 150); do curl -sf localhost:8080/health >/dev/null && curl -sf localhost:8081/health >/dev/null && echo up && break; sleep 2; done
           tail -5 server.log; nproc; lscpu | grep 'Model name'
       - name: eval
         env: { GH_TOKEN: "${{ github.token }}", TAG: "gami-eval-${{ github.run_number }}" }
         run: |
           gh release create "$TAG" --prerelease --title "$TAG" --notes "Gami real-model eval" --target "${{ github.sha }}" 2>/dev/null || true
           npm i --no-save playwright-core@1.49 >/dev/null 2>&1
-          MODEL_NAME=q4-${{ matrix.prompt }} ONLY=${{ matrix.prompt }} FMT=chatml VISION=1 node eval/run.mjs 2>&1 | tee eval-${{ matrix.prompt }}.log
+          FAST=http://127.0.0.1:8081 MODEL_NAME=q4-${{ matrix.prompt }} ONLY=${{ matrix.prompt }} FMT=chatml VISION=1 node eval/run.mjs 2>&1 | tee eval-${{ matrix.prompt }}.log
       - name: publish
         if: always()
         env: { GH_TOKEN: "${{ github.token }}" }
@@ -79,3 +81,8 @@ jobs:
           mkdir -p jc && javac -d jc app/src/main/java/com/noam/gemma/Llama.java eval/T5.java
           java -Djava.library.path=hb -cp jc T5 models/q08.gguf 2>&1 | grep -E "^(load|tpl|A |B |A'|Bf|B same)" | tee native.log
           grep -q "B same as fresh: true  A same: true" native.log
+      - name: two engines at once (main 4B-style + fast 0.8B)
+        run: |
+          javac -cp jc -d jc eval/T6.java
+          java -Djava.library.path=hb -cp jc T6 models/q08.gguf models/q08.gguf 2 1 2>&1 | grep -E "^(main load|seq|par|main same|stopped|unloaded)" | tee duo.log
+          grep -q "main same: true" duo.log && grep -q "stopped: true" duo.log

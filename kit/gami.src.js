@@ -77,7 +77,7 @@
     return a.x < b.x + (b.w || 0) && a.x + (a.w || 0) > b.x && a.y < b.y + (b.h || 0) && a.y + (a.h || 0) > b.y;
   };
   Gami.store = function (k, v) { try { if (v === undefined) { var s = localStorage.getItem('gami_' + k); return s == null ? null : JSON.parse(s); } localStorage.setItem('gami_' + k, JSON.stringify(v)); return v; } catch (e) { return v === undefined ? null : v; } };
-  Gami.vibrate = function (ms) { try { navigator.vibrate && navigator.vibrate(ms || 20); } catch (e) { } };
+  Gami.vibrate = function (ms) { try { var ua = navigator.userActivation; if (ua && !ua.hasBeenActive) return; navigator.vibrate && navigator.vibrate(ms || 20); } catch (e) { } };   // no browser warning before the first tap
   var toastT = 0;
   Gami.toast = function (msg, ms) {
     var t = D.getElementById('gami-toast'); if (!t) { t = D.createElement('div'); t.id = 'gami-toast'; D.body.appendChild(t); }
@@ -456,9 +456,13 @@
       if (g.best) { ctx.globalAlpha = .6; g.text(T.best + ' ' + g.best, g.W - 12, 22, 13, HUD, 'right'); ctx.globalAlpha = 1; }
       if ((def.lives || 1) > 1) g.text('❤'.repeat(Math.max(0, g.lives)), 12, 22, 16, '#f43f5e', 'left');
     }
-    var last = 0;
+    var last = 0, hardPause = false, idleN = 0;
+    // the app pauses games in its chat while the model is writing (they would steal CPU from it)
+    W.addEventListener('message', function (e) { var d = e.data || {}; if (d.gami === 'pause') hardPause = true; else if (d.gami === 'resume' && hardPause) { hardPause = false; last = 0; requestAnimationFrame(frame); } });
     function frame(now) {
+      if (hardPause) return;
       requestAnimationFrame(frame);
+      if (g.state !== 'play' && (idleN++ % 4)) return;   // menus and game-over screens: 15 fps is plenty
       var dt = Math.min(.05, (now - (last || now)) / 1000); last = now; if (failed) return;
       g.dt = dt; g.frame++; W.__gami.frames++; W.__gami.state = g.state;
       if (g.state === 'play' && !paused) {

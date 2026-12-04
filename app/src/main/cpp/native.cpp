@@ -2,6 +2,7 @@
 #include <string>
 #include <vector>
 #include <atomic>
+#include <mutex>
 #include <chrono>
 #include <algorithm>
 #include <cstdio>
@@ -659,4 +660,171 @@ Java_com_noam_gemma_Llama_generate(JNIEnv *env, jclass, jbyteArray jprompt, jobj
     char out[160];
     snprintf(out, sizeof(out), "%d,%.0f,%d,%.0f,%d,%d,%d", total, t1 - t0, gen, t2 - t1, reused, drafted, accepted);
     return env->NewStringUTF(out);
+}
+
+// =====================================================================================
+//  Second engine: a small FAST model that runs at the same time as the main model
+//  (own model, context, sampler and template; text only). Used for plans, quick answers
+//  and racing the main model on fixes.
+// =====================================================================================
+struct FastEngine {
+    llama_model *model = nullptr;
+    llama_context *ctx = nullptr;
+    llama_sampler *smpl = nullptr;
+    float temp = -1.f;
+    common_chat_templates_ptr tmpls;
+    std::vector<llama_token> cache;
+    bool rollback = true;
+    int nctx = 0;
+    std::atomic<bool> stop{false};
+    std::mutex mu;   // one generation at a time on this engine
+};
+static FastEngine g_fast;
+
+static void fast_free() {
+    if (g_fast.smpl) { llama_sampler_free(g_fast.smpl); g_fast.smpl = nullptr; }
+    if (g_fast.ctx) { llama_free(g_fast.ctx); g_fast.ctx = nullptr; }
+    if (g_fast.model) { llama_model_free(g_fast.model); g_fast.model = nullptr; }
+    g_fast.tmpls.reset(); g_fast.cache.clear(); g_fast.temp = -1.f;
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_noam_gemma_Llama_fastLoad(JNIEnv *env, jclass, jstring jpath, jint threads, jint nCtx) {
+    std::lock_guard<std::mutex> lk(g_fast.mu);
+    fast_free();
+    static bool inited = false;
+    if (!inited) { llama_backend_init(); inited = true; }
+    const char *p = env->GetStringUTFChars(jpath, nullptr);
+    llama_model_params mp = llama_model_default_params();
+    mp.n_gpu_layers = 0;
+    mp.use_extra_bufts = true;
+    g_fast.model = llama_model_load_from_file(p, mp);
+    env->ReleaseStringUTFChars(jpath, p);
+    if (!g_fast.model) return env->NewStringUTF("fast model failed to load");
+    llama_context_params cp = llama_context_default_params();
+    cp.n_ctx = nCtx; cp.n_batch = 512; cp.n_ubatch = 512; cp.n_seq_max = 1;
+    cp.n_threads = threads; cp.n_threads_batch = threads;
+    cp.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_ENABLED;
+    cp.type_k = GGML_TYPE_Q8_0; cp.type_v = GGML_TYPE_Q8_0;
+    cp.swa_full = true; cp.no_perf = true;
+    g_fast.ctx = llama_init_from_model(g_fast.model, cp);
+    if (!g_fast.ctx) {
+        cp.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_AUTO; cp.type_k = GGML_TYPE_F16; cp.type_v = GGML_TYPE_F16;
+        g_fast.ctx = llama_init_from_model(g_fast.model, cp);
+    }
+    if (!g_fast.ctx) { fast_free(); return env->NewStringUTF("fast context failed"); }
+    g_fast.nctx = (int) llama_n_ctx(g_fast.ctx);
+    g_fast.rollback = common_context_can_seq_rm(g_fast.ctx) == COMMON_CONTEXT_SEQ_RM_TYPE_PART;
+    try { g_fast.tmpls = common_chat_templates_init(g_fast.model, ""); } catch (...) { g_fast.tmpls.reset(); }
+    return env->NewStringUTF("");
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_noam_gemma_Llama_fastUnload(JNIEnv *, jclass) { g_fast.stop = true; std::lock_guard<std::mutex> lk(g_fast.mu); fast_free(); }
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_noam_gemma_Llama_fastLoaded(JNIEnv *, jclass) { return g_fast.ctx != nullptr; }
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_noam_gemma_Llama_fastStop(JNIEnv *, jclass) { g_fast.stop = true; }
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_noam_gemma_Llama_fastThreads(JNIEnv *, jclass, jint n) { if (g_fast.ctx) llama_set_n_threads(g_fast.ctx, n, n); }
+
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_com_noam_gemma_Llama_fastTemplate(JNIEnv *env, jclass, jobjectArray roles, jobjectArray contents, jboolean think) {
+    if (!g_fast.tmpls) return env->NewByteArray(0);
+    common_chat_templates_inputs in;
+    const jsize n = env->GetArrayLength(roles);
+    for (jsize i = 0; i < n; i++) {
+        auto r = (jbyteArray) env->GetObjectArrayElement(roles, i);
+        auto c = (jbyteArray) env->GetObjectArrayElement(contents, i);
+        common_chat_msg m; m.role = jbytes(env, r); m.content = jbytes(env, c);
+        env->DeleteLocalRef(r); env->DeleteLocalRef(c);
+        in.messages.push_back(m);
+    }
+    in.add_generation_prompt = true;
+    in.enable_thinking = think;
+    std::string out;
+    for (int attempt = 0; attempt < 2 && out.empty(); attempt++) {
+        in.use_jinja = attempt == 0;
+        try { out = common_chat_templates_apply(g_fast.tmpls.get(), in).prompt.str(); } catch (...) { out.clear(); }
+    }
+    jbyteArray a = env->NewByteArray((jsize) out.size());
+    env->SetByteArrayRegion(a, 0, (jsize) out.size(), (const jbyte *) out.data());
+    return a;
+}
+
+// returns "prefillTok,prefillMs,genTok,genMs,reused" or "ERR:msg"
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_noam_gemma_Llama_fastGenerate(JNIEnv *env, jclass, jbyteArray jprompt, jint maxTok, jfloat temp, jobject cb) {
+    std::lock_guard<std::mutex> lk(g_fast.mu);
+    if (!g_fast.ctx) return env->NewStringUTF("ERR:fast model not loaded");
+    g_fast.stop = false;
+    const llama_vocab *vocab = llama_model_get_vocab(g_fast.model);
+    llama_memory_t mem = llama_get_memory(g_fast.ctx);
+    jclass cls = env->GetObjectClass(cb);
+    jmethodID onTok = env->GetMethodID(cls, "onToken", "([B)Z");
+    jmethodID onPre = env->GetMethodID(cls, "onPrefill", "(II)V");
+    std::string prompt = jbytes(env, jprompt);
+    std::vector<llama_token> toks = common_tokenize(vocab, prompt, true, true);
+    if (toks.empty()) return env->NewStringUTF("ERR:empty prompt");
+    if ((int) toks.size() + 8 >= g_fast.nctx) return env->NewStringUTF("ERR:prompt too long for the fast model");
+    double t0 = now_ms();
+    size_t common = 0;
+    while (common < g_fast.cache.size() && common < toks.size() && g_fast.cache[common] == toks[common]) common++;
+    if (common == toks.size()) common--;
+    if (common < g_fast.cache.size()) {
+        if (!g_fast.rollback || !llama_memory_seq_rm(mem, 0, (llama_pos) common, -1)) { llama_memory_clear(mem, true); common = 0; }
+        g_fast.cache.resize(common);
+    }
+    const int reused = (int) common, total = (int) (toks.size() - common);
+    for (size_t i = common; i < toks.size();) {
+        int len = (int) std::min<size_t>(512, toks.size() - i);
+        if (llama_decode(g_fast.ctx, llama_batch_get_one(toks.data() + i, len)) != 0) {
+            llama_memory_clear(mem, true); g_fast.cache.clear();
+            return env->NewStringUTF("ERR:decode failed");
+        }
+        g_fast.cache.insert(g_fast.cache.end(), toks.begin() + i, toks.begin() + i + len);
+        i += len;
+        env->CallVoidMethod(cb, onPre, (jint) (i - common), (jint) total);
+        if (g_fast.stop) return env->NewStringUTF("0,0,0,0,0");
+    }
+    double t1 = now_ms();
+    if (!g_fast.smpl || g_fast.temp != temp) {
+        if (g_fast.smpl) llama_sampler_free(g_fast.smpl);
+        g_fast.smpl = llama_sampler_chain_init(llama_sampler_chain_default_params());
+        if (temp <= 0.01f) llama_sampler_chain_add(g_fast.smpl, llama_sampler_init_greedy());
+        else {
+            llama_sampler_chain_add(g_fast.smpl, llama_sampler_init_top_k(20));
+            llama_sampler_chain_add(g_fast.smpl, llama_sampler_init_top_p(0.95f, 1));
+            llama_sampler_chain_add(g_fast.smpl, llama_sampler_init_min_p(0.05f, 1));
+            llama_sampler_chain_add(g_fast.smpl, llama_sampler_init_temp(temp));
+            llama_sampler_chain_add(g_fast.smpl, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
+        }
+        g_fast.temp = temp;
+    }
+    std::string pending; char buf[256]; int gen = 0;
+    while (!g_fast.stop && gen < maxTok && (int) g_fast.cache.size() + 2 < g_fast.nctx) {
+        llama_token cur = llama_sampler_sample(g_fast.smpl, g_fast.ctx, -1);
+        if (llama_vocab_is_eog(vocab, cur)) break;
+        int k = llama_token_to_piece(vocab, cur, buf, sizeof(buf), 0, true);
+        if (k > 0) pending.append(buf, k);
+        gen++;
+        size_t c = utf8_complete(pending);
+        if (c > 0) {
+            jbyteArray arr = env->NewByteArray((jsize) c);
+            env->SetByteArrayRegion(arr, 0, (jsize) c, (const jbyte *) pending.data());
+            jboolean go = env->CallBooleanMethod(cb, onTok, arr);
+            env->DeleteLocalRef(arr);
+            pending.erase(0, c);
+            if (!go) break;
+        }
+        if (llama_decode(g_fast.ctx, llama_batch_get_one(&cur, 1)) != 0) break;
+        g_fast.cache.push_back(cur);
+    }
+    double t2 = now_ms();
+    char res[128];
+    snprintf(res, sizeof(res), "%d,%.0f,%d,%.0f,%d", total, t1 - t0, gen, t2 - t1, reused);
+    return env->NewStringUTF(res);
 }

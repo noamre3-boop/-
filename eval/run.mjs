@@ -3,8 +3,10 @@
 import { chromium } from 'playwright-core';
 import fs from 'fs';
 import path from 'path';
+const path_ = path;
 
 const SERVER = process.env.LLAMA || 'http://127.0.0.1:8080';
+const FAST = process.env.FAST || '';   // second llama-server with the small fast model (duo mode)
 const MODEL = process.env.MODEL_NAME || 'model';
 const FMT = process.env.FMT || 'chatml';
 const VISION = process.env.VISION === '1';
@@ -33,6 +35,27 @@ page.on('console', m => { if (m.type() === 'error') console.log('APP console.err
 let runs = [], abort = null, cur = null;
 await page.exposeFunction('__log', m => console.log('  ·', m));
 await page.exposeFunction('__stop', () => { if (abort) abort.abort(); });
+let fastAbort = null;
+await page.exposeFunction('__fastStop', () => { if (fastAbort) fastAbort.abort(); });
+await page.exposeFunction('__fastRun', async (argsJson) => {
+  const [path, msgsJson, stopsJson, nCtx, maxTok, temp, tag] = JSON.parse(argsJson);
+  const m = JSON.parse(msgsJson), stops = JSON.parse(stopsJson);
+  const messages = [{ role: 'system', content: m.system }, ...m.msgs.map(x => ({ role: x.role === 'model' ? 'assistant' : 'user', content: x.text.replace(/<__media__>\n?/g, '') }))];
+  const body = { messages, stream: true, max_tokens: maxTok, temperature: temp, top_k: 20, top_p: 0.95, min_p: 0.05, cache_prompt: true, chat_template_kwargs: { enable_thinking: false } };
+  if (stops.length) body.stop = stops;
+  fastAbort = new AbortController(); const t0 = Date.now(); let raw = '', timings = null, buf = '';
+  try {
+    const r = await fetch(FAST + '/v1/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: fastAbort.signal });
+    const dec = new TextDecoder();
+    for await (const chunk of r.body) { buf += dec.decode(chunk, { stream: true }); let i;
+      while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (!line.startsWith('data:')) continue; const d = line.slice(5).trim(); if (d === '[DONE]') continue;
+        const j = JSON.parse(d); if (j.timings) timings = j.timings; const t = j.choices && j.choices[0] && j.choices[0].delta && j.choices[0].delta.content; if (t) raw += t; } }
+  } catch (e) { if (e.name !== 'AbortError') { await page.evaluate(([t, m]) => window.onFastError(t, m), [tag, e.message]); return; } }
+  const rec = { stage: 'fast:' + tag.replace(/\d+$/, ''), secs: +((Date.now() - t0) / 1000).toFixed(1), prompt_n: timings ? timings.prompt_n : 0, gen_n: timings ? timings.predicted_n : 0, tps: timings ? +timings.predicted_per_second.toFixed(1) : 0, pps: timings ? +timings.prompt_per_second.toFixed(1) : 0 };
+  runs.push(rec); console.log(`  [${rec.stage}] prompt ${rec.prompt_n} · gen ${rec.gen_n} tok @${rec.tps}/s · ${rec.secs}s`);
+  fs.appendFileSync(path_.join(OUT, cur + '.raw.txt'), '\n\n===== ' + rec.stage + ' =====\n' + raw);
+  await page.evaluate(([t, r, o]) => window.onFastRaw(t, r, o), [tag, raw, JSON.stringify({ tps: rec.tps, gen: rec.gen_n })]);
+});
 await page.exposeFunction('__run', async (argsJson) => {
   const [prompt, msgsJson, imgJson, stopsJson, nCtx, maxTok, temp] = JSON.parse(argsJson);
   const m = JSON.parse(msgsJson), imgs = JSON.parse(imgJson), stops = JSON.parse(stopsJson);
@@ -100,9 +123,9 @@ await page.exposeFunction('__test', async (id, html, waitMs) => {
   await page.evaluate(([id, j]) => { window.__imgs.add('shot_' + id); window.onTested(id, j); }, [id, JSON.stringify(Object.assign({ shotId: r.shot ? 'shot_' + id : '' }, r))]);
 });
 
-await page.addInitScript(([model, fmt, vision]) => {
+await page.addInitScript(([model, fmt, vision, fast]) => {
   window.__imgs = new Set();
-  const LIB = { models: [{ path: '/m/' + model, file: model + '.gguf', gb: 2, arch: fmt === 'gemma' ? 'gemma4' : 'qwen35', kind: 'llm', name: model, vision, visionFile: vision ? '/m/mm' : '', mtp: '', active: true, cfg: { tps: 20, roles: ['chat', 'code', 'think', 'vision', 'fast'] } }], extras: [], storage: true };
+  const LIB = { models: [{ path: '/m/Huihui-Qwen3.5-4B-abliterated.Q4_K_S.gguf', file: 'Huihui-Qwen3.5-4B-abliterated.Q4_K_S.gguf', gb: 2.56, arch: fmt === 'gemma' ? 'gemma4' : 'qwen35', kind: 'llm', name: model, vision, visionFile: vision ? '/m/mm' : '', mtp: '', active: true, cfg: { tps: 20, roles: ['chat', 'code', 'think', 'vision', 'fast'] } }].concat(fast ? [{ path: '/m/Huihui-Qwen3.5-0.8B-abliterated.Q4_K_S.gguf', file: 'Huihui-Qwen3.5-0.8B-abliterated.Q4_K_S.gguf', gb: 0.5, arch: 'qwen35', kind: 'llm', name: 'fast', vision: false, visionFile: '', mtp: '', active: false, cfg: { tps: 50 } }] : []), extras: [], storage: true };
   window.Android = new Proxy({}, { get: (_, k) => (...a) => {
     switch (k) {
       case 'state': return JSON.stringify({ active: 'x', hasModel: true, loaded: true, ramGB: 12, threads: 4, autoThreads: 4, cores: 8, storage: true, models: [] });
@@ -116,11 +139,13 @@ await page.addInitScript(([model, fmt, vision]) => {
       case 'run': window.__run(JSON.stringify(a)); return;
       case 'testApp': window.__test(a[0], a[1], a[2]); return;
       case 'stop': window.__stop(); return;
+      case 'fastRun': window.__fastRun(JSON.stringify(a)); return;
+      case 'fastStop': window.__fastStop(); return;
       case 'dropImage': window.__imgs.delete(a[0]); return;
       default: return undefined;
     }
   } });
-}, [MODEL, FMT, VISION]);
+}, [MODEL, FMT, VISION, !!FAST]);
 await page.goto('file://' + path.resolve('app/src/main/assets/index.html'));
 await page.waitForTimeout(1500);
 await page.evaluate(() => { cfg.loops = 3; cfg.vloops = 2; cfg.plan = true; cfg.web = false; cfg.auto = true; save(); });

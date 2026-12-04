@@ -251,7 +251,7 @@ public class MainActivity extends Activity {
 
     private int threads() {
         int t = prefs.getInt("threads", 0);
-        return t > 0 ? t : perfCores();
+        return t > 0 ? t : Math.min(perfCores(), 4);
     }
 
     private boolean mtpWanted() { return prefs.getBoolean("mtp", true) && mtpFile().exists(); }
@@ -807,6 +807,66 @@ public class MainActivity extends Activity {
         js("onRaw", out.toString(), stats.toString());
     }
 
+    private final java.util.concurrent.ExecutorService fastExec = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private volatile String fastPath = null;
+
+    private void runFast(String path, String msgsJson, String stopsJson, int nCtx, int maxTok, float temp, String tag) {
+        try {
+            if (!Llama.fastLoaded() || !path.equals(fastPath)) {
+                String e = Llama.fastLoad(path, 2, Math.max(4096, Math.min(nCtx, 12288)));
+                if (!e.isEmpty()) throw new Exception(e);
+                fastPath = path;
+            }
+            Llama.fastThreads(busy ? 2 : Math.min(perfCores(), 4));   // share the cores while the main model runs
+            JSONObject mj = new JSONObject(msgsJson);
+            JSONArray arr = mj.getJSONArray("msgs");
+            byte[][] roles = new byte[arr.length() + 1][], contents = new byte[arr.length() + 1][];
+            roles[0] = "system".getBytes(StandardCharsets.UTF_8);
+            contents[0] = mj.optString("system", "").getBytes(StandardCharsets.UTF_8);
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject m = arr.getJSONObject(i);
+                roles[i + 1] = ("model".equals(m.getString("role")) ? "assistant" : "user").getBytes(StandardCharsets.UTF_8);
+                contents[i + 1] = m.getString("text").getBytes(StandardCharsets.UTF_8);
+            }
+            byte[] r = Llama.fastTemplate(roles, contents, false);
+            if (r == null || r.length == 0) throw new Exception("no chat template");
+            JSONArray sj = new JSONArray(stopsJson == null || stopsJson.isEmpty() ? "[]" : stopsJson);
+            final String[] stops = new String[sj.length() + 3];
+            for (int k = 0; k < sj.length(); k++) stops[k] = sj.getString(k);
+            stops[sj.length()] = "<turn|>"; stops[sj.length() + 1] = "<|im_end|>"; stops[sj.length() + 2] = "<|endoftext|>";
+            final StringBuilder out = new StringBuilder(), ui = new StringBuilder();
+            final long[] last = {0};
+            String res = Llama.fastGenerate(r, maxTok, temp, new Llama.GenCallback() {
+                @Override public boolean onToken(byte[] utf8) {
+                    String piece = new String(utf8, StandardCharsets.UTF_8);
+                    int before = out.length();
+                    out.append(piece);
+                    for (String st : stops) {
+                        int i = out.indexOf(st, Math.max(0, before - 16));
+                        if (i >= 0) { out.setLength(st.startsWith("<") ? i : i + st.length()); if (out.length() > before) ui.append(out.substring(before)); return false; }
+                    }
+                    ui.append(piece);
+                    long now = System.nanoTime();
+                    if (now - last[0] > 150_000_000L) { last[0] = now; js("onFastToken", tag, ui.toString()); ui.setLength(0); }
+                    return true;
+                }
+                @Override public void onPrefill(int done, int total) { }
+            });
+            if (ui.length() > 0) js("onFastToken", tag, ui.toString());
+            if (res == null || res.startsWith("ERR:")) throw new Exception(res == null ? "error" : res.substring(4));
+            String[] st = res.split(",");
+            JSONObject stats = new JSONObject();
+            double gMs = Double.parseDouble(st[3]), pMs = Double.parseDouble(st[1]);
+            stats.put("tps", gMs > 0 ? Integer.parseInt(st[2]) * 1000.0 / gMs : 0);
+            stats.put("pps", pMs > 0 ? Integer.parseInt(st[0]) * 1000.0 / pMs : 0);
+            stats.put("gen", Integer.parseInt(st[2]));
+            stats.put("engine", "fast");
+            js("onFastRaw", tag, out.toString(), stats.toString());
+        } catch (Throwable e) {
+            js("onFastError", tag, e.getMessage() == null ? e.toString() : e.getMessage());
+        }
+    }
+
     /** Raw generation for the JS agent loop: prompt is fully built by JS, stops on any stop string. */
     private void runRaw(String prompt, String msgsJson, String imgJson, String stopsJson, int nCtx, int maxTok, float temp, int draft) {
         boost();
@@ -1262,6 +1322,15 @@ public class MainActivity extends Activity {
                 cm.setPrimaryClip(android.content.ClipData.newPlainText("gemma", text));
             });
         }
+
+        /** second, small model generating at the same time as the main one (plans, drafts, racing fixes) */
+        @JavascriptInterface
+        public void fastRun(String path, String msgsJson, String stopsJson, int nCtx, int maxTok, float temp, String tag) {
+            fastExec.submit(() -> runFast(path, msgsJson, stopsJson, nCtx, maxTok, temp, tag));
+        }
+
+        @JavascriptInterface
+        public void fastStop() { Llama.fastStop(); }
 
         @JavascriptInterface
         public void run(String prompt, String msgsJson, String imgJson, String stopsJson, int nCtx, int maxTok, float temp, int draft) {
