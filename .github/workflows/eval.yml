@@ -13,14 +13,17 @@ jobs:
       fail-fast: false
       matrix:
         prompt: [star, pong, calc, shooter]
-        duo: [0, 1]
+        duo: [0]
         model:
-          - { id: coder15, file: qwen2.5-coder-1.5b-instruct-q4_k_m.gguf, repo: Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF, gb: "1.12" }
+          - { id: lfm8b, file: LFM2.5-8B-A1B-Q4_0.gguf, repo: LiquidAI/LFM2.5-8B-A1B-GGUF, gb: "4.84", draft: "" }
+          - { id: lfm8bds, file: LFM2.5-8B-A1B-Q4_0.gguf, repo: LiquidAI/LFM2.5-8B-A1B-GGUF, gb: "4.84", draft: "LiquidAI/LFM2.5-8B-A1B-DSpark-GGUF/resolve/main/LFM2.5-8B-A1B-DSpark-Q8_0.gguf" }
+          - { id: granite7b, file: granite-4.0-h-tiny-Q4_K_M.gguf, repo: ibm-granite/granite-4.0-h-tiny-GGUF, gb: "4.23", draft: "" }
+          - { id: qwen4b, file: Huihui-Qwen3.5-4B-abliterated.Q4_K_S.gguf, repo: mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF, gb: "2.56", draft: "" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
         id: lcache
-        with: { path: lcpp/build/bin, key: "llama-server-${{ runner.os }}-v3" }
+        with: { path: lcpp/build/bin, key: "llama-server-${{ runner.os }}-v4" }
       - name: llama.cpp (build llama-server)
         if: steps.lcache.outputs.cache-hit != 'true'
         run: |
@@ -29,17 +32,19 @@ jobs:
           cmake --build build -j $(nproc) --target llama-server 2>&1 | tail -3
           ls build/bin
       - uses: actions/cache@v4
-        with: { path: models, key: "model-${{ matrix.model.id }}-v1" }
+        with: { path: models, key: "model-${{ matrix.model.id }}-v2" }
       - name: model
         run: |
           mkdir -p models && cd models
           [ -s m.gguf ] || curl -sSfL -o m.gguf "https://huggingface.co/${{ matrix.model.repo }}/resolve/main/${{ matrix.model.file }}"
+          if [ -n "${{ matrix.model.draft }}" ]; then [ -s d.gguf ] || curl -sSfL -o d.gguf "https://huggingface.co/${{ matrix.model.draft }}"; fi
           ls -la
       - name: start llama-server
         run: |
           S=lcpp/build/bin/llama-server; D=lcpp/build/bin
-          LD_LIBRARY_PATH=$D nohup "$S" -m models/m.gguf -c 32768 -t 4 --jinja --port 8080 -np 1 > server.log 2>&1 &
-          for i in $(seq 1 150); do curl -sf localhost:8080/health >/dev/null && echo up && break; sleep 2; done
+          DR=""; [ -s models/d.gguf ] && DR="-md models/d.gguf --spec-type draft-dspark --spec-draft-n-max 10 --spec-draft-n-min 0"
+          LD_LIBRARY_PATH=$D nohup "$S" -m models/m.gguf $DR -c 32768 -t 4 -fa on --jinja --port 8080 -np 1 > server.log 2>&1 &
+          for i in $(seq 1 200); do curl -sf localhost:8080/health >/dev/null && echo up && break; sleep 2; done
           tail -5 server.log; nproc; lscpu | grep 'Model name'
       - name: fast model (duo)
         if: matrix.duo == 1
@@ -52,7 +57,7 @@ jobs:
         run: |
           gh release create "$TAG" --prerelease --title "$TAG" --notes "Gami real-model eval" --target "${{ github.sha }}" 2>/dev/null || true
           npm i --no-save playwright-core@1.49 >/dev/null 2>&1
-          MODEL_NAME=${{ matrix.model.id }}-d${{ matrix.duo }}-${{ matrix.prompt }} FAST=${{ matrix.duo == 1 && 'http://localhost:8081' || '' }} MODEL_FILE=${{ matrix.model.file }} MODEL_GB=${{ matrix.model.gb }} ONLY=${{ matrix.prompt }} FMT=chatml VISION=0 node eval/run.mjs 2>&1 | tee eval-${{ matrix.model.id }}-d${{ matrix.duo }}-${{ matrix.prompt }}.log
+          MODEL_NAME=${{ matrix.model.id }}-d${{ matrix.duo }}-${{ matrix.prompt }} FAST=${{ matrix.duo == 1 && 'http://localhost:8081' || '' }} MODEL_FILE=${{ matrix.model.file }} MODEL_GB=${{ matrix.model.gb }} ONLY=${{ matrix.prompt }} OPEN=1 FMT=chatml VISION=0 node eval/run.mjs 2>&1 | tee eval-${{ matrix.model.id }}-d${{ matrix.duo }}-${{ matrix.prompt }}.log
       - name: publish
         if: always()
         env: { GH_TOKEN: "${{ github.token }}" }

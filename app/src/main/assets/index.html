@@ -755,7 +755,7 @@ const STARTER_MSG='index.html above is a complete, working, tested starter for t
 // ================= Hebrew for an English-only model (on-device translation, ML Kit) =================
 const MT={};let mtN=0;
 function curModelFile(){loadLib(false);const m=LIB.models.find(x=>x.active)||LIB.models[0];return m?m.file:''}
-function needsMT(){return cfg.mt!==false&&(/lfm/i.test(curModelFile())||isCoder(curModelFile()))}
+function needsMT(){return cfg.mt!==false&&(cfg.mtAll===true||/lfm/i.test(curModelFile())||isCoder(curModelFile()))}
 function modelTemp(){const f=curModelFile();return isCoder(f)?0.2:isOne(f)?0.1:/lfm/i.test(f)?0.3:+cfg.temp}   // Liquid's recommendations (VL-450M: 0.1)
 function translate(text,src,dst){return new Promise(res=>{
   if(!text||!text.trim()||typeof A.translate!=='function'){res(text);return}
