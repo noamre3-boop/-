@@ -65,6 +65,10 @@
   Gami.rand = function (a, b) { if (Array.isArray(a)) return a[Math.random() * a.length | 0]; if (b === undefined) { b = a === undefined ? 1 : a; a = 0; } return a + Math.random() * (b - a); };
   Gami.randInt = function (a, b) { return Math.floor(Gami.rand(a, b + 1)); };
   Gami.pick = function (arr) { return arr[Math.random() * arr.length | 0]; };
+  (function () { var ok = true; try { var t = '__g'; W.localStorage.setItem(t, t); W.localStorage.removeItem(t); } catch (e) { ok = false; }
+    if (!ok) { var mem = {}; var fake = { getItem: function (k) { return k in mem ? mem[k] : null; }, setItem: function (k, v) { mem[k] = String(v); }, removeItem: function (k) { delete mem[k]; }, clear: function () { mem = {}; }, key: function (i) { return Object.keys(mem)[i] || null; } };
+      Object.defineProperty(fake, 'length', { get: function () { return Object.keys(mem).length; } }); try { Object.defineProperty(W, 'localStorage', { value: fake, configurable: true }); } catch (e) { } } })();
+  Gami.shuffle = function (arr) { for (var i = arr.length - 1; i > 0; i--) { var j = Math.random() * (i + 1) | 0, t = arr[i]; arr[i] = arr[j]; arr[j] = t; } return arr; };
   Gami.chance = function (p) { return Math.random() < p; };
   Gami.clamp = function (v, a, b) { return v < a ? a : v > b ? b : v; };
   Gami.lerp = function (a, b, t) { return a + (b - a) * t; };
@@ -208,7 +212,7 @@
       start: function () { start(); }
     };
     Gami.g = g;
-    ['rand', 'randInt', 'pick', 'chance', 'clamp', 'lerp', 'dist', 'angle', 'hit', 'store', 'toast', 'confetti'].forEach(function (k) { if (!g[k]) g[k] = Gami[k]; });   // models mix up g.* and Gami.*
+    Object.keys(Gami).forEach(function (k) { if (g[k] === undefined && typeof Gami[k] === 'function' && k !== 'game') g[k] = Gami[k]; });   // models mix up g.* and Gami.*
     /* ------------------------------------------------ building blocks --------
        Entities (x,y = CENTER) move, bounce, collide, get drawn and cleaned up by the kit.
        The model only composes them: spawn + control + onHit + onTap + background + map. */

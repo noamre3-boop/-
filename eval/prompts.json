@@ -97,5 +97,20 @@
   "name": "todo",
   "text": "תבנה אפליקציית משימות: הוספה, סימון כבוצע, מחיקה, סינון הכול/פעילות/בוצעו, שמירה מקומית.",
   "en": "Build a to-do app: add tasks, mark them done, delete them, filter all/active/done, and save everything in local storage."
+ },
+ {
+  "name": "g2048",
+  "text": "תבנה את המשחק 2048: לוח 4x4, החלקה בחצים ובאצבע, אריחים זהים מתאחדים, ניקוד, הפסד כשאין מהלכים.",
+  "en": "Build the game 2048: a 4x4 board, slide with arrow keys and swipes, equal tiles merge and double, a new 2 or 4 appears after each move, show the score and game over when no moves are left."
+ },
+ {
+  "name": "racing",
+  "text": "תבנה משחק מרוץ: מכונית בתחתית שעוברת בין 3 נתיבים, מכוניות אחרות מגיעות מלמעלה, מהירות עולה, התנגשות = סוף.",
+  "en": "Build a car racing game: my car at the bottom switches between 3 lanes, other cars come down from the top in random lanes, the speed keeps rising, crashing ends the game, the score is the distance."
+ },
+ {
+  "name": "quiz",
+  "text": "תבנה אפליקציית חידון: 5 שאלות טריוויה עם 4 תשובות, צבע ירוק/אדום לפי התשובה, ניקוד בסוף וכפתור שוב.",
+  "en": "Build a quiz app: 5 trivia questions with 4 answer buttons each, the answer turns green or red, then the next question, show the final score and a play again button."
  }
 ]
