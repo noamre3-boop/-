@@ -716,6 +716,8 @@ const ONE_FILES=[{file:'LFM2.5-VL-450M-Q8_0.gguf',url:'https://huggingface.co/Li
 // ...and a code model next to it: every build/fix goes to Qwen2.5-Coder 1.5B automatically (no switching by the user)
 // the brain: Qwen3.6 MoE (3B active) — the REAP-pruned 28B fits a phone; the full 35B-A3B and other 3.6 MoE builds are accepted too
 const CODER_RE=/qwen3\.?6-(28b|35b|27b)[\w.-]*a(2\.?8|3)b|qwen3\.?6-28b-reap/i;function isCoder(f){return CODER_RE.test(f||'')&&!/mmproj/i.test(f||'')}
+// by name OR by what the file really is (GGUF architecture): any Qwen3.5/3.6 MoE build counts, whatever it was named
+function isCoderM(m){return !!m&&m.kind!=='mmproj'&&(isCoder(m.file)||/^qwen3(5|next)?moe$/i.test(m.arch||''))}
 const CODER_FILES=[{file:'Qwen3.6-28B-REAP20-A3B-IQ3_XXS.gguf',url:'https://huggingface.co/barozp/Qwen3.6-28B-REAP20-A3B-GGUF/resolve/main/Qwen3.6-28B-REAP20-A3B-IQ3_XXS.gguf',gb:11.15}];
 function oneMode(){return cfg.lfmOnly!==false}
 const HFR='https://huggingface.co/';
@@ -756,7 +758,7 @@ function isLfm(f){return /lfm/i.test(f||'')}
 const OTHER_RE=/qwen|gemma|huihui|llama|mistral|phi|smol/i;
 function loadLib(rescan){try{LIB=JSON.parse(A.library(!!rescan))}catch(e){LIB={models:[],extras:[]}}
   if(oneMode()){const q=m=>/q8_0/i.test(m.file)?0:/f16|bf16/i.test(m.file)?1:2;
-    const ones=LIB.models.filter(m=>isOne(m.file)).sort((a,b)=>q(a)-q(b)).slice(0,1),coders=LIB.models.filter(m=>isCoder(m.file)).sort((a,b)=>a.gb-b.gb).slice(0,1);   // the one that fits the phone best
+    const ones=LIB.models.filter(m=>isOne(m.file)).sort((a,b)=>q(a)-q(b)).slice(0,1),coders=LIB.models.filter(isCoderM).sort((a,b)=>a.gb-b.gb).slice(0,1);   // the one that fits the phone best
     LIB.models=ones.concat(coders);
     LIB.extras=(LIB.extras||[]).filter(m=>m.kind==='mmproj'&&(isOne(m.file)||!OTHER_RE.test(m.file)&&!isLfm(m.file)))}
   return LIB}
@@ -785,7 +787,7 @@ function route(text,nimg){
   const type=nimg?'vision':agent?'code':deep?'think':'chat';
   const all=LIB.models;const act=all.find(m=>m.active);
   if(cfg.lfmOnly!==false&&all.length){
-    const one=all.find(m=>isOne(m.file))||all[0],coder=all.find(m=>isCoder(m.file));
+    const one=all.find(m=>isOne(m.file))||all.find(m=>!isCoderM(m))||all[0],coder=all.find(isCoderM);
     // code (build / fix / change) -> the code model; talk and images -> LFM 450M
     if(coder&&!nimg)return {id:coder.path,mode,type,think:false,why:'Qwen3.6'};
     return {id:one.path,mode,type,think:false,why:'LFM 450M',noVision:nimg>0&&!one.vision}}
@@ -1522,7 +1524,9 @@ function renderLib(rescan){
     if(cfg.lfmOnly===false&&LIB.models.some(isQ))delBtn(m=>isL(m)||isQ(m)||/qwen3\.?5[^\/]*4b.*mmproj|mmproj.*4b/i.test(m.file),'🗑 להשאיר רק Flash LFM + Qwen 4B (מומלץ)','להשאיר את Flash LFM לשיחה מהירה ואת Qwen 4B לבניית משחקים, ולמחוק את כל השאר?');
     const keep=LIB.models.concat(LIB.extras).map(m=>m.path);
     delBtn(m=>keep.includes(m.path),'🗑 למחוק את כל שאר המודלים','Gami עובד רק עם Qwen3.6 + LFM2.5 VL 450M. למחוק מהטלפון את כל שאר קבצי המודלים?')}
-  if(!LIB.models.length)l.insertAdjacentHTML('beforeend','<div class="meta" style="text-align:right">המודל LFM2.5 VL 450M עוד לא על הטלפון. הורד אותו למטה, או הוסף קובץ עם 📎.</div>');
+  if(!LIB.models.some(isCoderM)){const files=(LIB.allFiles||[]).filter(m=>m.kind!=='mmproj').map(m=>m.file+(m.arch?' ('+m.arch+')':'')).slice(0,12);
+    l.insertAdjacentHTML('beforeend','<div class="meta" style="text-align:right">🧠 Qwen3.6 לא נמצא בטלפון. הורד אותו למטה או הוסף עם 📎.'+(files.length?'<br>קבצי מודל שנמצאו: '+files.map(esc).join(' · '):'<br>לא נמצאו קבצי מודל — אם הורדת בדפדפן, אשר הרשאת קבצים ולחץ 🔄 סרוק.')+'</div>')}
+  if(!LIB.models.length)l.insertAdjacentHTML('beforeend','<div class="meta" style="text-align:right">המודלים עוד לא על הטלפון. הורד אותם למטה, או הוסף קובץ עם 📎.</div>');
   const mms=LIB.extras.filter(x=>x.kind==='mmproj');
   LIB.models.forEach(m=>{const d=document.createElement('div');d.className='mcard'+(m.active?' on':'');
     const tps=m.cfg&&m.cfg.tps>0?m.cfg.tps.toFixed(1)+' tok/s':'~'+estTps(m).toFixed(0)+' tok/s (הערכה)';
