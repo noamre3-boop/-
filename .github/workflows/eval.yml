@@ -15,7 +15,7 @@ jobs:
         prompt: [memory, tictac, todo, g2048, racing, quiz, whack, flappy, dodge]
         duo: [0]
         model:
-          - { id: granite, file: granite-4.0-h-tiny-Q4_0.gguf, repo: ibm-granite/granite-4.0-h-tiny-GGUF, gb: "3.96", draft: "" }
+          - { id: qwen36, file: Qwen3.6-28B-REAP20-A3B-IQ3_XXS.gguf, repo: barozp/Qwen3.6-28B-REAP20-A3B-GGUF, gb: "11.15", draft: "" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
