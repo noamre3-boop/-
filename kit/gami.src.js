@@ -68,6 +68,10 @@
   (function () { var ok = true; try { var t = '__g'; W.localStorage.setItem(t, t); W.localStorage.removeItem(t); } catch (e) { ok = false; }
     if (!ok) { var mem = {}; var fake = { getItem: function (k) { return k in mem ? mem[k] : null; }, setItem: function (k, v) { mem[k] = String(v); }, removeItem: function (k) { delete mem[k]; }, clear: function () { mem = {}; }, key: function (i) { return Object.keys(mem)[i] || null; } };
       Object.defineProperty(fake, 'length', { get: function () { return Object.keys(mem).length; } }); try { Object.defineProperty(W, 'localStorage', { value: fake, configurable: true }); } catch (e) { } } })();
+  // small DOM helper models expect: Gami.element('button',{text:'Add',className:'btn',onclick:fn}, parent)
+  Gami.element = Gami.el = function (tag, o, parent) { var e = D.createElement(tag || 'div'); o = o || {};
+    for (var k in o) { if (k === 'text') e.textContent = o[k]; else if (k === 'html') e.innerHTML = o[k]; else if (k === 'style' && typeof o[k] === 'object') Object.assign(e.style, o[k]); else if (k === 'class') e.className = o[k]; else try { e[k] = o[k]; } catch (x) { e.setAttribute(k, o[k]); } }
+    var host = typeof parent === 'string' ? D.querySelector(parent) : parent; var ex = o.id && D.getElementById(o.id); if (ex) return ex; (host || D.body || D.documentElement).appendChild(e); return e; };
   Gami.shuffle = function (arr) { for (var i = arr.length - 1; i > 0; i--) { var j = Math.random() * (i + 1) | 0, t = arr[i]; arr[i] = arr[j]; arr[j] = t; } return arr; };
   Gami.chance = function (p) { return Math.random() < p; };
   Gami.clamp = function (v, a, b) { return v < a ? a : v > b ? b : v; };
@@ -474,6 +478,7 @@
     function start() {
       ac(); g.state = 'play'; g.score = 0; g.lives = def.lives || 1; g.level = 1; g.t = 0; g.newBest = false; g.msg = '';
       parts = []; floats = []; timers = []; held = {}; pressed = {}; paused = false;
+      Object.keys(g).forEach(function (k) { if (Gami[k] === undefined && typeof g[k] === 'function') Gami[k] = g[k]; });   // Gami.spawn(...) works too
       ents = []; hitRules = []; bounceRules = []; tapRules = []; ctrls = []; taps = []; extraU = []; extraD = [];
       if (def.init) safe(def.init, 'init');
       if (W.__gami) { W.__gami.startedAt = 0; W.__gami.overAt = -1; }
