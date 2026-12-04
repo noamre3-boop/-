@@ -1045,6 +1045,10 @@ function logicProblems(src){
     if(seen.has(key)){out.push('g.'+m[1]+"('"+m[2]+(m[3]?"','"+m[3]:'')+"') is written more than once: keep ONE rule per pair.");continue}seen.add(key);
     if(dyn)continue;
     [m[2],m[3]].filter(Boolean).forEach(gname=>{if(!groups.has(gname))out.push('g.'+m[1]+"('"+m[2]+(m[3]?"','"+m[3]:'')+"',...) can never happen: nothing is spawned in group '"+gname+"'. Groups that exist: "+gl+". Use g.spawn('"+gname+"',{...}) or the right group name.")})}
+  // the player must be the one that is controlled
+  if(groups.has('player')&&/\.control\(/.test(js)){const vg={};const vv=/(?:const|let|var)\s+(\w+)\s*=\s*g\.spawn\(\s*['"]([\w-]+)['"]/g;let q;while((q=vv.exec(js)))vg[q[1]]=q[2];
+    const tg=[];const cc=/\.control\(\s*(?:g\.first\(\s*['"]([\w-]+)['"]\s*\)|(\w+))/g;while((q=cc.exec(js)))tg.push(q[1]||vg[q[2]]||'?');
+    if(tg.length&&!tg.includes('player')&&!tg.includes('?'))out.push("g.control(...) moves the '"+tg[0]+"' entity, but the player is the 'player' entity — so the player cannot move. Control the player: const p=g.spawn('player',{...}); g.control(p,'drag').")}
   // entity methods: only kill() and toward() exist
   const ents=new Set();const ev=/(?:const|let|var)\s+(\w+)\s*=\s*g\.spawn\(/g;while((m=ev.exec(js)))ents.add(m[1]);
   const cb=/\.on(?:Hit|Tap)\([^)]*?,\s*\(?\s*(\w+)\s*(?:,\s*(\w+))?\s*\)?\s*=>/g;while((m=cb.exec(js))){ents.add(m[1]);if(m[2])ents.add(m[2])}
