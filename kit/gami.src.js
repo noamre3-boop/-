@@ -464,7 +464,7 @@
       requestAnimationFrame(frame);
       if (g.state !== 'play' && (idleN++ % 4)) return;   // menus and game-over screens: 15 fps is plenty
       var dt = Math.min(.05, (now - (last || now)) / 1000); last = now; if (failed) return;
-      g.dt = dt; g.frame++; W.__gami.frames++; W.__gami.state = g.state;
+      g.dt = dt; g.frame++; W.__gami.frames++; W.__gami.state = g.state; W.__gami.ents = ents.length; W.__gami.custom = !!(def.draw || def.update || extraU.length || extraD.length);
       if (g.state === 'play' && !paused) {
         g.t += dt; W.__gami.t = g.t;
         for (var i = timers.length - 1; i >= 0; i--) { var tm = timers[i]; tm.left -= dt; if (tm.left <= 0) { safe(tm.fn, 'timer'); if (tm.every) tm.left += tm.every; else timers.splice(i, 1); } }

@@ -4,7 +4,8 @@ const mk=(file,gb,v)=>({path:'/d/'+file,file,gb,arch:'qwen35',kind:'llm',name:fi
 const lib=JSON.stringify({models:[mk('LFM2.5-230M-Q4_0.gguf',.15,false),mk('Huihui-Qwen3.5-4B-abliterated.Q4_K_S.gguf',2.56,true),mk('gemma-4-E4B-it-abliterated-q4_0.gguf',5.2,true)],extras:[],storage:true});
 const dom=new JSDOM(html,{url:'https://app.local/',runScripts:'dangerously',beforeParse(w){w.Android=new Proxy({},{get:(_,k)=>(...a)=>k==='state'?'{"models":[]}':k==='library'?lib:k==='engineInfo'?'{}':''})}});
 const w=dom.window;let f=0;const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)f++};
-for(const t of ['hello','מה שלומך','תבנה משחק'])ok(/LFM2.5-230M/.test(w.route(t,0).id),'"'+t+'" -> '+w.route(t,0).id.split('/').pop());
+for(const t of ['hello','מה שלומך'])ok(/LFM2.5-230M/.test(w.route(t,0).id),'"'+t+'" -> '+w.route(t,0).id.split('/').pop());
+ok(/4B/.test(w.route('תבנה משחק',0).id),'building goes to Qwen 4B');
 w.eval("cfg.main=''");ok(/4B/.test(w.route('תבנה משחק',0).id),'without Flash preference -> Qwen 4B');
 ok(w.eval('cfg.starters')===false&&w.eval('cfg.duo')===false&&w.eval('cfg.mt')===true,'no starters, duo off, translation on');
 console.log(f?f+' FAILED':'ALL PASS');process.exit(0);
