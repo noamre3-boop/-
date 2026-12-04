@@ -62,5 +62,25 @@
   "text": "תעתיק את המסך הזה מהתמונה כמה שיותר מדויק, כולל הכפתורים והאנימציות",
   "image": "eval/ref_lobby.jpg",
   "en": "Copy this screen from the image as precisely as possible, including the buttons and animations"
+ },
+ {
+  "name": "star",
+  "text": "תבנה משחק: עיגול כחול שזז עם החצים, ובכל פעם שהוא נוגע בכוכב צהוב מקבלים נקודה והכוכב קופץ למקום אחר. תציג ניקוד למעלה.",
+  "en": "Build a game: a blue circle that moves with the arrow keys; every time it touches a yellow star you get a point and the star jumps somewhere else. Show the score at the top."
+ },
+ {
+  "name": "pong",
+  "text": "תבנה משחק פונג: מחבט שלי בצד שמאל שזז עם האצבע, מחבט של המחשב בצד ימין שעוקב אחרי הכדור, כדור שמתנגש בקירות ובמחבטים. ניקוד לכל צד, הראשון ל-5 מנצח.",
+  "en": "Build a Pong game: my paddle on the left moves with my finger, the computer paddle on the right follows the ball, the ball bounces off walls and paddles. Score for each side, first to 5 wins."
+ },
+ {
+  "name": "calc",
+  "text": "תבנה מחשבון עם כפתורים גדולים: חיבור, חיסור, כפל, חילוק, נקודה עשרונית, ניקוי ותוצאה. שיעבוד גם עם המקלדת.",
+  "en": "Build a calculator with big buttons: add, subtract, multiply, divide, decimal point, clear and equals. It should also work with the keyboard."
+ },
+ {
+  "name": "shooter",
+  "text": "תבנה משחק יריות בחלל: חללית שזזה עם האצבע ויורה אוטומטית, אויבים שיורדים בגלים שהולכים ומתקשים, פיצוצים, 3 חיים, מסך פתיחה ומסך סיום עם שיא שנשמר.",
+  "en": "Build a space shooter: a ship that moves with your finger and fires automatically, enemies coming down in waves that get harder, explosions, 3 lives, a start screen and an end screen with a saved high score."
  }
 ]

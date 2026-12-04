@@ -12,9 +12,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        prompt: [bubbles, catch, snake, platformer, breakout, todo]
+        prompt: [star, pong, calc, shooter, catch, snake]
         model:
-          - { id: vl450, file: LFM2.5-VL-450M-Q8_0.gguf, repo: LiquidAI/LFM2.5-VL-450M-GGUF, gb: "0.38" }
+          - { id: coder15, file: qwen2.5-coder-1.5b-instruct-q4_k_m.gguf, repo: Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF, gb: "1.12" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
