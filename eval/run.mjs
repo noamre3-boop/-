@@ -128,9 +128,8 @@ await page.exposeFunction('__test', async (id, html, waitMs) => {
   await page.evaluate(([id, j]) => { window.__imgs.add('shot_' + id); window.onTested(id, j); }, [id, JSON.stringify(Object.assign({ shotId: r.shot ? 'shot_' + id : '' }, r))]);
 });
 
-await page.addInitScript(([model, fmt, vision, fast]) => {
+await page.addInitScript(([model, fmt, vision, fast, MF, MGB]) => {
   window.__imgs = new Set();
-  const MF = process.env.MODEL_FILE || 'LFM2.5-230M-Q4_0.gguf', MGB = +(process.env.MODEL_GB || 0.15);
   const LIB = { models: [{ path: '/m/' + MF, file: MF, gb: MGB, arch: fmt === 'gemma' ? 'gemma4' : 'qwen35', kind: 'llm', name: model, vision, visionFile: vision ? '/m/mm' : '', mtp: '', active: true, cfg: { tps: 20, roles: ['chat', 'code', 'think', 'vision', 'fast'] } }].concat(fast ? [{ path: '/m/Huihui-Qwen3.5-0.8B-abliterated.Q4_K_S.gguf', file: 'Huihui-Qwen3.5-0.8B-abliterated.Q4_K_S.gguf', gb: 0.5, arch: 'qwen35', kind: 'llm', name: 'fast', vision: false, visionFile: '', mtp: '', active: false, cfg: { tps: 50 } }] : []), extras: [], storage: true };
   window.Android = new Proxy({}, { get: (_, k) => (...a) => {
     switch (k) {
@@ -153,7 +152,7 @@ await page.addInitScript(([model, fmt, vision, fast]) => {
       default: return undefined;
     }
   } });
-}, [MODEL, FMT, VISION, !!FAST]);
+}, [MODEL, FMT, VISION, !!FAST, process.env.MODEL_FILE || 'LFM2.5-230M-Q4_0.gguf', +(process.env.MODEL_GB || 0.15)]);
 await page.goto('file://' + path.resolve('app/src/main/assets/index.html'));
 await page.waitForTimeout(1500);
 await page.evaluate(() => { cfg.loops = 3; cfg.vloops = 2; cfg.plan = true; cfg.web = false; cfg.auto = true; save(); });
