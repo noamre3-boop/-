@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        prompt: [star, pong, calc, shooter]
+        prompt: [whack, memory, flappy, tictac, dodge, todo]
         duo: [0]
         model:
           - { id: granite, file: granite-4.0-h-tiny-Q4_0.gguf, repo: ibm-granite/granite-4.0-h-tiny-GGUF, gb: "3.96", draft: "" }

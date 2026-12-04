@@ -39,23 +39,8 @@
   "text": "Build a breakout game with colorful bricks"
  },
  {
-  "name": "flappy",
-  "text": "תבנה משחק כמו פלאפי בירד עם דרקון",
-  "en": "Build a game like Flappy Bird with a dragon"
- },
- {
-  "name": "whack",
-  "text": "תבנה משחק הכה את החפרפרת",
-  "en": "Build a whack-a-mole game"
- },
- {
   "name": "tower",
   "text": "Build a tower stacking game: a block slides left and right and you tap to drop it on the tower"
- },
- {
-  "name": "todo",
-  "text": "תבנה אפליקציית רשימת משימות יפה עם שמירה",
-  "en": "Build a beautiful to-do list app with saving"
  },
  {
   "name": "lobby",
@@ -82,5 +67,35 @@
   "name": "shooter",
   "text": "תבנה משחק יריות בחלל: חללית שזזה עם האצבע ויורה אוטומטית, אויבים שיורדים בגלים שהולכים ומתקשים, פיצוצים, 3 חיים, מסך פתיחה ומסך סיום עם שיא שנשמר.",
   "en": "Build a space shooter: a ship that moves with your finger and fires automatically, enemies coming down in waves that get harder, explosions, 3 lives, a start screen and an end screen with a saved high score."
+ },
+ {
+  "name": "whack",
+  "text": "תבנה משחק הכה את החפרפרת: 9 חורים ברשת 3x3, חפרפרות קופצות ונעלמות, נגיעה = נקודה, 30 שניות עם ספירה לאחור, הולך ומהיר.",
+  "en": "Build a whack-a-mole game: 9 holes in a 3x3 grid, moles pop up randomly for a short time and hide again, tap a mole to hit it for 1 point. The game lasts 30 seconds with a countdown at the top, and the moles appear faster as time goes on. Show the final score at the end."
+ },
+ {
+  "name": "memory",
+  "text": "תבנה משחק זיכרון: 16 קלפים הפוכים עם אימוג'ים בזוגות, הופכים שניים, אם זהים נשארים פתוחים, סופר מהלכים, ניצחון כשהכול פתוח.",
+  "en": "Build a memory card game: 16 face-down cards with 8 pairs of emojis, tap two cards to flip them, matching pairs stay open, other pairs flip back after a second. Count the moves and show a win message when all pairs are found."
+ },
+ {
+  "name": "flappy",
+  "text": "תבנה משחק כמו פלאפי בירד: ציפור שעולה בלחיצה ונופלת, צינורות עם רווח שזזים משמאל, נקודה על כל צינור, פגיעה = סוף.",
+  "en": "Build a Flappy Bird style game: a bird that flaps up when you tap and falls with gravity, pipes with a gap that move in from the right, 1 point for every pipe passed, hitting a pipe or the ground ends the game."
+ },
+ {
+  "name": "tictac",
+  "text": "תבנה איקס עיגול נגד המחשב: לוח 3x3, אני X, המחשב O ומשחק חכם, הודעת ניצחון/תיקו, כפתור משחק חדש.",
+  "en": "Build tic-tac-toe against the computer: a 3x3 board, I play X, the computer plays O and blocks my wins, show win/lose/draw and a new game button."
+ },
+ {
+  "name": "dodge",
+  "text": "תבנה משחק התחמקות: ריבוע שזז עם האצבע, כדורים אדומים נכנסים מכל הצדדים ומתקרבים אליו, שורדים כמה שיותר, הזמן הוא הניקוד.",
+  "en": "Build a dodge game: a square you move with your finger, red balls come in from every side toward you, survive as long as possible, the score is the time survived."
+ },
+ {
+  "name": "todo",
+  "text": "תבנה אפליקציית משימות: הוספה, סימון כבוצע, מחיקה, סינון הכול/פעילות/בוצעו, שמירה מקומית.",
+  "en": "Build a to-do app: add tasks, mark them done, delete them, filter all/active/done, and save everything in local storage."
  }
 ]
