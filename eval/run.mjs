@@ -34,6 +34,11 @@ page.on('console', m => { if (m.type() === 'error') console.log('APP console.err
 
 let runs = [], abort = null, cur = null;
 await page.exposeFunction('__log', m => console.log('  ·', m));
+// stands in for the phone's on-device translator (ML Kit): Hebrew prompts -> their English version
+const TR = {}; for (const p of JSON.parse(fs.readFileSync('eval/prompts.json', 'utf8'))) if (p.en) TR[p.text] = p.en;
+await page.exposeFunction('__translate', async (argsJson) => { const [id, text, src] = JSON.parse(argsJson);
+  const out = src === 'he' ? (TR[text.trim()] || '') : text; console.log('  [translate ' + src + '] ' + (out ? 'ok' : 'none'));
+  await page.evaluate(([i, o]) => window.onTranslated(i, o), [id, out]); });
 await page.exposeFunction('__stop', () => { if (abort) abort.abort(); });
 let fastAbort = null;
 await page.exposeFunction('__fastStop', () => { if (fastAbort) fastAbort.abort(); });
@@ -125,7 +130,7 @@ await page.exposeFunction('__test', async (id, html, waitMs) => {
 
 await page.addInitScript(([model, fmt, vision, fast]) => {
   window.__imgs = new Set();
-  const LIB = { models: [{ path: '/m/Huihui-Qwen3.5-4B-abliterated.Q4_K_S.gguf', file: 'Huihui-Qwen3.5-4B-abliterated.Q4_K_S.gguf', gb: 2.56, arch: fmt === 'gemma' ? 'gemma4' : 'qwen35', kind: 'llm', name: model, vision, visionFile: vision ? '/m/mm' : '', mtp: '', active: true, cfg: { tps: 20, roles: ['chat', 'code', 'think', 'vision', 'fast'] } }].concat(fast ? [{ path: '/m/Huihui-Qwen3.5-0.8B-abliterated.Q4_K_S.gguf', file: 'Huihui-Qwen3.5-0.8B-abliterated.Q4_K_S.gguf', gb: 0.5, arch: 'qwen35', kind: 'llm', name: 'fast', vision: false, visionFile: '', mtp: '', active: false, cfg: { tps: 50 } }] : []), extras: [], storage: true };
+  const LIB = { models: [{ path: '/m/LFM2.5-230M-Q4_0.gguf', file: 'LFM2.5-230M-Q4_0.gguf', gb: 0.15, arch: fmt === 'gemma' ? 'gemma4' : 'qwen35', kind: 'llm', name: model, vision, visionFile: vision ? '/m/mm' : '', mtp: '', active: true, cfg: { tps: 20, roles: ['chat', 'code', 'think', 'vision', 'fast'] } }].concat(fast ? [{ path: '/m/Huihui-Qwen3.5-0.8B-abliterated.Q4_K_S.gguf', file: 'Huihui-Qwen3.5-0.8B-abliterated.Q4_K_S.gguf', gb: 0.5, arch: 'qwen35', kind: 'llm', name: 'fast', vision: false, visionFile: '', mtp: '', active: false, cfg: { tps: 50 } }] : []), extras: [], storage: true };
   window.Android = new Proxy({}, { get: (_, k) => (...a) => {
     switch (k) {
       case 'state': return JSON.stringify({ active: 'x', hasModel: true, loaded: true, ramGB: 12, threads: 4, autoThreads: 4, cores: 8, storage: true, models: [] });
@@ -140,6 +145,8 @@ await page.addInitScript(([model, fmt, vision, fast]) => {
       case 'testApp': window.__test(a[0], a[1], a[2]); return;
       case 'stop': window.__stop(); return;
       case 'fastRun': window.__fastRun(JSON.stringify(a)); return;
+      case 'translate': window.__translate(JSON.stringify(a)); return;
+      case 'prepareTranslate': return;
       case 'fastStop': window.__fastStop(); return;
       case 'dropImage': window.__imgs.delete(a[0]); return;
       default: return undefined;

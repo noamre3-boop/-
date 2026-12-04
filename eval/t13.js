@@ -27,7 +27,7 @@ const dom=new JSDOM(html,{url:'https://app.local/',runScripts:'dangerously',befo
 const w=dom.window,d=w.document,sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const files=()=>{const P=JSON.parse(w.localStorage.getItem('gc_projects'));return P[w.localStorage.getItem('gc_cur')].files};
 let f=0;const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)f++};
-(async()=>{await sleep(80);
+(async()=>{await sleep(80);w.eval('cfg.mt=false;cfg.duo=true');
  ok(w.duoOn()&&/0\.8B/.test(w.fastModel().file),'duo on with Qwen 0.8B as the fast model');
  d.getElementById('q').value='תבנה משחק פינג פונג';d.getElementById('send').click();
  await sleep(1500);

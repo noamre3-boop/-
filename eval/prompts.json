@@ -1,15 +1,66 @@
 [
- {"name":"bubbles","text":"תבנה משחק שבועות צבעוניות עולות מלמטה וצריך לפוצץ אותן בלחיצה לפני שהן בורחות"},
- {"name":"catch","text":"תבנה משחק שתופסים מטבעות שנופלים מהשמיים ומתחמקים מאבנים"},
- {"name":"zombies","text":"תבנה משחק הישרדות שזומבים מגיעים מכל הכיוונים והשחקן יורה בהם"},
- {"name":"platformer","text":"תבנה משחק פלטפורמה עם קפיצות, מטבעות ודגל בסוף השלב"},
- {"name":"maze","text":"תבנה משחק מבוך שצריך להגיע ליציאה לפני שנגמר הזמן"},
- {"name":"snake","text":"תבנה משחק סנייק"},
- {"name":"space","text":"תבנה משחק חלל שחללית יורה באסטרואידים"},
- {"name":"breakout","text":"Build a breakout game with colorful bricks"},
- {"name":"flappy","text":"תבנה משחק כמו פלאפי בירד עם דרקון"},
- {"name":"whack","text":"תבנה משחק הכה את החפרפרת"},
- {"name":"tower","text":"Build a tower stacking game: a block slides left and right and you tap to drop it on the tower"},
- {"name":"todo","text":"תבנה אפליקציית רשימת משימות יפה עם שמירה"},
- {"name":"lobby","text":"תעתיק את המסך הזה מהתמונה כמה שיותר מדויק, כולל הכפתורים והאנימציות","image":"eval/ref_lobby.jpg"}
+ {
+  "name": "bubbles",
+  "text": "תבנה משחק שבועות צבעוניות עולות מלמטה וצריך לפוצץ אותן בלחיצה לפני שהן בורחות",
+  "en": "Build a game where colorful bubbles rise from the bottom and you pop them by tapping before they escape"
+ },
+ {
+  "name": "catch",
+  "text": "תבנה משחק שתופסים מטבעות שנופלים מהשמיים ומתחמקים מאבנים",
+  "en": "Build a game where you catch coins falling from the sky and dodge rocks"
+ },
+ {
+  "name": "zombies",
+  "text": "תבנה משחק הישרדות שזומבים מגיעים מכל הכיוונים והשחקן יורה בהם",
+  "en": "Build a survival game where zombies come from all directions and the player shoots them"
+ },
+ {
+  "name": "platformer",
+  "text": "תבנה משחק פלטפורמה עם קפיצות, מטבעות ודגל בסוף השלב",
+  "en": "Build a platformer game with jumps, coins and a flag at the end of the level"
+ },
+ {
+  "name": "maze",
+  "text": "תבנה משחק מבוך שצריך להגיע ליציאה לפני שנגמר הזמן",
+  "en": "Build a maze game where you must reach the exit before time runs out"
+ },
+ {
+  "name": "snake",
+  "text": "תבנה משחק סנייק",
+  "en": "Build a snake game"
+ },
+ {
+  "name": "space",
+  "text": "תבנה משחק חלל שחללית יורה באסטרואידים",
+  "en": "Build a space game where a spaceship shoots asteroids"
+ },
+ {
+  "name": "breakout",
+  "text": "Build a breakout game with colorful bricks"
+ },
+ {
+  "name": "flappy",
+  "text": "תבנה משחק כמו פלאפי בירד עם דרקון",
+  "en": "Build a game like Flappy Bird with a dragon"
+ },
+ {
+  "name": "whack",
+  "text": "תבנה משחק הכה את החפרפרת",
+  "en": "Build a whack-a-mole game"
+ },
+ {
+  "name": "tower",
+  "text": "Build a tower stacking game: a block slides left and right and you tap to drop it on the tower"
+ },
+ {
+  "name": "todo",
+  "text": "תבנה אפליקציית רשימת משימות יפה עם שמירה",
+  "en": "Build a beautiful to-do list app with saving"
+ },
+ {
+  "name": "lobby",
+  "text": "תעתיק את המסך הזה מהתמונה כמה שיותר מדויק, כולל הכפתורים והאנימציות",
+  "image": "eval/ref_lobby.jpg",
+  "en": "Copy this screen from the image as precisely as possible, including the buttons and animations"
+ }
 ]

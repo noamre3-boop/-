@@ -26,27 +26,24 @@ jobs:
           cmake --build build -j $(nproc) --target llama-server 2>&1 | tail -3
           ls build/bin
       - uses: actions/cache@v4
-        with: { path: models, key: "model-qwen4b-v1" }
+        with: { path: models, key: "model-lfm230-v1" }
       - name: model
         run: |
           mkdir -p models && cd models
-          [ -s m.gguf ] || curl -sSfL -o m.gguf "https://huggingface.co/mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF/resolve/main/Huihui-Qwen3.5-4B-abliterated.Q4_K_S.gguf"
-          [ -s mm.gguf ] || curl -sSfL -o mm.gguf "https://huggingface.co/mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF/resolve/main/Huihui-Qwen3.5-4B-abliterated.mmproj-Q8_0.gguf"
-          [ -s q08.gguf ] || curl -sSfL -o q08.gguf "https://huggingface.co/mradermacher/Huihui-Qwen3.5-0.8B-abliterated-GGUF/resolve/main/Huihui-Qwen3.5-0.8B-abliterated.Q4_K_S.gguf"
+          [ -s m.gguf ] || curl -sSfL -o m.gguf "https://huggingface.co/unsloth/LFM2.5-230M-GGUF/resolve/main/LFM2.5-230M-Q4_0.gguf"
           ls -la
       - name: start llama-server
         run: |
           S=lcpp/build/bin/llama-server; D=lcpp/build/bin
-          LD_LIBRARY_PATH=$D nohup "$S" -m models/m.gguf --mmproj models/mm.gguf -c 16384 -t 3 --jinja --port 8080 -np 1 > server.log 2>&1 &
-          LD_LIBRARY_PATH=$D nohup "$S" -m models/q08.gguf -c 8192 -t 1 --jinja --port 8081 -np 1 > fast.log 2>&1 &
-          for i in $(seq 1 150); do curl -sf localhost:8080/health >/dev/null && curl -sf localhost:8081/health >/dev/null && echo up && break; sleep 2; done
+          LD_LIBRARY_PATH=$D nohup "$S" -m models/m.gguf -c 16384 -t 4 --jinja --port 8080 -np 1 > server.log 2>&1 &
+          for i in $(seq 1 150); do curl -sf localhost:8080/health >/dev/null && echo up && break; sleep 2; done
           tail -5 server.log; nproc; lscpu | grep 'Model name'
       - name: eval
         env: { GH_TOKEN: "${{ github.token }}", TAG: "gami-eval-${{ github.run_number }}" }
         run: |
           gh release create "$TAG" --prerelease --title "$TAG" --notes "Gami real-model eval" --target "${{ github.sha }}" 2>/dev/null || true
           npm i --no-save playwright-core@1.49 >/dev/null 2>&1
-          FAST=http://127.0.0.1:8081 MODEL_NAME=q4-${{ matrix.prompt }} ONLY=${{ matrix.prompt }} FMT=chatml VISION=1 node eval/run.mjs 2>&1 | tee eval-${{ matrix.prompt }}.log
+          MODEL_NAME=lfm-${{ matrix.prompt }} ONLY=${{ matrix.prompt }} FMT=chatml VISION=0 node eval/run.mjs 2>&1 | tee eval-${{ matrix.prompt }}.log
       - name: publish
         if: always()
         env: { GH_TOKEN: "${{ github.token }}" }
@@ -71,7 +68,6 @@ jobs:
       - name: model
         run: |
           mkdir -p models && cd models
-          [ -s q08.gguf ] || curl -sSfL -o q08.gguf https://huggingface.co/mradermacher/Huihui-Qwen3.5-0.8B-abliterated-GGUF/resolve/main/Huihui-Qwen3.5-0.8B-abliterated.Q4_K_S.gguf
       - name: build native (host)
         run: |
           cmake -S app/src/main/cpp -B hb -DCMAKE_BUILD_TYPE=Release > /dev/null

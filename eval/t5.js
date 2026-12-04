@@ -22,7 +22,7 @@ const dom=new JSDOM(html,{url:'https://app.local/',runScripts:'dangerously',befo
 const w=dom.window,d=w.document,sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const files=()=>{const P=JSON.parse(w.localStorage.getItem('gc_projects'));return P[w.localStorage.getItem('gc_cur')].files};
 let fails=0;const ok=(c,m)=>{console.log((c?'PASS ':'FAIL ')+m);if(!c)fails++};
-(async()=>{await sleep(80);
+(async()=>{await sleep(80);w.eval("cfg.mt=false;cfg.duo=false;cfg.main=''");
  const send=async(t,ms=500)=>{d.getElementById('q').value=t;d.getElementById('send').click();await sleep(ms)};
  // 1) plan -> build (bug) -> test (error) -> fix -> test ok
  replies=['- canvas snake\n- arrow keys + swipe','הנה המשחק:\n```html\n'+BAD+'\n```','תוקן:\n```html\n'+GOOD+'\n```'];

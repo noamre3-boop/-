@@ -6,6 +6,7 @@
 #include <chrono>
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 #include "llama.h"
 #include "mtmd.h"
 #include "mtmd-helper.h"
@@ -17,6 +18,7 @@
 static llama_model *g_model = nullptr;
 static llama_context *g_ctx = nullptr;
 static llama_sampler *g_smpl = nullptr;
+static bool g_lfm = false;   // Liquid LFM2/2.5: its own recommended sampling
 static mtmd_context *g_mtmd = nullptr;
 static float g_temp = -1.f;
 static int g_nctx = 0;
@@ -143,6 +145,7 @@ Java_com_noam_gemma_Llama_load(JNIEnv *env, jclass, jstring jpath, jint threads,
     g_nctx = (int) llama_n_ctx(g_ctx);
     g_threads = threads;
     g_can_rollback = common_context_can_seq_rm(g_ctx) == COMMON_CONTEXT_SEQ_RM_TYPE_PART;
+    { char arch[64] = {0}; llama_model_meta_val_str(g_model, "general.architecture", arch, sizeof(arch)); g_lfm = strncmp(arch, "lfm2", 4) == 0; }
     try { g_tmpls = common_chat_templates_init(g_model, ""); } catch (...) { g_tmpls.reset(); }
     return env->NewStringUTF("");
 }
@@ -563,9 +566,10 @@ Java_com_noam_gemma_Llama_generate(JNIEnv *env, jclass, jbyteArray jprompt, jobj
         if (temp <= 0.01f) {
             llama_sampler_chain_add(g_smpl, llama_sampler_init_greedy());
         } else {
-            llama_sampler_chain_add(g_smpl, llama_sampler_init_top_k(20));
+            llama_sampler_chain_add(g_smpl, llama_sampler_init_top_k(g_lfm ? 50 : 20));
+            if (g_lfm) llama_sampler_chain_add(g_smpl, llama_sampler_init_penalties(llama_vocab_n_tokens(vocab), 64, 1.05f, 0.0f, 0.0f));   // LFM2.5: repetition_penalty 1.05 (after top-k: cheap)
             llama_sampler_chain_add(g_smpl, llama_sampler_init_top_p(0.95f, 1));
-            llama_sampler_chain_add(g_smpl, llama_sampler_init_min_p(0.05f, 1));   // cuts junk tokens (curly quotes etc.)
+            llama_sampler_chain_add(g_smpl, llama_sampler_init_min_p(g_lfm ? 0.15f : 0.05f, 1));   // LFM2.5: min_p 0.15; others: cuts junk tokens
             llama_sampler_chain_add(g_smpl, llama_sampler_init_temp(temp));
             llama_sampler_chain_add(g_smpl, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
         }

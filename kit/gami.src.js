@@ -161,7 +161,7 @@
     D.body.appendChild(cv); D.body.style.overflow = 'hidden';
     var ctx = cv.getContext('2d'), dpr = 1, scale = 1, ox = 0, oy = 0;
     var title = def.title || D.title || 'Game', bestKey = 'best_' + title;
-    var he = def.lang ? def.lang === 'he' : /[\u0590-\u05FF]/.test(title + (def.hint || ''));
+    var he = def.lang ? def.lang === 'he' : (/[\u0590-\u05FF]/.test(title + (def.hint || '')) || D.documentElement.lang === 'he');
     var T = he ? { tap: 'לחצו כדי להתחיל', key: 'לחצו או רווח כדי להתחיל', over: 'המשחק נגמר', win: 'ניצחתם!', score: 'ניקוד', best: 'שיא', nb: '★ שיא חדש', again: 'לחצו כדי לשחק שוב', paused: 'הפסקה', resume: 'לחצו כדי להמשיך' }
       : { tap: 'Tap to start', key: 'Click / Space to start', over: 'Game Over', win: 'You Win!', score: 'Score', best: 'Best', nb: '★ NEW BEST', again: 'Tap to play again', paused: 'Paused', resume: 'Press P / tap' };
     var light = (function (c) { var m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c || ''); if (!m) return false; var h = m[1]; if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2]; var n = parseInt(h, 16); return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 150; })(def.bg);

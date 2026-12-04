@@ -807,6 +807,18 @@ public class MainActivity extends Activity {
         js("onRaw", out.toString(), stats.toString());
     }
 
+    private final java.util.HashMap<String, com.google.mlkit.nl.translate.Translator> translators = new java.util.HashMap<>();
+    private com.google.mlkit.nl.translate.Translator translator(String src, String dst) {
+        String k = src + ">" + dst;
+        com.google.mlkit.nl.translate.Translator t = translators.get(k);
+        if (t == null) {
+            t = com.google.mlkit.nl.translate.Translation.getClient(new com.google.mlkit.nl.translate.TranslatorOptions.Builder()
+                .setSourceLanguage(src).setTargetLanguage(dst).build());
+            translators.put(k, t);
+        }
+        return t;
+    }
+
     private final java.util.concurrent.ExecutorService fastExec = java.util.concurrent.Executors.newSingleThreadExecutor();
     private volatile String fastPath = null;
 
@@ -1331,6 +1343,28 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void fastStop() { Llama.fastStop(); }
+
+        /** on-device translation (ML Kit): Hebrew <-> English for English-only models */
+        @JavascriptInterface
+        public void translate(String id, String text, String src, String dst) {
+            runOnUiThread(() -> {
+                try {
+                    com.google.mlkit.nl.translate.Translator t = translator(src, dst);
+                    t.downloadModelIfNeeded()
+                        .addOnSuccessListener(v -> t.translate(text)
+                            .addOnSuccessListener(r -> js("onTranslated", id, r))
+                            .addOnFailureListener(e -> js("onTranslated", id, "")))
+                        .addOnFailureListener(e -> js("onTranslated", id, ""));
+                } catch (Throwable e) { js("onTranslated", id, ""); }
+            });
+        }
+
+        @JavascriptInterface
+        public void prepareTranslate() {
+            runOnUiThread(() -> {
+                try { translator("he", "en").downloadModelIfNeeded(); translator("en", "he").downloadModelIfNeeded(); } catch (Throwable ignored) { }
+            });
+        }
 
         @JavascriptInterface
         public void run(String prompt, String msgsJson, String imgJson, String stopsJson, int nCtx, int maxTok, float temp, int draft) {
