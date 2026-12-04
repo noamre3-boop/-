@@ -999,6 +999,16 @@ function logicProblems(src){
   ents.forEach(n=>{const call=new RegExp('\\b'+n+'\\.(\\w+)\\s*\\(','g');let c;const bad=new Set();while((c=call.exec(js)))if(!/^(kill|toward)$/.test(c[1]))bad.add(c[1]);
     bad.forEach(f=>out.push(n+'.'+f+'() does not exist. An entity only has kill() and toward(); change it by setting properties, e.g. '+n+'.x=g.rand(30,g.W-30); '+n+'.y=g.rand(80,g.H-80) to move it to a new place.'))});
   return [...new Set(out)].slice(0,6)}
+// does the code even try to do what the user asked? (a copy of the example, or no game at all, "passes" a crash test)
+function requestProblems(src){
+  if(!task||task.mode!=='agent'||!src)return [];const pr=proj(),um=pr.hist[task.start0??task.start]||{},req=(um.mt||um.text||'').replace('\n\n'+PLAN_MSG,'');const out=[];
+  const marks=['Fruit Catcher','Coin Jumper','Move the basket','🧺',"bad?'bomb':'fruit'","['🍎','🍌','🍇']",'g.t*4',"emoji:bad?'💣'",'🪙'].filter(k=>src.includes(k)).length;
+  if((/Fruit Catcher|Coin Jumper/.test(src)||marks>=2)&&!/fruit|basket|bomb|coin|jump|פירות|סל|פצצ|מטבע|קפיצ/i.test(req))
+    out.push('This is a copy of the example game, not what the user asked for. Build exactly this request instead: '+req.slice(0,300));
+  if(/\b(game|play|shooter|pong|snake|score)\b|משחק/i.test(req)&&!/Gami\.game\s*\(|<canvas|requestAnimationFrame|getContext\(/.test(src))
+    out.push('The user asked for a GAME but this page has no game code (no Gami.game(...), no canvas, no game loop). Write the game with Gami.game({...}) in a <script>.');
+  if(/<div class="([\w-]+)">\s*(?:<div class="\1">\s*){5,}/.test(src))out.push('The page repeats the same empty <div> again and again — that is not an app. Remove it and write real code.');
+  return out}
 function testProblems(r,src){
   const errs=[...new Set((r.errors||[]).filter(e=>!NOISE.test(e)).map(e=>String(e).slice(0,220)))].slice(0,8);
   const syn=syntaxProblems(src||'');
@@ -1012,6 +1022,7 @@ function testProblems(r,src){
     else if(gm.state==='over'&&gm.overAt>=0&&gm.overAt<0.8)probs.push('The game is over right after it starts (under a second): check the start positions, timers and the lose conditions.');
     else if(gm.state==='play'&&gm.ents===0&&!gm.custom)probs.push('The game is empty: only the background is shown. Create the player and the objects in init with g.spawn(...), g.control(...), g.every(...) and g.onHit(...).')}
   if(r.probe&&r.probe.blank&&!errs.length)probs.push('The screen stays empty: nothing is drawn after the game starts.');
+  requestProblems(src).forEach(p=>probs.push(p));
   logicProblems(src).forEach(p=>{if(!probs.some(q=>q.includes(p.slice(0,40))))probs.push(p)});
   return {errs,probs}}
 function runTest(html){
@@ -1036,9 +1047,6 @@ function fixPrompt(intro,full){
 function mainTested(id,r){
   if(!task||id!==task.testId||task.stage!=='test')return;const pr=proj();task.stage='tested';
   const {errs,probs}=testProblems(r,proj().files[mainFile(proj().files)]||'');
-  {const src=proj().files[mainFile(proj().files)]||'',um=pr.hist[task.start0??task.start]||{},req=(um.mt||um.text||'');
-   if(/Fruit Catcher|Coin Jumper|Move the basket, avoid bombs/.test(src)&&!/fruit|basket|bomb|coin|jump|פירות|סל|פצצ|מטבע|קפיצ/i.test(req))
-     probs.push('This is a copy of the example game, not what the user asked for. Build exactly this request instead: '+req.slice(0,300))}
   const el=task.testEl;const tk=el.querySelector('.think');if(tk)tk.remove();
   const box=document.createElement('div');box.className='test '+(probs.length?'bad':'ok');
   if(task.healed&&task.healed.length){const hd=document.createElement('div');hd.className='stage';hd.textContent='🩺 תוקן אוטומטית: '+[...new Set(task.healed)].join(', ');el.appendChild(hd);task.healed=[]}
