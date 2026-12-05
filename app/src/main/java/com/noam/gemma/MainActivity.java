@@ -1451,6 +1451,31 @@ public class MainActivity extends Activity {
          * Runs the generated app in the hidden test WebView: loads it, waits, simulates key/touch input,
          * collects JS errors, checks the screen is not blank and takes a screenshot (stored as an image id).
          */
+        /**
+         * Play-test: after the start input, actually PLAY for ~2.4 s — hold arrows, jump, drag across the
+         * screen, tap — and measure what changed (player moved? score? things on screen?). For apps:
+         * type into inputs and press the buttons, then check that the page changed.
+         */
+        static final String PLAYTEST = "(function(){var P={};window.__play=P;var g=window.Gami&&Gami.g;"
+            + "function T(){var b=document.body;return b?(b.innerText||'').length+':'+b.getElementsByTagName('*').length+':'+(b.innerText||'').slice(0,400):''}"
+            + "if(g&&g.first){var pl=function(){try{return g.first('player')}catch(e){return null}},p0=pl(),x0=p0?p0.x:0,y0=p0?p0.y:0,s0=g.score||0,mx=0,mv=0;"
+            + "var cv=document.querySelector('canvas'),R=cv?cv.getBoundingClientRect():{left:0,top:0,width:innerWidth,height:innerHeight};"
+            + "function K(t,k){try{var e=new KeyboardEvent(t,{key:k,code:k==' '?'Space':k,bubbles:true});document.dispatchEvent(e);window.dispatchEvent(e)}catch(e){}}"
+            + "function Q(t,fx,fy){var x=R.left+R.width*fx,y=R.top+R.height*fy,el=cv||document.body;try{el.dispatchEvent(new PointerEvent(t,{bubbles:true,clientX:x,clientY:y,pointerId:1,isPrimary:true,pointerType:'touch'}))}catch(e){}"
+            + "try{el.dispatchEvent(new MouseEvent(t.replace('pointer','mouse'),{bubbles:true,clientX:x,clientY:y}))}catch(e){}}"
+            + "var iv=setInterval(function(){try{mx=Math.max(mx,(window.__gami&&__gami.ents)||0);var p=pl();if(p&&p0)mv=Math.max(mv,Math.hypot(p.x-x0,p.y-y0))}catch(e){}},80);"
+            + "var A=[[0,function(){K('keydown','ArrowRight');K('keydown','d')}],[450,function(){K('keyup','ArrowRight');K('keyup','d');K('keydown','ArrowLeft');K('keydown','a')}],"
+            + "[900,function(){K('keyup','ArrowLeft');K('keyup','a');K('keydown','ArrowUp');K('keydown',' ')}],[1100,function(){K('keyup','ArrowUp');K('keyup',' ');K('keydown','ArrowDown')}],"
+            + "[1250,function(){K('keyup','ArrowDown');Q('pointerdown',0.5,0.7)}],[1400,function(){Q('pointermove',0.25,0.6)}],[1550,function(){Q('pointermove',0.15,0.5)}],[1700,function(){Q('pointermove',0.8,0.4)}],"
+            + "[1850,function(){Q('pointerup',0.8,0.4)}],[1950,function(){Q('pointerdown',0.3,0.3);Q('pointerup',0.3,0.3)}],[2050,function(){Q('pointerdown',0.7,0.5);Q('pointerup',0.7,0.5)}],"
+            + "[2350,function(){clearInterval(iv);P.game=true;P.player=!!p0;P.moved=Math.round(mv);P.dscore=(g.score||0)-s0;P.maxEnts=mx;P.state=g.state;P.done=true}]];"
+            + "A.forEach(function(a){setTimeout(function(){try{a[1]()}catch(e){}},a[0])})}"
+            + "else{var t0=T(),ins=document.querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([type=button]),textarea');"
+            + "ins.forEach(function(i){try{i.value='test 12';i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))}catch(e){}});"
+            + "var bs=[].slice.call(document.querySelectorAll('button,[onclick],.btn')).slice(0,10);"
+            + "bs.forEach(function(b,i){setTimeout(function(){try{b.click()}catch(e){}},120+i*140)});"
+            + "setTimeout(function(){P.app=true;P.buttons=bs.length;P.inputs=ins.length;P.changed=T()!==t0;P.done=true},1900)}})();";
+
         @JavascriptInterface
         public void testApp(String id, String html, int waitMs) {
             final String probe = "(function(){var blank=true,cv=document.querySelectorAll('canvas');for(var i=0;i<cv.length;i++){var c=cv[i];try{if(!c.width||!c.height)continue;var o=document.createElement('canvas');o.width=o.height=48;var x=o.getContext('2d');x.drawImage(c,0,0,48,48);"
@@ -1460,11 +1485,11 @@ public class MainActivity extends Activity {
                 + "var snap='';try{var big=null,ba=0;for(var j=0;j<cv.length;j++){var r=cv[j].getBoundingClientRect(),a=r.width*r.height;if(a>ba){ba=a;big=cv[j]}}"
                 + "if(big&&ba>innerWidth*innerHeight*0.4&&big.width&&big.height){var sc=Math.min(1,540/Math.max(big.width,big.height)),o2=document.createElement('canvas');o2.width=Math.max(1,Math.round(big.width*sc));o2.height=Math.max(1,Math.round(big.height*sc));"
                 + "var g=o2.getContext('2d');g.fillStyle=getComputedStyle(document.body).backgroundColor||'#000';g.fillRect(0,0,o2.width,o2.height);g.drawImage(big,0,0,o2.width,o2.height);snap=o2.toDataURL('image/jpeg',0.8)}}catch(e){}"
-                + "return JSON.stringify({blank:blank,canvas:cv.length,els:els,txt:txt,title:document.title,gami:gm?{frames:gm.frames,state:gm.state,t:gm.t||0,overAt:gm.overAt,ents:gm.ents,custom:gm.custom}:null,snap:snap})})()";
+                + "return JSON.stringify({blank:blank,canvas:cv.length,els:els,txt:txt,title:document.title,gami:gm?{frames:gm.frames,state:gm.state,t:gm.t||0,overAt:gm.overAt,ents:gm.ents,custom:gm.custom}:null,play:window.__play||null,snap:snap})})()";
             final String poke = "(function(){function k(t,key){try{var e=new KeyboardEvent(t,{key:key,code:key==' '?'Space':key,bubbles:true});document.dispatchEvent(e);window.dispatchEvent(e)}catch(e){}}"
                 + "['Enter',' ','ArrowRight','ArrowUp','ArrowLeft'].forEach(function(x){k('keydown',x);k('keyup',x)});"
                 + "var x=innerWidth/2,y=innerHeight*0.6,el=(document.elementFromPoint&&document.elementFromPoint(x,y))||document.body;['pointerdown','mousedown','touchstart','pointerup','mouseup','touchend','click'].forEach(function(t){try{var ev=t.indexOf('touch')==0?new Event(t,{bubbles:true}):new MouseEvent(t,{bubbles:true,clientX:x,clientY:y});el.dispatchEvent(ev)}catch(e){}});"
-                + "var bt=document.querySelector('button');if(bt)try{bt.click()}catch(e){}return 1})()";
+                + "var bt=document.querySelector('button');if(bt)try{bt.click()}catch(e){}" + PLAYTEST + "return 1})()";
             runOnUiThread(() -> {
                 testErrors.clear();
                 testWeb.loadDataWithBaseURL("https://gami.local/", "<script>window.onerror=function(m,s,l,c,e){console.error((/^Uncaught/.test(m)?'':'Uncaught ')+m+(l?' (line '+l+')':''));};window.addEventListener('unhandledrejection',function(e){console.error('Unhandled promise: '+(e.reason&&e.reason.message||e.reason))});</script>" + html, "text/html", "utf-8", null);
@@ -1513,7 +1538,7 @@ public class MainActivity extends Activity {
                         js("onTested", id, o.toString());
                     } catch (Exception e) { js("onTested", id, "{\"errors\":[],\"probe\":{},\"shot\":\"\"}"); }
                     testWeb.loadUrl("about:blank");
-                }), 900)), Math.max(800, waitMs));
+                }), 2600)), Math.max(800, waitMs));
             });
         }
 

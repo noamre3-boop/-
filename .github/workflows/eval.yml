@@ -92,4 +92,6 @@ jobs:
         run: |
           javac -cp jc -d jc eval/T6.java
           java -Djava.library.path=hb -cp jc T6 models/q08.gguf models/q08.gguf 2 1 2>&1 | grep -E "^(main load|seq|par|main same|stopped|unloaded)" | tee duo.log
+          javac -cp jc -d jc eval/T7.java
+          java -Djava.library.path=hb -cp jc T7 models/q08.gguf 2>&1 | grep -E "^(load|spec|same|lang)" | tee spec.log
           grep -q "main same: true" duo.log && grep -q "stopped: true" duo.log

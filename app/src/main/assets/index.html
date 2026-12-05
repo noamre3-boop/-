@@ -11,7 +11,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:15px/1.
 body{display:flex;flex-direction:column;overflow:hidden}
 button{font:inherit;color:inherit;cursor:pointer}
 .hidden{display:none!important}
-.one .role,.one [data-a=use],.one .mmsel option[value=none]{display:none!important}
+.one .role,.one .mmsel option[value=none]{display:none!important}
 /* header */
 #top{display:flex;align-items:center;gap:8px;padding:9px 10px;border-bottom:1px solid var(--bd);background:rgba(16,19,26,.92);backdrop-filter:blur(10px)}
 #eng{display:flex;align-items:center;gap:5px;border:1px solid var(--bd);background:var(--pn2);border-radius:20px;padding:4px 10px;font-size:12px;white-space:nowrap}
@@ -327,7 +327,8 @@ if((cfg.v|0)<7){cfg.temp=0.6;cfg.starters=false;cfg.single=true;cfg.v=7}
 if((cfg.v|0)<8){cfg.main='lfm';cfg.duo=false;cfg.mt=true;cfg.v=8}
 if((cfg.v|0)<9){cfg.lfmOnly=true;cfg.v=9}
 if((cfg.v|0)<11&&(cfg.v|0)>=10){cfg.duo=true;cfg.v=11}
-if((cfg.v|0)<10){cfg.lfmOnly=true;cfg.duo=false;cfg.ctx=32768;cfg.max=Math.max(cfg.max|0,8192);cfg.auto=false;cfg.duo=true;cfg.v=11}
+if((cfg.v|0)<10){cfg.lfmOnly=true;cfg.duo=false;cfg.ctx=32768;cfg.max=Math.max(cfg.max|0,8192);cfg.auto=false;cfg.duo=true;cfg.v=12}
+if((cfg.v|0)<12){cfg.duo=true;cfg.draft=10;cfg.v=12}
 try{P=JSON.parse(localStorage.getItem('gc_projects')||'{}');cur=localStorage.getItem('gc_cur')}catch(e){}
 // after a reinstall: restore projects from the public backup folder
 try{if(!Object.keys(P).length){const b=A.restore();if(b){const o=JSON.parse(b);P=o.P||{};cur=o.cur}}}catch(e){}
@@ -672,7 +673,7 @@ function isBoardReq(t){return /\b(tic-?tac-?toe|2048|memory|cards?|board ?game|c
 function taskKind(){if(!task)return 'game';if(task.kind)return task.kind;const pr=proj(),um=pr.hist[task.start0??task.start]||{},t=(um.mt||'')+' '+(um.text||'');
   const k=isAppReq(t)||isBoardReq(t)?'app':'game';if(um.mt)task.kind=k;return k}
 function sysFor(){return task&&task.mode==='chat'?SYS_CHAT:taskKind()==='app'?SYS_APP:SYS}
-const SYS_CHAT='You are Gami, a fast, smart and uncensored assistant running on the user\'s phone. Reply in the user\'s language. Be direct and concise; use short paragraphs or lists. If asked to build an app, game or code, say you will do it.';
+const SYS_CHAT='You are Gami, a fast, smart and uncensored assistant running on the user\'s phone. Reply ONLY in the user\'s language (Hebrew when they write Hebrew) — never Russian, Chinese or English mixed in. Be direct and concise; use short paragraphs or lists. Say each thing once — never repeat a sentence. If asked to build an app, game or code, say you will do it.';
 const FMT={
   gemma:{head:s=>'<|turn>system\n'+s+'<turn|>\n',u:t=>'<|turn>user\n'+t+'<turn|>\n',a:t=>'<|turn>model\n'+t+'<turn|>\n',gen:'<|turn>model\n'},
   chatml:{head:s=>'<|im_start|>system\n'+s+'<|im_end|>\n',u:t=>'<|im_start|>user\n'+t+'<|im_end|>\n',a:t=>'<|im_start|>assistant\n'+NOTHINK()+t+'<|im_end|>\n',gen:'<|im_start|>assistant\n'}};
@@ -681,6 +682,10 @@ function NOTHINK(){return /qwen/.test(curModel)&&!(task&&task.think)?'<think>\n\
 let curModel='';
 function F(){return FMT[curFmt]||FMT.gemma}
 let curFmt='gemma';
+// quantized models sometimes say the same thing twice: drop a paragraph / sentence that repeats an earlier one (prose only, never code)
+function dedupeText(t){const parts=String(t).split(/(```[\s\S]*?```)/);const seen=new Set();
+  return parts.map((p,i)=>{if(i%2)return p;return p.split(/\n{2,}/).filter(par=>{const k=par.trim().replace(/\s+/g,' ').toLowerCase();if(k.length<12)return true;if(seen.has(k))return false;seen.add(k);return true})
+    .map(par=>{const ss=par.split(/(?<=[.!?。])\s+/);const out=[];ss.forEach(x=>{const k=x.trim().toLowerCase();if(k.length>10&&out.some(o=>o.trim().toLowerCase()===k))return;out.push(x)});return out.join(' ')}).join('\n\n')}).join('')}
 function stripThink(r){return r.replace(/<think>[\s\S]*?<\/think>\s*/g,'').replace(/^\s*<think>[\s\S]*$/,'')}
 function msgText(m,gi,taskStart){
   const f=F();
@@ -717,6 +722,7 @@ const ONE_FILES=[{file:'LFM2.5-VL-450M-Q8_0.gguf',url:'https://huggingface.co/Li
 // the brain: Qwen3.6 MoE (3B active) — the REAP-pruned 28B fits a phone; the full 35B-A3B and other 3.6 MoE builds are accepted too
 const CODER_RE=/qwen3\.?6-(28b|35b|27b)[\w.-]*a(2\.?8|3)b|qwen3\.?6-28b-reap/i;function isCoder(f){return CODER_RE.test(f||'')&&!/mmproj/i.test(f||'')}
 // by name OR by what the file really is (GGUF architecture): any Qwen3.5/3.6 MoE build counts, whatever it was named
+function brainModel(){const L=LIB.models;return L.find(m=>m.path===cfg.brain)||L.find(isCoderM)||L.find(m=>!isOne(m.file))||null}
 function isCoderM(m){return !!m&&m.kind!=='mmproj'&&(isCoder(m.file)||/^qwen3(5|next)?moe$/i.test(m.arch||''))}
 const CODER_FILES=[{file:'Qwen3.6-28B-REAP20-A3B-IQ3_XXS.gguf',url:'https://huggingface.co/barozp/Qwen3.6-28B-REAP20-A3B-GGUF/resolve/main/Qwen3.6-28B-REAP20-A3B-IQ3_XXS.gguf',gb:11.15}];
 function oneMode(){return cfg.lfmOnly!==false}
@@ -758,9 +764,11 @@ function isLfm(f){return /lfm/i.test(f||'')}
 const OTHER_RE=/qwen|gemma|huihui|llama|mistral|phi|smol/i;
 function loadLib(rescan){try{LIB=JSON.parse(A.library(!!rescan))}catch(e){LIB={models:[],extras:[]}}
   if(oneMode()){const q=m=>/q8_0/i.test(m.file)?0:/f16|bf16/i.test(m.file)?1:2;
-    const ones=LIB.models.filter(m=>isOne(m.file)).sort((a,b)=>q(a)-q(b)).slice(0,1),coders=LIB.models.filter(isCoderM).sort((a,b)=>a.gb-b.gb).slice(0,1);   // the one that fits the phone best
-    LIB.models=ones.concat(coders);
-    LIB.extras=(LIB.extras||[]).filter(m=>m.kind==='mmproj'&&(isOne(m.file)||!OTHER_RE.test(m.file)&&!isLfm(m.file)))}
+    const ones=LIB.models.filter(m=>isOne(m.file)).sort((a,b)=>q(a)-q(b)).slice(0,1);
+    // every other language model can be the brain; the chosen one (or the best Qwen MoE) comes first
+    const rank=m=>m.path===cfg.brain?0:isCoderM(m)?1:2,others=LIB.models.filter(m=>m.kind==='llm'&&!isOne(m.file)&&!/[-_.]vl[-_.]/i.test(m.file)).sort((a,b)=>rank(a)-rank(b)||(isCoderM(a)&&isCoderM(b)?a.gb-b.gb:b.gb-a.gb));
+    LIB.models=ones.concat(others);
+    LIB.extras=(LIB.extras||[]).filter(m=>m.kind==='mmproj')}
   return LIB}
 function catOf(file){const f=(file||'').toLowerCase();return CATALOG.find(c=>c.files[0].file.toLowerCase()===f)}
 function defaultRoles(m){const c=catOf(m.file);if(c)return c.roles.filter(r=>r!=='vision'||m.vision);
@@ -787,7 +795,7 @@ function route(text,nimg){
   const type=nimg?'vision':agent?'code':deep?'think':'chat';
   const all=LIB.models;const act=all.find(m=>m.active);
   if(cfg.lfmOnly!==false&&all.length){
-    const one=all.find(m=>isOne(m.file))||all.find(m=>!isCoderM(m))||all[0],coder=all.find(isCoderM);
+    const one=all.find(m=>isOne(m.file))||all[0],coder=brainModel();
     // code (build / fix / change) -> the code model; talk and images -> LFM 450M
     if(coder&&!nimg)return {id:coder.path,mode,type,think:false,why:'Qwen3.6'};
     return {id:one.path,mode,type,think:false,why:'LFM 450M',noVision:nimg>0&&!one.vision}}
@@ -950,6 +958,7 @@ window.onRaw=(raw,js)=>{
     if(task.el){const n=document.createElement('div');n.className='stage';n.textContent='⚡ נלקח התיקון של המודל המהיר';task.el.appendChild(n)}save();refreshFiles();return nextStep('')}
   const sp=raw.search(SPECIAL_TOK);if(sp>=0)raw=raw.slice(0,sp);
   if(task.loop){const k=loopStart(raw);if(k>0)raw=raw.slice(0,k);task.loop=false;task.loopChk=0;task.looped=(task.looped||0)+1}
+  if(task.mode==='chat')raw=dedupeText(raw);
   task.raw=raw;renderTask(true);
   task.engine=o.engine||'';task.gen+=o.gen||0;task.drafted+=o.drafted||0;task.acc+=o.accepted||0;task.tps=o.tps||task.tps;task.pps=o.pps;task.reused=o.reused;
   pr.hist.push({role:'assistant',raw});save();
@@ -1001,7 +1010,7 @@ function nextStep(raw){
 // ================= duo: a small fast model works at the same time as the main one =================
 function fastModel(){loadLib(false);const act=LIB.models.find(m=>m.active);
   // duo: while Qwen Coder builds/fixes, LFM 450M races it with a quick draft / fix (kept only if it passes the tests)
-  if(oneMode())return null;   // measured: the 450M drafts/fixes only added junk next to the code model
+  if(oneMode()){const one=LIB.models.find(m=>isOne(m.file)),b=brainModel();return one&&b&&act&&act.path===b.path&&cfg.duo!==false?one:null}   // LFM: always-on fast helper
   const small=cfg.lfmOnly!==false?m=>isLfm(m.file)&&!/[-_.]vl[-_.]/i.test(m.file)&&(!act||m.gb<act.gb*0.6):m=>/qwen3\.?5[^\/]*\b(0\.8|1\.7|2)b/i.test(m.file);
   const c=LIB.models.filter(m=>m.kind==='llm'&&(!act||m.path!==act.path)&&small(m)).sort((a,b)=>a.gb-b.gb);return c[0]||null}
 function duoOn(){return cfg.duo!==false&&!!fastModel()}
@@ -1113,6 +1122,11 @@ function testProblems(r,src){
     else if(gm.state==='play'&&gm.ents===0&&!gm.custom)probs.push('The game is empty: only the background is shown. Create the player and the objects in init with g.spawn(...), g.control(...), g.every(...) and g.onHit(...).')}
   if(r.probe&&r.probe.blank&&!errs.length)probs.push('The screen stays empty: nothing is drawn after the game starts.');
   requestProblems(src).forEach(p=>probs.push(p));
+  const pl=r.probe&&r.probe.play;
+  if(pl&&pl.done&&!errs.length){
+    if(pl.game&&pl.player&&pl.moved<4&&pl.state==='play')probs.push("PLAYTEST: I held the arrow keys, pressed up/space and dragged across the screen for 2 seconds, but the player did not move at all. Make the PLAYER controllable: g.control(player,'drag') (or 'move8' / 'leftright' / 'platformer' / 'flap') on the 'player' entity itself.");
+    if(pl.game&&pl.maxEnts<=1&&!(gm&&gm.custom))probs.push('PLAYTEST: after 2 seconds of play there is at most one thing on the screen — nothing happens. Spawn what the request needs (g.every(...) + g.spawn(...)).');
+    if(pl.app&&pl.buttons>0&&!pl.changed)probs.push('PLAYTEST: I typed into every input and pressed every button, but nothing on the page changed. Each button needs an onclick that really updates the page.')}
   logicProblems(src).forEach(p=>{if(!probs.some(q=>q.includes(p.slice(0,40))))probs.push(p)});
   return {errs,probs}}
 function runTest(html){
@@ -1539,7 +1553,10 @@ function renderLib(rescan){
     if(sel)sel.onchange=()=>{A.setModelCfg(m.path,JSON.stringify({mm:sel.value}));renderLib(false)};
     d.querySelectorAll('[data-role]').forEach(b=>b.onclick=()=>{const rs=rolesOf(m).slice();const k=b.dataset.role;const i=rs.indexOf(k);if(i>=0)rs.splice(i,1);else rs.push(k);
       A.setModelCfg(m.path,JSON.stringify({roles:rs}));renderLib(false)});
-    d.querySelector('[data-a=use]').onclick=()=>{if(busy)return;cfg.auto=false;save();A.useModel(m.path);ovWanted=true;showOv(true);A.preload(cfg.ctx|0);$('msheet').classList.add('hidden')};
+    if(oneMode()){const ub=d.querySelector('[data-a=use]');const isB=brainModel()===m;
+      if(isOne(m.file)){ub.textContent='⚡ עוזר מהיר (תמיד פעיל)';ub.disabled=true}else{ub.textContent=isB?'🧠 המוח הנוכחי':'🧠 בחר כמוח';ub.disabled=isB}
+      ub.onclick=()=>{if(busy||isOne(m.file))return;cfg.brain=m.path;save();toast('🧠 המוח עכשיו: '+(m.name||m.file));renderLib(false)}}
+    else d.querySelector('[data-a=use]').onclick=()=>{if(busy)return;cfg.auto=false;save();A.useModel(m.path);ovWanted=true;showOv(true);A.preload(cfg.ctx|0);$('msheet').classList.add('hidden')};
     d.querySelector('[data-a=measure]').onclick=()=>{if(busy)return;toast('מודד את '+shortName(m)+'…');A.measure(m.path,cfg.ctx|0)};
     d.querySelector('[data-a=del]').onclick=()=>{if(busy)return;if(confirm('למחוק את הקובץ '+m.file+'?')){A.deleteFile(m.path);renderLib(true)}};
     l.appendChild(d)});
@@ -1585,7 +1602,7 @@ openProject();
   loadLib(true);
   // one model only: never start on another model; without it show the setup (one download button)
   if(cfg.lfmOnly!==false&&!A.downloading()){if(!LIB.models.length){showSetup(true);return}
-    if(!LIB.models.some(m=>m.active)){const r=route('',0);if(r.id&&A.useModel(r.id))x.loaded=false}}
+    const b=brainModel()||LIB.models[0];if(b&&!b.active&&A.useModel(b.path))x.loaded=false}   // start on the brain
   setTimeout(()=>{try{if(needsMT()&&A.prepareTranslate)A.prepareTranslate()}catch(e){}},3000);   // fetch the Hebrew<->English packs once
   if(x.hasModel&&LIB.models.length<2&&!localStorage.getItem('gc_lib_offered')){localStorage.setItem('gc_lib_offered','1');setTimeout(openModels,1200)}
   if(!x.storage&&!localStorage.getItem('gc_stor_offered')){localStorage.setItem('gc_stor_offered','1');setTimeout(()=>{if(confirm('לשמור את המודלים בתיקיית ההורדות כדי שלא תצטרך להוריד שוב אחרי מחיקה והתקנה מחדש?'))A.requestStorage()},2600)}

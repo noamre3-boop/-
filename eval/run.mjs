@@ -17,8 +17,8 @@ fs.mkdirSync(OUT, { recursive: true });
 // test procedure strings straight from the Android code, so the eval tests exactly what the phone tests
 const java = fs.readFileSync('app/src/main/java/com/noam/gemma/MainActivity.java', 'utf8');
 function javaStr(name) {
-  const m = java.match(new RegExp('final String ' + name + ' = ((?:"(?:[^"\\\\]|\\\\.)*"\\s*\\+?\\s*)+);'));
-  return [...m[1].matchAll(/"((?:[^"\\]|\\.)*)"/g)].map(x => JSON.parse('"' + x[1] + '"')).join('');
+  const m = java.match(new RegExp('final String ' + name + ' = ((?:(?:"(?:[^"\\\\]|\\\\.)*"|[A-Z_]+)\\s*\\+?\\s*)+);'));
+  return [...m[1].matchAll(/"((?:[^"\\]|\\.)*)"|\b([A-Z_]{3,})\b/g)].map(x => x[2] ? javaStr(x[2]) : JSON.parse('"' + x[1] + '"')).join('');
 }
 const PROBE = javaStr('probe'), POKE = javaStr('poke');
 const ONERR = "<script>window.onerror=function(m,s,l,c,e){console.error((/^Uncaught/.test(m)?'':'Uncaught ')+m+(l?' (line '+l+')':''));};window.addEventListener('unhandledrejection',function(e){console.error('Unhandled promise: '+(e.reason&&e.reason.message||e.reason))});</script>";
@@ -112,7 +112,7 @@ async function testHtml(html, waitMs, shotPath) {
   let probe = {}, shot = '';
   try {
     await p.setContent(ONERR + html, { timeout: 15000 });
-    await p.waitForTimeout(Math.max(800, waitMs)); await p.evaluate(POKE); await p.waitForTimeout(900);
+    await p.waitForTimeout(Math.max(800, waitMs)); await p.evaluate(POKE); await p.waitForTimeout(2600);
     probe = JSON.parse(await p.evaluate(PROBE)); delete probe.snap;
     const buf = await p.screenshot({ type: 'jpeg', quality: 80 }); if (shotPath) fs.writeFileSync(shotPath, buf);
     shot = 'data:image/jpeg;base64,' + buf.toString('base64');
@@ -124,7 +124,7 @@ let nTest = 0;
 await page.exposeFunction('__test', async (id, html, waitMs) => {
   const r = await testHtml(html, waitMs, path.join(OUT, cur + '.test' + (++nTest) + '.jpg'));
   IMAGES.set('shot_' + id, r.shot);
-  console.log(`  [test] errors ${r.errors.length} ${r.errors.slice(0, 2).join(' | ').slice(0, 220)} · gami ${JSON.stringify(r.probe.gami || null)} · blank ${r.probe.blank}`);
+  console.log(`  [test] errors ${r.errors.length} ${r.errors.slice(0, 2).join(' | ').slice(0, 220)} · gami ${JSON.stringify(r.probe.gami || null)} · blank ${r.probe.blank} · play ${JSON.stringify(r.probe.play || null)}`);
   await page.evaluate(([id, j]) => { window.__imgs.add('shot_' + id); window.onTested(id, j); }, [id, JSON.stringify(Object.assign({ shotId: r.shot ? 'shot_' + id : '' }, r))]);
 });
 

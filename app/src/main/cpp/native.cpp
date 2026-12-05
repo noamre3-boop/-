@@ -19,6 +19,33 @@ static llama_model *g_model = nullptr;
 static llama_context *g_ctx = nullptr;
 static llama_sampler *g_smpl = nullptr;
 static bool g_lfm = false;   // Liquid LFM2/2.5: its own recommended sampling
+static bool g_qwen = false;  // Qwen3.5/3.6: its own recommended sampling + language guard
+// language guard: tokens in scripts the user never asked for (Cyrillic, CJK, Korean, Thai) can never be sampled.
+// Heavily quantized / expert-pruned models drift into Russian or Chinese; this makes it impossible.
+static std::vector<llama_logit_bias> g_ban;
+static void build_lang_ban(const llama_vocab *vocab) {
+    g_ban.clear();
+    const int n = llama_vocab_n_tokens(vocab);
+    char buf[128];
+    for (int t = 0; t < n; t++) {
+        if (llama_vocab_is_control(vocab, t) || llama_vocab_is_eog(vocab, t)) continue;
+        int k = llama_token_to_piece(vocab, t, buf, sizeof(buf), 0, false);
+        if (k <= 0) continue;
+        const unsigned char *u = (const unsigned char *) buf;
+        bool bad = false;
+        for (int i = 0; i < k && !bad;) {
+            unsigned cp = 0; int len = 1;
+            if (u[i] < 0x80) cp = u[i];
+            else if ((u[i] & 0xE0) == 0xC0 && i + 1 < k) { cp = ((u[i] & 0x1F) << 6) | (u[i + 1] & 0x3F); len = 2; }
+            else if ((u[i] & 0xF0) == 0xE0 && i + 2 < k) { cp = ((u[i] & 0x0F) << 12) | ((u[i + 1] & 0x3F) << 6) | (u[i + 2] & 0x3F); len = 3; }
+            else if ((u[i] & 0xF8) == 0xF0) { len = 4; cp = 0x20000; }
+            bad = (cp >= 0x0400 && cp <= 0x052F) || (cp >= 0x0E00 && cp <= 0x0E7F) || (cp >= 0x3040 && cp <= 0x30FF) ||
+                  (cp >= 0x3400 && cp <= 0x9FFF) || (cp >= 0xAC00 && cp <= 0xD7AF) || (cp >= 0xF900 && cp <= 0xFAFF) || cp == 0x20000;
+            i += len;
+        }
+        if (bad) g_ban.push_back({(llama_token) t, -INFINITY});
+    }
+}
 static mtmd_context *g_mtmd = nullptr;
 static float g_temp = -1.f;
 static int g_nctx = 0;
@@ -145,7 +172,9 @@ Java_com_noam_gemma_Llama_load(JNIEnv *env, jclass, jstring jpath, jint threads,
     g_nctx = (int) llama_n_ctx(g_ctx);
     g_threads = threads;
     g_can_rollback = common_context_can_seq_rm(g_ctx) == COMMON_CONTEXT_SEQ_RM_TYPE_PART;
-    { char arch[64] = {0}; llama_model_meta_val_str(g_model, "general.architecture", arch, sizeof(arch)); g_lfm = strncmp(arch, "lfm2", 4) == 0; }
+    { char arch[64] = {0}; llama_model_meta_val_str(g_model, "general.architecture", arch, sizeof(arch)); g_lfm = strncmp(arch, "lfm2", 4) == 0; g_qwen = strncmp(arch, "qwen3", 5) == 0; }
+    build_lang_ban(llama_model_get_vocab(g_model));
+    if (g_smpl) { llama_sampler_free(g_smpl); g_smpl = nullptr; } g_temp = -1.f;
     try { g_tmpls = common_chat_templates_init(g_model, ""); } catch (...) { g_tmpls.reset(); }
     return env->NewStringUTF("");
 }
@@ -564,12 +593,16 @@ Java_com_noam_gemma_Llama_generate(JNIEnv *env, jclass, jbyteArray jprompt, jobj
         if (g_smpl) llama_sampler_free(g_smpl);
         g_smpl = llama_sampler_chain_init(llama_sampler_chain_default_params());
         if (temp <= 0.01f) {
+            if (!g_ban.empty()) llama_sampler_chain_add(g_smpl, llama_sampler_init_logit_bias(llama_vocab_n_tokens(vocab), (int32_t) g_ban.size(), g_ban.data()));
             llama_sampler_chain_add(g_smpl, llama_sampler_init_greedy());
         } else {
+            if (!g_ban.empty()) llama_sampler_chain_add(g_smpl, llama_sampler_init_logit_bias(llama_vocab_n_tokens(vocab), (int32_t) g_ban.size(), g_ban.data()));
             llama_sampler_chain_add(g_smpl, llama_sampler_init_top_k(g_lfm ? 50 : 20));
             if (g_lfm) llama_sampler_chain_add(g_smpl, llama_sampler_init_penalties(llama_vocab_n_tokens(vocab), 64, 1.05f, 0.0f, 0.0f));   // LFM2.5: repetition_penalty 1.05 (after top-k: cheap)
-            llama_sampler_chain_add(g_smpl, llama_sampler_init_top_p(0.95f, 1));
-            llama_sampler_chain_add(g_smpl, llama_sampler_init_min_p(g_lfm ? 0.15f : 0.05f, 1));   // LFM2.5: min_p 0.15; others: cuts junk tokens
+            // Qwen3.6 (non-thinking): top_p 0.8; a light presence penalty stops the "says it twice" loops of quantized builds
+            if (g_qwen) llama_sampler_chain_add(g_smpl, llama_sampler_init_penalties(llama_vocab_n_tokens(vocab), 192, 1.0f, 0.0f, 0.35f));
+            llama_sampler_chain_add(g_smpl, llama_sampler_init_top_p(g_qwen ? 0.8f : 0.95f, 1));
+            llama_sampler_chain_add(g_smpl, llama_sampler_init_min_p(g_lfm ? 0.15f : g_qwen ? 0.0f : 0.05f, 1));   // LFM2.5: min_p 0.15; Qwen: 0; others: cuts junk tokens
             llama_sampler_chain_add(g_smpl, llama_sampler_init_temp(temp));
             llama_sampler_chain_add(g_smpl, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
         }
@@ -581,7 +614,11 @@ Java_com_noam_gemma_Llama_generate(JNIEnv *env, jclass, jbyteArray jprompt, jobj
     char buf[256];
     int gen = 0, drafted = 0, accepted = 0;
     bool stop = false;
-    const int maxD = g_can_rollback ? std::max(0, std::min((int) maxDraft, 16)) : 0;
+    // recurrent / hybrid models (Qwen3.6 DeltaNet, LFM2 conv) cannot drop KV cells: speculate with a state snapshot
+    // instead (copy before verifying, restore + replay the accepted tokens on a miss)
+    const bool snap = !g_can_rollback;
+    const int maxD = std::max(0, std::min((int) maxDraft, 16));
+    std::vector<uint8_t> snapBuf;
     llama_batch batch = llama_batch_init(maxD + 1, 0, 1);
     std::vector<llama_token> draft;
 
@@ -628,8 +665,16 @@ Java_com_noam_gemma_Llama_generate(JNIEnv *env, jclass, jbyteArray jprompt, jobj
             int i = batch.n_tokens++;
             batch.token[i] = t; batch.pos[i] = pos; batch.n_seq_id[i] = 1; batch.seq_id[i][0] = 0; batch.logits[i] = 1;
         };
+        const llama_pos pos0 = n_past;
         add(cur, n_past);
         for (size_t i = 0; i < draft.size(); i++) add(draft[i], n_past + 1 + (llama_pos) i);
+        bool snapped = false;
+        if (snap && !draft.empty()) {
+            size_t sz = llama_state_seq_get_size(g_ctx, 0);
+            snapBuf.resize(sz);
+            snapped = sz && llama_state_seq_get_data(g_ctx, snapBuf.data(), sz, 0) == sz;
+            if (!snapped) { draft.clear(); batch.n_tokens = 1; }
+        }
         if (llama_decode(g_ctx, batch) != 0) break;
         push_hist(cur);
         if (stop) break;
@@ -647,9 +692,17 @@ Java_com_noam_gemma_Llama_generate(JNIEnv *env, jclass, jbyteArray jprompt, jobj
             if (stop || gen >= maxTok) break;
             next = llama_sampler_sample(g_smpl, g_ctx, (int32_t) i);
         }
-        if (i < draft.size() || stop) {
+        if ((i < draft.size() || stop) && !snapped) {
             // drop rejected draft tokens from the KV cache
             llama_memory_seq_rm(mem, 0, n_past, -1);
+        } else if (snapped && i < draft.size()) {
+            // recurrent: go back to the snapshot and replay only what was accepted (cur + i draft tokens)
+            llama_state_seq_set_data(g_ctx, snapBuf.data(), snapBuf.size(), 0);
+            batch.n_tokens = 0;
+            add(cur, pos0);
+            for (size_t k = 0; k < i; k++) add(draft[k], pos0 + 1 + (llama_pos) k);
+            for (int k = 0; k < batch.n_tokens; k++) batch.logits[k] = (k == batch.n_tokens - 1);
+            if (llama_decode(g_ctx, batch) != 0) break;
         }
         if (!draft.empty()) {
             if (i == draft.size()) { dmax = std::min(maxD, dmax + 2); misses = 0; }          // all accepted: be bolder
