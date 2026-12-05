@@ -1681,6 +1681,13 @@ openProject();
   if(A.downloading()&&!x.hasModel){showSetup(true);dlMode(true);$('pt').textContent='ממשיך הורדה...';return}
   updEng();
   loadLib(true);
+  // the app closed unexpectedly last time: say where it happened, and step down to safer settings once
+  try{const ex=A.lastExit&&A.lastExit();if(ex){const low=/low-memory|load /.test(ex);
+    if(low&&(cfg.ctx|0)>8192){cfg.ctx=Math.max(8192,(cfg.ctx|0)>>1);save()}
+    const d=document.createElement('div');d.className='err';d.style.whiteSpace='pre-wrap';d.style.direction='ltr';d.style.fontSize='12px';
+    d.textContent='⚠️ Gami נסגר בפעם הקודמת'+(low?' (חוסר זיכרון — הקטנתי את זיכרון השיחה ל-'+cfg.ctx+')':'')+':\n'+ex;
+    const cp=document.createElement('button');cp.className='sm';cp.textContent='📋 העתק';cp.onclick=()=>{try{navigator.clipboard.writeText(ex);toast('הועתק')}catch(e){}};d.appendChild(cp);
+    setTimeout(()=>{const ch=$('chat')||document.body;ch.appendChild(d)},800)}}catch(e){}
   // one model only: never start on another model; without it show the setup (one download button)
   if(cfg.lfmOnly!==false&&!A.downloading()){if(!LIB.models.length){showSetup(true);return}
     const b=brainModel()||LIB.models[0];if(b&&!b.active&&A.useModel(b.path))x.loaded=false}   // start on the brain

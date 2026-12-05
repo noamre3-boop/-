@@ -75,9 +75,64 @@ public class MainActivity extends Activity {
     private PowerManager.WakeLock wake;
 
     @Override
+    /** a WebView renderer that dies (a tested game that eats memory) must not take the whole app down */
+    android.webkit.WebViewClient rendererGuard(String who) {
+        return new android.webkit.WebViewClient() {
+            // keep the old behaviour: links leave the app (browser), the app page itself never navigates away
+            @Override public boolean shouldOverrideUrlLoading(WebView v, android.webkit.WebResourceRequest r) {
+                String u = r.getUrl().toString();
+                if (u.startsWith("file:///android_asset/") || u.startsWith("about:") || u.startsWith("data:") || u.startsWith("blob:")) return false;
+                if (v == web) try { startActivity(new Intent(Intent.ACTION_VIEW, r.getUrl())); } catch (Exception ignored) { }
+                return true;
+            }
+            @Override public boolean onRenderProcessGone(WebView v, android.webkit.RenderProcessGoneDetail d) {
+                try { prefs.edit().putString("crumb", "page renderer crashed in " + who + (d != null && d.didCrash() ? " (crash)" : " (killed for memory)") + " @0").commit(); } catch (Exception ignored) { }
+                runOnUiThread(MainActivity.this::recreate);
+                return true;
+            }
+        };
+    }
+
+    /** what the app was doing right now — survives a native crash, read on the next start */
+    void crumb(String what) { try { prefs.edit().putString("crumb", what + " @" + System.currentTimeMillis()).commit(); } catch (Exception ignored) { } }
+    void crumbOk() { try { prefs.edit().remove("crumb").apply(); } catch (Exception ignored) { } }
+    String lastExitInfo = "";
+    void readLastExit() {
+        try {
+            String c = prefs.getString("crumb", "");
+            StringBuilder sb = new StringBuilder();
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
+                java.util.List<android.app.ApplicationExitInfo> l = am.getHistoricalProcessExitReasons(getPackageName(), 0, 1);
+                if (!l.isEmpty()) {
+                    android.app.ApplicationExitInfo e = l.get(0);
+                    long seen = prefs.getLong("exitSeen", 0);
+                    int r = e.getReason();
+                    boolean bad = r == android.app.ApplicationExitInfo.REASON_CRASH || r == android.app.ApplicationExitInfo.REASON_CRASH_NATIVE
+                        || r == android.app.ApplicationExitInfo.REASON_LOW_MEMORY || r == android.app.ApplicationExitInfo.REASON_ANR || r == android.app.ApplicationExitInfo.REASON_SIGNALED;
+                    if (bad && e.getTimestamp() != seen) {
+                        prefs.edit().putLong("exitSeen", e.getTimestamp()).apply();
+                        String why = r == android.app.ApplicationExitInfo.REASON_LOW_MEMORY ? "low-memory" : r == android.app.ApplicationExitInfo.REASON_CRASH_NATIVE ? "native-crash"
+                            : r == android.app.ApplicationExitInfo.REASON_CRASH ? "java-crash" : r == android.app.ApplicationExitInfo.REASON_ANR ? "not-responding" : "killed";
+                        sb.append("reason=").append(why).append(" ").append(e.getDescription() == null ? "" : e.getDescription())
+                          .append(" pss=").append(e.getPss() / 1024).append("MB rss=").append(e.getRss() / 1024).append("MB");
+                        if (r == android.app.ApplicationExitInfo.REASON_CRASH_NATIVE) try (java.io.InputStream in = e.getTraceInputStream()) {
+                            if (in != null) { byte[] buf = new byte[6000]; int n = in.read(buf); if (n > 0) { String t = new String(buf, 0, n, "UTF-8");
+                                java.util.regex.Matcher m = java.util.regex.Pattern.compile("(signal [^\\n]*|#0[0-9] pc [^\\n]*)").matcher(t); int k = 0;
+                                while (m.find() && k++ < 8) sb.append("\n").append(m.group(1)); } }
+                        } catch (Exception ignored) { }
+                    }
+                }
+            }
+            if (sb.length() > 0 || !c.isEmpty()) lastExitInfo = (c.isEmpty() ? "" : "doing=" + c.replaceAll(" @\\d+$", "") + "\n") + sb;
+            crumbOk();
+        } catch (Throwable ignored) { }
+    }
+
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         prefs = getSharedPreferences("gemma", MODE_PRIVATE);
+        readLastExit();
         migrateOldModel();
         try { libCache = new JSONObject(prefs.getString("libcache", "{}")); libCfg = new JSONObject(prefs.getString("libcfg", "{}")); } catch (Exception ignored) { }
         modelFile = new File(activePath());
@@ -87,6 +142,7 @@ public class MainActivity extends Activity {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         web.setWebChromeClient(new WebChromeClient());
+        web.setWebViewClient(rendererGuard("the app screen"));
         web.addJavascriptInterface(new Bridge(), "Android");
         web.loadUrl("file:///android_asset/index.html");
         web.postDelayed(this::resumePendingDownload, 1500);
@@ -107,6 +163,7 @@ public class MainActivity extends Activity {
         ts.setDomStorageEnabled(true);
         ts.setMediaPlaybackRequiresUserGesture(false);
         testWeb.setLayerType(android.view.View.LAYER_TYPE_SOFTWARE, null);   // hardware WebViews draw black into a bitmap
+        testWeb.setWebViewClient(rendererGuard("the game being tested (it used too much memory)"));
         testWeb.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onConsoleMessage(android.webkit.ConsoleMessage m) {
                 if (m.messageLevel() == android.webkit.ConsoleMessage.MessageLevel.ERROR && testErrors.size() < 20)
@@ -278,7 +335,9 @@ public class MainActivity extends Activity {
         js("onLoadProgress", 0);
         int th = threads();
         Llama.wantMtp(wantMtp, prefs.getInt("mtpN", 3));
+        crumb("load " + new File(path).getName() + " ctx=" + nCtx);
         String err = Llama.load(path, th, th, nCtx, p -> js("onLoadProgress", (int) (p * 100)));
+        crumbOk();
         if (err != null && !err.isEmpty()) { loadedPath = null; throw new Exception(err); }
         loadedPath = path;
         loadedCtx = nCtx;
@@ -587,7 +646,9 @@ public class MainActivity extends Activity {
         File f = visionFile();
         if (!f.exists()) throw new Exception("NEED_VISION");
         js("onStatus", "טוען רכיב ראייה...");
+        crumb("vision-load " + f.getName());
         String err = Llama.loadVision(f.getAbsolutePath(), tok);
+        crumbOk();
         if (err != null && !err.isEmpty()) throw new Exception(err);
         visionTokensLoaded = tok;
         visionPathLoaded = f.getAbsolutePath();
@@ -724,6 +785,7 @@ public class MainActivity extends Activity {
                 final long startGen[] = {0};
                 final long[] lastFlush = {0};
                 final StringBuilder uiBuf = new StringBuilder();
+                crumb("generate " + modelFile.getName() + (roundImgs != null && roundImgs.length > 0 ? " +" + roundImgs.length + " image(s)" : "") + " draft=" + draft);
                 String res = Llama.generate(prompt, roundImgs, maxTok, temp, draft, new Llama.GenCallback() {
                     @Override public boolean onToken(byte[] utf8) {
                         String piece = new String(utf8, StandardCharsets.UTF_8);
@@ -746,6 +808,7 @@ public class MainActivity extends Activity {
                 });
                 if (uiBuf.length() > 0) { String rest = uiBuf.toString(); int cut = rest.indexOf("<turn|>"); js("onToken", cut >= 0 ? rest.substring(0, cut) : rest); uiBuf.setLength(0); }
                 if (res == null || res.startsWith("ERR:")) throw new Exception(res == null ? "error" : res.substring(4));
+                crumbOk();
                 String[] st = res.split(",");
                 int pTok = Integer.parseInt(st[0]), gTok = Integer.parseInt(st[2]), reused = Integer.parseInt(st[4]);
                 double pMs = Double.parseDouble(st[1]), gMs = Double.parseDouble(st[3]);
@@ -852,7 +915,9 @@ public class MainActivity extends Activity {
     private void runFast(String path, String msgsJson, String stopsJson, int nCtx, int maxTok, float temp, String tag) {
         try {
             if (!Llama.fastLoaded() || !path.equals(fastPath)) {
+                crumb("helper-load " + new File(path).getName());
                 String e = Llama.fastLoad(path, 2, Math.max(4096, Math.min(nCtx, 12288)));
+                crumbOk();
                 if (!e.isEmpty()) throw new Exception(e);
                 fastPath = path;
             }
@@ -1475,6 +1540,9 @@ public class MainActivity extends Activity {
             + "var bs=[].slice.call(document.querySelectorAll('button,[onclick],.btn')).slice(0,10);"
             + "bs.forEach(function(b,i){setTimeout(function(){try{b.click()}catch(e){}},120+i*140)});"
             + "setTimeout(function(){P.app=true;P.buttons=bs.length;P.inputs=ins.length;P.changed=mut>0||T()!==t0;P.done=true},1900)}})();";
+
+        @JavascriptInterface
+        public String lastExit() { String s = lastExitInfo; lastExitInfo = ""; return s; }
 
         @JavascriptInterface
         public void testApp(String id, String html, int waitMs) {

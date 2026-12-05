@@ -617,7 +617,8 @@ Java_com_noam_gemma_Llama_generate(JNIEnv *env, jclass, jbyteArray jprompt, jobj
     // recurrent / hybrid models (Qwen3.6 DeltaNet, LFM2 conv) cannot drop KV cells: speculate with a state snapshot
     // instead (copy before verifying, restore + replay the accepted tokens on a miss)
     const bool snap = !g_can_rollback;
-    const int maxD = std::max(0, std::min((int) maxDraft, 16));
+    // measured on CI: correct, but x1.01 on hybrid models — not worth the risk/memory of a full state copy per step
+    const int maxD = snap ? 0 : std::max(0, std::min((int) maxDraft, 16));
     std::vector<uint8_t> snapBuf;
     llama_batch batch = llama_batch_init(maxD + 1, 0, 1);
     std::vector<llama_token> draft;
