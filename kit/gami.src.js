@@ -180,7 +180,7 @@
       mouse: { x: 0, y: 0, down: false }, stick: { x: 0, y: 0 },
       key: function (n) { return !!held[String(n).toLowerCase()]; },
       pressed: function (n) { return !!pressed[String(n).toLowerCase()]; },
-      add: function (n) { g.score += n == null ? 1 : n; },
+      add: function (n, m) { if (typeof n === 'string') n = typeof m === 'number' ? m : 1; g.score += n == null ? 1 : +n || 0; },   // g.add('points',10) works too
       rect: function (x, y, w, h, c, r) { ctx.fillStyle = c || '#fff'; if (r) { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); ctx.fill(); } else ctx.fillRect(x, y, w, h); },
       box: function (x, y, w, h, c, lw) { ctx.strokeStyle = c || '#fff'; ctx.lineWidth = lw || 2; ctx.strokeRect(x, y, w, h); },
       circle: function (x, y, r, c) { ctx.fillStyle = c || '#fff'; ctx.beginPath(); ctx.arc(x, y, Math.max(0, r), 0, 6.2832); ctx.fill(); },
@@ -189,7 +189,8 @@
       poly: function (pts, c) { ctx.fillStyle = c || '#fff'; ctx.beginPath(); pts.forEach(function (p, i) { i ? ctx.lineTo(p[0] != null ? p[0] : p.x, p[1] != null ? p[1] : p.y) : ctx.moveTo(p[0] != null ? p[0] : p.x, p[1] != null ? p[1] : p.y); }); ctx.closePath(); ctx.fill(); },
       text: function (s, x, y, size, c, align) { ctx.fillStyle = c || '#fff'; ctx.font = '800 ' + (size || 20) + 'px system-ui,-apple-system,Segoe UI,Roboto,sans-serif'; ctx.textAlign = align || 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(s), x, y); },
       emoji: function (ch, x, y, size, rot) {
-        size = size || 32; var k = ch + '|' + Math.round(size * dpr * scale), im = emo[k];
+        if (typeof ch === 'number') { if (typeof size === 'string' && !/^#/.test(size)) { var c0 = size; size = y; y = x; x = ch; ch = c0; } else return; }   // g.emoji(x,y,…) with no emoji: skip instead of crashing
+        if (ch == null) return; ch = String(ch); size = size || 32; var k = ch + '|' + Math.round(size * dpr * scale), im = emo[k];
         if (!im) { im = D.createElement('canvas'); var s = Math.ceil(size * dpr * scale * 1.25) + 2; im.width = im.height = s; var x2 = im.getContext('2d'); x2.font = (s * .78) + 'px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif'; x2.textAlign = 'center'; x2.textBaseline = 'middle'; x2.fillText(ch, s / 2, s / 2 + s * .05); emo[k] = im; }
         var d = size * 1.25; if (rot) { ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.drawImage(im, -d / 2, -d / 2, d, d); ctx.restore(); } else ctx.drawImage(im, x - d / 2, y - d / 2, d, d);
       },
