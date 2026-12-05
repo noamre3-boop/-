@@ -558,15 +558,22 @@ function dropFrameSpawns(code,notes){
 function dropKitClobber(code,notes){
   let n=0;
   // "const Gami = g;" / "const G = g;" at the top level: overwrites the kit or uses g before it exists
-  code=code.replace(/^[ \t]*(?:const|let|var)\s+(Gami|g|G)\s*=\s*(?:g|G|Gami)\s*;?[ \t]*$/gm,(m,v)=>{n++;return v==='G'?'const G = Gami;':''});
+  code=code.replace(/^[ \t]*(?:const|let|var)\s+(Gami|g|G)\s*=\s*(g|G|Gami)\s*;?[ \t]*$/gm,(m,v,r)=>{if(v==='G'&&r==='Gami')return m;n++;return v==='G'?'const G = Gami;':''});
   if(/\bG\.game\s*\(/.test(code)&&!/\bG\s*=\s*Gami/.test(code)){code=code.replace(/\bG\.game\s*\(/,'Gami.game(');n++}
   // a hand-written requestAnimationFrame loop next to Gami.game = two loops fighting
   if(/\b(?:Gami|G)\.game\s*\(/.test(code)&&/requestAnimationFrame\s*\(\s*loop\s*\)/.test(code)){
     const w=code.replace(/document\.addEventListener\(\s*['"]DOMContentLoaded['"]\s*,\s*\(\)\s*=>\s*\{[^{}]*?\bloop\(\)\s*;?[^{}]*?\}\s*\)\s*;?/,'').replace(/^[ \t]*loop\(\)\s*;?[ \t]*$/gm,'');
     if(w!==code&&!jsError(w)){code=w;n++}}
   if(n)notes.push('removed code that overwrote the kit / a second game loop');return code}
+function wireTapHandler(code,notes){
+  if(!/Gami\.game\s*\(|\bG\.game\s*\(/.test(code)||/\.onTap\s*\(/.test(code))return code;
+  const m=code.match(/function\s+(handle\w*Tap\w*|handleClick|handleTouch|onTap\w*|tapAt)\s*\(\s*(\w+)\s*,\s*(\w+)\s*\)/);if(!m)return code;
+  if((code.match(new RegExp('\\b'+m[1]+'\\b','g'))||[]).length>1)return code;
+  const ii=code.search(/\binit\s*\(\s*g\s*\)\s*\{/);if(ii<0)return code;const at=code.indexOf('{',ii)+1;
+  const w=code.slice(0,at)+'\n  g.onTap(t=>'+m[1]+'(t.x,t.y));'+code.slice(at);if(jsError(w)&&!jsError(code))return code;
+  notes.push('connected '+m[1]+'() to taps');return w}
 function fixScript(code,notes){
-  code=dropFrameSpawns(hoistInitLocals(dropKitClobber(code,notes),notes),notes);
+  code=wireTapHandler(code,notes);code=dropFrameSpawns(hoistInitLocals(dropKitClobber(code,notes),notes),notes);
   // kit code written at the top level, without Gami.game({...init(g){...}}) → "g is not defined"
   if(/(^|[^.\w])g\.(spawn|control|onHit|onTap|every|background|map|after)\(/.test(code)&&!/\b(?:Gami|G)\.game\s*\(/.test(code)){
     const w=code.replace(/^(\s*)/,'$1Gami.game({title:document.title,init(g){')+'\n}});';if(!jsError(w)||jsError(code)){code=w;notes.push('wrapped the code in Gami.game')}}
@@ -1161,6 +1168,14 @@ function logicProblems(src){
   {const re=/\b(draw|update)\s*\(\s*g?\b[^)]*\)\s*\{|function\s+(draw|update|render|loop)\s*\(|\b(render|draw)\s*:\s*function/g;let q2,hit=false;
    while((q2=re.exec(js))&&!hit){const body=js.slice(q2.index,q2.index+2500);const end=body.search(/\n\}|\n\s{0,4}\},?\s*\n/);if(/document\.createElement\(/.test(end>0?body.slice(0,end):body))hit=true}
    if(hit)out.push('document.createElement runs inside the frame loop — thousands of new elements per second. Draw with g.rect/g.emoji/g.text, or create elements once.')}
+  // g.rect / g.emoji / g.text paint ONE frame and return nothing — outside draw(g) they vanish (and appendChild(undefined) crashes)
+  {const ap=/appendChild\(\s*(\w+)\s*\)/g;let q3;const bad=new Set();while((q3=ap.exec(js))){const v=q3[1];if(new RegExp('(?:const|let|var)\\s+'+v+'\\s*=\\s*g\\.(rect|emoji|text|circle|line)\\(').test(js))bad.add(v)}
+   if(bad.size)out.push('g.rect/g.emoji/g.text draw on the game canvas for one frame and return nothing, so appendChild('+[...bad][0]+') crashes. Do all drawing inside g.draw(g=>{…}) (runs every frame), and keep only data (arrays) outside.');
+   else{const dIdx=js.search(/\bdraw\s*\(\s*g\b|g\.draw\s*\(/);const fn=js.match(/function\s+(render|drawWorld|drawBoard|redraw)\s*\([^)]*\)\s*\{[^]*?\bg\.(rect|emoji|text)\(/);
+     if(fn&&dIdx<0)out.push('function '+fn[1]+'() paints with g.'+fn[2]+' outside the frame loop, so it is erased on the next frame. Call it from g.draw(g=>'+fn[1]+'()) instead.')}}
+  // an input handler that nothing calls: taps do nothing
+  {let q4;const hf=/function\s+(handle\w*|on(?:Tap|Click|Touch)\w*|tap\w*|click\w*)\s*\(/gi;while((q4=hf.exec(js))){const name=q4[1];const uses=(js.match(new RegExp('\\b'+name+'\\b','g'))||[]).length;
+     if(uses<=1)out.push('function '+name+'() is never called, so tapping does nothing. Connect it in init: g.onTap(t=>'+name+'(t.x,t.y)).')}}
   // the player must be the one that is controlled
   if(groups.has('player')&&/\.control\(/.test(js)){const vg={};const vv=/(?:const|let|var)\s+(\w+)\s*=\s*g\.spawn\(\s*['"]([\w-]+)['"]/g;let q;while((q=vv.exec(js)))vg[q[1]]=q[2];
     const tg=[];const cc=/\.control\(\s*(?:g\.first\(\s*['"]([\w-]+)['"]\s*\)|(\w+))/g;while((q=cc.exec(js)))tg.push(q[1]||vg[q[2]]||'?');
