@@ -54,6 +54,11 @@ final class Library {
         }
     }
 
+    /** MTP / draft-head side files are helpers of a model, never a model of their own (e.g. mtp-Qwen4-35B-A3B-Q8_0.gguf, 2 GB) */
+    static boolean isMtpFile(String low, long bytes) {
+        return low.startsWith("mtp-") || low.startsWith("mtp_") || low.contains("-mtp-q") || low.contains(".mtp.") || low.contains("dspark") || (low.contains("mtp") && bytes < 400_000_000L);
+    }
+
     static Meta read(File f) {
         Meta m = new Meta();
         m.path = f.getAbsolutePath(); m.file = f.getName(); m.bytes = f.length();
@@ -81,7 +86,7 @@ final class Library {
             if (m.arch.isEmpty()) return null;
         }
         if (m.arch.equals("clip") || low.contains("mmproj") || low.startsWith("model_mm")) m.kind = "mmproj";
-        else if (low.contains("mtp") && m.bytes < 400_000_000L) m.kind = "mtp";
+        else if (isMtpFile(low, m.bytes)) m.kind = "mtp";
         // some converters store a hash as the model name; use the file name then
         if (m.name.isEmpty() || m.name.matches("^[0-9a-fA-F]{16,}$")) m.name = m.file.replaceAll("\\.gguf$", "");
         return m;
@@ -115,6 +120,7 @@ final class Library {
                 if (c != null) {
                     m = new Meta(); m.path = f.getAbsolutePath(); m.file = f.getName(); m.bytes = f.length();
                     m.arch = c.optString("arch"); m.name = c.optString("name"); m.sizeLabel = c.optString("size"); m.kind = c.optString("kind"); m.hasTemplate = c.optBoolean("tpl");
+                    if (m.kind.equals("llm") && isMtpFile(n, m.bytes)) m.kind = "mtp";   // older cache entries
                 } else {
                     m = read(f);
                     if (m != null) try {

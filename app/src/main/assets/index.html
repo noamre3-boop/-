@@ -724,7 +724,11 @@ const ONE_FILES=[{file:'LFM2.5-VL-450M-Q8_0.gguf',url:'https://huggingface.co/Li
 // the brain: Qwen3.6 MoE (3B active) — the REAP-pruned 28B fits a phone; the full 35B-A3B and other 3.6 MoE builds are accepted too
 const CODER_RE=/qwen3\.?6-(28b|35b|27b)[\w.-]*a(2\.?8|3)b|qwen3\.?6-28b-reap/i;function isCoder(f){return CODER_RE.test(f||'')&&!/mmproj/i.test(f||'')}
 // by name OR by what the file really is (GGUF architecture): any Qwen3.5/3.6 MoE build counts, whatever it was named
-function brainModel(){const L=LIB.models;return L.find(m=>m.path===cfg.brain)||L.find(isCoderM)||L.find(m=>!isOne(m.file))||null}
+function famOf(f){f=(f||'').toLowerCase();return /lfm/.test(f)?'lfm':/qwen/.test(f)?'qwen':/gemma|e[24]b|mmq8_e|model_mm/.test(f)?'gemma':/granite/.test(f)?'granite':''}
+function mmsFor(m,mms){const fm=famOf(m.file)||famOf(m.arch);return mms.filter(x=>{const fx=famOf(x.file);return !fx||!fm||fx===fm})}
+// the fast helper: LFM VL 450M by default, or any small model the user picks
+function helperModel(){const L=LIB.models;return L.find(m=>m.path===cfg.helper&&m.path!==cfg.brain)||L.find(m=>isOne(m.file)&&m.path!==cfg.brain)||null}
+function brainModel(){const L=LIB.models,h=helperModel();return L.find(m=>m.path===cfg.brain)||L.find(m=>isCoderM(m)&&m!==h)||L.find(m=>m!==h&&!isOne(m.file))||null}
 function isCoderM(m){return !!m&&m.kind!=='mmproj'&&(isCoder(m.file)||/^qwen3(5|next)?moe$/i.test(m.arch||''))}
 const CODER_FILES=[{file:'Qwen3.6-28B-REAP20-A3B-IQ3_XXS.gguf',url:'https://huggingface.co/barozp/Qwen3.6-28B-REAP20-A3B-GGUF/resolve/main/Qwen3.6-28B-REAP20-A3B-IQ3_XXS.gguf',gb:11.15}];
 function oneMode(){return cfg.lfmOnly!==false}
@@ -766,7 +770,7 @@ function isLfm(f){return /lfm/i.test(f||'')}
 const OTHER_RE=/qwen|gemma|huihui|llama|mistral|phi|smol/i;
 function loadLib(rescan){try{LIB=JSON.parse(A.library(!!rescan))}catch(e){LIB={models:[],extras:[]}}
   if(oneMode()){const q=m=>/q8_0/i.test(m.file)?0:/f16|bf16/i.test(m.file)?1:2;
-    const ones=LIB.models.filter(m=>isOne(m.file)).sort((a,b)=>q(a)-q(b)).slice(0,1);
+    const ones=LIB.models.filter(m=>isOne(m.file)&&m.path!==cfg.brain).sort((a,b)=>q(a)-q(b)).slice(0,1);
     // every other language model can be the brain; the chosen one (or the best Qwen MoE) comes first
     const rank=m=>m.path===cfg.brain?0:isCoderM(m)?1:2,others=LIB.models.filter(m=>m.kind==='llm'&&!isOne(m.file)&&!/[-_.]vl[-_.]/i.test(m.file)).sort((a,b)=>rank(a)-rank(b)||(isCoderM(a)&&isCoderM(b)?a.gb-b.gb:b.gb-a.gb));
     LIB.models=ones.concat(others);
@@ -797,7 +801,7 @@ function route(text,nimg){
   const type=nimg?'vision':agent?'code':deep?'think':'chat';
   const all=LIB.models;const act=all.find(m=>m.active);
   if(cfg.lfmOnly!==false&&all.length){
-    const one=all.find(m=>isOne(m.file))||all[0],coder=brainModel();
+    const one=(nimg?all.find(m=>m.vision&&m===helperModel())||all.find(m=>m.vision):null)||helperModel()||all[0],coder=brainModel();
     // code (build / fix / change) -> the code model; talk and images -> LFM 450M
     if(coder&&!nimg)return {id:coder.path,mode,type,think:false,why:'Qwen3.6'};
     return {id:one.path,mode,type,think:false,why:'LFM 450M',noVision:nimg>0&&!one.vision}}
@@ -1012,7 +1016,7 @@ function nextStep(raw){
 // ================= duo: a small fast model works at the same time as the main one =================
 function fastModel(){loadLib(false);const act=LIB.models.find(m=>m.active);
   // duo: while Qwen Coder builds/fixes, LFM 450M races it with a quick draft / fix (kept only if it passes the tests)
-  if(oneMode()){const one=LIB.models.find(m=>isOne(m.file)),b=brainModel();return one&&b&&act&&act.path===b.path&&cfg.duo!==false?one:null}   // LFM: always-on fast helper
+  if(oneMode()){const one=helperModel(),b=brainModel();return one&&b&&one!==b&&act&&act.path===b.path&&cfg.duo!==false?one:null}   // the always-on fast helper
   const small=cfg.lfmOnly!==false?m=>isLfm(m.file)&&!/[-_.]vl[-_.]/i.test(m.file)&&(!act||m.gb<act.gb*0.6):m=>/qwen3\.?5[^\/]*\b(0\.8|1\.7|2)b/i.test(m.file);
   const c=LIB.models.filter(m=>m.kind==='llm'&&(!act||m.path!==act.path)&&small(m)).sort((a,b)=>a.gb-b.gb);return c[0]||null}
 function duoOn(){return cfg.duo!==false&&!!fastModel()}
@@ -1547,7 +1551,7 @@ function renderLib(rescan){
   LIB.models.forEach(m=>{const d=document.createElement('div');d.className='mcard'+(m.active?' on':'');
     const tps=m.cfg&&m.cfg.tps>0?m.cfg.tps.toFixed(1)+' tok/s':'~'+estTps(m).toFixed(0)+' tok/s (הערכה)';
     d.innerHTML='<div class="t"><b></b>'+(m.active?'<span class="tag g">פעיל</span>':'')+'<span class="spd">'+tps+'</span></div><small></small><div class="comp">'+roleBtns(m)+'</div>'+
-      (m.kind==='llm'&&mms.length?'<select class="mmsel"><option value="auto">👁 רכיב ראייה: אוטומטי</option><option value="none">ללא ראייה</option>'+mms.map(x=>'<option value="'+x.path.replace(/"/g,'&quot;')+'">'+esc(x.file)+'</option>').join('')+'</select>':'')+
+      (m.kind==='llm'&&mmsFor(m,mms).length?'<select class="mmsel"><option value="auto">👁 רכיב ראייה: אוטומטי</option><option value="none">ללא ראייה</option>'+mmsFor(m,mms).map(x=>'<option value="'+x.path.replace(/"/g,'&quot;')+'">'+esc(x.file)+'</option>').join('')+'</select>':'')+
       '<div class="comp"><button class="sm" data-a="use">השתמש עכשיו</button><button class="sm" data-a="measure">⏱ מדוד מהירות</button><button class="sm" data-a="del">🗑</button></div>';
     d.querySelector('b').textContent=shortName(m);
     d.querySelector('small').textContent=m.file+' · '+m.gb+'GB · '+(m.arch||'')+(m.visionFile?' · 👁 '+m.visionFile.split('/').pop():'')+(m.mtp?' · ⚡MTP':'');
@@ -1555,9 +1559,12 @@ function renderLib(rescan){
     if(sel)sel.onchange=()=>{A.setModelCfg(m.path,JSON.stringify({mm:sel.value}));renderLib(false)};
     d.querySelectorAll('[data-role]').forEach(b=>b.onclick=()=>{const rs=rolesOf(m).slice();const k=b.dataset.role;const i=rs.indexOf(k);if(i>=0)rs.splice(i,1);else rs.push(k);
       A.setModelCfg(m.path,JSON.stringify({roles:rs}));renderLib(false)});
-    if(oneMode()){const ub=d.querySelector('[data-a=use]');const isB=brainModel()===m;
-      if(isOne(m.file)){ub.textContent='⚡ עוזר מהיר (תמיד פעיל)';ub.disabled=true}else{ub.textContent=isB?'🧠 המוח הנוכחי':'🧠 בחר כמוח';ub.disabled=isB}
-      ub.onclick=()=>{if(busy||isOne(m.file))return;cfg.brain=m.path;save();toast('🧠 המוח עכשיו: '+(m.name||m.file));renderLib(false)}}
+    if(oneMode()){const ub=d.querySelector('[data-a=use]');const isB=brainModel()===m,isH=helperModel()===m;
+      ub.textContent=isB?'🧠 המוח הנוכחי':'🧠 בחר כמוח';ub.disabled=isB;
+      ub.onclick=()=>{if(busy)return;cfg.brain=m.path;if(cfg.helper===m.path)cfg.helper='';save();toast('🧠 המוח עכשיו: '+(m.name||m.file));renderLib(false)};
+      const hb=document.createElement('button');hb.className='sm';hb.textContent=isH?'⚡ העוזר המהיר':'⚡ בחר כעוזר';hb.disabled=isH;
+      hb.onclick=()=>{if(busy)return;cfg.helper=m.path;if(cfg.brain===m.path)cfg.brain='';save();toast('⚡ העוזר המהיר עכשיו: '+(m.name||m.file));renderLib(false)};
+      ub.after(hb)}
     else d.querySelector('[data-a=use]').onclick=()=>{if(busy)return;cfg.auto=false;save();A.useModel(m.path);ovWanted=true;showOv(true);A.preload(cfg.ctx|0);$('msheet').classList.add('hidden')};
     d.querySelector('[data-a=measure]').onclick=()=>{if(busy)return;toast('מודד את '+shortName(m)+'…');A.measure(m.path,cfg.ctx|0)};
     d.querySelector('[data-a=del]').onclick=()=>{if(busy)return;if(confirm('למחוק את הקובץ '+m.file+'?')){A.deleteFile(m.path);renderLib(true)}};

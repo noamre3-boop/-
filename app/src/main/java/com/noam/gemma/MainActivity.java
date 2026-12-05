@@ -215,7 +215,7 @@ public class MainActivity extends Activity {
         if (!chosen.equals("auto") && new File(chosen).exists()) return new File(chosen);
         Library.Meta m = metaOf(p);
         if (m != null) { Library.Meta v = Library.pair(m, lib(false), "mmproj"); if (v != null) return new File(v.path);
-            if (m.arch.startsWith("lfm")) return new File("/nonexistent"); }
+            if (!m.arch.startsWith("gemma")) return new File("/nonexistent"); }   // never borrow another family's vision file
         if (mmFor(activeId()).isEmpty()) return new File("/nonexistent");
         File q8 = fileFor(mmFor(activeId()));
         if (q8.exists()) return q8;
