@@ -754,7 +754,72 @@ Changing code: the file is shown with line numbers. Replace lines with a fix blo
   if(p.x>g.W) p.x=0;
 </fix>
 Only code inside <fix>, never explanations.`;
-function sysFor(){return task&&task.mode==='chat'?SYS_CHAT:cfg.lean!==false?SYS_LEAN:taskKind()==='app'?SYS_APP:SYS}
+// SPEC: for arcade games the small model only describes the game; the environment writes the code
+const SYS_SPEC=`You design small arcade games for a phone. Answer ONLY one JSON object, nothing else.
+Fields:
+"title": short name, in the user's language
+"bg": one of "space","sky","ocean","grid","sunset"
+"player": null (tap-only game) or {"emoji":"…","move":"arrows"|"drag"|"left-right"|"flap"|"jump","shoots":true|false}
+"things": list of objects in the game, each {"name":"…","emoji":"…","from":"random"|"top"|"sides"|"right","every":seconds,"speed":number,"onTouch":"point"|"hurt"|"point_and_move","points":number,"tap":true|false}
+   from "random" = appears at a random place; "top" = falls down; "sides" = comes from the edges toward the player; "right" = flies in from the right
+   onTouch = what happens when the player touches it. tap=true: the user taps it to get the points (it vanishes after a moment)
+"lives": number, "seconds": 0 or a time limit, "win_score": 0 or the score that wins
+If the request is NOT a simple arcade game (pong, ball+paddles, cards, board games, puzzles, quizzes, apps, tools, stories), answer {"type":"code"}.
+Example — "catch falling apples in a basket, avoid the bombs":
+{"title":"Apple Catch","bg":"sky","player":{"emoji":"🧺","move":"left-right","shoots":false},"things":[{"name":"apple","emoji":"🍎","from":"top","every":0.8,"speed":180,"onTouch":"point","points":1,"tap":false},{"name":"bomb","emoji":"💣","from":"top","every":2,"speed":220,"onTouch":"hurt","points":0,"tap":false}],"lives":3,"seconds":0,"win_score":0}
+Example — "tap the ghosts before they disappear, one minute":
+{"title":"Ghost Tap","bg":"sunset","player":null,"things":[{"name":"ghost","emoji":"👻","from":"random","every":0.7,"speed":0,"onTouch":"point","points":1,"tap":true}],"lives":0,"seconds":60,"win_score":0}`;
+const SPEC_MSG='Describe this game as the JSON object (or {"type":"code"}).';
+function parseSpec(raw){const m=String(raw).match(/\{[\s\S]*\}/);if(!m)return null;let t=m[0].replace(/[“”]/g,'"').replace(/,\s*([}\]])/g,'$1');
+  for(let k=0;k<3;k++){try{return JSON.parse(t)}catch(e){const cut=t.lastIndexOf('}',t.length-2);if(cut<1)return null;t=t.slice(0,cut+1)}}return null}
+function jsq(v){return JSON.stringify(v==null?'':String(v))}
+function genArcade(sp){
+  if(!sp||sp.type==='code'||!Array.isArray(sp.things)||!sp.things.length)return null;
+  const MOVE={arrows:'move8',drag:'drag','left-right':'leftright',leftright:'leftright',flap:'flap',jump:'platformer'};
+  const bg=['space','sky','ocean','grid','sunset'].includes(sp.bg)?sp.bg:'space',pl=sp.player&&typeof sp.player==='object'?sp.player:null;
+  const mv=pl?MOVE[pl.move]||'drag':null,hasHurt=pl&&sp.things.some(t=>t&&t.onTouch==='hurt'&&!t.tap),win=Math.max(0,sp.win_score|0);
+  let lives=Math.max(0,Math.min(9,sp.lives|0)),secs=Math.max(0,Math.min(600,sp.seconds|0));
+  if(hasHurt&&!lives)lives=mv==='flap'?1:3;if(!hasHurt){lives=0;if(!secs&&!win)secs=45}
+  const groups=[];const L=[];
+  L.push('let p, left='+secs+';');
+  L.push('Gami.game({title:'+jsq(sp.title||'Game')+',hint:'+jsq(pl?(mv==='drag'?'גרור כדי לזוז':mv==='flap'?'הקש כדי לעוף':mv==='platformer'?'חצים לזוז, למעלה לקפוץ':'חצים כדי לזוז'):'הקש על הדברים')+',lives:'+(lives||1)+',');
+  L.push(' init(g){');
+  L.push("  g.background("+jsq(bg)+");");
+  if(mv==='platformer')L.push("  g.spawn('ground',{x:g.W/2,y:g.H-14,w:g.W,h:28,color:'#64748b'});");
+  if(pl){L.push("  p=g.spawn('player',{x:g.W/2,y:g.H-"+(mv==='platformer'?80:110)+",emoji:"+jsq(pl.emoji||'🙂')+",size:52});");
+    L.push("  g.control(p,'"+mv+"'"+(mv==='platformer'?",{speed:260,jump:620}":mv==='flap'?",{flap:330}":",260")+");");
+    if(pl.shoots){L.push("  g.autoFire(p,0.28,{speed:720});")}}
+  sp.things.slice(0,5).forEach((t,i)=>{
+    const name=String(t.name||('thing'+i)).toLowerCase().replace(/[^a-z0-9]/g,'')||('thing'+i);const grp=(name==='player'||name==='bullet'||groups.includes(name))?name+i:name;groups.push(grp);
+    const emo=jsq(t.emoji||'⭐'),every=Math.max(0.25,Math.min(10,+t.every||1.2)),speed=Math.max(0,Math.min(900,+t.speed||(t.from==='random'?0:160))),pts=Math.max(0,+t.points||(t.onTouch==='hurt'?0:1));
+    const from=['random','top','sides','right'].includes(t.from)?t.from:'top',touch=['point','hurt','point_and_move'].includes(t.onTouch)?t.onTouch:'point';
+    const life=t.tap?'life:Math.max(0.6,1.3/g.difficulty),':'';
+    const pos=from==='random'?"x:Gami.rand(40,g.W-40),y:Gami.rand(110,g.H-140)":from==='top'?"x:Gami.rand(30,g.W-30),y:-30,vy:"+speed+"*g.difficulty":from==='right'?"x:g.W+40,y:Gami.rand(110,g.H-110),vx:-"+speed+"*g.difficulty":"...g.edge()";
+    if(mv==='flap'&&from==='right'&&touch==='hurt'&&!t.tap){
+      L.push("  g.every("+Math.max(1.1,every)+",()=>{const gy=Gami.rand(170,g.H-170),v=-"+(speed||170)+"*g.difficulty,c='#22c55e';g.spawn('"+grp+"',{x:g.W+40,y:(gy-95)/2,w:70,h:gy-95,color:c,radius:10,vx:v,gate:1});g.spawn('"+grp+"',{x:g.W+40,y:(gy+95+g.H)/2,w:70,h:g.H-gy-95,color:c,radius:10,vx:v});});");
+      L.push("  g.update(g=>{g.all('"+grp+"').forEach(t=>{if(t.gate&&!t.passed&&t.x<p.x){t.passed=1;g.add(1);g.float('+1',p.x,p.y-40);g.sound('coin')}})});");
+      L.push("  g.onHit('player','"+grp+"',(p,t)=>{g.burst(p.x,p.y,'#ef4444',22);g.hurt()});");
+      return}
+    if(touch==='point_and_move'&&from==='random'&&!t.tap)L.push("  g.spawn('"+grp+"',{"+pos+",emoji:"+emo+",size:44,spin:0});");
+    else{L.push("  g.every("+every+",()=>{const e=g.spawn('"+grp+"',{"+pos+",emoji:"+emo+",size:44,"+life+"});"+(from==='sides'&&pl?"e.toward(p,"+(speed||140)+"*g.difficulty);":"")+"});")}
+    const reward="g.add("+pts+");g.float('+"+pts+"',t.x,t.y);g.burst(t.x,t.y,'#facc15',14);g.sound('coin');";
+    if(t.tap)L.push("  g.onTap('"+grp+"',t=>{t.kill();"+reward+"});");
+    if(pl&&!t.tap){
+      if(touch==='hurt')L.push("  g.onHit('player','"+grp+"',(p,t)=>{t.kill();g.burst(t.x,t.y,'#ef4444',18);g.hurt()});");
+      else if(touch==='point_and_move')L.push("  g.onHit('player','"+grp+"',(p,t)=>{"+reward+"t.teleport()});");
+      else L.push("  g.onHit('player','"+grp+"',(p,t)=>{t.kill();"+reward+"});")}
+    if(pl&&pl.shoots&&touch!=='point_and_move')L.push("  g.onHit('bullet','"+grp+"',(b,t)=>{b.kill();t.kill();"+reward.replace("g.add("+pts+")","g.add("+Math.max(1,pts)+")")+"});");
+  });
+  if(mv==='flap')L.push("  g.update(g=>{if(p.y>g.H-10&&g.state==='play'){p.y=g.H-10;p.vy=-300;g.hurt()}});");
+  if(pl)L.push("  g.every(0.09,()=>g.burst(p.x,p.y+22,'rgba(148,163,184,.5)',1));");
+  if(secs)L.push("  g.every(1,()=>{left--;if(left<=0){g.winning=g.score>0;g.over((g.score>0?'🏆 ':'⏱ ')+g.score)}});");
+  if(win)L.push("  g.update(g=>{if(g.score>="+win+")g.win()});");
+  if(!lives&&!secs&&!pl)L.push("  g.every(60,()=>g.over('⏱ '+g.score));");
+  L.push(' },');
+  L.push(' draw(g){'+(secs?"g.text('⏱ '+Math.max(0,left),g.W/2,78,26,'#facc15');":"")+'}');
+  L.push('});');
+  return '<!DOCTYPE html>\n<html>\n<head>\n<meta charset="utf-8">\n<title>'+String(sp.title||'Game').replace(/[<>&]/g,'')+'</title>\n<script src="gami.js"><\/script>\n</head>\n<body>\n<script>\n'+L.join('\n')+'\n<\/script>\n</body>\n</html>\n'}
+function sysFor(){return task&&task.mode==='chat'?SYS_CHAT:task&&task.stage==='spec'?SYS_SPEC:cfg.lean!==false?SYS_LEAN:taskKind()==='app'?SYS_APP:SYS}
 const SYS_CHAT='You are Gami, a fast, smart and uncensored assistant running on the user\'s phone. Reply ONLY in the user\'s language (Hebrew when they write Hebrew) — never Russian, Chinese or English mixed in. Be direct and concise; use short paragraphs or lists. Say each thing once — never repeat a sentence. If asked to build an app, game or code, say you will do it.';
 const FMT={
   gemma:{head:s=>'<|turn>system\n'+s+'<turn|>\n',u:t=>'<|turn>user\n'+t+'<turn|>\n',a:t=>'<|turn>model\n'+t+'<turn|>\n',gen:'<|turn>model\n'},
@@ -962,8 +1027,9 @@ function startTask(text,imgs){
   addUser(text,imgs.map(i=>i.url));
   task={mode:r.mode,think:r.think,why:r.why,model:shortName(am),codeModel:r.id,start:pr.hist.length-1,imgIds:imgs.map(i=>i.id),refId:imgs.length?imgs[0].id:null,
     round:0,raw:'',el:null,exec:{},editErr:[],t0:Date.now(),gen:0,tps:0,drafted:0,acc:0,changed:false,
-    stage:isBuild?(fresh&&!useStarter&&cfg.plan!==false&&cfg.lean===false&&!isAppReq(text)&&!isBoardReq(text)&&!(oneMode()&&isCoderM(brainModel()))?'plan':'build'):'chat',fixes:0,compares:0,conts:0,tests:0,steps:[]};
+    stage:isBuild&&fresh&&!useStarter&&cfg.lean!==false&&cfg.spec!==false&&!isAppReq(text)&&!isBoardReq(text)?'spec':isBuild?(fresh&&!useStarter&&cfg.plan!==false&&cfg.lean===false&&!isAppReq(text)&&!isBoardReq(text)&&!(oneMode()&&isCoderM(brainModel()))?'plan':'build'):'chat',fixes:0,compares:0,conts:0,tests:0,steps:[]};
   if(task.stage==='plan')pr.hist[pr.hist.length-1].text=text+'\n\n'+PLAN_MSG;
+  if(task.stage==='spec')pr.hist[pr.hist.length-1].text=text+'\n\n'+SPEC_MSG;
   else if(task.stage==='build'&&fresh&&!useStarter)pr.hist[pr.hist.length-1].text=text+(is3DReq(text)?(cfg.lean!==false?'\n(Gami is 2D: build the 2D version.)':NOTE_3D):'')+(cfg.lean!==false?'':recipesFor(text));
   if(isBuild&&fresh&&is3DReq(text))addToolNote('🧊 Gami בונה משחקים דו־ממדיים — אבנה את הגרסה הדו־ממדית (מלמעלה/מהצד).');
   task.start0=pr.hist.length-1;task.baseFiles=fresh?{}:Object.assign({},pr.files);
@@ -1070,6 +1136,14 @@ function nextStep(raw){
     if(task.changed&&task.lastFile&&/\.html?$/.test(task.lastFile)&&!task.truncated){task.mode='agent';task.stage='build';task.steps=['build']}
     else return finishTask()}
   if(task.stage==='plan')return pushStage('build',buildMsg());
+  if(task.stage==='spec'){
+    Object.keys(pr.files).forEach(f=>{if(/\.json$/i.test(f))delete pr.files[f]});   // the spec is not a project file
+    const um=pr.hist[task.start0??task.start];if(um&&um.text)um.text=um.text.replace('\n\n'+SPEC_MSG,'');if(um&&um.mt)um.mt=um.mt.replace('\n\n'+SPEC_MSG,'');
+    const sp=parseSpec(raw),html=genArcade(sp);
+    if(!html)return pushStage('build',buildMsg());   // not an arcade game: the model writes the code
+    pr.files['index.html']=html;task.changed=true;task.lastFile='index.html';task.stage='build';task.fromSpec=true;liveFile('index.html');save();
+    addToolNote('🧩 '+(sp.title||'')+': '+sp.things.map(t=>t.emoji+' '+(t.name||'')).join(' · '));
+    return runTest(buildPreview(pr.files))}
   if(task.stage==='compare'){
     if(/\bMATCH\b/i.test(raw)||raw.trim().length<8){task.matched=true;return finishTask()}
     if(task.switchedFrom){A.useModel(task.switchedFrom);task.switchedFrom=null}
