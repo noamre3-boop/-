@@ -1090,6 +1090,15 @@ function logicProblems(src){
     if(seen.has(key)){out.push('g.'+m[1]+"('"+m[2]+(m[3]?"','"+m[3]:'')+"') is written more than once: keep ONE rule per pair.");continue}seen.add(key);
     if(dyn)continue;
     [m[2],m[3]].filter(Boolean).forEach(gname=>{if(!groups.has(gname))out.push('g.'+m[1]+"('"+m[2]+(m[3]?"','"+m[3]:'')+"',...) can never happen: nothing is spawned in group '"+gname+"'. Groups that exist: "+gl+". Use g.spawn('"+gname+"',{...}) or the right group name.")})}
+  // variables made in init(g){…} do not exist in update(…)/draw(…): the #1 crash ("p is not defined")
+  {const ii=js.search(/\binit\s*\(\s*g\s*\)\s*\{/),ui=js.search(/\b(update|draw)\s*\(\s*g\b[^)]*\)\s*\{/);
+   if(ii>=0&&ui>ii){const initPart=js.slice(ii,ui),later=js.slice(ui),locals=new Set();let q;const dv=/(?:const|let)\s+(\w+)\s*=/g;while((q=dv.exec(initPart)))locals.add(q[1]);
+     const top=new Set();const tv=/^(?:const|let|var)\s+(\w+)/gm;while((q=tv.exec(js.slice(0,ii))))top.add(q[1]);
+     const used=[...locals].filter(v=>!top.has(v)&&v!=='g'&&new RegExp('\\b'+v+'\\.').test(later));
+     if(used.length)out.push(used.join(', ')+' is made inside init(g){…} but used in update/draw, where it does not exist (crash: "'+used[0]+' is not defined"). Declare it at the top: let '+used.join(', ')+'; and in init assign it ('+used[0]+'=g.spawn(…)) — or do the logic inside init with g.update(()=>{…}).')}
+   const lines=ui>=0?js.slice(ui).split('\n'):[];
+   if(lines.some((l,i)=>/g\.spawn\(/.test(l)&&!/\b(if|every|after|chance|onTap|onHit|=>)\b|=>/.test(lines.slice(Math.max(0,i-2),i+1).join(' '))))
+     out.push('g.spawn(…) runs inside update/draw — that creates a new object EVERY frame (60 per second) and freezes the game. Spawn with g.every(seconds, ()=>g.spawn(…)) in init instead.')}
   // the player must be the one that is controlled
   if(groups.has('player')&&/\.control\(/.test(js)){const vg={};const vv=/(?:const|let|var)\s+(\w+)\s*=\s*g\.spawn\(\s*['"]([\w-]+)['"]/g;let q;while((q=vv.exec(js)))vg[q[1]]=q[2];
     const tg=[];const cc=/\.control\(\s*(?:g\.first\(\s*['"]([\w-]+)['"]\s*\)|(\w+))/g;while((q=cc.exec(js)))tg.push(q[1]||vg[q[2]]||'?');
