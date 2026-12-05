@@ -429,7 +429,25 @@
       emo = {}; layoutPad();
       if (def.resize) safe(def.resize, 'resize');
     }
-    function safe(fn, where, a) { if (failed) return; try { return fn.call(def, g, a); } catch (e) { report(e, where); } }
+    // the g the game code gets: names small models invent are mapped to the real ones, and an invented
+    // "do something" call (g.setup(), g.reset(), g.velocity(...)) does nothing instead of crashing the game
+    var ALIAS = { controls: 'control', bg: 'background', setBackground: 'background', setBg: 'background', score_add: 'add', addScore: 'add', gameOver: 'over', end: 'over', lose: 'over',
+      hit: 'onHit', onCollide: 'onHit', onCollision: 'onHit', collide: 'onHit', tap: 'onTap', onClick: 'onTap', click: 'onTap', interval: 'every', timer: 'every', repeat: 'every',
+      wait: 'after', delay: 'after', timeout: 'after', create: 'spawn', add_entity: 'spawn', addEntity: 'spawn', make: 'spawn', fire: 'shoot', damage: 'hurt', loseLife: 'hurt', restart: 'restart' };
+    var unknownSeen = {};
+    var gp = typeof Proxy === 'function' ? new Proxy(g, { get: function (t, k) {
+      if (k in t || typeof k !== 'string') return t[k];
+      if (ALIAS[k] && typeof t[ALIAS[k]] === 'function') return t[ALIAS[k]];
+      if (k === 'velocity' || k === 'setVelocity') return function (e, vx, vy) { if (e && typeof e === 'object') { e.vx = +vx || 0; e.vy = +vy || 0; } };
+      if (k === 'get') return function (n) { return (t.vars || {})[n]; };
+      if (k === 'set') return function (n, v) { t.vars = t.vars || {}; t.vars[n] = v; };
+      if (/^(set|get|add|create|make|start|init|setup|reset|load|register|enable|disable|apply|play|stop|show|hide|move|update|draw|render|use|config)/.test(k)) {
+        if (!unknownSeen[k]) { unknownSeen[k] = 1; (W.__gami.unknown = W.__gami.unknown || []).push('g.' + k); }
+        return function () { };
+      }
+      return undefined;
+    } }) : g;
+    function safe(fn, where, a) { if (failed) return; try { return fn.call(def, gp, a); } catch (e) { report(e, where); } }
 
     /* input ---------------------------------------------------------- */
     function press(n) { n = String(n).toLowerCase(); if (!held[n]) pressed[n] = true; held[n] = true; }

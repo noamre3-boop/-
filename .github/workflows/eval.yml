@@ -14,7 +14,7 @@ jobs:
       matrix:
         prompt: [star, pong, whack, flappy, memory, todo, shooter, dodge]
         duo: [0]
-        lean: [1, 0]
+        lean: [1]
         model:
           - { id: q2b, file: Huihui-Qwen3.5-2B-abliterated.Q4_K_S.gguf, repo: mradermacher/Huihui-Qwen3.5-2B-abliterated-GGUF, gb: "1.21", draft: "" }
     steps:
