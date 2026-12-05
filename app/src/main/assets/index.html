@@ -812,6 +812,7 @@ function genArcade(sp){
   });
   if(mv==='flap')L.push("  g.update(g=>{if(p.y>g.H-10&&g.state==='play'){p.y=g.H-10;p.vy=-300;g.hurt()}});");
   if(pl)L.push("  g.every(0.09,()=>g.burst(p.x,p.y+22,'rgba(148,163,184,.5)',1));");
+  if(sp.scoreTime)L.push("  g.every(1,()=>{g.add(1)});");
   if(secs)L.push("  g.every(1,()=>{left--;if(left<=0){g.winning=g.score>0;g.over((g.score>0?'🏆 ':'⏱ ')+g.score)}});");
   if(win)L.push("  g.update(g=>{if(g.score>="+win+")g.win()});");
   if(!lives&&!secs&&!pl)L.push("  g.every(60,()=>g.over('⏱ '+g.score));");
@@ -819,6 +820,110 @@ function genArcade(sp){
   L.push(' draw(g){'+(secs?"g.text('⏱ '+Math.max(0,left),g.W/2,78,26,'#facc15');":"")+'}');
   L.push('});');
   return '<!DOCTYPE html>\n<html>\n<head>\n<meta charset="utf-8">\n<title>'+String(sp.title||'Game').replace(/[<>&]/g,'')+'</title>\n<script src="gami.js"><\/script>\n</head>\n<body>\n<script>\n'+L.join('\n')+'\n<\/script>\n</body>\n</html>\n'}
+// ---- genre templates: common games are built from hand-made, tested templates; the model only fills names/emojis ----
+const GENRES=[['flappy',/flapp|פלאפי|\bflaps?\b|bird.{0,60}pipe|ציפור.{0,40}צינור/i],['pong',/\bpong\b|פונג|paddle.{0,80}ball|מחבט/i],
+ ['whack',/whack|\bmoles?\b|חפרפר/i],['memory',/memory (card|game)|משחק זיכרון|קלפי זיכרון|matching pairs|pairs of (emoji|card)|זוגות/i],
+ ['breakout',/breakout|brick|לבנים|ארקנואיד|arkanoid/i],['shooter',/shoot|יורה|יריות|invaders|fires? automatically/i],
+ ['collect',/collect|\bcatch|אסוף|לאסוף|תפוס|לתפוס|touch(es)? a|נוגע ב/i],['dodge',/dodge|התחמק|avoid|surviv|שרוד|לשרוד/i]];
+function genreOf(t){t=String(t||'');if(/\b3d\b|תלת.?מימד|minecraft|voxel/i.test(t))return '';for(const [g,re] of GENRES)if(re.test(t))return g;return ''}
+const EMO=[['hero',/blue circle|עיגול כחול/i,'🔵'],['hero',/square|ריבוע/i,'🟦'],['hero',/bird|ציפור/i,'🐤'],['hero',/space ?ship|ship|rocket|חללית|טיל/i,'🚀'],['hero',/basket|סל(?=\s|$)/i,'🧺'],['hero',/\bcat\b|חתול/i,'🐱'],['hero',/\bdog\b|כלב/i,'🐶'],['hero',/frog|צפרדע/i,'🐸'],
+ ['good',/yellow star|stars?\b|כוכב/i,'⭐'],['good',/coins?|מטבע/i,'🪙'],['good',/apples?|תפוח/i,'🍎'],['good',/gems?|diamond|יהלום/i,'💎'],['good',/fruits?|פירות/i,'🍓'],['good',/\bhearts?\b|לבבות/i,'💖'],
+ ['bad',/red ball|כדור(ים)? אדומ/i,'🔴'],['bad',/rocks?|אבנ|סלע/i,'🪨'],['bad',/bombs?|פצצ/i,'💣'],['bad',/zombies?|זומבי/i,'🧟'],['bad',/asteroids?|meteor|אסטרואיד|מטאור/i,'☄️'],['bad',/enem|אויב|alien|חייזר/i,'👾'],['bad',/ghosts?|רוחות/i,'👻'],['bad',/spikes?|קוצ/i,'🌵']];
+function emoOf(t,kind,def){let best=null,at=1e9;for(const [k,re,e] of EMO){if(k!==kind)continue;const m=re.exec(t);if(m&&m.index<at){at=m.index;best=e}}return best||def}
+function secsOf(t){const m=/(\d{1,3})\s*(seconds|secs?|שניות)/i.exec(t);return m?Math.min(600,+m[1]):0}
+function genGame(sp,text){
+  const t=String(text||''),gn=genreOf(t),title=(sp&&sp.title)||'',spE=k=>sp&&Array.isArray(sp.things)?(sp.things.find(x=>x&&(k==='bad'?x.onTouch==='hurt':x.onTouch!=='hurt'))||{}).emoji:'';
+  const hero=emoOf(t,'hero',(sp&&sp.player&&sp.player.emoji)||''),good=emoOf(t,'good',gn?'':spE('good')||''),bad=emoOf(t,'bad',gn?'':spE('bad')||'');
+  const move=/arrow|חצים|keyboard|מקלדת/i.test(t)?'arrows':'drag';
+  const S=(o)=>Object.assign({title:title||o.title,bg:o.bg||'space',player:o.player,things:o.things,lives:o.lives||0,seconds:o.seconds||0,win_score:o.win||0,scoreTime:o.scoreTime});
+  if(gn==='flappy')return genArcade(S({title:'Flappy',bg:'sky',player:{emoji:hero||'🐤',move:'flap'},things:[{name:'pipe',emoji:'🟩',from:'right',every:1.6,speed:170,onTouch:'hurt'}],lives:1}));
+  if(gn==='shooter')return genArcade(S({title:'Space Shooter',player:{emoji:hero||'🚀',move:/arrow|חצים/i.test(t)?'arrows':'drag',shoots:true},things:[{name:'enemy',emoji:bad||'👾',from:/all directions|every side|מכל הכיוונים|מכל צד/i.test(t)?'sides':'top',every:0.9,speed:110,onTouch:'hurt',points:10}],lives:3}));
+  if(gn==='dodge')return genArcade(S({title:'Dodge',bg:'grid',player:{emoji:hero||'🟦',move},things:[{name:'ball',emoji:bad||'🔴',from:/every side|all directions|מכל/i.test(t)||!/fall|top|למעלה|נופל/i.test(t)?'sides':'top',every:0.75,speed:150,onTouch:'hurt'}],lives:3,scoreTime:/time|זמן|survive|שרוד/i.test(t)}));
+  if(gn==='collect'){const jump=/jumps?|somewhere else|another place|teleport|קופץ|מקום אחר|מקום חדש/i.test(t),fall=/fall|from the sky|נופל|מהשמיים/i.test(t);
+    const th=[{name:'target',emoji:good||'⭐',from:jump||!fall?'random':'top',every:0.9,speed:jump||!fall?0:170,onTouch:jump||!fall?'point_and_move':'point',points:1}];
+    if(bad)th.push({name:'hazard',emoji:bad,from:'top',every:1.4,speed:190,onTouch:'hurt'});
+    return genArcade(S({title:'Collect',bg:fall?'sky':'space',player:{emoji:hero||'🔵',move:fall&&move==='drag'?'left-right':move},things:th,lives:bad?3:0,seconds:secsOf(t)}))}
+  if(gn==='pong')return genPong(title||'Pong',/first to (\d+)|עד (\d+)/i.exec(t));
+  if(gn==='whack')return genWhack(title||'Whack-a-Mole',secsOf(t)||30,emoOf(t,'hero','')||'🐹');
+  if(gn==='memory')return genMemory(title||'Memory');
+  if(gn==='breakout')return genBreakout(title||'Breakout');
+  if(!sp)return null;
+  // unknown genre: clean up what a small model typically gets wrong, then compile its spec
+  if(Array.isArray(sp.things))sp.things.forEach(x=>{if(x&&x.onTouch==='tap'){x.tap=true;x.onTouch='point'}});
+  if(sp.player&&!['arrows','drag','left-right','flap','jump'].includes(sp.player.move))sp.player.move=move;
+  return genArcade(sp)}
+function wrapGame(title,js){return '<!DOCTYPE html>\n<html>\n<head>\n<meta charset="utf-8">\n<title>'+String(title).replace(/[<>&]/g,'')+'</title>\n<script src="gami.js"><\/script>\n</head>\n<body>\n<script>\n'+js+'\n<\/script>\n</body>\n</html>\n'}
+function genPong(title,m){const to=m?Math.max(1,Math.min(21,+(m[1]||m[2]))):5;return wrapGame(title,`let p,ai,b,me=0,cpu=0;
+function serve(g,dir){b.x=g.W/2;b.y=g.H/2;const a=Gami.rand(-0.5,0.5);b.vx=Math.cos(a)*250*dir;b.vy=Math.sin(a)*250}
+Gami.game({title:${jsq(title)},hint:'גרור למעלה ולמטה · ראשון ל-${to} מנצח',lives:1,
+ init(g){g.background('grid');me=0;cpu=0;
+  p=g.spawn('paddle',{x:24,y:g.H/2,w:16,h:100,color:'#22d3ee',glow:'#22d3ee',radius:8,keep:true});
+  ai=g.spawn('paddle',{x:g.W-24,y:g.H/2,w:16,h:100,color:'#f472b6',glow:'#f472b6',radius:8,keep:true});
+  b=g.spawn('ball',{x:g.W/2,y:g.H/2,r:11,color:'#facc15',glow:'#facc15',keep:true});serve(g,1);
+  g.update((g,dt)=>{
+   if(g.mouse.down)p.y+=(g.mouse.y-p.y)*Math.min(1,dt*16);
+   if(g.key('ArrowUp'))p.y-=420*dt;if(g.key('ArrowDown'))p.y+=420*dt;
+   ai.y+=Gami.clamp(b.y-ai.y,-230*dt,230*dt);
+   p.y=Gami.clamp(p.y,50,g.H-50);ai.y=Gami.clamp(ai.y,50,g.H-50);
+   if(b.y<b.r){b.y=b.r;b.vy=Math.abs(b.vy)}if(b.y>g.H-b.r){b.y=g.H-b.r;b.vy=-Math.abs(b.vy)}
+   if(b.vx<0&&b.x-b.r<p.x+8&&b.x>p.x-10&&Math.abs(b.y-p.y)<60){b.vx=Math.min(720,Math.abs(b.vx)*1.07);b.vy+=(b.y-p.y)*4;g.burst(b.x,b.y,'#22d3ee',12);g.sound('hit')}
+   if(b.vx>0&&b.x+b.r>ai.x-8&&b.x<ai.x+10&&Math.abs(b.y-ai.y)<60){b.vx=-Math.min(720,Math.abs(b.vx)*1.07);b.vy+=(b.y-ai.y)*4;g.burst(b.x,b.y,'#f472b6',12);g.sound('hit')}
+   if(b.x<-30){cpu++;g.shake(8);g.flash('#f43f5e');if(cpu>=${to})g.over('😢 '+me+' : '+cpu);else serve(g,-1)}
+   if(b.x>g.W+30){me++;g.add(1);g.float('+1',g.W/2,g.H/2,'#22c55e');g.sound('coin');if(me>=${to})g.win('🏆 '+me+' : '+cpu);else serve(g,1)}
+  });
+ },
+ draw(g){for(let y=0;y<g.H;y+=30)g.rect(g.W/2-2,y,4,16,'rgba(255,255,255,.14)');
+  g.text(String(me),g.W/2-50,96,42,'#22d3ee');g.text(String(cpu),g.W/2+50,96,42,'#f472b6');g.text('אתה',g.W/2-50,128,13,'#94a3b8');g.text('מחשב',g.W/2+50,128,13,'#94a3b8')}
+});`)}
+function genWhack(title,secs,mole){return wrapGame(title,`let left=${secs},holes=[];
+Gami.game({title:${jsq(title)},hint:'הקש על החפרפרות!',lives:1,
+ init(g){g.background('sunset');left=${secs};holes=[];
+  const cw=Math.min(g.W*0.3,(g.H-220)/3),ox=g.W/2-cw,oy=g.H/2-cw+40;
+  for(let r=0;r<3;r++)for(let c=0;c<3;c++){const h={x:ox+c*cw,y:oy+r*cw,m:null};holes.push(h);
+   g.spawn('dirt',{x:h.x,y:h.y+cw*0.24,w:cw*0.86,h:cw*0.34,color:'#7c4a1e',radius:cw*0.17,keep:true,z:-2});
+   g.spawn('hole',{x:h.x,y:h.y+cw*0.24,w:cw*0.7,h:cw*0.22,color:'#2a1407',radius:cw*0.11,keep:true,z:-1})}
+  const pop=()=>{if(g.state!=='play')return;const free=holes.filter(h=>!h.m||h.m.dead);
+   if(free.length){const h=Gami.pick(free),el=${secs}-left;h.m=g.spawn('mole',{x:h.x,y:h.y,emoji:${jsq(mole)},size:cw*0.62,life:Math.max(0.5,1.2-el*0.025),keep:true})}
+   g.after(Math.max(0.28,0.85-(${secs}-left)*0.02),pop)};
+  g.after(0.4,pop);
+  g.onTap('mole',m=>{m.kill();g.add(1);g.float('+1',m.x,m.y-30,'#facc15');g.burst(m.x,m.y,'#facc15',16);g.sound('coin');g.shake(3)});
+  g.every(1,()=>{left--;if(left<=0){g.winning=g.score>0;g.over('🏆 '+g.score)}});
+ },
+ draw(g){g.text('⏱ '+Math.max(0,left),g.W/2,78,26,left<=5?'#f43f5e':'#facc15')}
+});`)}
+function genMemory(title){return wrapGame(title,`let first=null,lock=false,moves=0,found=0;
+const FACES=['🍎','🐶','⭐','🚀','🎈','🍕','🐱','⚽'];
+Gami.game({title:${jsq(title)},hint:'הקש על שני קלפים ומצא זוגות',lives:1,
+ init(g){g.background('ocean');first=null;lock=false;moves=0;found=0;
+  const E=Gami.shuffle(FACES.concat(FACES)),gap=10,cw=Math.min((g.W-gap*5)/4,(g.H-220-gap*3)/4),ox=g.W/2-(cw*4+gap*3)/2+cw/2,oy=g.H/2-(cw*4+gap*3)/2+cw/2+30;
+  E.forEach((f,i)=>g.spawn('card',{x:ox+(i%4)*(cw+gap),y:oy+Math.floor(i/4)*(cw+gap),w:cw,h:cw,color:'#6366f1',radius:14,text:'❔',textSize:cw*0.46,face:f,keep:true}));
+  g.onTap('card',c=>{if(lock||c.open)return;c.open=1;c.text=c.face;c.color='#f8fafc';g.sound('click');
+   if(!first){first=c;return}moves++;const a=first;first=null;
+   if(a.face===c.face){a.color=c.color='#86efac';found++;g.add(10);g.burst(c.x,c.y,'#22c55e',18);g.sound('coin');if(found===8){g.winning=true;g.over('🏆 '+moves+' מהלכים')}}
+   else{lock=true;g.after(0.9,()=>{a.open=c.open=0;a.text=c.text='❔';a.color=c.color='#6366f1';lock=false})}});
+ },
+ draw(g){g.text('מהלכים: '+moves+'   זוגות: '+found+'/8',g.W/2,80,18,'#e2e8f0')}
+});`)}
+function genBreakout(title){return wrapGame(title,`let p,b,left=0,stuck=true;
+function reset(){b.x=p.x;b.y=p.y-26;b.vx=0;b.vy=0;stuck=true}
+Gami.game({title:${jsq(title)},hint:'גרור את המחבט · הקש לשחרר את הכדור',lives:3,
+ init(g){g.background('space');left=0;
+  p=g.spawn('paddle',{x:g.W/2,y:g.H-70,w:96,h:14,color:'#e2e8f0',glow:'#22d3ee',radius:7,keep:true});
+  b=g.spawn('ball',{x:g.W/2,y:g.H-96,r:9,color:'#facc15',glow:'#facc15',keep:true});reset();
+  const C=['#f43f5e','#fb923c','#facc15','#22c55e','#22d3ee','#a78bfa'],cols=7,bw=(g.W-16)/cols;
+  for(let r=0;r<6;r++)for(let c=0;c<cols;c++){g.spawn('brick',{x:8+bw*c+bw/2,y:120+r*24,w:bw-5,h:18,color:C[r],radius:4,keep:true});left++}
+  g.onTap('*',()=>{if(stuck){stuck=false;b.vx=Gami.rand(-160,160);b.vy=-340}});
+  g.update((g,dt)=>{
+   if(g.mouse.down)p.x+=(g.mouse.x-p.x)*Math.min(1,dt*18);if(g.key('ArrowLeft'))p.x-=460*dt;if(g.key('ArrowRight'))p.x+=460*dt;
+   p.x=Gami.clamp(p.x,48,g.W-48);if(stuck){b.x=p.x;b.y=p.y-26;if(g.t>1.2&&g.key(' '))stuck=false;return}
+   if(b.x<b.r){b.x=b.r;b.vx=Math.abs(b.vx)}if(b.x>g.W-b.r){b.x=g.W-b.r;b.vx=-Math.abs(b.vx)}if(b.y<60){b.y=60;b.vy=Math.abs(b.vy)}
+   if(b.vy>0&&Math.abs(b.y-p.y)<16&&Math.abs(b.x-p.x)<56){b.vy=-Math.min(620,Math.abs(b.vy)*1.02);b.vx=(b.x-p.x)*7;g.sound('hit')}
+   for(const k of g.all('brick')){if(Math.abs(b.x-k.x)<k.w/2+b.r&&Math.abs(b.y-k.y)<k.h/2+b.r){k.kill();b.vy=-b.vy;g.add(10);g.burst(k.x,k.y,k.color,14);g.sound('coin');left--;if(left<=0)g.win();break}}
+   if(b.y>g.H+20){g.hurt();if(g.lives>0)reset()}
+  });
+ },
+ draw(g){}
+});`)}
 function sysFor(){return task&&task.mode==='chat'?SYS_CHAT:task&&task.stage==='spec'?SYS_SPEC:cfg.lean!==false?SYS_LEAN:taskKind()==='app'?SYS_APP:SYS}
 const SYS_CHAT='You are Gami, a fast, smart and uncensored assistant running on the user\'s phone. Reply ONLY in the user\'s language (Hebrew when they write Hebrew) — never Russian, Chinese or English mixed in. Be direct and concise; use short paragraphs or lists. Say each thing once — never repeat a sentence. If asked to build an app, game or code, say you will do it.';
 const FMT={
@@ -1027,7 +1132,7 @@ function startTask(text,imgs){
   addUser(text,imgs.map(i=>i.url));
   task={mode:r.mode,think:r.think,why:r.why,model:shortName(am),codeModel:r.id,start:pr.hist.length-1,imgIds:imgs.map(i=>i.id),refId:imgs.length?imgs[0].id:null,
     round:0,raw:'',el:null,exec:{},editErr:[],t0:Date.now(),gen:0,tps:0,drafted:0,acc:0,changed:false,
-    stage:isBuild&&fresh&&!useStarter&&cfg.lean!==false&&cfg.spec!==false&&!isAppReq(text)&&!isBoardReq(text)?'spec':isBuild?(fresh&&!useStarter&&cfg.plan!==false&&cfg.lean===false&&!isAppReq(text)&&!isBoardReq(text)&&!(oneMode()&&isCoderM(brainModel()))?'plan':'build'):'chat',fixes:0,compares:0,conts:0,tests:0,steps:[]};
+    stage:isBuild&&fresh&&!useStarter&&cfg.lean!==false&&cfg.spec!==false&&!isAppReq(text)&&(!isBoardReq(text)||genreOf(text))?'spec':isBuild?(fresh&&!useStarter&&cfg.plan!==false&&cfg.lean===false&&!isAppReq(text)&&!isBoardReq(text)&&!(oneMode()&&isCoderM(brainModel()))?'plan':'build'):'chat',fixes:0,compares:0,conts:0,tests:0,steps:[]};
   if(task.stage==='plan')pr.hist[pr.hist.length-1].text=text+'\n\n'+PLAN_MSG;
   if(task.stage==='spec')pr.hist[pr.hist.length-1].text=text+'\n\n'+SPEC_MSG;
   else if(task.stage==='build'&&fresh&&!useStarter)pr.hist[pr.hist.length-1].text=text+(is3DReq(text)?(cfg.lean!==false?'\n(Gami is 2D: build the 2D version.)':NOTE_3D):'')+(cfg.lean!==false?'':recipesFor(text));
@@ -1139,10 +1244,10 @@ function nextStep(raw){
   if(task.stage==='spec'){
     Object.keys(pr.files).forEach(f=>{if(/\.json$/i.test(f))delete pr.files[f]});   // the spec is not a project file
     const um=pr.hist[task.start0??task.start];if(um&&um.text)um.text=um.text.replace('\n\n'+SPEC_MSG,'');if(um&&um.mt)um.mt=um.mt.replace('\n\n'+SPEC_MSG,'');
-    const sp=parseSpec(raw),html=genArcade(sp);
+    const sp=parseSpec(raw),html=genGame(sp,um&&um.text);
     if(!html)return pushStage('build',buildMsg());   // not an arcade game: the model writes the code
     pr.files['index.html']=html;task.changed=true;task.lastFile='index.html';task.stage='build';task.fromSpec=true;liveFile('index.html');save();
-    addToolNote('🧩 '+(sp.title||'')+': '+sp.things.map(t=>t.emoji+' '+(t.name||'')).join(' · '));
+    addToolNote('🧩 '+((sp&&sp.title)||genreOf(um&&um.text)||'')+(sp&&Array.isArray(sp.things)?': '+sp.things.map(t=>t.emoji+' '+(t.name||'')).join(' · '):''));
     return runTest(buildPreview(pr.files))}
   if(task.stage==='compare'){
     if(/\bMATCH\b/i.test(raw)||raw.trim().length<8){task.matched=true;return finishTask()}
