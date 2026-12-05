@@ -386,6 +386,8 @@ Gami.game({title:'My Game',hint:'what to do',lives:3,
  }});
 <\/script></body></html>
 \`\`\`
+LANGUAGE OF THE APP: every visible text (titles, buttons, messages, questions) is in the user's language — Hebrew when they wrote Hebrew (then add dir="rtl" to <html>). Never Russian, Chinese or any other language.
+
 BOARD, CARD AND TURN GAMES (memory, tic-tac-toe, 2048, minesweeper, quiz…): do NOT use Gami.game. Use a grid of <button> cells, a JS array for the state and one render() function:
 \`\`\`html
 <div class="center col" style="padding:16px"><div id="info" class="title"></div><div id="board" class="grid3" style="width:min(92vw,420px)"></div><button class="btn primary" id="again">New game</button></div>
@@ -666,7 +668,7 @@ function snapshot(files){
 function compact(raw){return raw.replace(/```([^\n`]*)\n([\s\S]*?)```/g,(m,info,b)=>{const f=fenceFile(info,b);return f&&b.split('\n').length>=6?'['+f+': '+b.split('\n').length+' lines — the current version is in the project files]':m}).replace(/<write path="([^"]*)">([\s\S]*?)<\/write>/g,(_,p,b)=>'<write path="'+p+'">[wrote '+b.split('\n').length+' lines]</write>')
   .replace(/<edit path="([^"]*)">([\s\S]*?)<\/edit>/g,(m,p,b)=>b.length>1200?'<edit path="'+p+'">[edited]</edit>':m)}
 // apps, board, card and turn games get a system prompt WITHOUT the real-time game engine: the model cannot misuse what it never sees
-const SYS_APP=(()=>{const a=SYS.indexOf('GAMES —'),b=SYS.indexOf('BOARD, CARD AND TURN GAMES'),c=SYS.indexOf('APPS AND SCREENS');
+const SYS_APP=(()=>{const a=SYS.indexOf('GAMES —'),b=SYS.indexOf('LANGUAGE OF THE APP'),c=SYS.indexOf('APPS AND SCREENS');
   return SYS.slice(0,a).replace(/BUILD:[^\n]*\n/,'BUILD: output the complete app as ONE self-contained index.html in ONE ```html block, with <script src="gami.js"><\/script> in <head> (it gives the CSS classes and helpers below). Build it from HTML elements (div, button, input) and plain JavaScript. NEVER use Gami.game.\n')
     +SYS.slice(b,c).replace('do NOT use Gami.game. ','')+SYS.slice(c)})();
 function isBoardReq(t){return /\b(tic-?tac-?toe|2048|memory|cards?|board ?game|chess|checkers|sudoku|minesweeper|quiz|trivia|puzzle|matching|connect ?four|wordle|hangman)\b|איקס|זיכרון|קלפים|שחמט|דמקה|סודוקו|שולה המוקשים|חידון|טריוויה|פאזל|תשבץ/i.test(t||'')}

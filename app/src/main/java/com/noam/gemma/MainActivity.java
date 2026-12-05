@@ -1470,11 +1470,11 @@ public class MainActivity extends Activity {
             + "[1850,function(){Q('pointerup',0.8,0.4)}],[1950,function(){Q('pointerdown',0.3,0.3);Q('pointerup',0.3,0.3)}],[2050,function(){Q('pointerdown',0.7,0.5);Q('pointerup',0.7,0.5)}],"
             + "[2350,function(){clearInterval(iv);P.game=true;P.player=!!p0;P.moved=Math.round(mv);P.dscore=(g.score||0)-s0;P.maxEnts=mx;P.state=g.state;P.done=true}]];"
             + "A.forEach(function(a){setTimeout(function(){try{a[1]()}catch(e){}},a[0])})}"
-            + "else{var t0=T(),ins=document.querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([type=button]),textarea');"
+            + "else{var mut=0;try{new MutationObserver(function(l){mut+=l.length}).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true})}catch(e){}var t0=T(),ins=document.querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([type=button]),textarea');"
             + "ins.forEach(function(i){try{i.value='test 12';i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))}catch(e){}});"
             + "var bs=[].slice.call(document.querySelectorAll('button,[onclick],.btn')).slice(0,10);"
             + "bs.forEach(function(b,i){setTimeout(function(){try{b.click()}catch(e){}},120+i*140)});"
-            + "setTimeout(function(){P.app=true;P.buttons=bs.length;P.inputs=ins.length;P.changed=T()!==t0;P.done=true},1900)}})();";
+            + "setTimeout(function(){P.app=true;P.buttons=bs.length;P.inputs=ins.length;P.changed=mut>0||T()!==t0;P.done=true},1900)}})();";
 
         @JavascriptInterface
         public void testApp(String id, String html, int waitMs) {
