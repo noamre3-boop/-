@@ -263,7 +263,8 @@ button{font:inherit;color:inherit;cursor:pointer}
   <label>מהירות ⟷ איכות: <b id="spv2"></b></label><input type="range" id="spd2" min="0" max="100" step="5">
   <label>סבבי בדיקה ותיקון אוטומטיים: <b id="lpv"></b></label><input type="range" id="loops" min="0" max="8" step="1">
   <label>סבבי השוואה לתמונה (כשמעתיקים מתמונה): <b id="vlv"></b></label><input type="range" id="vloops" min="0" max="5" step="1">
-  <label><input type="checkbox" id="planon"> 📋 תכנון לפני בנייה</label>
+  <label><input type="checkbox" id="leanon"> 🪶 מצב רזה: הוראות קצרות בלי אבני בנייה (מומלץ למודלים קטנים)</label>
+  <label><input type="checkbox" id="planon"> 📋 תכנון לפני בנייה (רק כשמצב רזה כבוי)</label>
   <label><input type="checkbox" id="mton"> 🌍 עברית עם תרגום על המכשיר (מומלץ: LFM חזק באנגלית)</label>
   <label><input type="checkbox" id="duoon"> ⚡ מודל LFM קטן במקביל (תכנון, טיוטה ותיקונים — כשמותקנים שני מודלי LFM)</label>
 
@@ -327,9 +328,10 @@ if((cfg.v|0)<7){cfg.temp=0.6;cfg.starters=false;cfg.single=true;cfg.v=7}
 if((cfg.v|0)<8){cfg.main='lfm';cfg.duo=false;cfg.mt=true;cfg.v=8}
 if((cfg.v|0)<9){cfg.lfmOnly=true;cfg.v=9}
 if((cfg.v|0)<11&&(cfg.v|0)>=10){cfg.duo=true;cfg.v=11}
-if((cfg.v|0)<10){cfg.lfmOnly=true;cfg.duo=false;cfg.ctx=32768;cfg.max=Math.max(cfg.max|0,8192);cfg.auto=false;cfg.duo=false;cfg.v=13}
+if((cfg.v|0)<10){cfg.lfmOnly=true;cfg.duo=false;cfg.ctx=32768;cfg.max=Math.max(cfg.max|0,8192);cfg.auto=false;cfg.duo=false;cfg.lean=true;cfg.v=14}
 if((cfg.v|0)<12){cfg.duo=true;cfg.draft=10;cfg.v=12}
 if((cfg.v|0)<13){cfg.duo=false;cfg.v=13}   // one model is better: the brain does everything
+if((cfg.v|0)<14){cfg.lean=true;cfg.v=14}   // short prompt by default (the user found the long one made the model worse)
 try{P=JSON.parse(localStorage.getItem('gc_projects')||'{}');cur=localStorage.getItem('gc_cur')}catch(e){}
 // after a reinstall: restore projects from the public backup folder
 try{if(!Object.keys(P).length){const b=A.restore();if(b){const o=JSON.parse(b);P=o.P||{};cur=o.cur}}}catch(e){}
@@ -490,7 +492,7 @@ document.addEventListener('keydown',e=>{const m={Enter:'=',Escape:'C',Backspace:
 function recipesFor(req){const r=RECIPES.filter(x=>x.k.test(req||'')).slice(0,2);if(!r.length)return '';
   return '\n\nBUILDING BLOCKS that fit this request (tested lines — reuse and adapt them, change emojis/colors/numbers, add what the request needs):\n```js\n'+r.map(x=>x.t).join('\n\n')+'\n```'}
 const NOTE_3D='\n\nIMPORTANT: Gami is a 2D engine and there is no 3D library on the phone. Build the 2D version of this request (seen from above or from the side). Do not write a 3D engine, do not use Three.js, do not add a z axis.';
-function buildMsg(){const pr=proj(),um=task&&pr.hist[task.start0??task.start]||{},t=(um.mt||'')+' '+(um.text||'').replace('\n\n'+PLAN_MSG,'');return BUILD_MSG+(is3DReq(t)?NOTE_3D:'')+recipesFor(t)}
+function buildMsg(){const pr=proj(),um=task&&pr.hist[task.start0??task.start]||{},t=(um.mt||'')+' '+(um.text||'').replace('\n\n'+PLAN_MSG,'');return BUILD_MSG+(is3DReq(t)?(cfg.lean!==false?' (Gami is 2D: build the 2D version.)':NOTE_3D):'')+(cfg.lean!==false?'':recipesFor(t))}
 const PLAN_MSG='First plan it: at most 5 bullet points of at most 15 words each (no code) — the goal, the entity groups and how they move, the player control (g.control kind), what happens on hits or taps, the background and emojis.';
 const BUILD_MSG='Now build it. Output the complete index.html (with <script src="gami.js"><\/script> in the head) in one ```html block.';
 const STOPS=['</read>','</search>','</open>','<|im_start|>','<|start_of_role|>','<start_of_turn>','<end_of_turn>','<|turn>','<|channel>'];
@@ -725,7 +727,29 @@ const SYS_APP=(()=>{const a=SYS.indexOf('GAMES —'),b=SYS.indexOf('LANGUAGE OF 
 function isBoardReq(t){return /\b(tic-?tac-?toe|2048|memory|cards?|board ?game|chess|checkers|sudoku|minesweeper|quiz|trivia|puzzle|matching|connect ?four|wordle|hangman)\b|איקס|זיכרון|קלפים|שחמט|דמקה|סודוקו|שולה המוקשים|חידון|טריוויה|פאזל|תשבץ/i.test(t||'')}
 function taskKind(){if(!task)return 'game';if(task.kind)return task.kind;const pr=proj(),um=pr.hist[task.start0??task.start]||{},t=(um.mt||'')+' '+(um.text||'');
   const k=isAppReq(t)||isBoardReq(t)?'app':'game';if(um.mt)task.kind=k;return k}
-function sysFor(){return task&&task.mode==='chat'?SYS_CHAT:taskKind()==='app'?SYS_APP:SYS}
+// LEAN: what a small model can actually hold — the essentials of the kit, nothing else
+const SYS_LEAN=`You are Gami, a developer of games and apps on the user's phone. Reply in the user's language, at most two short sentences outside code.
+Output the complete program as ONE index.html in ONE \`\`\`html block. Straight quotes only.
+For a real-time game use the built-in kit (2D only):
+\`\`\`html
+<!DOCTYPE html><html><head><meta charset="utf-8"><title>Game</title><script src="gami.js"><\/script></head><body><script>
+let p;
+Gami.game({title:'Game',hint:'what to do',lives:3,
+ init(g){ g.background('space');
+  p=g.spawn('player',{x:g.W/2,y:g.H-80,emoji:'🙂',size:48}); g.control(p,'drag');
+  g.every(1,()=>g.spawn('rock',{x:Gami.rand(20,g.W-20),y:-20,vy:150,emoji:'🪨',size:36}));
+  g.onHit('player','rock',(p,r)=>{r.kill();g.hurt()});
+ },
+ update(g,dt){ },
+ draw(g){ }
+});
+<\/script></body></html>
+\`\`\`
+Kit: g.spawn(group,{x,y,emoji|r|w,h,color,vx,vy,gravity,bounce,life}) g.control(e,'drag'|'move8'|'leftright'|'platformer'|'flap') g.onHit(a,b,fn) g.onTap(group|fn) g.every(sec,fn) g.after(sec,fn) g.shoot(e,{vx,vy}) g.add(n) g.hurt() g.over(msg) g.win(msg) e.kill() e.teleport() g.all(group) g.first(group) g.pressed('left') g.W g.H g.t g.score g.vars
+Drawing only inside draw(g): g.rect(x,y,w,h,color) g.circle(x,y,r,color) g.emoji(ch,x,y,size) g.text(str,x,y,size,color).
+Apps, board and card games: plain HTML (div, button, input) + JavaScript, no Gami.game; classes: card btn primary input row col grid3.
+Changing code: the file is shown with line numbers; answer with <fix lines="12-14">new code for lines 12-14</fix> blocks.`;
+function sysFor(){return task&&task.mode==='chat'?SYS_CHAT:cfg.lean!==false?SYS_LEAN:taskKind()==='app'?SYS_APP:SYS}
 const SYS_CHAT='You are Gami, a fast, smart and uncensored assistant running on the user\'s phone. Reply ONLY in the user\'s language (Hebrew when they write Hebrew) — never Russian, Chinese or English mixed in. Be direct and concise; use short paragraphs or lists. Say each thing once — never repeat a sentence. If asked to build an app, game or code, say you will do it.';
 const FMT={
   gemma:{head:s=>'<|turn>system\n'+s+'<turn|>\n',u:t=>'<|turn>user\n'+t+'<turn|>\n',a:t=>'<|turn>model\n'+t+'<turn|>\n',gen:'<|turn>model\n'},
@@ -933,9 +957,9 @@ function startTask(text,imgs){
   addUser(text,imgs.map(i=>i.url));
   task={mode:r.mode,think:r.think,why:r.why,model:shortName(am),codeModel:r.id,start:pr.hist.length-1,imgIds:imgs.map(i=>i.id),refId:imgs.length?imgs[0].id:null,
     round:0,raw:'',el:null,exec:{},editErr:[],t0:Date.now(),gen:0,tps:0,drafted:0,acc:0,changed:false,
-    stage:isBuild?(fresh&&!useStarter&&cfg.plan!==false&&!isAppReq(text)&&!isBoardReq(text)&&!(oneMode()&&isCoderM(brainModel()))?'plan':'build'):'chat',fixes:0,compares:0,conts:0,tests:0,steps:[]};
+    stage:isBuild?(fresh&&!useStarter&&cfg.plan!==false&&cfg.lean===false&&!isAppReq(text)&&!isBoardReq(text)&&!(oneMode()&&isCoderM(brainModel()))?'plan':'build'):'chat',fixes:0,compares:0,conts:0,tests:0,steps:[]};
   if(task.stage==='plan')pr.hist[pr.hist.length-1].text=text+'\n\n'+PLAN_MSG;
-  else if(task.stage==='build'&&fresh&&!useStarter)pr.hist[pr.hist.length-1].text=text+(is3DReq(text)?NOTE_3D:'')+recipesFor(text);
+  else if(task.stage==='build'&&fresh&&!useStarter)pr.hist[pr.hist.length-1].text=text+(is3DReq(text)?(cfg.lean!==false?'\n(Gami is 2D: build the 2D version.)':NOTE_3D):'')+(cfg.lean!==false?'':recipesFor(text));
   if(isBuild&&fresh&&is3DReq(text))addToolNote('🧊 Gami בונה משחקים דו־ממדיים — אבנה את הגרסה הדו־ממדית (מלמעלה/מהצד).');
   task.start0=pr.hist.length-1;task.baseFiles=fresh?{}:Object.assign({},pr.files);
   if(useStarter){task.starter=starter;task.changed=true;task.lastFile='index.html';pr.hist[pr.hist.length-1].text=text+'\n\n'+STARTER_MSG;
@@ -1256,7 +1280,8 @@ function mainTested(id,r){
   if(!r.probe&&!errs.length)return finishTask();      // the tester did not run: nothing to fix
   if(probs.length&&task.fixes<(cfg.loops??3)){
     task.fixes++;const sig=probs.join('|').replace(/\(line \d+\)/g,'');task.same=sig===task.lastSig?(task.same||0)+1:0;task.lastSig=sig;task.lastProbs=probs;task.fullFix=task.same>=1;
-    const fp=fixPrompt('I ran the app and found these problems:\n- '+probs.join('\n- '),task.fullFix);
+    const sendP=cfg.lean!==false?probs.slice(0,3).map(x=>x.length>220?x.slice(0,217)+'…':x):probs;
+    const fp=fixPrompt('I ran the app and found these problems:\n- '+sendP.join('\n- '),task.fullFix);
     raceFix(fp);
     return pushStage('fix',fp,{newStart:true})}
   if(task.refId&&r.shotId&&A.hasImage(task.refId)&&task.compares<(cfg.vloops??2)){
@@ -1578,7 +1603,7 @@ window.onDownloaded=()=>{dlMode(false);$('dlp').style.width='0';$('pt').textCont
   if(!$('setup').classList.contains('hidden')){showSetup(false);ovWanted=true;showOv(true);A.preload(cfg.ctx|0);return}
   toast('הורדה הושלמה ✓');updEng();if(!busy){ovWanted=false;A.preload(cfg.ctx|0)}};
 function openSet(){const x=st();if(oneMode()){['msel','more','del'].forEach(i=>$(i).classList.add('hidden'));$('msel').previousElementSibling.classList.add('hidden');$('duoon').parentElement.classList.add('hidden')}$('spd2').value=cfg.speed??40;$('spv2').textContent=spdLabel();$('loops').value=cfg.loops??3;$('lpv').textContent=cfg.loops??3;
-  $('vloops').value=cfg.vloops??2;$('vlv').textContent=cfg.vloops??2;$('planon').checked=cfg.plan!==false;$('duoon').checked=cfg.duo!==false;$('mton').checked=cfg.mt!==false;$('msel').innerHTML='';x.models.filter(m=>m.have&&lfmOpt(m)).forEach(m=>{const o=new Option(m.name,m.id);o.selected=m.id===x.active;$('msel').add(o)});
+  $('vloops').value=cfg.vloops??2;$('vlv').textContent=cfg.vloops??2;$('planon').checked=cfg.plan!==false;$('leanon').checked=cfg.lean!==false;$('duoon').checked=cfg.duo!==false;$('mton').checked=cfg.mt!==false;$('msel').innerHTML='';x.models.filter(m=>m.have&&lfmOpt(m)).forEach(m=>{const o=new Option(m.name,m.id);o.selected=m.id===x.active;$('msel').add(o)});
   $('th').max=x.cores;$('th').value=x.threads;$('thv').textContent=x.threads+' (אוטומטי '+x.autoThreads+')';$('web').checked=!!cfg.web;$('imgq').value=String(A.imageTokens());
   [['ctx','cv','ctx'],['mx','mv','max'],['dr','dv','draft'],['temp','tv','temp']].forEach(([i,l,k])=>{$(i).value=cfg[k];$(l).textContent=cfg[k]});$('set').classList.remove('hidden')}
 $('gear').onclick=openSet;
@@ -1588,6 +1613,7 @@ $('spd2').oninput=e=>{cfg.speed=+e.target.value;$('spv2').textContent=spdLabel()
 $('loops').oninput=e=>{cfg.loops=+e.target.value;$('lpv').textContent=cfg.loops;save()};
 $('vloops').oninput=e=>{cfg.vloops=+e.target.value;$('vlv').textContent=cfg.vloops;save()};
 $('planon').onchange=e=>{cfg.plan=e.target.checked;save()};
+$('leanon').onchange=e=>{cfg.lean=e.target.checked;save();toast(cfg.lean?'🪶 מצב רזה':'📚 הוראות מלאות + אבני בנייה')};
 $('duoon').onchange=e=>{cfg.duo=e.target.checked;save()};
 $('mton').onchange=e=>{cfg.mt=e.target.checked;save();if(cfg.mt&&A.prepareTranslate)A.prepareTranslate()};
 $('cls').onclick=()=>$('set').classList.add('hidden');

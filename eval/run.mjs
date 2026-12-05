@@ -155,7 +155,7 @@ await page.addInitScript(([model, fmt, vision, fast, MF, MGB]) => {
 }, [MODEL, FMT, VISION, !!FAST, process.env.MODEL_FILE || 'LFM2.5-230M-Q4_0.gguf', +(process.env.MODEL_GB || 0.15)]);
 await page.goto('file://' + path.resolve('app/src/main/assets/index.html'));
 await page.waitForTimeout(1500);
-await page.evaluate(([duo, open]) => { cfg.loops = 3; cfg.vloops = 2; cfg.plan = true; cfg.web = false; cfg.auto = true; cfg.duo = duo; if (open) { cfg.lfmOnly = false; cfg.mtAll = true; cfg.single = false; cfg.ctx = 32768; } save(); }, [!!FAST, !!process.env.OPEN]);
+await page.evaluate(([duo, open, lean]) => { cfg.loops = 3; cfg.vloops = 2; cfg.plan = true; cfg.web = false; cfg.auto = true; cfg.duo = duo; cfg.lean = lean; if (open) { cfg.lfmOnly = false; cfg.mtAll = true; cfg.single = false; cfg.ctx = 32768; } save(); }, [!!FAST, !!process.env.OPEN, process.env.LEAN !== '0']);
 
 const summary = [];
 for (const pr of prompts) {
