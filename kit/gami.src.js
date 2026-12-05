@@ -224,7 +224,7 @@
     var ents = [], hitRules = [], tapRules = [], ctrls = [], taps = [], bgKind = null, bgA, bgB, bgDots = [], extraU = [], extraD = [];
     g.update = function (fn) { if (typeof fn === 'function') extraU.push(fn); };   // models also register loops this way
     g.draw = function (fn) { if (typeof fn === 'function') extraD.push(fn); };
-    var SOLID = { wall: 1, solid: 1, ground: 1, platform: 1, block: 1 }, bounceRules = [];
+    var SOLID = { wall: 1, solid: 1, ground: 1, platform: 1, block: 1 }, bounceRules = [], uidN = 0;
     function half(e) { return e.r != null ? [e.r, e.r] : [(e.w || e.size || 32) / 2, (e.h || e.size || 32) / 2]; }
     function overlap(a, b) {
       if (a.r != null && b.r != null) return Math.hypot(a.x - b.x, a.y - b.y) < a.r + b.r;
@@ -247,6 +247,9 @@
       e.stop = function () { e.vx = e.vy = 0; return e; };
       e.hide = function () { e.hidden = true; return e; }; e.show = function () { e.hidden = false; return e; };
       e.remove = e.destroy = e.die = e.kill;
+      e.uid = ++uidN;
+      if (ents.length >= 400) { var live = 0, old = null; for (var q = 0; q < ents.length; q++) if (!ents[q].dead) { live++; if (!old && ents[q].group === e.group && e.group !== 'player') old = ents[q]; }
+        if (live >= 400) { if (old) old.dead = true; else if (!W.__gami.capWarned) { W.__gami.capWarned = 1; (W.__gami.errors = W.__gami.errors || []).push('Over 400 objects alive: something is spawned far too often'); } } }
       ents.push(e); return e;
     };
     g.all = function (group) { var o = []; for (var i = 0; i < ents.length; i++) if (!ents[i].dead && (!group || ents[i].group === group)) o.push(ents[i]); return o; };
@@ -364,12 +367,14 @@
           else { var a2 = dx * 1.0472, sy = dy >= 0 ? 1 : -1; b.vy = sy * Math.cos(a2) * sp; b.vx = Math.sin(a2) * sp; b.y = p.y + sy * (P[1] + B[1] + 1); }
           Gami.sound('click'); if (rule[2]) safe(function () { rule[2](b, p); }, 'bounce'); }); });
       });
+      // a hit rule fires ONCE when two things start touching, not on every frame they overlap
       hitRules.forEach(function (rule) {
-        var A = g.all(rule[0]), B = rule[0] === rule[1] ? A : g.all(rule[1]);
+        var A = g.all(rule[0]), B = rule[0] === rule[1] ? A : g.all(rule[1]), was = rule[3] || {}, now = {};
         for (var i = 0; i < A.length; i++) for (var j = rule[0] === rule[1] ? i + 1 : 0; j < B.length; j++) {
           var a = A[i], b = B[j]; if (a === b || a.dead || b.dead || g.state !== 'play') continue;
-          if (overlap(a, b)) safe(function () { rule[2](a, b); }, 'onHit');
+          if (overlap(a, b)) { var k = a.uid + ':' + b.uid; now[k] = 1; if (!was[k]) safe(function () { rule[2](a, b); }, 'onHit'); }
         }
+        rule[3] = now;
       });
       if (ents.length > 60 && ents.some(function (e) { return e.dead; })) ents = ents.filter(function (e) { return !e.dead; });
     }
