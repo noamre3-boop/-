@@ -748,7 +748,12 @@ Gami.game({title:'Game',hint:'what to do',lives:3,
 Kit: g.spawn(group,{x,y,emoji|r|w,h,color,vx,vy,gravity,bounce,life}) g.control(e,'drag'|'move8'|'leftright'|'platformer'|'flap') g.onHit(a,b,fn) g.onTap(group|fn) g.every(sec,fn) g.after(sec,fn) g.shoot(e,{vx,vy}) g.add(n) g.hurt() g.over(msg) g.win(msg) e.kill() e.teleport() g.all(group) g.first(group) g.pressed('left') g.W g.H g.t g.score g.vars
 Drawing only inside draw(g): g.rect(x,y,w,h,color) g.circle(x,y,r,color) g.emoji(ch,x,y,size) g.text(str,x,y,size,color).
 Apps, board and card games: plain HTML (div, button, input) + JavaScript, no Gami.game; classes: card btn primary input row col grid3.
-Changing code: the file is shown with line numbers; answer with <fix lines="12-14">new code for lines 12-14</fix> blocks.`;
+Changing code: the file is shown with line numbers. Replace lines with a fix block, for example:
+<fix lines="12-13">
+  p.x += p.vx*dt;
+  if(p.x>g.W) p.x=0;
+</fix>
+Only code inside <fix>, never explanations.`;
 function sysFor(){return task&&task.mode==='chat'?SYS_CHAT:cfg.lean!==false?SYS_LEAN:taskKind()==='app'?SYS_APP:SYS}
 const SYS_CHAT='You are Gami, a fast, smart and uncensored assistant running on the user\'s phone. Reply ONLY in the user\'s language (Hebrew when they write Hebrew) — never Russian, Chinese or English mixed in. Be direct and concise; use short paragraphs or lists. Say each thing once — never repeat a sentence. If asked to build an app, game or code, say you will do it.';
 const FMT={
@@ -1347,7 +1352,10 @@ function execSegs(segs,final){
     if(s.t==='code'&&s.path&&(s.closed||final)){   // a fenced code block is a real file
       let body=s.body;
       if(task.stage==='cont'&&task.contOf&&pr.files[task.contOf]!==undefined&&(s.path===task.contOf||!/^\s*<(!doctype|html)/i.test(body))){s.path=task.contOf;body=joinCont(pr.files[task.contOf],body)}
-      pr.files[s.path]=stripNums(body);task.exec[i]='';task.changed=true;task.lastFile=s.path;
+      // a "rewrite" of a working page into plain text / a fragment is rejected (the old page stays)
+      const prev=pr.files[s.path],nb=stripNums(body);
+      if(/\.html?$/i.test(s.path)&&prev&&/<script|<body/i.test(prev)&&!/<(script|body|div|canvas|html)\b/i.test(nb)&&task.stage!=='cont'){task.exec[i]='';task.badPatch='your answer replaced the whole page with text that is not HTML — answer with <fix lines="…"> blocks or one complete ```html file';return}
+      pr.files[s.path]=nb;task.exec[i]='';task.changed=true;task.lastFile=s.path;
       if(s.closed&&/\.html?$/i.test(s.path))heal(s.path);
       if(!s.closed)task.truncated=s.path;
       liveFile(s.path)}
