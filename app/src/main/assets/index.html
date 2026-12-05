@@ -831,8 +831,9 @@ const EMO=[['hero',/blue circle|עיגול כחול/i,'🔵'],['hero',/square|ר
  ['bad',/red ball|כדור(ים)? אדומ/i,'🔴'],['bad',/rocks?|אבנ|סלע/i,'🪨'],['bad',/bombs?|פצצ/i,'💣'],['bad',/zombies?|זומבי/i,'🧟'],['bad',/asteroids?|meteor|אסטרואיד|מטאור/i,'☄️'],['bad',/enem|אויב|alien|חייזר/i,'👾'],['bad',/ghosts?|רוחות/i,'👻'],['bad',/spikes?|קוצ/i,'🌵']];
 function emoOf(t,kind,def){let best=null,at=1e9;for(const [k,re,e] of EMO){if(k!==kind)continue;const m=re.exec(t);if(m&&m.index<at){at=m.index;best=e}}return best||def}
 function secsOf(t){const m=/(\d{1,3})\s*(seconds|secs?|שניות)/i.exec(t);return m?Math.min(600,+m[1]):0}
+const GENRE_HE={flappy:'ציפור מעופפת',pong:'פונג',whack:'הכה בחפרפרת',memory:'משחק זיכרון',breakout:'שובר לבנים',shooter:'יורה בחלל',collect:'אוסף כוכבים',dodge:'התחמקות'};
 function genGame(sp,text){
-  const t=String(text||''),gn=genreOf(t),title=(sp&&sp.title)||'',spE=k=>sp&&Array.isArray(sp.things)?(sp.things.find(x=>x&&(k==='bad'?x.onTouch==='hurt':x.onTouch!=='hurt'))||{}).emoji:'';
+  const t=String(text||''),gn=genreOf(t),he=/[\u0590-\u05FF]/.test(t),title=gn?(he?GENRE_HE[gn]:''):(sp&&sp.title)||'',spE=k=>sp&&Array.isArray(sp.things)?(sp.things.find(x=>x&&(k==='bad'?x.onTouch==='hurt':x.onTouch!=='hurt'))||{}).emoji:'';
   const hero=emoOf(t,'hero',(sp&&sp.player&&sp.player.emoji)||''),good=emoOf(t,'good',gn?'':spE('good')||''),bad=emoOf(t,'bad',gn?'':spE('bad')||'');
   const move=/arrow|חצים|keyboard|מקלדת/i.test(t)?'arrows':'drag';
   const S=(o)=>Object.assign({title:title||o.title,bg:o.bg||'space',player:o.player,things:o.things,lives:o.lives||0,seconds:o.seconds||0,win_score:o.win||0,scoreTime:o.scoreTime});
@@ -1247,7 +1248,8 @@ function nextStep(raw){
     const sp=parseSpec(raw),html=genGame(sp,um&&um.text);
     if(!html)return pushStage('build',buildMsg());   // not an arcade game: the model writes the code
     pr.files['index.html']=html;task.changed=true;task.lastFile='index.html';task.stage='build';task.fromSpec=true;liveFile('index.html');save();
-    addToolNote('🧩 '+((sp&&sp.title)||genreOf(um&&um.text)||'')+(sp&&Array.isArray(sp.things)?': '+sp.things.map(t=>t.emoji+' '+(t.name||'')).join(' · '):''));
+    const gn=genreOf(um&&um.text);task.template=gn;if(gn)pr.template=gn;
+    addToolNote('🧩 '+(gn?'תבנית '+(GENRE_HE[gn]||gn)+' (נבדקה) — אפשר לבקש שינויים':((sp&&sp.title)||'')+(sp&&Array.isArray(sp.things)?': '+sp.things.map(t=>t.emoji+' '+(t.name||'')).join(' · '):'')));
     return runTest(buildPreview(pr.files))}
   if(task.stage==='compare'){
     if(/\bMATCH\b/i.test(raw)||raw.trim().length<8){task.matched=true;return finishTask()}
@@ -1404,7 +1406,7 @@ function requestProblems(src){
     out.push('This is a copy of the example game, not what the user asked for. Build exactly this request instead: '+req.slice(0,300));
   if(/\b(game|play|shooter|pong|snake|score)\b|משחק/i.test(req)&&!/Gami\.game\s*\(|<canvas|requestAnimationFrame|getContext\(/.test(src))
     out.push('The user asked for a GAME but this page has no game code (no Gami.game(...), no canvas, no game loop). Write the game with Gami.game({...}) in a <script>.');
-  const isApp=isAppReq(req)||isBoardReq(req);
+  const isApp=(isAppReq(req)||isBoardReq(req))&&!task.template&&!pr.template;
   if(isApp&&/Gami\.game\s*\(/.test(src))out.push('This must be built with HTML elements, not a canvas game: do not use Gami.game. Build it from HTML elements (div, input, button) with the UI kit classes (card, btn, input, grid, row) and plain JavaScript event handlers.');
   if(isApp&&!/<(button|input|textarea|select)\b/i.test(src))out.push('An app needs real controls: add <button>/<input> elements the user can press and type in.');
   if(/<div class="([\w-]+)">\s*(?:<div class="\1">\s*){5,}/.test(src))out.push('The page repeats the same empty <div> again and again — that is not an app. Remove it and write real code.');
