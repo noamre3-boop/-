@@ -263,7 +263,7 @@
     g.bounce = function (a, b, fn) { bounceRules.push([a, b, fn]); };
     // shooters in one line: e fires every `every` seconds while playing
     g.autoFire = function (e, every, o) { g.every(every || 0.25, function () { if (!e.dead && g.state === 'play') { var s = g.shoot(e, o); Gami.sound('shoot'); return s; } }); return e; };
-    g.onTap = function (group, fn) { tapRules.push([group, fn]); };
+    g.onTap = function (group, fn) { if (typeof group === 'function') { fn = group; group = '*'; } if (typeof fn === 'function') tapRules.push([group, fn]); };
     var CTRL_PAD = { move8: 'joystick', move: 'joystick', platformer: 'buttons', leftright: 'mouse', flap: 'tap', drag: 'mouse' };
     g.control = function (e, kind, o) {
       o = typeof o === 'number' ? { speed: o } : (o || {}); ctrls.push({ e: e, k: kind, o: o });
@@ -357,7 +357,7 @@
         if (e.vx || e.vy || e.gravity || e.stay) moveEnt(e, dt, isSolid(e) ? [] : solids);
       }
       taps.forEach(function (p) {
-        tapRules.forEach(function (rule) { var L = g.all(rule[0]); for (var k = L.length - 1; k >= 0; k--) { var e = L[k]; var H = half(e);
+        tapRules.forEach(function (rule) { if (/^(\*|screen|world|any|background|bg)$/.test(rule[0])) { safe(function () { rule[1](p, p); }, 'onTap'); return; } var L = g.all(rule[0]); for (var k = L.length - 1; k >= 0; k--) { var e = L[k]; var H = half(e);
           if (Math.abs(p.x - e.x) < H[0] + 14 && Math.abs(p.y - e.y) < H[1] + 14) { safe(function () { rule[1](e, p); }, 'onTap'); break; } } });
       }); taps = [];
       bounceRules.forEach(function (rule) {
