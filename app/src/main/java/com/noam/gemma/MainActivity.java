@@ -74,7 +74,6 @@ public class MainActivity extends Activity {
     private volatile boolean busy = false;
     private PowerManager.WakeLock wake;
 
-    @Override
     /** a WebView renderer that dies (a tested game that eats memory) must not take the whole app down */
     android.webkit.WebViewClient rendererGuard(String who) {
         return new android.webkit.WebViewClient() {
@@ -129,6 +128,7 @@ public class MainActivity extends Activity {
         } catch (Throwable ignored) { }
     }
 
+    @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         prefs = getSharedPreferences("gemma", MODE_PRIVATE);
