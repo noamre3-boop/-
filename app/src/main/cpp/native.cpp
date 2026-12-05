@@ -642,7 +642,9 @@ Java_com_noam_gemma_Llama_generate(JNIEnv *env, jclass, jbyteArray jprompt, jobj
 
     // Adaptive drafting: every draft token costs a full forward + a 262k-vocab logits row,
     // so only draft while guesses are being accepted; back off fast when they are not.
-    int dmax = std::min(maxD, 4), cooldown = 0, misses = 0;
+    int dmax = std::min(maxD, 4), cooldown = 3, misses = 0;   // first steps plain: measures the baseline speed
+    // drafting must PAY: compare ms per produced token with and without it; switch it off when it does not
+    double plainMs = 0, specMs = 0; int plainN = 0, specN = 0, specRounds = 0; bool specOff = false;
     llama_token cur = llama_sampler_sample(g_smpl, g_ctx, -1);
     while (!stop && !g_stop && gen < maxTok) {
         if (llama_vocab_is_eog(vocab, cur)) break;
@@ -653,7 +655,7 @@ Java_com_noam_gemma_Llama_generate(JNIEnv *env, jclass, jbyteArray jprompt, jobj
         // build draft from history + current token
         draft.clear();
         if (cooldown > 0) cooldown--;
-        else if (!stop && dmax > 0) {
+        else if (!stop && dmax > 0 && !specOff) {
             hist.push_back(cur);
             ngram_draft(hist, std::min(dmax, g_nctx - n_past - 2), draft);
             hist.pop_back();
@@ -668,7 +670,7 @@ Java_com_noam_gemma_Llama_generate(JNIEnv *env, jclass, jbyteArray jprompt, jobj
         const llama_pos pos0 = n_past;
         add(cur, n_past);
         for (size_t i = 0; i < draft.size(); i++) add(draft[i], n_past + 1 + (llama_pos) i);
-        bool snapped = false;
+        bool snapped = false; const double tr0 = now_ms(); const int gen0 = gen;
         if (snap && !draft.empty()) {
             size_t sz = llama_state_seq_get_size(g_ctx, 0);
             snapBuf.resize(sz);
@@ -703,6 +705,12 @@ Java_com_noam_gemma_Llama_generate(JNIEnv *env, jclass, jbyteArray jprompt, jobj
             for (size_t k = 0; k < i; k++) add(draft[k], pos0 + 1 + (llama_pos) k);
             for (int k = 0; k < batch.n_tokens; k++) batch.logits[k] = (k == batch.n_tokens - 1);
             if (llama_decode(g_ctx, batch) != 0) break;
+        }
+        {   // speed bookkeeping (tokens produced this round = cur + accepted)
+            const double dt = now_ms() - tr0; const int made = gen - gen0 + 1;
+            if (draft.empty()) { plainMs += dt; plainN += made; }
+            else { specMs += dt; specN += made; specRounds++;
+                if (specRounds >= 6 && plainN >= 3 && specMs / specN > 0.92 * (plainMs / plainN)) specOff = true; }
         }
         if (!draft.empty()) {
             if (i == draft.size()) { dmax = std::min(maxD, dmax + 2); misses = 0; }          // all accepted: be bolder
