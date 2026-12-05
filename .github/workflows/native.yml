@@ -1,6 +1,9 @@
 name: native
 on:
   workflow_dispatch:
+  push:
+    branches: [gemma-app]
+    paths: ['app/src/main/cpp/native.cpp', 'eval/T*.java', '.github/workflows/native.yml']
 jobs:
   native:
     # the app's own native engine (native.cpp + vendored llama.cpp) on a real Qwen3.5 model:
