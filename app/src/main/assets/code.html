@@ -214,7 +214,7 @@ function vibrate(p){try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}}
 function copyText(t){try{A.copy(t);toast('הועתק');return}catch(e){}try{navigator.clipboard.writeText(t);toast('הועתק')}catch(e){}}
 
 // ---------------------------------------------------------------- store
-const DEF={visual:false,ctx:12288,maxTok:6000,steps:8,fixes:3,temp:0.6,think:false,thinkLvl:'off',thinkOpen:true,samp:{topK:-1,topP:-1,minP:-1,presence:-1,repeat:-1,lastN:-1,seed:-1},autoTest:true,voiceLang:'he-IL',autoSpeak:false,voiceSend:true,fs:'m',compact:false,realFiles:true,mt:true,brain:'',lastPrompt:'',stats:{tasks:0,tokens:0,secs:0}};
+const DEF={visual:false,ctx:16384,maxTok:6000,steps:8,fixes:3,temp:0.6,think:false,thinkLvl:'off',thinkOpen:true,samp:{topK:-1,topP:-1,minP:-1,presence:-1,repeat:-1,lastN:-1,seed:-1},autoTest:true,voiceLang:'he-IL',autoSpeak:false,voiceSend:true,fs:'m',compact:false,realFiles:true,mt:true,brain:'',lastPrompt:'',stats:{tasks:0,tokens:0,secs:0}};
 let cfg=Object.assign({},DEF),P={},cur='';
 try{cfg=Object.assign({},DEF,JSON.parse(localStorage.getItem('gcx_cfg')||'{}'))}catch(e){}
 if(cfg.think===true&&cfg.thinkLvl==='off')cfg.thinkLvl='mid';cfg.samp=Object.assign({},DEF.samp,cfg.samp||{});
@@ -461,6 +461,9 @@ function fixQuotes(path,src){let n=0;const ent={'&#39;':"'",'&#x27;':"'",'&apos;
   const out=/\.js$/i.test(path)?fx(src):/\.html?$/i.test(path)?src.replace(/(<script\b[^>]*>)([\s\S]*?)(<\/script>)/gi,(m,a,c,b)=>a+fx(c)+b):src;return {out,n}}
 function autofix(path,p){const r=fixQuotes(path,p.files[path]||'');if(r.n){p.files[path]=r.out;addNote('Autofix: '+r.n+' תווים שבורים בקוד (גרשיים מעוצבים / &#39;) הוחלפו ('+path+')')}
   if(/\.html?$/i.test(path))p.files[path]=withThree(p.files[path],()=>addNote('Autofix: three.js נטען עכשיו לפני הקוד שמשתמש בו ('+path+')'));
+  if(/\.html?$/i.test(path)){const t=p.files[path],un=(unassigned(t)[0]||'').split(' ')[0].replace(/,$/,'');const names=un?(unassigned(t)[0].split(/ (?:are|is) declared/)[0]).split(/\s*,\s*/):[];
+    const size={width:'innerWidth',height:'innerHeight',w:'innerWidth',h:'innerHeight',W:'innerWidth',H:'innerHeight'};const fix=names.filter(n=>size[n]);
+    if(fix.length){p.files[path]=t.replace(/\b(let|var)\s+([A-Za-z_$][\w$]*(?:\s*,\s*[A-Za-z_$][\w$]*)*)\s*;/g,(m,k,l)=>{const L=l.split(/\s*,\s*/);if(!L.some(n=>fix.includes(n)))return m;return k+' '+L.map(n=>fix.includes(n)?n+'='+size[n]:n).join(', ')+';'});addNote('Autofix: '+fix.join(', ')+' קיבלו ערך (גודל המסך) — בלי זה לא היה מצויר כלום')}}
   if(/\.(html?|js)$/i.test(path)){const t=p.files[path],c=t.replace(/getContext\(\s*(2d|webgl2|webgl)\s*([,)])/g,"getContext('$1'$2");if(c!==t){p.files[path]=c;addNote('Autofix: getContext(2d) → getContext(\'2d\')')}}
   if(/\.(js|css)$/i.test(path)){const t=p.files[path],c=t.replace(/^\s*<(script|style)\b[^>]*>\s*\n?/i,'').replace(/(\s*<\/(script|style|body|html)>)+\s*$/i,'\n');if(c!==t){p.files[path]=c;addNote('Autofix: הוסרו תגיות HTML מתוך '+path)}}}
 /** apply a finished tool to the project (writes during streaming are applied as they close) */
@@ -553,7 +556,14 @@ function apiProblems(html){const out=[];
   if(window.CSS&&CSS.supports){const bad=new Set();for(const st of html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi))for(const m of st[1].matchAll(/[{;]\s*([a-z][a-z-]*)\s*:([^;{}]*)(?=[;}])/g)){const k=m[1];if(!bad.has(k)&&!CSS.supports(k,'inherit'))bad.add(k)}
     if(bad.size)out.push('These are not CSS properties (made up): '+[...bad].slice(0,5).join(', ')+'. Use real ones (border, border-radius, background, color, padding, margin, display, position, font-size, gap, box-shadow…).')}
   return out}
-function staticProblems(html){const out=apiProblems(html);
+/** variables declared without a value and never given one: every use is undefined (fillRect(0,0,width,height) draws nothing) */
+function unassigned(html){const js=[...html.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)].map(m=>m[1]).join('\n'),out=[];
+  for(const m of js.matchAll(/\b(?:let|var)\s+([A-Za-z_$][\w$]*(?:\s*,\s*[A-Za-z_$][\w$]*)*)\s*;/g))for(const n of m[1].split(/\s*,\s*/)){const e=n.replace(/\$/g,'\\$');
+    const set=new RegExp('(?:^|[^.\\w$])'+e+'\\s*(?:=(?!=)|\\+=|-=|\\*=|\\/=|\\+\\+|--)|\\+\\+\\s*'+e+'\\b|--\\s*'+e+'\\b|for\\s*\\(\\s*'+e+'\\s+(?:of|in)\\b|[\\[{,]\\s*'+e+'\\s*[\\]},][^;\\n]*=').test(js);
+    const uses=(js.match(new RegExp('(?:^|[^.\\w$])'+e+'(?![\\w$])','g'))||[]).length;
+    if(!set&&uses>1&&!out.includes(n))out.push(n)}
+  return out.length?[out.slice(0,5).join(', ')+(out.length>1?' are':' is')+' declared but never given a value, so every use is undefined (for example fillRect(0,0,'+out[0]+',…) draws nothing). Give '+(out.length>1?'them values':'it a value')+' (e.g. '+out[0]+' = canvas.width) before using '+(out.length>1?'them':'it')+'.']:[]}
+function staticProblems(html){const out=apiProblems(html).concat(unassigned(html));
   {const re=/(?:function\s+([\w$]+)\s*\([^)]*\)|(?:const|let|var)\s+([\w$]+)\s*=\s*(?:function\s*)?\([^)]*\)\s*(?:=>)?)\s*\{[^}]*?\.width\s*=\s*(?:window\.)?innerWidth/g;let m;
     while((m=re.exec(html))){const n=m[1]||m[2],calls=(html.match(new RegExp('(?:^|[^\\w$.])'+n.replace(/\$/g,'\\$')+'\\s*\\(','g'))||[]).length-(m[1]?1:0);
       if(calls<=0){out.push(n+'() sets the canvas size but is only called on resize, so the canvas stays 300x150 and everything is tiny or off-screen. Call '+n+'() once right after defining it, before anything uses canvas.width/height.');break}}}
