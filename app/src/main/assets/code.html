@@ -273,8 +273,12 @@ function generate({system,msgs,imgs,maxTok,temp,think,grammar,stops},onTok){
     const emit=t=>{if(onTok&&t)onTok(t)};
     // the template may open <think> itself: the text then starts inside the thinking, so add the tag to what we show
     const decide=()=>{pre=/^\s*<think>/.test(acc)?'':'<think>';emit(pre+acc)};
+    let draftAt=-1;
     const tokCb=tok=>{acc+=tok;if(pre===null){if(acc.trimStart().length>=8||acc.includes('</think>'))decide();return}
-      emit(tok);if(on&&!forced&&budget<Infinity&&!acc.includes('</think>')&&++thinkTok>=budget){forced=true;try{A.stop()}catch(e){}}};
+      emit(tok);if(!on||forced||acc.includes('</think>'))return;++thinkTok;
+      // the plan is done and the model starts writing the whole file inside its thinking: it would write it twice, so end the thinking here
+      if(draftAt<0&&thinkTok>60){const m=/```[a-z]*\s*\n\s*(<!DOCTYPE|<html\b)|\n\s*<!DOCTYPE html/i.exec(acc.slice(-400));if(m){draftAt=acc.length-Math.min(400,acc.length)+m.index;forced='draft';try{A.stop()}catch(e){}return}}
+      if(budget<Infinity&&thinkTok>=budget){forced=true;try{A.stop()}catch(e){}}};
     if(!grammar)temp=tempFor(temp,on);
     const body={system,msgs,think:on,sampling:sampFor(on)};if(grammar)body.grammar=grammar;
     const args=(mt)=>[chatml(system,msgs),JSON.stringify(body),JSON.stringify(imgs||[]),JSON.stringify(stops||[]),cfg.ctx|0,mt|0,+temp,8];
@@ -283,8 +287,9 @@ function generate({system,msgs,imgs,maxTok,temp,think,grammar,stops},onTok){
       let raw=pre+(r.raw!=null&&r.raw!==''?r.raw:acc);
       if(forced&&!stopped&&!raw.includes('</think>')){
         // thinking budget used up: close the thinking and let the model answer from what it thought
+        if(forced==='draft'&&draftAt>=0)raw=(pre+acc.slice(0,draftAt)).replace(/\s+$/,'');   // keep the plan, drop the started draft
         const p1=raw.replace(/\s+$/,'')+THINK_END;emit(THINK_END);body.prefill=p1;
-        gen={reject,onTok:emit,tps:gen?gen.tps:0,t0:Date.now(),resolve:r2=>resolve({raw:p1+(r2.raw||''),stats:Object.assign({},r2.stats,{thinkTok,thinkForced:true,thinkSecs:Math.round((Date.now()-t0)/1000)})})};
+        gen={reject,onTok:emit,tps:gen?gen.tps:0,t0:Date.now(),resolve:r2=>resolve({raw:p1+(r2.raw||''),stats:Object.assign({},r2.stats,{thinkTok,thinkForced:true,thinkDraft:forced==='draft',thinkSecs:Math.round((Date.now()-t0)/1000)})})};
         try{A.run(...args(Math.max(512,(maxTok|0)-thinkTok)))}catch(e){gen=null;reject(e)}return}
       if(on&&pre&&!raw.includes('</think>'))raw=raw.slice(pre.length);   // it never thought: all of it is the answer
       resolve({raw,stats:Object.assign({},r.stats,{thinkTok})})}};
