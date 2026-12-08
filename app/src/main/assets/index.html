@@ -242,6 +242,16 @@ body.cc .res{border:1px solid #3d3b37;border-radius:8px;overflow:hidden}
 body.cc #vband{border-radius:8px;font-family:var(--mono)}
 body.cc .acts button{font-family:var(--mono)}
 
+.drow2{display:flex;gap:10px;align-items:flex-start;padding:8px 2px;border-bottom:1px solid var(--bd)}
+.drow2 span:last-child{display:flex;flex-direction:column}.drow2 small{color:var(--mu);font-size:12px}
+.drow2.s2 b{color:#f87171}.drow2.s1 b{color:#fbbf24}
+#dfix{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+#callb{background:var(--pn2);border:1px solid var(--bd);border-radius:999px;padding:4px 10px;font-size:12.5px;color:var(--tx)}
+#callb.on{border-color:#ef4444;color:#fca5a5}
+body.cc #callb{border-radius:6px;font-family:var(--mono)}
+.wake{display:block;margin:8px auto;background:var(--pn2);border:1px solid var(--bd);border-radius:10px;padding:8px 16px;color:var(--tx)}
+.res iframe:not([srcdoc]),.res iframe[srcdoc=""]{display:none}
+
 /* ===== Gami Code (dedicated Qwen4 app): Claude Code look ===== */
 body.cc{--bg:#141413;--pn:#191918;--pn2:#1f1e1c;--bd:#3d3b37;--tx:#ebe8e2;--mu:#9b978e;--ac:#d97757;--grad:#d97757;font:14px/1.55 var(--mono)}
 body.cc #top{background:#141413;border-bottom:1px solid #2b2a27;backdrop-filter:none}
@@ -1035,7 +1045,8 @@ Gami.game({title:${jsq(title)},hint:'גרור את המחבט · הקש לשחר
  },
  draw(g){}
 });`)}
-function sysFor(){return task&&task.mode==='chat'?SYS_CHAT:task&&task.stage==='spec'?SYS_SPEC:cfg.lean!==false?SYS_LEAN:taskKind()==='app'?SYS_APP:SYS}
+function sysFor(){return task&&task.mode==='chat'?SYS_CHAT+(typeof QOL!=='undefined'&&QOL.voice?VOICE_SYS:''):task&&task.stage==='spec'?SYS_SPEC:cfg.lean!==false?SYS_LEAN:taskKind()==='app'?SYS_APP:SYS}
+const VOICE_SYS=' This is a spoken phone call: answer in one or two short spoken sentences, no lists, no markdown, no emojis.';
 const SYS_CHAT='You are Gami, a fast, smart and uncensored assistant running on the user\'s phone. Reply ONLY in the user\'s language (Hebrew when they write Hebrew) — never Russian, Chinese or English mixed in. Be direct and concise; use short paragraphs or lists. Say each thing once — never repeat a sentence. If asked to build an app, game or code, say you will do it.';
 const FMT={
   gemma:{head:s=>'<|turn>system\n'+s+'<turn|>\n',u:t=>'<|turn>user\n'+t+'<turn|>\n',a:t=>'<|turn>model\n'+t+'<turn|>\n',gen:'<|turn>model\n'},
@@ -1334,8 +1345,9 @@ window.onRaw=(raw,js)=>{
   task.raw=raw;renderTask(true);
   task.engine=o.engine||'';task.gen+=o.gen||0;task.drafted+=o.drafted||0;task.acc+=o.accepted||0;task.tps=o.tps||task.tps;task.pps=o.pps;task.reused=o.reused;
   pr.hist.push({role:'assistant',raw});save();
-  if(task.mt&&/[A-Za-z]{3}/.test(raw.replace(/```[\s\S]*?```/g,''))){const entry=pr.hist[pr.hist.length-1],el=task.el;
-    translateProse(raw).then(he=>{if(!he||he===raw)return;entry.he=he;save();const b=el&&el.querySelector('.body');if(b){b.innerHTML='';renderSegs(b,parseRaw(he),null)}})}
+  const prose=raw.replace(/```[\s\S]*?(```|$)/g,'').replace(/<(fix|write|edit|todo|read|search|open)\b[\s\S]*?(<\/\1>|$)/g,''),askedHe=HEB.test((pr.hist[task.start0??task.start]||{}).text||'');
+  if((task.mt&&/[A-Za-z]{3}/.test(prose))||(cfg.mt!==false&&askedHe&&!HEB.test(prose)&&/[A-Za-z]{4,}(\s+[A-Za-z]{2,}){3}/.test(prose))){const entry=pr.hist[pr.hist.length-1],el=task.el;
+    task.trP=translateProse(raw).then(he=>{if(!he||he===raw)return;entry.he=he;save();const b=el&&el.querySelector('.body');if(b){b.innerHTML='';renderSegs(b,parseRaw(he),null)}})}
   const segs=parseRaw(raw);const last=segs[segs.length-1];
   if(wantStop){return finishTask('נעצר')}
   if(o.stop&&last&&last.closed&&(last.t==='read'||last.t==='search'||last.t==='open')){
@@ -1736,7 +1748,7 @@ function liveUpdate(seg,final){
   const c=d.querySelector('.lvc');c.textContent=lines.slice(-12).join('\n');c.classList.toggle('hidden',!!final);
   d.querySelector('.lvd').classList.toggle('off',!!final);
   const now=Date.now();
-  if(final||now-task.liveT>2500){const doc=final?buildPreview(proj().files):liveDoc(seg.body);
+  if(final||(now-task.liveT>6000&&!document.hidden)){const doc=final?buildPreview(proj().files):liveDoc(seg.body);
     if(doc&&doc!==task.liveDoc){task.liveDoc=doc;task.liveT=now;const f=d.querySelector('.lvf');if(f){f.srcdoc=withKit(doc);f.style.display='block'}}}
 }
 function renderTask(final){
@@ -2044,7 +2056,8 @@ let ovWanted=true;
 const QOL={tps:0,listening:false,voice:false,speaking:false,vRetry:0};
 function copyText(t){try{if(A.copy){A.copy(t);toast('📋 הועתק');return}}catch(e){}try{navigator.clipboard.writeText(t);toast('📋 הועתק')}catch(e){}}
 function langOf(t){return /[֐-׿]/.test(t||'')?'he-IL':'en-US'}
-function speakable(el){if(!el)return '';const c=el.cloneNode(true);c.querySelectorAll('pre,code,.tool,.file,.res,.thk,.think,.acts,iframe,.chips').forEach(x=>x.remove());
+function speakable(el){if(!el)return '';const bs=el.classList&&el.classList.contains('body')?[el]:[...el.querySelectorAll(':scope>.body,:scope>div:not([class])')];
+  const c=document.createElement('div');bs.forEach(b=>c.appendChild(b.cloneNode(true)));c.querySelectorAll('pre,code,.tool,.file,.res,.thk,.think,.acts,iframe,.chips,.meta,.stage,.live').forEach(x=>x.remove());
   return (c.innerText||c.textContent||'').replace(/[*#`>_~|]/g,' ').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu,'').replace(/\s+/g,' ').trim().slice(0,900)}
 function speak(t){t=(t||'').trim();if(!t)return false;try{QOL.speaking=true;document.body.classList.add('speaking');return A.speak(t,langOf(t))}catch(e){QOL.speaking=false;return false}}
 function stopSpeak(){try{A.stopSpeaking()}catch(e){}QOL.speaking=false;document.body.classList.remove('speaking')}
@@ -2053,7 +2066,7 @@ function retryLast(){if(busy)return;const u=lastUserText();if(!u)return;const pr
 
 // ---- message actions: copy / read aloud / retry on answers, edit on your messages, time stamps
 function decorate(n){
-  if(n.nodeType!==1)return;
+  if(n.nodeType!==1||!(n.classList.contains('msg')||n.classList.contains('err')||n.classList.contains('res')||n.id==='welcome'))return;
   if(n.classList.contains('msg')&&n.classList.contains('am')&&!n.querySelector(':scope>.acts')){
     const a=document.createElement('div');a.className='acts';
     a.innerHTML='<button data-x="copy" title="העתק">📋</button><button data-x="say" title="הקרא">🔊</button><button data-x="retry" title="נסה שוב">↻</button>';
@@ -2070,9 +2083,17 @@ function decorate(n){
   if(n.classList.contains('err')&&!n.querySelector('.retry')){const b=document.createElement('button');b.className='sm retry';b.textContent='↻ נסה שוב';b.onclick=()=>{n.remove();retryLast()};n.appendChild(b);try{navigator.vibrate&&navigator.vibrate([20,40,20])}catch(e){}}
   if(n.classList.contains('res'))decorateResult(n);
   if(n.id==='welcome')decorateWelcome(n);
-  n.querySelectorAll&&n.querySelectorAll('.res').forEach(decorateResult)}
+}
 new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(decorate))).observe(chat,{childList:true,subtree:true});
 
+// ---- only the newest game in the chat runs; older ones sleep (each running game costs CPU/GPU even off screen)
+function sleepFrames(keep){[...chat.querySelectorAll('.res iframe')].forEach((f,i,a)=>{const k=keep?f===keep:i===a.length-1;
+  if(k){if(f.dataset.zz!==undefined){f.srcdoc=f.dataset.zz;delete f.dataset.zz;const w=f.parentElement.querySelector('.wake');if(w)w.remove()}return}
+  if(f.dataset.zz!==undefined||!f.srcdoc)return;f.dataset.zz=f.srcdoc;f.srcdoc='';
+  const b=document.createElement('button');b.className='wake';b.textContent='▶ הפעל כאן';b.onclick=()=>sleepFrames(f);f.parentElement.insertBefore(b,f)})}
+// a game that is scrolled out of view pauses (the kit listens for {gami:'pause'|'resume'})
+const frameIO=new IntersectionObserver(es=>es.forEach(e=>{try{e.target.contentWindow.postMessage({gami:e.isIntersecting&&!busy?'resume':'pause'},'*')}catch(x){}}),{threshold:0.05});
+new MutationObserver(ms=>ms.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType!==1)return;if(n.tagName==='IFRAME')frameIO.observe(n);else if(n.classList&&n.classList.contains('res'))n.querySelectorAll('iframe').forEach(f=>frameIO.observe(f))}))).observe(chat,{childList:true,subtree:true});
 // ---- result card: previous version, share
 function decorateResult(c){if(c.dataset.dec)return;c.dataset.dec=1;const h=c.querySelector('.h');if(!h)return;const pr=proj();
   const sh=document.createElement('button');sh.className='sm';sh.textContent='📤 שתף';
@@ -2092,15 +2113,14 @@ function decorateWelcome(w){if(w.dataset.dec)return;w.dataset.dec=1;const cards=
 // ---- toolbar: model chip, mic, device status
 (()=>{
   const bar=$('bar'),row=$('inrow');
-  const qb=document.createElement('div');qb.id='qbar';qb.innerHTML='<button id="mchip"></button><span id="ctxm"></span><span id="devst"></span>';bar.insertBefore(qb,row);
+  const qb=document.createElement('div');qb.id='qbar';qb.innerHTML='<button id="mchip"></button><button id="callb" title="שיחה קולית">📞 שיחה</button><span id="ctxm"></span><span id="devst"></span>';bar.insertBefore(qb,row);
   const mic=document.createElement('button');mic.id='micb';mic.title='דבר';mic.textContent='🎙';row.insertBefore(mic,$('q'));
   const vb=document.createElement('div');vb.id='vband';vb.className='hidden';vb.innerHTML='<span class="vdot"></span><span id="vtxt">🎧 שיחה קולית — דבר, Gami עונה בקול</span><button class="sm" id="vx">✕</button>';bar.insertBefore(vb,qb);
   $('vx').onclick=()=>voiceMode(false);
   $('mchip').onclick=openPicker;
-  let lp=0,lpT=null;
-  mic.addEventListener('pointerdown',()=>{lp=0;lpT=setTimeout(()=>{lp=1;voiceMode(!QOL.voice)},550)});
-  mic.addEventListener('pointerup',()=>{clearTimeout(lpT);if(!lp)toggleListen()});
-  mic.addEventListener('pointerleave',()=>clearTimeout(lpT));
+  $('callb').onclick=()=>voiceMode(!QOL.voice);
+  let lp=0;mic.addEventListener('contextmenu',e=>{e.preventDefault();lp=Date.now();voiceMode(!QOL.voice)});
+  mic.addEventListener('click',()=>{if(Date.now()-lp<800)return;toggleListen()});
   // long press on send = the previous request again
   let sT=null,sL=0;const sb=$('send');
   sb.addEventListener('pointerdown',()=>{sL=0;sT=setTimeout(()=>{sL=1;if(!busy&&cfg.lastPrompt){q.value=cfg.lastPrompt;q.dispatchEvent(new Event('input'));toast('↺ הבקשה הקודמת')}},600)});
@@ -2142,7 +2162,7 @@ function openPicker(){if(busy){toast('אפשר להחליף מודל כשהוא 
 // ---- voice: dictation + voice conversation
 function toggleListen(){if(QOL.listening){try{A.stopListening()}catch(e){}return}stopSpeak();
   QOL.listening=true;document.body.classList.add('rec');try{A.listen(cfg.voiceLang||'he-IL')}catch(e){QOL.listening=false;document.body.classList.remove('rec');toast('🎙 אין דיבור במכשיר הזה')}}
-function voiceMode(on){QOL.voice=on;$('vband').classList.toggle('hidden',!on);toast(on?'🎧 שיחה קולית פעילה':'🎧 שיחה קולית כבויה');
+function voiceMode(on){QOL.voice=on;$('vband').classList.toggle('hidden',!on);$('callb').classList.toggle('on',on);$('callb').textContent=on?'📞 נתק':'📞 שיחה';toast(on?'🎧 שיחה קולית פעילה':'🎧 שיחה קולית כבויה');
   if(on){QOL.vRetry=0;if(!busy&&!QOL.listening)toggleListen()}else{stopSpeak();if(QOL.listening)try{A.stopListening()}catch(e){}}}
 window.onVoiceState=s=>{if(s==='end'){$('micb').style.setProperty('--lv','0')}};
 window.onVoiceLevel=v=>{$('micb').style.setProperty('--lv',String(Math.max(0,Math.min(1,(v+2)/12))))};
@@ -2173,8 +2193,9 @@ $('proj').onclick=()=>{const l=$('plist');
     r.onclick=()=>{if(busy)return;cur=id;P[id].at=Date.now();save();A.newChat();$('psheet').classList.add('hidden');openProject()};l.appendChild(r)})}};
 
 // ---- requests: auto project name, draft per project, last prompt, haptic, stop speaking, new slash commands
-const SLASH=[['/model','בחר מודל'],['/voice','שיחה קולית'],['/think','חשיבה פועלת/כבויה'],['/export','ייצוא ZIP'],['/copy','העתק את התשובה האחרונה'],['/new','פרויקט חדש'],['/clear','ניקוי שיחה'],['/files','קבצים'],['/preview','תצוגה'],['/help','עזרה']];
+const SLASH=[['/diag','בדיקת מערכת'],['/model','בחר מודל'],['/voice','שיחה קולית'],['/think','חשיבה פועלת/כבויה'],['/export','ייצוא ZIP'],['/copy','העתק את התשובה האחרונה'],['/new','פרויקט חדש'],['/clear','ניקוי שיחה'],['/files','קבצים'],['/preview','תצוגה'],['/help','עזרה']];
 submit=(orig=>function(text){const t=(text||'').trim(),c=t.split(' ')[0];
+  if(c==='/diag'){q.value='';runDiag();return}
   if(c==='/model'){q.value='';openPicker();return}
   if(c==='/voice'){q.value='';voiceMode(!QOL.voice);return}
   if(c==='/think'){q.value='';$('thinkb').click();return}
@@ -2196,8 +2217,8 @@ q.addEventListener('keydown',e=>{if(cfg.enterSend&&e.key==='Enter'&&!e.shiftKey)
 // ---- task end: stats, read the answer aloud in voice mode, refresh chip
 finishTask=(orig=>function(note){const t=task;orig(note);
   try{const st=cfg.stats||(cfg.stats={tasks:0,tokens:0,secs:0});if(t){st.tasks++;st.tokens+=t.ntok||0;st.secs+=Math.round((Date.now()-t.t0)/1000);save()}}catch(e){}
-  chipText();ctxMeter();
-  if((QOL.voice||cfg.autoSpeak)&&t&&t.el){if(!speak(speakable(t.el))&&QOL.voice)setTimeout(toggleListen,300)}})(finishTask);
+  chipText();ctxMeter();setTimeout(()=>sleepFrames(),400);
+  if((QOL.voice||cfg.autoSpeak)&&t&&t.el){const go=()=>{if(!speak(speakable(t.el))&&QOL.voice)setTimeout(toggleListen,300)};if(t.trP)t.trP.then(go,go);else go()}})(finishTask);
 const _stop=stopTask;stopTask=function(){stopSpeak();_stop()};
 
 // ---- full screen: landscape
@@ -2231,18 +2252,59 @@ function applyLook(){document.body.classList.toggle('compact',!!cfg.compact);doc
     '<label class="ck"><input type="checkbox" id="qvsend"> לשלוח מיד אחרי הכתבה</label>'+
     '<label class="ck"><input type="checkbox" id="qreal"> לשמור פרויקטים כקבצים אמיתיים בטלפון</label>'+
     '<label>שפת דיבור</label><div class="seg" id="vlseg"><button data-v="he-IL">עברית</button><button data-v="en-US">English</button></div>'+
-    '<div class="meta" id="qstats"></div><button class="wide" id="qreset">↺ איפוס הגדרות (הפרויקטים נשארים)</button>';
+    '<button class="wide pri" id="qdiag">🩺 בדיקת מערכת — מה איטי ומה לתקן</button><div class="meta" id="qstats"></div><button class="wide" id="qreset">↺ איפוס הגדרות (הפרויקטים נשארים)</button>';
   box.appendChild(d);
   const segs=()=>{d.querySelectorAll('#fsseg button').forEach(b=>b.classList.toggle('on',(cfg.fs||'m')===b.dataset.v));d.querySelectorAll('#vlseg button').forEach(b=>b.classList.toggle('on',(cfg.voiceLang||'he-IL')===b.dataset.v))};
   d.querySelector('#fsseg').onclick=e=>{const b=e.target.closest('button');if(!b)return;cfg.fs=b.dataset.v;save();applyLook();segs()};
   d.querySelector('#vlseg').onclick=e=>{const b=e.target.closest('button');if(!b)return;cfg.voiceLang=b.dataset.v;save();segs()};
   [['qcompact','compact'],['qenter','enterSend'],['qspeak','autoSpeak'],['qvsend','voiceSend']].forEach(([id,k])=>{const c=$(id);c.onchange=()=>{cfg[k]=c.checked;save();applyLook()}});
   $('qreal').onchange=()=>{cfg.realFiles=$('qreal').checked;save()};
+  $('qdiag').onclick=()=>{$('set').classList.add('hidden');runDiag()};
   $('qreset').onclick=()=>{if(!confirm('לאפס את כל ההגדרות? הפרויקטים והמודלים נשארים.'))return;const keep={brain:cfg.brain,helper:cfg.helper,stats:cfg.stats};try{localStorage.setItem('gc_cfg',JSON.stringify(keep))}catch(e){}location.reload()};
   const gear=$('gear'),og=gear.onclick;gear.onclick=()=>{og&&og();$('qcompact').checked=!!cfg.compact;$('qenter').checked=!!cfg.enterSend;$('qspeak').checked=!!cfg.autoSpeak;$('qvsend').checked=!!cfg.voiceSend;$('qreal').checked=cfg.realFiles!==false;segs();
     const st=cfg.stats||{};$('qstats').textContent='📊 '+(st.tasks||0)+' משימות · '+(st.tokens||0).toLocaleString()+' טוקנים · '+Math.round((st.secs||0)/60)+' דקות עבודה'}})();
 applyLook();setTimeout(()=>{chipText();ctxMeter()},300);
 
+// ---- 🩺 self-check: what is slow or broken on this phone, with one-tap fixes
+function frameStats(ms){return new Promise(res=>{const t=[];let last=performance.now();const end=last+ms;
+  const f=now=>{t.push(now-last);last=now;if(now<end)requestAnimationFrame(f);else{const avg=t.reduce((a,b)=>a+b,0)/Math.max(1,t.length);res({fps:Math.round(1000/avg),jank:t.filter(x=>x>50).length})}};requestAnimationFrame(f)})}
+async function runDiag(){let s=$('dsheet');
+  if(!s){s=document.createElement('div');s.id='dsheet';s.className='sheet hidden';s.innerHTML='<div class="box"><div class="ph"><b>🩺 בדיקת מערכת</b><button class="sm" id="dx">✕</button></div><div id="dl"></div><div id="dfix"></div><button class="wide" id="dcopy">📋 העתק דוח</button></div>';document.body.appendChild(s);
+    $('dx').onclick=()=>s.classList.add('hidden')}
+  const L=$('dl'),F=$('dfix');L.innerHTML='<div class="meta">בודק…</div>';F.innerHTML='';s.classList.remove('hidden');
+  const rows=[],fixes=[];const add=(ok,t,d)=>rows.push([ok,t,d||'']);const fix=(t,fn)=>fixes.push([t,fn]);
+  let dv={},vi={},ei={},x={};try{dv=JSON.parse(A.device())}catch(e){}try{vi=JSON.parse(A.voiceInfo())}catch(e){}try{ei=JSON.parse(A.engineInfo())}catch(e){}try{x=st()}catch(e){}
+  loadLib(false);const m=brainModel()||(LIB.models||[]).find(z=>z.active);
+  // device
+  add(dv.tempC>=44?2:dv.tempC>=40?1:0,'חום '+(dv.tempC||'?')+'°C',dv.tempC>=40?'הטלפון חם — המעבד מאט את עצמו. להוריד כיסוי / לא להריץ בזמן טעינה מהירה.':'');
+  add(dv.freeGB<2?2:dv.freeGB<3.5?1:0,'זיכרון פנוי '+(dv.freeGB||'?')+'GB מתוך '+(dv.totalGB||'?')+'GB',dv.freeGB<3.5?'סגור אפליקציות ברקע. מעט זיכרון = כל הטלפון נתקע.':'');
+  // model
+  if(m){const big=m.gb>((dv.freeGB||0)+1.5)&&!/qwen4/i.test(m.arch||''),q4=/qwen4/i.test(m.arch||'');
+    add(big?2:q4&&dv.freeGB<6?1:0,'מודל: '+shortName(m)+' · '+m.gb+'GB',big?'המודל גדול מהזיכרון הפנוי — הוא יהיה איטי מאוד.':q4?'Qwen4 צריך ~6-7GB פנויים. אם הכול לאגי — Qwen3.5 2B מהיר פי 3-5 וחלק יותר.':'');
+    const tps=(m.cfg&&m.cfg.tps)||QOL.tps;add(!tps?1:tps<6?2:tps<12?1:0,'מהירות '+(tps?tps.toFixed(1)+' טוקנים/שנייה':'לא נמדדה עדיין'),!tps?'הפעל "מדוד מהירות" בהגדרות.':tps<6?'איטי מאוד: מודל קטן יותר או פחות חום/זיכרון.':'');
+    if(q4&&(LIB.models||[]).some(z=>/qwen3\.?5-2b/i.test(z.file)))fix('⚡ עבור ל-Qwen3.5 2B (מהיר וחלק)',()=>{const z=LIB.models.find(z=>/qwen3\.?5-2b/i.test(z.file));cfg.brain=z.path;save();A.useModel(z.path);A.preload(cfg.ctx|0);chipText()})}
+  else add(2,'אין מודל פעיל','בחר מודל בכפתור מעל תיבת הקלט.');
+  add(0,'ליבות: '+(x.threads||'?')+' בשימוש מתוך '+(x.autoThreads||'?')+' מהירות ('+(x.cores||'?')+' בסך הכול)');
+  if((cfg.ctx|0)>12288&&(dv.totalGB||12)<=12){add(1,'זיכרון שיחה '+cfg.ctx,'גדול: עולה בזיכרון ובזמן קריאה.');fix('📉 זיכרון שיחה 8K',()=>{cfg.ctx=8192;save();toast('ייטען מחדש בהודעה הבאה')})}
+  // UI
+  const live=[...chat.querySelectorAll('iframe')].filter(f=>f.srcdoc&&f.offsetParent).length;
+  const fr=await frameStats(1500);
+  add(fr.fps<30||fr.jank>3?2:fr.fps<50?1:0,'חלקות ממשק '+fr.fps+' fps'+(fr.jank?' · '+fr.jank+' קפיצות':''),fr.fps<50?'משהו מעמיס על המסך עכשיו.':'');
+  add(live>1?1:0,live+' משחקים רצים בצ׳אט',live>1?'כל משחק שרץ מאט את האפליקציה.':'');if(live>1)fix('⏸ עצור משחקים ישנים',()=>sleepFrames());
+  let bytes=0;try{bytes=(localStorage.getItem('gc_projects')||'').length*2}catch(e){}
+  add(bytes>4e6?2:bytes>2.5e6?1:0,'אחסון פרויקטים '+(bytes/1e6).toFixed(1)+'MB',bytes>2.5e6?'הרבה גרסאות שמורות: השמירה איטית.':'');
+  if(bytes>2.5e6)fix('🧹 השאר 3 גרסאות לכל פרויקט',()=>{Object.values(P).forEach(p=>{if(p.versions&&p.versions.length>3)p.versions=p.versions.slice(-3)});save();toast('נוקה ✓')});
+  // voice
+  add(vi.stt?0:2,'זיהוי דיבור '+(vi.stt?'זמין':'לא זמין')+(vi.google?' (Google)':''),vi.stt?(vi.google?'':'מומלץ להתקין את אפליקציית Google — היא מזהה עברית.'):'התקן את אפליקציית Google.');
+  add(vi.mic?0:1,'הרשאת מיקרופון '+(vi.mic?'יש':'עדיין אין'),vi.mic?'':'תתבקש בלחיצה הראשונה על 🎙.');
+  add(vi.heVoice?0:1,'קול עברי להקראה: '+(vi.heVoice?'יש':'לא נמצא')+' · מנוע '+(vi.tts||'?'),vi.heVoice?'':'לחץ "בדוק קול עברי" — אם חסר, תיפתח התקנה.');
+  fix('🔊 בדוק קול עברי',()=>speak('שלום, אני Gami. ככה אני נשמע בעברית.'));
+  add(ei.vision?0:1,'ראייה '+(ei.vision?'מוכנה':'לא נמצא קובץ ראייה'));
+  const ic=['✅','⚠️','❌'];
+  L.innerHTML='';rows.forEach(([o,t,d])=>{const r=document.createElement('div');r.className='drow2 s'+o;r.innerHTML='<span>'+ic[o]+'</span><span><b></b><small></small></span>';r.querySelector('b').textContent=t;r.querySelector('small').textContent=d;L.appendChild(r)});
+  fixes.forEach(([t,fn])=>{const b=document.createElement('button');b.className='sm';b.textContent=t;b.onclick=()=>{fn();b.disabled=true};F.appendChild(b)});
+  $('dcopy').onclick=()=>copyText('Gami self-check\n'+rows.map(([o,t,d])=>ic[o]+' '+t+(d?' — '+d:'')).join('\n'));
+  const bad=rows.filter(r=>r[0]===2).length,warn=rows.filter(r=>r[0]===1).length;toast(bad?'🩺 '+bad+' בעיות':warn?'🩺 '+warn+' אזהרות':'🩺 הכול תקין')}
 // ================= boot =================
 openProject();
 (function boot(){

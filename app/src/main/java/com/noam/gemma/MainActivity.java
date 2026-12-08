@@ -653,6 +653,8 @@ public class MainActivity extends Activity {
     private boolean ttsReady = false;
     private volatile boolean taskActive = false;
     private String pendingListen = null;
+    private String listenLang = "he-IL";
+    private String ttsEngine = "";
 
     private void startListening(String lang) {
         if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -662,7 +664,11 @@ public class MainActivity extends Activity {
         }
         if (!android.speech.SpeechRecognizer.isRecognitionAvailable(this)) { js("onVoiceErr", "אין זיהוי דיבור בטלפון (צריך את אפליקציית Google)"); return; }
         if (recognizer == null) {
-            recognizer = android.speech.SpeechRecognizer.createSpeechRecognizer(this);
+            // Samsung/Bixby recognizers often have no Hebrew: prefer Google's recognition service when it exists
+            android.content.ComponentName g = new android.content.ComponentName("com.google.android.googlequicksearchbox", "com.google.android.voicesearch.serviceapi.GoogleRecognitionService");
+            boolean hasG = false;
+            try { getPackageManager().getServiceInfo(g, 0); hasG = true; } catch (Exception ignored) { }
+            recognizer = hasG ? android.speech.SpeechRecognizer.createSpeechRecognizer(this, g) : android.speech.SpeechRecognizer.createSpeechRecognizer(this);
             recognizer.setRecognitionListener(new android.speech.RecognitionListener() {
                 long lastLevel = 0;
                 @Override public void onReadyForSpeech(Bundle p) { js("onVoiceState", "ready"); }
@@ -670,7 +676,21 @@ public class MainActivity extends Activity {
                 @Override public void onRmsChanged(float v) { long n = System.currentTimeMillis(); if (n - lastLevel > 120) { lastLevel = n; js("onVoiceLevel", v); } }
                 @Override public void onBufferReceived(byte[] b) { }
                 @Override public void onEndOfSpeech() { js("onVoiceState", "end"); }
-                @Override public void onError(int e) { js("onVoiceErr", e == android.speech.SpeechRecognizer.ERROR_NO_MATCH || e == android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT ? "" : "שגיאת זיהוי דיבור " + e); }
+                @Override public void onError(int e) {
+                    if ((e == 12 || e == 13) && !listenLang.startsWith("iw")) { String l = listenLang.replace("he", "iw"); runOnUiThread(() -> startListening(l)); return; }   // older recognizers only know "iw"
+                    if (e == android.speech.SpeechRecognizer.ERROR_RECOGNIZER_BUSY || e == android.speech.SpeechRecognizer.ERROR_CLIENT) { try { recognizer.destroy(); } catch (Exception ignored) { } recognizer = null; }
+                    String m;
+                    switch (e) {
+                        case 6: case 7: m = ""; break;   // silence / nothing recognised
+                        case 1: case 2: m = "אין חיבור לאינטרנט לזיהוי הדיבור"; break;
+                        case 3: m = "המיקרופון תפוס על ידי אפליקציה אחרת"; break;
+                        case 8: m = "זיהוי הדיבור עסוק, נסה שוב"; break;
+                        case 9: m = "צריך הרשאת מיקרופון"; break;
+                        case 12: case 13: m = "אין זיהוי דיבור בעברית בטלפון: התקן את Google והורד עברית בהגדרות ← Google ← קול"; break;
+                        default: m = "שגיאת זיהוי דיבור (" + e + ")";
+                    }
+                    js("onVoiceErr", m);
+                }
                 @Override public void onResults(Bundle r) { js("onVoiceFinal", first(r)); }
                 @Override public void onPartialResults(Bundle r) { js("onVoicePartial", first(r)); }
                 @Override public void onEvent(int t, Bundle p) { }
@@ -680,9 +700,12 @@ public class MainActivity extends Activity {
                 }
             });
         }
+        listenLang = lang == null || lang.isEmpty() ? "he-IL" : lang;
         Intent i = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
         i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-        i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, lang == null || lang.isEmpty() ? "he-IL" : lang);
+        i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, listenLang);
+        i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, listenLang);
+        i.putExtra(android.speech.RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName());
         i.putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
         i.putExtra(android.speech.RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L);
         try { recognizer.startListening(i); } catch (Exception e) { js("onVoiceErr", "זיהוי הדיבור לא נפתח: " + e.getMessage()); }
@@ -691,7 +714,9 @@ public class MainActivity extends Activity {
     private boolean say(String text, String lang) {
         if (tts == null) {
             final String t0 = text, l0 = lang;
-            tts = new android.speech.tts.TextToSpeech(this, st -> {
+            ttsEngine = "";
+            try { getPackageManager().getPackageInfo("com.google.android.tts", 0); ttsEngine = "com.google.android.tts"; } catch (Exception ignored) { }   // Google TTS speaks Hebrew; Samsung TTS often not
+            android.speech.tts.TextToSpeech.OnInitListener onInit = st -> {
                 ttsReady = st == android.speech.tts.TextToSpeech.SUCCESS;
                 if (ttsReady) {
                     tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
@@ -701,15 +726,46 @@ public class MainActivity extends Activity {
                     });
                     say(t0, l0);
                 } else js("onVoiceErr", "אין מנוע הקראה בטלפון");
-            });
+            };
+            tts = ttsEngine.isEmpty() ? new android.speech.tts.TextToSpeech(this, onInit) : new android.speech.tts.TextToSpeech(this, onInit, ttsEngine);
             return true;
         }
         if (!ttsReady) return false;
-        Locale loc = lang != null && lang.startsWith("en") ? Locale.US : new Locale("he", "IL");
-        int r = tts.setLanguage(loc);
-        if (r == android.speech.tts.TextToSpeech.LANG_MISSING_DATA || r == android.speech.tts.TextToSpeech.LANG_NOT_SUPPORTED) tts.setLanguage(Locale.US);
-        tts.setSpeechRate(1.08f);
+        boolean en = lang != null && lang.startsWith("en");
+        if (en) tts.setLanguage(Locale.US);
+        else {
+            android.speech.tts.Voice v = hebrewVoice();
+            if (v != null) tts.setVoice(v);
+            else if (tts.setLanguage(new Locale("he", "IL")) < 0 && tts.setLanguage(new Locale("iw", "IL")) < 0) {
+                js("onVoiceErr", "אין קול עברי במנוע ההקראה — פותח התקנה של קול עברי");
+                try {
+                    Intent ins = new Intent(android.speech.tts.TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA);
+                    if (!ttsEngine.isEmpty()) ins.setPackage(ttsEngine);
+                    ins.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(ins);
+                } catch (Exception ignored) { }
+                return false;
+            }
+        }
+        tts.setSpeechRate(1.05f);
         return tts.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "g" + System.nanoTime()) == android.speech.tts.TextToSpeech.SUCCESS;
+    }
+
+    /** best installed Hebrew voice (offline first, then quality) or null */
+    private android.speech.tts.Voice hebrewVoice() {
+        try {
+            java.util.Set<android.speech.tts.Voice> vs = tts.getVoices();
+            if (vs == null) return null;
+            android.speech.tts.Voice best = null;
+            for (android.speech.tts.Voice v : vs) {
+                String l = v.getLocale().getLanguage();
+                if (!(l.equals("he") || l.equals("iw"))) continue;
+                if (v.getFeatures() != null && v.getFeatures().contains(android.speech.tts.TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)) continue;
+                if (best == null || (best.isNetworkConnectionRequired() && !v.isNetworkConnectionRequired()) ||
+                    (best.isNetworkConnectionRequired() == v.isNetworkConnectionRequired() && v.getQuality() > best.getQuality())) best = v;
+            }
+            return best;
+        } catch (Exception e) { return null; }
     }
 
     @Override
@@ -743,7 +799,8 @@ public class MainActivity extends Activity {
     }
     private String visionId() { return mmFor(activeId()); }
     private static boolean isAux(String id) { return id.startsWith("mm") || id.startsWith("mtp") || id.contains("."); }
-    private static void boost() { try { android.os.Process.setThreadPriority(-8); } catch (Exception ignored) { } }
+    /** generation threads run at normal priority: at -8 they outranked the UI / WebView and made the whole app lag */
+    private static void boost() { try { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DEFAULT); } catch (Exception ignored) { } }
     private String visionUrl() { return mmUrl(mmFor(activeId())); }
 
     private void ensureVision() throws Exception {
@@ -1757,6 +1814,22 @@ public class MainActivity extends Activity {
                 o.put("freeGB", Math.round(mi.availMem / 1e8) / 10.0);
                 o.put("totalGB", Math.round(mi.totalMem / 1e8) / 10.0);
                 o.put("lowMem", mi.lowMemory);
+                return o.toString();
+            } catch (Exception e) { return "{}"; }
+        }
+
+        /** {"stt":bool,"google":bool,"mic":bool,"tts":engine,"heVoice":bool} for the self-check */
+        @JavascriptInterface
+        public String voiceInfo() {
+            try {
+                JSONObject o = new JSONObject();
+                o.put("stt", android.speech.SpeechRecognizer.isRecognitionAvailable(MainActivity.this));
+                boolean g = false;
+                try { getPackageManager().getPackageInfo("com.google.android.googlequicksearchbox", 0); g = true; } catch (Exception ignored) { }
+                o.put("google", g);
+                o.put("mic", checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED);
+                o.put("tts", tts == null ? "(לא נטען עדיין)" : ttsEngine.isEmpty() ? "ברירת מחדל" : ttsEngine);
+                o.put("heVoice", tts != null && ttsReady && hebrewVoice() != null);
                 return o.toString();
             } catch (Exception e) { return "{}"; }
         }
