@@ -23,15 +23,18 @@ jobs:
       - name: Build
         run: |
           set -o pipefail
-          gradle :app:assembleDebug --no-daemon --stacktrace 2>&1 | tee -a build.log
-          cp app/build/outputs/apk/debug/app-debug.apk GemmaChat.apk
+          gradle :app:assembleFullDebug :app:assembleCodeDebug --no-daemon --stacktrace 2>&1 | tee -a build.log
+          cp app/build/outputs/apk/full/debug/app-full-debug.apk GemmaChat.apk
+          cp app/build/outputs/apk/code/debug/app-code-debug.apk GamiCode.apk
       - name: Publish APK
         uses: softprops/action-gh-release@v2
         with:
           tag_name: gemma-v${{ github.run_number }}
           name: Gemma Chat v${{ github.run_number }}
           target_commitish: ${{ github.sha }}
-          files: GemmaChat.apk
+          files: |
+            GemmaChat.apk
+            GamiCode.apk
           make_latest: true
       - name: Publish log on failure
         if: failure()

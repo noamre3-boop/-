@@ -178,6 +178,34 @@ button{font:inherit;color:inherit;cursor:pointer}
 #ov{position:fixed;inset:0;z-index:60;background:#0b0d12f2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
 #ov .big{width:52px;height:52px;border-width:5px}
 #ov .bar{width:70%;margin:0}
+/* ===== Gami Code (dedicated Qwen4 app): Claude Code look ===== */
+body.cc{--bg:#141413;--pn:#191918;--pn2:#1f1e1c;--bd:#3d3b37;--tx:#ebe8e2;--mu:#9b978e;--ac:#d97757;--grad:#d97757;font:14px/1.55 var(--mono)}
+body.cc #top{background:#141413;border-bottom:1px solid #2b2a27;backdrop-filter:none}
+body.cc #proj .logo{background:none;color:var(--ac);font-size:20px;box-shadow:none}
+body.cc #proj b{font-family:var(--mono);letter-spacing:.2px}
+body.cc #chat{padding:14px 12px 24px}
+body.cc .um{background:none;border:0;border-radius:0;padding:2px 0;color:var(--mu);font-family:var(--mono)}
+body.cc .um::before{content:"> ";color:var(--mu)}
+body.cc .am{padding-right:18px}
+body.cc .am::before{content:"⏺";background:none;width:auto;height:auto;border-radius:0;color:var(--ac);top:1px;right:0;font-size:12px}
+body.cc .stage{color:var(--ac);font-family:var(--mono)}
+body.cc .meta{direction:rtl;font-family:var(--mono);color:var(--mu)}
+body.cc .meta::before{content:"⎿  ";color:#6b675f}
+body.cc .spin{border:0;width:auto;height:auto;animation:ccp 1.4s ease-in-out infinite}
+body.cc .spin::before{content:"✻";color:var(--ac);font-size:15px}
+@keyframes ccp{0%,100%{opacity:1;transform:rotate(0)}50%{opacity:.45;transform:rotate(90deg)}}
+body.cc .think{color:var(--ac)}
+body.cc #bar{background:#141413;border-top:0;padding:6px 10px 10px}
+body.cc #inrow{border:1px solid #4a4741;border-radius:8px;background:#141413;padding:4px 6px}
+body.cc #inrow::before{content:">";color:var(--mu);align-self:center;padding:0 4px}
+body.cc #q{font-family:var(--mono);font-size:15px}
+body.cc #send{background:var(--ac);box-shadow:none;border-radius:6px;width:36px;height:32px}
+body.cc #hints button{font-family:var(--mono);border-radius:6px}
+body.cc .welcome{border:1px solid var(--ac);border-radius:8px;padding:14px;text-align:right;background:none}
+body.cc .welcome .logo{background:none;color:var(--ac);box-shadow:none}
+body.cc .welcome h2{font-family:var(--mono);font-size:16px}
+body.cc pre,body.cc code{background:#1d1c1a}
+
 </style>
 </head>
 <body>
@@ -315,6 +343,8 @@ const A=window.Android;
 const SB='allow-scripts allow-modals allow-pointer-lock allow-same-origin allow-forms';
 const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
 const st=()=>JSON.parse(A.state());
+const ONLY=(()=>{try{return st().only||''}catch(e){return ''}})();   // Gami Code build: one model (qwen4)
+if(ONLY){document.body.classList.add('cc');addEventListener('DOMContentLoaded',()=>{const b=document.querySelector('#proj b'),l=document.querySelector('#proj .logo'),o=document.querySelector('#ov div:nth-child(2)');if(b)b.textContent='Gami Code';if(l)l.textContent='✻';if(o)o.textContent='Gami Code מתעורר…';const q=$('q');if(q)q.placeholder='מה לבנות?'})}
 const gb=b=>(b/1e9).toFixed(2)+'GB';
 const toast=t=>{$('stat').textContent=t};
 
@@ -973,21 +1003,23 @@ const ONE_FILES=[{file:'LFM2.5-VL-450M-Q8_0.gguf',url:'https://huggingface.co/Li
   {file:'mmproj-LFM2.5-VL-450m-Q8_0.gguf',url:'https://huggingface.co/LiquidAI/LFM2.5-VL-450M-GGUF/resolve/main/mmproj-LFM2.5-VL-450m-Q8_0.gguf',gb:0.1}];
 // ...and a code model next to it: every build/fix goes to Qwen2.5-Coder 1.5B automatically (no switching by the user)
 // the brain: Qwen3.6 MoE (3B active) — the REAP-pruned 28B fits a phone; the full 35B-A3B and other 3.6 MoE builds are accepted too
-const CODER_RE=/qwen3\.?6-(28b|35b|27b)[\w.-]*a(2\.?8|3)b|qwen3\.?6-28b-reap/i;function isCoder(f){return CODER_RE.test(f||'')&&!/mmproj/i.test(f||'')}
+const CODER_RE=/qwen3\.?6-(28b|35b|27b)[\w.-]*a(2\.?8|3)b|qwen3\.?6-28b-reap|qwen4-\d+b/i;function isCoder(f){return CODER_RE.test(f||'')&&!/mmproj/i.test(f||'')}
 // by name OR by what the file really is (GGUF architecture): any Qwen3.5/3.6 MoE build counts, whatever it was named
 function famOf(f){f=(f||'').toLowerCase();return /lfm/.test(f)?'lfm':/qwen/.test(f)?'qwen':/gemma|e[24]b|mmq8_e|model_mm/.test(f)?'gemma':/granite/.test(f)?'granite':''}
 function mmsFor(m,mms){const fm=famOf(m.file)||famOf(m.arch);return mms.filter(x=>{const fx=famOf(x.file);return !fx||!fm||fx===fm})}
 // the fast helper: LFM VL 450M by default, or any small model the user picks
 function helperModel(){const L=LIB.models;return L.find(m=>m.path===cfg.helper&&m.path!==cfg.brain)||L.find(m=>isOne(m.file)&&m.path!==cfg.brain)||null}
 function brainModel(){const L=LIB.models,h=helperModel();return L.find(m=>m.path===cfg.brain)||L.find(m=>isCoderM(m)&&m!==h)||L.find(m=>m!==h&&!isOne(m.file))||null}
-function isCoderM(m){return !!m&&m.kind!=='mmproj'&&(isCoder(m.file)||/^qwen3(5|next)?moe$/i.test(m.arch||''))}
+function isCoderM(m){return !!m&&m.kind!=='mmproj'&&(isCoder(m.file)||/^qwen3(5|next)?moe$|^qwen4/i.test(m.arch||''))}
 const CODER_FILES=[{file:'Qwen3.6-28B-REAP20-A3B-IQ3_XXS.gguf',url:'https://huggingface.co/barozp/Qwen3.6-28B-REAP20-A3B-GGUF/resolve/main/Qwen3.6-28B-REAP20-A3B-IQ3_XXS.gguf',gb:11.15}];
+const Q4R='https://huggingface.co/RTorney/Qwen4-35B-A3B-Tarkh-Mobile-GGUF/resolve/main/';
+if(ONLY==='qwen4'){ONE_FILES.splice(0);CODER_FILES.splice(0,9,{file:'Qwen4-35B-A3B-Tarkh-Mobile-128E-Turbo-Q4Core-Q2-PV.gguf',url:Q4R+'Qwen4-35B-A3B-Tarkh-Mobile-128E-Turbo-Q4Core-Q2-PV.gguf',gb:11.98},{file:'mmproj-Qwen4-35B-A3B-Q8_0.gguf',url:Q4R+'mmproj-Qwen4-35B-A3B-Q8_0.gguf',gb:0.61})}
 function oneMode(){return cfg.lfmOnly!==false}
 const HFR='https://huggingface.co/';
 const CATALOG=[
  {name:'⚡ LFM2.5 230M',desc:'הכי מהיר שיש (מאות טוקנים בשנייה בטלפון חזק). חלש, בעיקר אנגלית.',roles:['fast'],unc:false,
   files:[{file:'LFM2.5-230M-Q4_0.gguf',url:HFR+'unsloth/LFM2.5-230M-GGUF/resolve/main/LFM2.5-230M-Q4_0.gguf',gb:0.15}]},
- {name:'🧠 Qwen3.6 28B (3B פעיל) — המוח',desc:'קוד, שיחה ועברית. MoE גזום (REAP) שנכנס לטלפון. LFM נשאר לתמונות.',roles:['code'],unc:false,one:true,files:CODER_FILES},
+ ONLY==='qwen4'?{name:'✻ Qwen4 35B-A3B — המוח + ראייה',desc:'קוד, שיחה ותמונות. MoE גזום ל-128 מומחים שנכנס לטלפון של 12GB.',roles:['code','vision'],unc:false,one:true,files:CODER_FILES}:{name:'🧠 Qwen3.6 28B (3B פעיל) — המוח',desc:'קוד, שיחה ועברית. MoE גזום (REAP) שנכנס לטלפון. LFM נשאר לתמונות.',roles:['code'],unc:false,one:true,files:CODER_FILES},
  {name:'👁 LFM2.5 VL 450M — המודל של Gami',desc:'קוד, שיחה וראייה. מהיר מאוד, איכות מלאה (Q8).',roles:['chat','code','fast','vision'],unc:false,one:true,
   files:ONE_FILES},
  {name:'🧠 LFM2.5 1.2B',desc:'LFM חכם יותר ועדיין מהיר מאוד: שיחה וקוד פשוט.',roles:['chat','code','fast'],unc:false,
@@ -1027,7 +1059,7 @@ function loadLib(rescan){try{LIB=JSON.parse(A.library(!!rescan))}catch(e){LIB={m
     LIB.models=ones.concat(others);
     LIB.extras=(LIB.extras||[]).filter(m=>m.kind==='mmproj')}
   return LIB}
-function catOf(file){const f=(file||'').toLowerCase();return CATALOG.find(c=>c.files[0].file.toLowerCase()===f)}
+function catOf(file){const f=(file||'').toLowerCase();return CATALOG.find(c=>c.files[0]&&c.files[0].file.toLowerCase()===f)}
 function defaultRoles(m){const c=catOf(m.file);if(c)return c.roles.filter(r=>r!=='vision'||m.vision);
   const r=m.gb<0.3?['fast']:m.gb<0.9?['chat','fast']:m.gb<2.2?['chat','code']:['code','think','chat'];if(m.vision)r.push('vision');return r}
 function rolesOf(m){return (m.cfg&&m.cfg.roles)||defaultRoles(m)}
@@ -1651,7 +1683,7 @@ function addResultCard(el,t){
 }
 function renderHistory(){
   chat.innerHTML='';const pr=proj();
-  if(!pr.hist.length){chat.innerHTML='<div class="welcome" id="welcome"><span class="logo">G</span><h2>היי, אני Gami</h2><div>אני בונה משחקים, אפליקציות ואתרים, בודק שהם עובדים ומתקן לבד — הכול על הטלפון.</div><div class="cards">'+
+  if(!pr.hist.length){chat.innerHTML='<div class="welcome" id="welcome"><span class="logo">'+(ONLY?'✻':'G')+'</span><h2>'+(ONLY?'ברוך הבא ל-Gami Code':'היי, אני Gami')+'</h2><div>אני בונה משחקים, אפליקציות ואתרים, בודק שהם עובדים ומתקן לבד — הכול על הטלפון.</div><div class="cards">'+
     '<button data-h="תבנה משחק סנייק צבעוני עם שליטה במגע, ניקוד שיא ואפקטים"><b>🐍</b>משחק סנייק<br><span>מגע, ניקוד, אפקטים</span></button>'+
     '<button data-h="תבנה אפליקציית משימות יפה עם קטגוריות ושמירה מקומית"><b>✅</b>אפליקציית משימות<br><span>שמירה מקומית</span></button>'+
     '<button data-h="תבנה דף נחיתה מעוצב ומודרני לסטארטאפ עם אנימציות"><b>🚀</b>דף נחיתה<br><span>עיצוב מודרני</span></button>'+
@@ -1779,7 +1811,7 @@ $('dl').onclick=()=>{const x=st();const m=x.models.find(m=>m.id===picked);if(!m)
   if(m.have){A.select(m.id);showSetup(false);ovWanted=true;showOv(true);A.preload(cfg.ctx|0);return}
   dlMode(true);$('pt').textContent='מתחיל...';A.download(m.id,m.url)};
 $('dlpack').onclick=()=>{if(!oneMode())return openModels();dlMode(true);$('pt').textContent='מתחיל הורדה…';A.downloadFiles(JSON.stringify(ONE_FILES.concat(CODER_FILES)))};
-if(oneMode()){$('dlpack').textContent='⬇ הורד את Gami (Qwen3.6 + LFM 450M · 11.6GB)';$('opts').parentElement.classList.add('hidden');$('brw').classList.add('hidden')}
+if(oneMode()){$('dlpack').textContent=ONLY?'⬇ הורד את Gami Code (Qwen4 35B + ראייה · 12.6GB)':'⬇ הורד את Gami (Qwen3.6 + LFM 450M · 11.6GB)';$('opts').parentElement.classList.add('hidden');$('brw').classList.add('hidden')}
 $('scan2').onclick=()=>{loadLib(true);if(LIB.models.length){showSetup(false);ovWanted=true;showOv(true);A.useModel((LIB.models.find(m=>m.active)||LIB.models[0]).path);A.preload(cfg.ctx|0)}else $('pt').textContent='לא נמצאו קבצי GGUF. ודא שאישרת גישה לקבצים ושההורדה הסתיימה.'};
 $('stor2').onclick=()=>A.requestStorage();
 $('pick').onclick=()=>{try{A.importFile();$('pt').textContent='בחר קובץ .gguf'}catch(e){dlMode(true);$('pt').textContent='בחר קובץ .gguf';A.pickFile()}};
@@ -1826,7 +1858,7 @@ function roleBtns(m){const rs=rolesOf(m);return ROLES.filter(([k])=>k!=='vision'
 function openModels(){renderLib(false);$('msheet').classList.remove('hidden')}
 window.onImported=(name,err)=>{if(err){toast('הייבוא נכשל: '+err);$('pt').textContent='הייבוא נכשל: '+err;return}
   toast('נוסף: '+name);loadLib(true);
-  if(!isOne(name)&&!isCoder(name)&&!/mmproj|clip|vision/i.test(name)&&oneMode())toast('שים לב: Gami עובד רק עם Qwen3.6 ו-LFM2.5 VL 450M — הקובץ נשמר אבל לא ישמש');
+  if(!ONLY&&!isOne(name)&&!isCoder(name)&&!/mmproj|clip|vision/i.test(name)&&oneMode())toast('שים לב: Gami עובד רק עם Qwen3.6 ו-LFM2.5 VL 450M — הקובץ נשמר אבל לא ישמש');
   if(!$('setup').classList.contains('hidden')&&LIB.models.length){showSetup(false);ovWanted=true;showOv(true);A.useModel((LIB.models.find(m=>m.active)||LIB.models[0]).path);A.preload(cfg.ctx|0)}
   if(!$('msheet').classList.contains('hidden'))renderLib(false)};
 window.onImportProgress=(name,mb)=>{toast('מעתיק '+name+'… '+Math.round(mb)+'MB');$('pt').textContent='מעתיק '+name+'… '+Math.round(mb)+'MB'};

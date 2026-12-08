@@ -606,7 +606,12 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    private String activeId() { return prefs.getString("active", MODELS[0][0]); }
+    /** dedicated build (Gami Code): one model only, e.g. "qwen4" ("" = full app) */
+    static final String ONLY = BuildConfig.ONLY;
+    static boolean onlyOk(String id) { return ONLY.isEmpty() || ONLY.equals(id) || ("mm_" + ONLY).equals(id) || ("mtp_" + ONLY).equals(id); }
+    /** a library model the dedicated build may use */
+    static boolean onlyLib(Library.Meta m) { return ONLY.isEmpty() || !(m.kind.equals("llm") || m.kind.equals("litert")) || m.arch.startsWith(ONLY); }
+    private String activeId() { return ONLY.isEmpty() ? prefs.getString("active", MODELS[0][0]) : ONLY; }
 
     // ---------- model library (path based) ----------
     private synchronized java.util.List<Library.Meta> lib(boolean force) {
@@ -620,10 +625,12 @@ public class MainActivity extends Activity {
     private Library.Meta metaOf(String path) { for (Library.Meta m : lib(false)) if (m.path.equals(path)) return m; return null; }
     private String activePath() {
         String p = prefs.getString("activePath", "");
+        if (!ONLY.isEmpty()) { Library.Meta pm = metaOf(p); if (pm == null || !onlyLib(pm)) p = ""; }
         if (!p.isEmpty() && new File(p).exists()) return p;
-        File legacy = fileFor(prefs.getString("active", MODELS[0][0]));
+        File legacy = fileFor(activeId());
         if (legacy.exists()) return legacy.getAbsolutePath();
-        for (Library.Meta m : lib(false)) if (m.kind.equals("llm") || m.kind.equals("litert")) return m.path;
+        for (Library.Meta m : lib(false)) if ((m.kind.equals("llm") || m.kind.equals("litert")) && onlyLib(m)) return m.path;
+        if (!ONLY.isEmpty()) return fileFor(ONLY).getAbsolutePath();
         return p;
     }
     private JSONObject cfgFor(String path) {
@@ -1142,7 +1149,7 @@ public class MainActivity extends Activity {
         public String state() {
             try {
                 JSONObject o = new JSONObject();
-                String active = prefs.getString("active", MODELS[0][0]);
+                String active = activeId();
                 o.put("active", active);
                 if (!modelFile.exists()) modelFile = new File(activePath());
                 o.put("hasModel", modelFile.exists() && modelFile.length() > 50_000_000L);
@@ -1156,8 +1163,9 @@ public class MainActivity extends Activity {
                 o.put("autoThreads", perfCores());
                 o.put("cores", Runtime.getRuntime().availableProcessors());
                 JSONArray ms = new JSONArray();
-                for (String[] m : MODELS) ms.put(modelJson(m[0], m[1], m[2], m[3]));
-                if (fileFor("custom").exists()) ms.put(modelJson("custom", "קובץ מהטלפון", "", ""));
+                for (String[] m : MODELS) if (onlyOk(m[0])) ms.put(modelJson(m[0], m[1], m[2], m[3]));
+                if (ONLY.isEmpty() && fileFor("custom").exists()) ms.put(modelJson("custom", "קובץ מהטלפון", "", ""));
+                o.put("only", ONLY);
                 o.put("models", ms);
                 return o.toString();
             } catch (Exception e) { return "{}"; }
@@ -1172,6 +1180,7 @@ public class MainActivity extends Activity {
                 JSONArray ms = new JSONArray(), ex = new JSONArray();
                 String act = modelFile.getAbsolutePath();
                 for (Library.Meta m : all) {
+                    if (!onlyLib(m)) continue;
                     JSONObject j = Library.toJson(m);
                     if (m.kind.equals("llm") || m.kind.equals("litert")) {
                         JSONObject c = cfgFor(m.path);
