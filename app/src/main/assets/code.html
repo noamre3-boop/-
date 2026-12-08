@@ -496,7 +496,7 @@ function autofix(path,p){const r=fixQuotes(path,p.files[path]||'');if(r.n){p.fil
     // three.js drawing into a second canvas while an empty one covers the screen: draw into the existing one
     if(/new THREE\.WebGLRenderer\(/.test(t)&&/appendChild\(\s*renderer\.domElement\s*\)/.test(t)&&!/WebGLRenderer\(\s*\{[^}]*\bcanvas\s*:/.test(t)){
       const cands=(t.match(/(?:const|let|var)\s+([\w$]+)\s*=\s*document\.createElement\(\s*['"]canvas['"]\s*\)/g)||[]).map(x=>x.match(/(?:const|let|var)\s+([\w$]+)/)[1]).filter(v=>new RegExp('appendChild\\(\\s*'+v.replace(/\$/g,'\\$')+'\\s*\\)').test(t));
-      const two=cands.find(v=>new RegExp(v.replace(/\$/g,'\\$')+'\\.getContext\\(\\s*[\'"]2d').test(t));
+      const two=cands.find(v=>new RegExp(v.replace(/\$/g,'\\$')+'\\.getContext\\(\\s*[\'"]2d').test(t))||(/getContext\(\s*['"]2d/.test(t.replace(/document\.createElement\(\s*['"]canvas['"]\s*\)[\s\S]{0,300}?getContext\(\s*['"]2d/g,''))?'(2d canvas)':'');
       if(two&&!/body>canvas\{position:fixed/.test(t))t=t.replace(/<\/head>/i,'<style>body{margin:0;overflow:hidden}body>canvas{position:fixed;top:0;left:0}</style>\n</head>');
       const cv=cands.find(v=>v!==two&&t.indexOf(v)<t.indexOf('WebGLRenderer('));
       const tag=/<canvas\b/i.test(t.replace(/<script\b[\s\S]*?<\/script>/gi,''));
