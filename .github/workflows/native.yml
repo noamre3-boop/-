@@ -56,5 +56,5 @@ jobs:
       - name: fix round reuses the cache of the previous answer
         run: |
           javac -cp jc -d jc eval/T13.java
-          java -Djava.library.path=hb -cp jc T13 models/q08.gguf 2>&1 | grep -E "^(load|plain|tool_response)" | tee t13.log
+          java -Djava.library.path=hb -cp jc T13 models/q08.gguf 2>&1 | grep -E "^(load|plain|tool_response|nothink)" | tee t13.log
           grep -q "load=''" t13.log
