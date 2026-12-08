@@ -416,7 +416,8 @@ function runTest(p){return new Promise(res=>{const html=buildPage(p.files);if(!h
   const src=html.split('\n');
   const withLine=e=>{const m=e.match(/\(line (\d+)\)/);const L=m&&src[+m[1]-1];const h=HINTS.find(x=>x[0].test(e));return (L&&L.trim()?e+'\n    line '+m[1]+': '+L.trim().slice(0,160):e)+(h?'\n    → '+h[1]:'')};
   const done=o=>{const errs=[...new Set((o.errors||[]).map(e=>String(e).slice(0,240)))].slice(0,6).map(withLine),pr=o.probe||{},pl=pr.play||{};
-    const probs=[];if(pr.blank)probs.push(pr.canvas?'The canvas stays one flat color: nothing is drawn on it (also after pressing start).':'The screen stays empty: nothing is shown.');
+    const gl=/getContext\(\s*['"]webgl|WebGLRenderer|THREE\.|babylon/i.test(html);   // a WebGL canvas reads back empty: no blank check there
+    const probs=[];if(pr.blank&&!gl)probs.push(pr.canvas?'The canvas stays one flat color: nothing is drawn on it (also after pressing start).':'The screen stays empty: nothing is shown.');
     if(pl.game&&pl.player&&pl.moved<4&&pl.state==='play')probs.push('Pressing arrows, tapping and dragging did not move the player.');
     if(pl.app&&pl.buttons>0&&!pl.changed)probs.push('Pressing the buttons did not change anything on the page.');
     const ok=!errs.length&&!probs.length;
