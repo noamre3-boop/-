@@ -209,6 +209,7 @@ const ICONS={files:'<path d="M4 4h6l2 3h8v13H4z"/>',play:'<path d="M7 5l12 7-12 
 const ic=n=>'<svg class="i" viewBox="0 0 24 24">'+(ICONS[n]||'')+'</svg>';
 function toast(t,ms){const e=$('toast');e.textContent=t;e.classList.add('show');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('show'),ms||2600)}
 function status(t){$('status').textContent=t||''}
+window.addEventListener('error',e=>{try{const m=(e.message||'')+(e.lineno?' @'+e.lineno:'');if(m&&!/ResizeObserver/.test(m)){console.warn(m);status('שגיאה פנימית: '+m.slice(0,80))}}catch(x){}});
 function vibrate(p){try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}}
 function copyText(t){try{A.copy(t);toast('הועתק');return}catch(e){}try{navigator.clipboard.writeText(t);toast('הועתק')}catch(e){}}
 
@@ -441,7 +442,8 @@ async function agentLoop(p){
       const card=addRunEl();const tr=await runTest(p);setRunEl(card,tr);T.lastFail=!tr.ok;
       if(!tr.ok&&T.fixes<(cfg.fixes|0)+(guideFor(T.askText)===GUIDE_3D?2:0)&&!stopped){T.fixes++;const mf=mainFile(p),small=lines(p.files[mf]||'')<=300;
         const same=T.same;T.same=false;T.hot=same;
-        p.msgs.push({role:'user',kind:'test',text:tr.report+(same?'\nYour new file was IDENTICAL to the old one, so nothing was fixed. Change the exact lines named above.':'')+'\n'+(small?'Fix it: write the complete corrected '+mf+' with <write path="'+mf+'">, the whole file, every line.':'Fix it with <edit> (copy <old> exactly from the file).'),t:Date.now()});save();continue}
+        const fresh=T.fixes>=3&&small;if(fresh){T.hot=false;addNote('התיקונים לא עבדו: המודל כותב את הקובץ מחדש מאפס, פשוט יותר')}
+        p.msgs.push({role:'user',kind:'test',text:tr.report+(same?'\nYour new file was IDENTICAL to the old one, so nothing was fixed. Change the exact lines named above.':'')+'\n'+(fresh?'Your fixes did not work. Forget the old file and write the whole '+mf+' again FROM SCRATCH with <write path="'+mf+'">: simpler and shorter, plain and correct code, and avoid every error listed above.':small?'Fix it: write the complete corrected '+mf+' with <write path="'+mf+'">, the whole file, every line.':'Fix it with <edit> (copy <old> exactly from the file).'),t:Date.now()});save();continue}
       // one visual check: a model that can see gets the screenshot and fixes what looks wrong
       const am=activeModel();
       if(tr.ok&&cfg.visual&&am&&am.vision&&tr.shotId&&!T.looked&&!stopped){T.looked=true;
