@@ -17,6 +17,7 @@ jobs:
         lean: [1]
         model:
           - { id: q2b, file: Huihui-Qwen3.5-2B-abliterated.Q4_K_S.gguf, repo: mradermacher/Huihui-Qwen3.5-2B-abliterated-GGUF, gb: "1.21", draft: "" }
+          - { id: q4b, file: Huihui-Qwen3.5-4B-abliterated.Q4_K_S.gguf, repo: mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF, gb: "2.56", draft: "" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4

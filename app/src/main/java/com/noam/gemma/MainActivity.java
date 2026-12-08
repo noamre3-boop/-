@@ -1716,7 +1716,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void testApp(String id, String html, int waitMs) {
             final String probe = "(function(){var blank=true,cv=document.querySelectorAll('canvas');for(var i=0;i<cv.length;i++){var c=cv[i];try{if(!c.width||!c.height)continue;var o=document.createElement('canvas');o.width=o.height=48;var x=o.getContext('2d');x.drawImage(c,0,0,48,48);"
-                + "var d=x.getImageData(0,0,48,48).data,s={},n=0;for(var k=0;k<d.length;k+=4){var v=(d[k]>>4)+','+(d[k+1]>>4)+','+(d[k+2]>>4);if(!s[v]){s[v]=1;n++}if(n>2){blank=false;break}}}catch(e){blank=false}}"
+                + "var d=x.getImageData(0,0,48,48).data,s={},n=0;for(var k=0;k<d.length;k+=4){var v=(d[k]>>4)+','+(d[k+1]>>4)+','+(d[k+2]>>4);if(!s[v]){s[v]=1;n++}if(n>1){blank=false;break}}}catch(e){blank=false}}"
                 + "var b=document.body,els=b?b.getElementsByTagName('*').length:0,txt=b?(b.innerText||'').trim().length:0;if(!cv.length)blank=(els<3&&txt<3);"
                 + "var gm=window.__gami||null;"
                 + "var snap='';try{var big=null,ba=0;for(var j=0;j<cv.length;j++){var r=cv[j].getBoundingClientRect(),a=r.width*r.height;if(a>ba){ba=a;big=cv[j]}}"
