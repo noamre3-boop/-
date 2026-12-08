@@ -321,6 +321,7 @@ function buildPage(files){
   h=h.replace(/<link([^>]*?)href=["']([^"']+\.css)["']([^>]*)>/gi,(m,a,href)=>{const k=normPath(href);return files[k]!==undefined?'<style>'+files[k]+'</style>':m});
   if(!/<html|<body|<head/i.test(h))h='<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body>'+h+'</body></html>';
   if(!/name=["']viewport/i.test(h))h=h.replace(/<head[^>]*>/i,x=>x+'<meta name="viewport" content="width=device-width,initial-scale=1">');
+  h=withThree(h);
   h=h.replace(/<head[^>]*>/i,x=>x+STORE_SHIM);
   return h}
 /** what the model sees about the project at the start of a request */
@@ -414,6 +415,7 @@ function fixQuotes(path,src){let n=0;const ent={'&#39;':"'",'&#x27;':"'",'&apos;
   const fx=c=>c.replace(/&(#39|#x27|apos|quot|#34|amp|lt|gt);/g,m=>{n++;return ent[m]}).replace(/[\u2018\u2019\u201B\u2032]/g,()=>{n++;return "'"}).replace(/[\u201C\u201D\u201F\u2033]/g,()=>{n++;return '"'});
   const out=/\.js$/i.test(path)?fx(src):/\.html?$/i.test(path)?src.replace(/(<script\b[^>]*>)([\s\S]*?)(<\/script>)/gi,(m,a,c,b)=>a+fx(c)+b):src;return {out,n}}
 function autofix(path,p){const r=fixQuotes(path,p.files[path]||'');if(r.n){p.files[path]=r.out;addNote('Autofix: '+r.n+' תווים שבורים בקוד (גרשיים מעוצבים / &#39;) הוחלפו ('+path+')')}
+  if(/\.html?$/i.test(path))p.files[path]=withThree(p.files[path],()=>addNote('Autofix: נוספה טעינת three.js ל-'+path));
   if(/\.(js|css)$/i.test(path)){const t=p.files[path],c=t.replace(/^\s*<(script|style)\b[^>]*>\s*\n?/i,'').replace(/(\s*<\/(script|style|body|html)>)+\s*$/i,'\n');if(c!==t){p.files[path]=c;addNote('Autofix: הוסרו תגיות HTML מתוך '+path)}}}
 /** apply a finished tool to the project (writes during streaming are applied as they close) */
 function applyTool(s,p){
@@ -447,6 +449,7 @@ function diagnose(e,src){const L=src.split('\n'),lm=e.match(/\(line (\d+)\)/),ln
     const near=ids.filter(x=>x.toLowerCase()===n.toLowerCase()||x.toLowerCase().includes(n.toLowerCase())||n.toLowerCase().includes(x.toLowerCase())).slice(0,3);
     return n+' is never declared in the file.'+(near.length?' Did you mean '+near.join(' or ')+'?':' Declare it before line '+ln+'.')}
   m=e.match(/Cannot (?:set|read) properties of null/);
+  if(m&&/document\.body/.test(line))return 'document.body is null because this script runs inside <head>, before <body> exists. Move the whole <script> to the end of <body>.';
   if(m){let q=line.match(/getElementById\(\s*['"]([^'"]+)['"]\s*\)|querySelector\(\s*['"]#([\w-]+)['"]\s*\)/);
     if(!q){const v=(line.match(/([A-Za-z_$][\w$]*)\s*\.\s*\w+/)||[])[1];if(v){const dl=L.find(l=>new RegExp('\\b'+v+'\\s*=\\s*document\\.(getElementById|querySelector)').test(l));if(dl)q=dl.match(/getElementById\(\s*['"]([^'"]+)['"]\s*\)|querySelector\(\s*['"]#([\w-]+)['"]\s*\)/)}}
     if(q){const id=q[1]||q[2],has=new RegExp('id\\s*=\\s*["\']'+id+'["\']').test(src);const all=(src.match(/id\s*=\s*["']([\w-]+)["']/g)||[]).map(x=>x.replace(/id\s*=\s*["']|["']/g,'')).slice(0,8);
@@ -472,6 +475,10 @@ const HINTS=[[/Assignment to constant/,'that variable is declared with const but
  [/Cannot read properties of undefined/,'an object or array item does not exist yet: check the index/name and initialize it before use.'],
  [/Unexpected token|Unexpected end|missing \)|Invalid or unexpected/,'syntax error: a bracket, quote or comma is wrong near this line.']];
 /** problems visible in the page source itself: code shown as text, broken document structure */
+const THREE_TAG='<script src="https://unpkg.com/three@0.149.0/build/three.min.js"><\/script>';
+/** a page that uses THREE but never loads three.js gets the script tag (before its own scripts) */
+function withThree(h,onFix){if(!/\bTHREE\./.test(h)||/<script[^>]+src=["'][^"']*three/i.test(h)||/import\s[^;]*['"]three/.test(h))return h;onFix&&onFix();
+  return /<\/head>/i.test(h)?h.replace(/<\/head>/i,THREE_TAG+'\n</head>'):/<script\b/i.test(h)?h.replace(/<script\b/i,THREE_TAG+'\n<script'):THREE_TAG+'\n'+h}
 /** local files the page loads that do not exist in the project */
 function missingFiles(p){const e=mainFile(p),h=p.files[e]||'',out=[],seen={};const re=/<(link|script|img|source|audio|video)\b[^>]*?\b(href|src)=["']([^"'#?]+)[^"']*["']/gi;let m;
   while((m=re.exec(h))){const u=m[3].trim(),k=normPath(u);if(!u||/^(https?:|data:|blob:|\/\/|mailto:|tel:|javascript:)/i.test(u)||p.files[k]!==undefined||seen[k])continue;seen[k]=1;

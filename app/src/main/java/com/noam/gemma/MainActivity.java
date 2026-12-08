@@ -1691,7 +1691,7 @@ public class MainActivity extends Activity {
          * type into inputs and press the buttons, then check that the page changed.
          */
         /** test taps send touch events like a real finger (with e.touches), so touch code is tested and does not fail on fake events */
-        static final String TOUCHJS = "window.__TE=function(t,x,y,el){var a,c,e;try{var p=new Touch({identifier:0,target:el,clientX:x,clientY:y,pageX:x,pageY:y,screenX:x,screenY:y});a=t=='touchend'?[]:[p];return new TouchEvent(t,{bubbles:true,cancelable:true,touches:a,targetTouches:a,changedTouches:[p]})}catch(_){}"
+        static final String TOUCHJS = "window.__TE=function(t,x,y,el){var a,c,e;try{var p=new Touch({identifier:0,target:el,clientX:x,clientY:y,pageX:x,pageY:y,screenX:x,screenY:y});a=t=='touchend'?[]:[p];var v=new TouchEvent(t,{bubbles:true,cancelable:true,touches:a,targetTouches:a,changedTouches:[p]});if(v.touches&&v.changedTouches)return v}catch(_){}"
             + "var q={identifier:0,target:el,clientX:x,clientY:y,pageX:x,pageY:y,screenX:x,screenY:y};a=t=='touchend'?[]:[q];e=new Event(t,{bubbles:true,cancelable:true});"
             + "try{Object.defineProperty(e,'touches',{value:a});Object.defineProperty(e,'targetTouches',{value:a});Object.defineProperty(e,'changedTouches',{value:[q]})}catch(_){}return e};";
         static final String PLAYTEST = "(function(){var P={};window.__play=P;var g=window.Gami&&Gami.g;"
