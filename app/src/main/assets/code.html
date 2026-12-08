@@ -471,6 +471,16 @@ function autofix(path,p){const r=fixQuotes(path,p.files[path]||'');if(r.n){p.fil
       // numbers used in arithmetic before they get a value make NaN (a NaN camera shows nothing)
       else if(/^(last\w*|prev\w*|\w*Time|delta|dt|t0|start[XY]|pointer[XY]|mouse[XY]|touch[XY]|lastX|lastY|drag[XY]|yaw|pitch|angle\w*|rot[XY]|score|frames?|tick)$/.test(n)&&!map[n]){map[n]=/Time$|^t0$/.test(n)?'performance.now()':'0';fixed.push(n)}});
     if(fixed.length){t=t.replace(/(<script\b(?![^>]*\bsrc=)[^>]*>)([\s\S]*?)(<\/script>)/gi,(m,a,b,e)=>a+setInits(b,map)+e);if(t!==p.files[path]){p.files[path]=t;addNote('Autofix: '+fixed.join(', ')+' קיבלו ערך התחלתי (גודל המסך / מצב התחלה) — בלי זה לא היה מצויר כלום או שהמשחק לא היה מתחיל')}}}
+  // a block that was never closed ("Unexpected end of input"): close it where the next function at the same indentation starts
+  if(/\.(html?|js)$/i.test(path)){let n=0;const close=code=>{try{new Function(code);return code}catch(e){if(!/end of input|missing \} after/.test(e.message))return code}
+      const L=code.split('\n'),stack=[],ins=[];let q='',bc=false;
+      L.forEach((l,i)=>{const ind=(l.match(/^\s*/)||[''])[0].length;
+        if(!q&&!bc&&/^\s*(async\s+)?function\s+[\w$]+\s*\(/.test(l)){let k=0;while(stack.length&&stack[stack.length-1].ind>=ind){stack.pop();k++}if(k)ins.push([i,k,ind])}
+        for(let j=0;j<l.length;j++){const c=l[j],d=l[j+1];if(bc){if(c==='*'&&d==='/'){bc=false;j++}continue}if(q){if(c==='\\'){j++;continue}if(c===q)q='';continue}
+          if(c==='/'&&d==='/')break;if(c==='/'&&d==='*'){bc=true;j++;continue}if(c==='"'||c==="'"||c==='`'){q=c;continue}
+          if(c==='{')stack.push({ind});else if(c==='}')stack.pop()}if(q!=='`')q=''});
+      if(!ins.length)return code;const out=L.slice();ins.reverse().forEach(([i,k,ind])=>{out.splice(i,0,' '.repeat(ind)+'}'.repeat(k));n+=k});const c2=out.join('\n');try{new Function(c2);return c2}catch(e){n=0;return code}};
+    const t=p.files[path],c=/\.js$/i.test(path)?close(t):t.replace(/(<script\b(?![^>]*\bsrc=)[^>]*>)([\s\S]*?)(<\/script>)/gi,(m,a,b,e)=>a+close(b)+e);if(n){p.files[path]=c;addNote('Autofix: נסגרו '+n+' בלוקים שהמודל שכח לסגור (חסר })')}}
   // a console.log line with a syntax error breaks the whole script but does nothing useful: comment it out
   if(/\.(html?|js)$/i.test(path)){let n=0;const fixJs=code=>{for(let k=0;k<5;k++){let msg='';try{new Function(code);return code}catch(e){msg=e.message}if(/import|export|await/.test(msg))return code;
       const L=code.split('\n');let at=-1;for(let i=1;i<=L.length;i++){try{new Function(L.slice(0,i).join('\n'))}catch(e){if(e.message===msg&&!/end of input/.test(msg)){at=i-1;break}}}
