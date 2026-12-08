@@ -479,6 +479,13 @@ function autofix(path,p){const r=fixQuotes(path,p.files[path]||'');if(r.n){p.fil
       const tag=/<canvas\b/i.test(t.replace(/<script\b[\s\S]*?<\/script>/gi,''));
       if(cv||tag){t=t.replace(/new THREE\.WebGLRenderer\(\s*(\{)?/,(m,b)=>'new THREE.WebGLRenderer({canvas:'+(cv||'document.querySelector("canvas")')+(b?',':'})')).replace(/[ \t]*document\.body\.appendChild\(\s*renderer\.domElement\s*\)\s*;?/,'');
         if(!/canvas\s*\{[^}]*display\s*:\s*block/.test(t))t=t.replace(/<\/head>/i,'<style>body{margin:0;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style>\n</head>');}}
+    // the game draws on a canvas it created but never put on the page (while an empty <canvas> is shown)
+    for(const m of [...t.matchAll(/(?:const|let|var)\s+([\w$]+)\s*=\s*document\.createElement\(\s*['"]canvas['"]\s*\)/g)]){const v=m[1],e=v.replace(/\$/g,'\\$');
+      const onPage=new RegExp('(appendChild|append|prepend|insertBefore|replaceWith)\\(\\s*'+e+'\\b').test(t),helper=new RegExp('(CanvasTexture|Texture)\\(\\s*'+e+'\\b|drawImage\\(\\s*'+e+'\\b|'+e+'\\.toDataURL').test(t);
+      const main=new RegExp(e+'\\.(width|height)\\s*=\\s*(window\\.)?inner(Width|Height)|'+e+'\\.addEventListener\\(').test(t);
+      if(onPage||helper||!main)continue;
+      if(/<canvas\b/i.test(t.replace(/<script\b[\s\S]*?<\/script>/gi,'')))t=t.replace(m[0],m[0].replace(/document\.createElement\(\s*['"]canvas['"]\s*\)/,"document.querySelector('canvas')"));
+      else t=t.replace(m[0],m[0]+';document.body.appendChild('+v+')');addNote('Autofix: ה-canvas שהמשחק מצייר עליו הוצג על המסך ('+v+')')}
     // a script that runs before the elements it uses (getElementById → null): move it to the end of <body>
     {const ids=new Set((t.match(/\bid\s*=\s*["']([\w-]+)["']/g)||[]).map(x=>x.replace(/id\s*=\s*["']|["']/g,'')));const bodyEnd=t.search(/<\/body>/i);
       if(bodyEnd>0){const moves=[];t.replace(/<script\b(?![^>]*\bsrc=)[^>]*>[\s\S]*?<\/script>/gi,(m,off)=>{const used=[...m.matchAll(/getElementById\(\s*['"]([\w-]+)['"]\s*\)|querySelector\(\s*['"]#([\w-]+)['"]\s*\)/g)].map(x=>x[1]||x[2]).filter(i=>ids.has(i));
