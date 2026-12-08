@@ -255,6 +255,24 @@ Rules:
 - To change a file under 300 lines, write the whole corrected file again with <write>. Use <edit> only in big files, with <old> copied exactly.
 - After I run your code I report errors; then write the fixed file.
 - After the tools, one short sentence about what you did. Never paste the code again in the text.`;
+const GUIDE_3D=`
+3D guide (three.js r149, global THREE) — use these pieces:
+- renderer=new THREE.WebGLRenderer({antialias:true}); renderer.setSize(innerWidth,innerHeight); document.body.appendChild(renderer.domElement)
+- scene=new THREE.Scene(); scene.background=new THREE.Color(0x87ceeb); camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,0.1,500)
+- lights: scene.add(new THREE.HemisphereLight(0xffffff,0x556677,1)); const sun=new THREE.DirectionalLight(0xffffff,0.7); sun.position.set(5,10,3); scene.add(sun)
+- blocks: ONE shared new THREE.BoxGeometry(1,1,1); MeshLambertMaterial per block type; mesh.position.set(x,y,z) at integers; keep them in an array and a Map "x,y,z"->mesh
+- pick: raycaster.setFromCamera(new THREE.Vector2(0,0),camera); const hit=raycaster.intersectObjects(blocks)[0]; break = remove hit.object; place = hit.object.position + hit.face.normal
+- phone: drag on the screen turns the camera (yaw/pitch), on-screen arrow buttons walk, a crosshair in the middle, buttons "שבור" and "הנח"
+- loop: function loop(){requestAnimationFrame(loop);renderer.render(scene,camera)} loop(); on resize update camera.aspect and renderer.setSize`;
+const GUIDE_2D=`
+2D game guide — use these pieces:
+- <canvas> sized to the window (also on resize); const ctx=canvas.getContext('2d')
+- states: 'start' (title + tap to play), 'play', 'over' (score + tap to restart); reset() sets everything back
+- loop: let last=0; function loop(t){const dt=Math.min(0.05,(t-last)/1000);last=t;update(dt);draw();requestAnimationFrame(loop)} requestAnimationFrame(loop)
+- input: pointerdown/pointermove/pointerup on the canvas (touch + mouse) and keydown/keyup for arrows; on-screen buttons for left / right / jump when needed
+- physics: vy+=gravity*dt; x+=vx*dt; y+=vy*dt; AABB overlap for collisions (a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y)
+- draw everything every frame: background, objects, then score/lives text on top`;
+function guideFor(t){t=t||'';if(/\b3d\b|תלת|minecraft|מיינקראפט|voxel|three\.js|קוביות/i.test(t))return GUIDE_3D;if(/game|משחק|platform|פלטפורמ|snake|נחש|shooter|יריות|jump|קפיצ/i.test(t))return GUIDE_2D;return ''}
 const STOPS=['</read>','</run>','<run/>','<run />','</search>','</open>','<|im_start|>','<|im_end|>'];
 const CALL_SYS='\nThis is a spoken phone call: answer in one or two short spoken sentences, no lists, no markdown, no code unless asked to build something.';
 
@@ -346,7 +364,7 @@ async function agentLoop(p){
   while(T.step<(cfg.steps|0)&&!stopped){
     T.step++;
     const el=addAsstEl();T.el=el;
-    const system=SYS+(T.call?CALL_SYS:'');
+    const system=SYS+(T.call?CALL_SYS:'')+guideFor(T.askText);
     const look=T.lookAt!==undefined?T.lookAt:-1;
     const msgs=modelMsgs(p,look>=0?look:(T.step===1&&T.imgs.length>0));
     const imgs=look>=0?[T.lookShot]:T.step===1?T.imgs:[];T.lookAt=undefined;
@@ -374,7 +392,7 @@ async function agentLoop(p){
     if(T.changedThisStep&&cfg.autoTest&&!stopped&&Object.keys(p.files).length&&/\.html?$/.test(mainFile(p)||'')){
       T.changedThisStep=false;
       const card=addRunEl();const tr=await runTest(p);setRunEl(card,tr);T.lastFail=!tr.ok;
-      if(!tr.ok&&T.fixes<(cfg.fixes|0)&&!stopped){T.fixes++;const mf=mainFile(p),small=lines(p.files[mf]||'')<=300;
+      if(!tr.ok&&T.fixes<(cfg.fixes|0)+(guideFor(T.askText)===GUIDE_3D?2:0)&&!stopped){T.fixes++;const mf=mainFile(p),small=lines(p.files[mf]||'')<=300;
         const same=T.same;T.same=false;T.hot=same;
         p.msgs.push({role:'user',kind:'test',text:tr.report+(same?'\nYour new file was IDENTICAL to the old one, so nothing was fixed. Change the exact lines named above.':'')+'\n'+(small?'Fix it: write the complete corrected '+mf+' with <write path="'+mf+'">, the whole file, every line.':'Fix it with <edit> (copy <old> exactly from the file).'),t:Date.now()});save();continue}
       // one visual check: a model that can see gets the screenshot and fixes what looks wrong
@@ -392,7 +410,8 @@ function mainFile(p){return p.files['index.html']!==undefined?'index.html':Objec
 function fixQuotes(path,src){let n=0;const ent={'&#39;':"'",'&#x27;':"'",'&apos;':"'",'&quot;':'"','&#34;':'"','&amp;':'&','&lt;':'<','&gt;':'>'};
   const fx=c=>c.replace(/&(#39|#x27|apos|quot|#34|amp|lt|gt);/g,m=>{n++;return ent[m]}).replace(/[\u2018\u2019\u201B\u2032]/g,()=>{n++;return "'"}).replace(/[\u201C\u201D\u201F\u2033]/g,()=>{n++;return '"'});
   const out=/\.js$/i.test(path)?fx(src):/\.html?$/i.test(path)?src.replace(/(<script\b[^>]*>)([\s\S]*?)(<\/script>)/gi,(m,a,c,b)=>a+fx(c)+b):src;return {out,n}}
-function autofix(path,p){const r=fixQuotes(path,p.files[path]||'');if(r.n){p.files[path]=r.out;addNote('Autofix: '+r.n+' תווים שבורים בקוד (גרשיים מעוצבים / &#39;) הוחלפו ('+path+')')}}
+function autofix(path,p){const r=fixQuotes(path,p.files[path]||'');if(r.n){p.files[path]=r.out;addNote('Autofix: '+r.n+' תווים שבורים בקוד (גרשיים מעוצבים / &#39;) הוחלפו ('+path+')')}
+  if(/\.(js|css)$/i.test(path)){const t=p.files[path],c=t.replace(/^\s*<(script|style)\b[^>]*>\s*\n?/i,'').replace(/(\s*<\/(script|style|body|html)>)+\s*$/i,'\n');if(c!==t){p.files[path]=c;addNote('Autofix: הוסרו תגיות HTML מתוך '+path)}}}
 /** apply a finished tool to the project (writes during streaming are applied as they close) */
 function applyTool(s,p){
   if(s.applied)return;
@@ -405,6 +424,15 @@ function applyTool(s,p){
     if(out===null)s.failed=true;else{p.files[s.path]=out;T.changed=T.changedThisStep=true;liveFiles()}}}
 
 // ---------------------------------------------------------------- running the project (hidden WebView on the phone)
+/** syntax errors found without running: [{msg, line (in the page), code}] */
+function syntaxErrors(html){const out=[];const re=/<script\b([^>]*)>([\s\S]*?)<\/script>/gi;let m;
+  while((m=re.exec(html))){if(/\bsrc=|type=["'](?!text\/javascript|module)/i.test(m[1]))continue;const code=m[2];let msg='';
+    try{new Function(code)}catch(e){msg=e.message}if(!msg||/import|export|await/.test(msg))continue;
+    const L=code.split('\n');let k=L.length;
+    for(let i=1;i<=L.length;i++){try{new Function(L.slice(0,i).join('\n'))}catch(e){if(e.message===msg&&!/end of input/.test(msg)){k=i;break}}}
+    const start=html.slice(0,m.index+m[0].indexOf('>')+1).split('\n').length;
+    out.push({msg,line:start+k-1,code:(L[k-1]||'').trim().slice(0,160)})}
+  return out}
 /** precise diagnosis from the source: where a name is declared, which id is missing, which const is reassigned */
 function diagnose(e,src){const L=src.split('\n'),lm=e.match(/\(line (\d+)\)/),ln=lm?+lm[1]:0,line=ln?L[ln-1]||'':'';
   const decl=name=>{const re=new RegExp('(function\\s+'+name+'\\s*\\(|(?:const|let|var)\\s+'+name+'\\b|\\b'+name+'\\s*=\\s*(?:function|\\())');const out=[];L.forEach((l,i)=>{if(re.test(l))out.push(i+1)});return out};
@@ -450,7 +478,8 @@ function runTest(p){return new Promise(res=>{const html=buildPage(p.files).repla
   const id='t'+(++testN)+'_'+Date.now();
   const src=html.split('\n');
   const withLine=e=>{const m=e.match(/\(line (\d+)\)/);const L=m&&src[+m[1]-1];const dg=diagnose(e,html),h=HINTS.find(x=>x[0].test(e));return (L&&L.trim()?e+'\n    line '+m[1]+': '+L.trim().slice(0,160):e)+(dg?'\n    → '+dg:h?'\n    → '+h[1]:'')};
-  const done=o=>{const errs=[...new Set((o.errors||[]).map(e=>String(e).slice(0,240)))].slice(0,6).map(withLine),pr=o.probe||{},pl=pr.play||{};
+  const syn=syntaxErrors(html).map(x=>'SyntaxError: '+x.msg+' (line '+x.line+')\n    line '+x.line+': '+x.code+(diagnose(x.msg,html)?'\n    → '+diagnose(x.msg,html):''));
+  const done=o=>{const errs=syn.length?syn.concat((o.errors||[]).filter(e=>!/SyntaxError/.test(e)).slice(0,3).map(withLine)):[...new Set((o.errors||[]).map(e=>String(e).slice(0,240)))].slice(0,6).map(withLine),pr=o.probe||{},pl=pr.play||{};
     const probs=staticProblems(html);if(LEGACY.test(html))probs.push('It uses the Gami library (gami.js / Gami.game), which does not exist here. Rewrite the whole file in plain JavaScript (canvas or DOM), without gami.js.');
     if(pr.blank)probs.push(pr.canvas?'The canvas stays one flat color: nothing is drawn on it (also after pressing start).'+(/THREE\./.test(html)?' In three.js: add a light (MeshStandardMaterial is black without light) or use MeshBasicMaterial, and point the camera at the objects.':''):'The screen stays empty: nothing is shown.');
     if(pl.game&&pl.player&&pl.moved<4&&pl.state==='play')probs.push('Pressing arrows, tapping and dragging did not move the player.');
