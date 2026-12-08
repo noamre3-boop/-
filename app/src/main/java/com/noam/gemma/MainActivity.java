@@ -1734,14 +1734,15 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void testApp(String id, String html, int waitMs) {
-            final String probe = "(function(){var blank=true,cv=document.querySelectorAll('canvas');for(var i=0;i<cv.length;i++){var c=cv[i];try{if(!c.width||!c.height)continue;var o=document.createElement('canvas');o.width=o.height=48;var x=o.getContext('2d');x.drawImage(c,0,0,48,48);"
-                + "var d=x.getImageData(0,0,48,48).data,s={},n=0;for(var k=0;k<d.length;k+=4){var v=(d[k]>>4)+','+(d[k+1]>>4)+','+(d[k+2]>>4);if(!s[v]){s[v]=1;n++}if(n>1){blank=false;break}}}catch(e){blank=false}}"
+            final String probe = "(function(){var blank=true,fill=-1,fa=0,cv=document.querySelectorAll('canvas');for(var i=0;i<cv.length;i++){var c=cv[i];try{if(!c.width||!c.height)continue;var o=document.createElement('canvas');o.width=o.height=48;var x=o.getContext('2d');x.drawImage(c,0,0,48,48);"
+                + "var d=x.getImageData(0,0,48,48).data,s={},n=0,mx=0;for(var k=0;k<d.length;k+=4){var v=(d[k]>>4)+','+(d[k+1]>>4)+','+(d[k+2]>>4);if(!s[v]){s[v]=0;n++}s[v]++;if(s[v]>mx)mx=s[v]}if(n>1)blank=false;"
+                + "var rr=c.getBoundingClientRect(),ar=rr.width*rr.height;if(ar>fa){fa=ar;fill=1-mx/2304}}catch(e){blank=false}}if(fa<innerWidth*innerHeight*0.4)fill=-1;"
                 + "var b=document.body,els=b?b.getElementsByTagName('*').length:0,txt=b?(b.innerText||'').trim().length:0;if(!cv.length)blank=(els<3&&txt<3);"
                 + "var gm=window.__gami||null;"
                 + "var snap='';try{var big=null,ba=0;for(var j=0;j<cv.length;j++){var r=cv[j].getBoundingClientRect(),a=r.width*r.height;if(a>ba){ba=a;big=cv[j]}}"
                 + "if(big&&ba>innerWidth*innerHeight*0.4&&big.width&&big.height){var sc=Math.min(1,540/Math.max(big.width,big.height)),o2=document.createElement('canvas');o2.width=Math.max(1,Math.round(big.width*sc));o2.height=Math.max(1,Math.round(big.height*sc));"
                 + "var g=o2.getContext('2d');g.fillStyle=getComputedStyle(document.body).backgroundColor||'#000';g.fillRect(0,0,o2.width,o2.height);g.drawImage(big,0,0,o2.width,o2.height);snap=o2.toDataURL('image/jpeg',0.8)}}catch(e){}"
-                + "return JSON.stringify({blank:blank,canvas:cv.length,els:els,txt:txt,title:document.title,gami:gm?{frames:gm.frames,state:gm.state,t:gm.t||0,overAt:gm.overAt,ents:gm.ents,custom:gm.custom}:null,play:window.__play||null,snap:snap})})()";
+                + "return JSON.stringify({blank:blank,fill:fill,canvas:cv.length,els:els,txt:txt,title:document.title,gami:gm?{frames:gm.frames,state:gm.state,t:gm.t||0,overAt:gm.overAt,ents:gm.ents,custom:gm.custom}:null,play:window.__play||null,snap:snap})})()";
             final String poke = TOUCHJS + "(function(){function k(t,key){try{var e=new KeyboardEvent(t,{key:key,code:key==' '?'Space':key,bubbles:true});document.dispatchEvent(e);window.dispatchEvent(e)}catch(e){}}"
                 + "['Enter',' ','ArrowRight','ArrowUp','ArrowLeft'].forEach(function(x){k('keydown',x);k('keyup',x)});"
                 + "var x=innerWidth/2,y=innerHeight*0.6,el=(document.elementFromPoint&&document.elementFromPoint(x,y))||document.body;['pointerdown','mousedown','touchstart','pointerup','mouseup','touchend','click'].forEach(function(t){try{var ev=t.indexOf('touch')==0?__TE(t,x,y,el):new MouseEvent(t,{bubbles:true,clientX:x,clientY:y});el.dispatchEvent(ev)}catch(e){}});"
