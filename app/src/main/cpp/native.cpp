@@ -124,6 +124,7 @@ static void free_all() {
     g_temp = -1.f;
 }
 
+static bool g_qwen4 = false;
 static std::string g_shard;
 
 static bool load_progress(float p, void *ud) {
@@ -192,7 +193,7 @@ Java_com_noam_gemma_Llama_load(JNIEnv *env, jclass, jstring jpath, jint threads,
     g_nctx = (int) llama_n_ctx(g_ctx);
     g_threads = threads;
     g_can_rollback = common_context_can_seq_rm(g_ctx) == COMMON_CONTEXT_SEQ_RM_TYPE_PART;
-    { char arch[64] = {0}; llama_model_meta_val_str(g_model, "general.architecture", arch, sizeof(arch)); g_lfm = strncmp(arch, "lfm2", 4) == 0; g_qwen = strncmp(arch, "qwen3", 5) == 0 || strncmp(arch, "qwen4", 5) == 0; }
+    { char arch[64] = {0}; llama_model_meta_val_str(g_model, "general.architecture", arch, sizeof(arch)); g_lfm = strncmp(arch, "lfm2", 4) == 0; g_qwen4 = strncmp(arch, "qwen4", 5) == 0; g_qwen = strncmp(arch, "qwen3", 5) == 0 || g_qwen4; }
     build_lang_ban(llama_model_get_vocab(g_model));
     if (g_smpl) { llama_sampler_free(g_smpl); g_smpl = nullptr; } g_temp = -1.f;
     try { g_tmpls = common_chat_templates_init(g_model, ""); } catch (...) { g_tmpls.reset(); }
@@ -620,7 +621,7 @@ Java_com_noam_gemma_Llama_generate(JNIEnv *env, jclass, jbyteArray jprompt, jobj
             llama_sampler_chain_add(g_smpl, llama_sampler_init_top_k(g_lfm ? 50 : 20));
             if (g_lfm) llama_sampler_chain_add(g_smpl, llama_sampler_init_penalties(llama_vocab_n_tokens(vocab), 64, 1.05f, 0.0f, 0.0f));   // LFM2.5: repetition_penalty 1.05 (after top-k: cheap)
             // Qwen3.6 (non-thinking): top_p 0.8; a light presence penalty stops the "says it twice" loops of quantized builds
-            if (g_qwen) llama_sampler_chain_add(g_smpl, llama_sampler_init_penalties(llama_vocab_n_tokens(vocab), 192, 1.0f, 0.0f, 0.35f));
+            if (g_qwen) llama_sampler_chain_add(g_smpl, llama_sampler_init_penalties(llama_vocab_n_tokens(vocab), 192, 1.0f, 0.0f, g_qwen4 ? 1.5f : 0.35f));   // Qwen4 2-bit builds loop without the official 1.5
             llama_sampler_chain_add(g_smpl, llama_sampler_init_top_p(g_qwen ? 0.8f : 0.95f, 1));
             llama_sampler_chain_add(g_smpl, llama_sampler_init_min_p(g_lfm ? 0.15f : g_qwen ? 0.0f : 0.05f, 1));   // LFM2.5: min_p 0.15; Qwen: 0; others: cuts junk tokens
             llama_sampler_chain_add(g_smpl, llama_sampler_init_temp(temp));
