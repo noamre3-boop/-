@@ -351,7 +351,7 @@ async function agentLoop(p){
     const msgs=modelMsgs(p,look>=0?look:(T.step===1&&T.imgs.length>0));
     const imgs=look>=0?[T.lookShot]:T.step===1?T.imgs:[];T.lookAt=undefined;
     const live={raw:'',done:{}};
-    const r=await generate({system,msgs,imgs,maxTok:cfg.maxTok,temp:T.step>1?Math.min(cfg.temp,0.3):cfg.temp,think:cfg.think,stops:STOPS},tok=>{live.raw+=tok;T.tokens++;scheduleRender(el,live,p)});
+    const r=await generate({system,msgs,imgs,maxTok:cfg.maxTok,temp:T.hot?0.8:T.step>1?Math.min(cfg.temp,0.3):cfg.temp,think:cfg.think,stops:STOPS},tok=>{live.raw+=tok;T.tokens++;scheduleRender(el,live,p)});
     T.lastTps=r.stats.tps||gen&&gen.tps||T.lastTps;
     let raw=r.raw;if(r.stats.stop&&!raw.endsWith(r.stats.stop))raw+=r.stats.stop;
     live.raw=raw;const segs=renderAsst(el,live,p,true);
@@ -375,7 +375,8 @@ async function agentLoop(p){
       T.changedThisStep=false;
       const card=addRunEl();const tr=await runTest(p);setRunEl(card,tr);T.lastFail=!tr.ok;
       if(!tr.ok&&T.fixes<(cfg.fixes|0)&&!stopped){T.fixes++;const mf=mainFile(p),small=lines(p.files[mf]||'')<=300;
-        p.msgs.push({role:'user',kind:'test',text:tr.report+'\n'+(small?'Fix it: write the complete corrected '+mf+' with <write path="'+mf+'">, the whole file, every line.':'Fix it with <edit> (copy <old> exactly from the file).'),t:Date.now()});save();continue}
+        const same=T.same;T.same=false;T.hot=same;
+        p.msgs.push({role:'user',kind:'test',text:tr.report+(same?'\nYour new file was IDENTICAL to the old one, so nothing was fixed. Change the exact lines named above.':'')+'\n'+(small?'Fix it: write the complete corrected '+mf+' with <write path="'+mf+'">, the whole file, every line.':'Fix it with <edit> (copy <old> exactly from the file).'),t:Date.now()});save();continue}
       // one visual check: a model that can see gets the screenshot and fixes what looks wrong
       const am=activeModel();
       if(tr.ok&&cfg.visual&&am&&am.vision&&tr.shotId&&!T.looked&&!stopped){T.looked=true;
@@ -388,20 +389,41 @@ async function agentLoop(p){
     break}}
 function mainFile(p){return p.files['index.html']!==undefined?'index.html':Object.keys(p.files).find(k=>/\.html?$/i.test(k))}
 /** visible autofix, like a linter: typographic quotes used as code quotes inside <script> / .js */
-function fixQuotes(path,src){let n=0;const fx=c=>c.replace(/[\u2018\u2019\u201B\u2032]/g,()=>{n++;return "'"}).replace(/[\u201C\u201D\u201F\u2033]/g,()=>{n++;return '"'});
+function fixQuotes(path,src){let n=0;const ent={'&#39;':"'",'&#x27;':"'",'&apos;':"'",'&quot;':'"','&#34;':'"','&amp;':'&','&lt;':'<','&gt;':'>'};
+  const fx=c=>c.replace(/&(#39|#x27|apos|quot|#34|amp|lt|gt);/g,m=>{n++;return ent[m]}).replace(/[\u2018\u2019\u201B\u2032]/g,()=>{n++;return "'"}).replace(/[\u201C\u201D\u201F\u2033]/g,()=>{n++;return '"'});
   const out=/\.js$/i.test(path)?fx(src):/\.html?$/i.test(path)?src.replace(/(<script\b[^>]*>)([\s\S]*?)(<\/script>)/gi,(m,a,c,b)=>a+fx(c)+b):src;return {out,n}}
-function autofix(path,p){const r=fixQuotes(path,p.files[path]||'');if(r.n){p.files[path]=r.out;addNote('Autofix: '+r.n+' גרשיים מעוצבים בקוד הוחלפו בגרשיים רגילים ('+path+')')}}
+function autofix(path,p){const r=fixQuotes(path,p.files[path]||'');if(r.n){p.files[path]=r.out;addNote('Autofix: '+r.n+' תווים שבורים בקוד (גרשיים מעוצבים / &#39;) הוחלפו ('+path+')')}}
 /** apply a finished tool to the project (writes during streaming are applied as they close) */
 function applyTool(s,p){
   if(s.applied)return;
   if(s.t==='write'&&s.path){const b=stripFence(s.body);s.applied=true;
     if(/^\s*<(old|new)>/.test(b)||(p.files[s.path]&&lines(p.files[s.path])>40&&lines(b)<lines(p.files[s.path])/3&&!/<\/html>/i.test(b)&&/\.html?$/.test(s.path))){s.failed=true;return}
+    if(T.lastFail&&p.files[s.path]===b){T.same=true}
     p.files[s.path]=b;if(s.closed)autofix(s.path,p);T.changed=T.changedThisStep=true;liveFiles()}
   else if(s.t==='append'&&s.path){p.files[s.path]=(p.files[s.path]||'')+'\n'+stripFence(s.body);s.applied=true;T.changed=T.changedThisStep=true;liveFiles()}
   else if(s.t==='edit'&&s.path&&s.closed){const src=p.files[s.path];const out=src===undefined||!s.hasNew?null:applyEdit(src,s.old,s.nw);s.applied=true;
     if(out===null)s.failed=true;else{p.files[s.path]=out;T.changed=T.changedThisStep=true;liveFiles()}}}
 
 // ---------------------------------------------------------------- running the project (hidden WebView on the phone)
+/** precise diagnosis from the source: where a name is declared, which id is missing, which const is reassigned */
+function diagnose(e,src){const L=src.split('\n'),lm=e.match(/\(line (\d+)\)/),ln=lm?+lm[1]:0,line=ln?L[ln-1]||'':'';
+  const decl=name=>{const re=new RegExp('(function\\s+'+name+'\\s*\\(|(?:const|let|var)\\s+'+name+'\\b|\\b'+name+'\\s*=\\s*(?:function|\\())');const out=[];L.forEach((l,i)=>{if(re.test(l))out.push(i+1)});return out};
+  let m=e.match(/(\w+) is not defined/);
+  if(m){const n=m[1],d=decl(n);
+    if(d.length){const ind=(L[d[0]-1].match(/^\s*/)||[''])[0].length,useInd=(line.match(/^\s*/)||[''])[0].length;
+      return n+' is declared at line '+d[0]+' but inside another function or block, so line '+ln+' cannot see it. Move "'+L[d[0]-1].trim().slice(0,60)+'" out to the top level of the script.'}
+    const ids=[...new Set((src.match(/(?:function\s+|(?:const|let|var)\s+)([A-Za-z_$][\w$]*)/g)||[]).map(x=>x.split(/\s+/).pop()))];
+    const near=ids.filter(x=>x.toLowerCase()===n.toLowerCase()||x.toLowerCase().includes(n.toLowerCase())||n.toLowerCase().includes(x.toLowerCase())).slice(0,3);
+    return n+' is never declared in the file.'+(near.length?' Did you mean '+near.join(' or ')+'?':' Declare it before line '+ln+'.')}
+  m=e.match(/Cannot (?:set|read) properties of null/);
+  if(m){let q=line.match(/getElementById\(\s*['"]([^'"]+)['"]\s*\)|querySelector\(\s*['"]#([\w-]+)['"]\s*\)/);
+    if(!q){const v=(line.match(/([A-Za-z_$][\w$]*)\s*\.\s*\w+/)||[])[1];if(v){const dl=L.find(l=>new RegExp('\\b'+v+'\\s*=\\s*document\\.(getElementById|querySelector)').test(l));if(dl)q=dl.match(/getElementById\(\s*['"]([^'"]+)['"]\s*\)|querySelector\(\s*['"]#([\w-]+)['"]\s*\)/)}}
+    if(q){const id=q[1]||q[2],has=new RegExp('id\\s*=\\s*["\']'+id+'["\']').test(src);const all=(src.match(/id\s*=\s*["']([\w-]+)["']/g)||[]).map(x=>x.replace(/id\s*=\s*["']|["']/g,'')).slice(0,8);
+      return has?'The element id="'+id+'" exists, but the script runs before it: put the <script> at the end of <body>.':'There is no element with id="'+id+'" in the HTML. Add <div id="'+id+'"></div> (or fix the id). Ids that exist: '+(all.join(', ')||'none')+'.'}}
+  m=e.match(/Assignment to constant/);
+  if(m){const v=(line.match(/([A-Za-z_$][\w$.]*)\s*(?:[+\-*/]?=|\+\+|--)/)||[])[1];if(v){const base=v.split('.')[0],d=L.findIndex(l=>new RegExp('const\\s+'+base+'\\b').test(l));if(d>=0)return base+' is declared with const at line '+(d+1)+' and changed at line '+ln+': change it to let.'}}
+  if(/Unexpected token '&'/.test(e))return 'HTML entities (&#39; &quot; &amp;) are inside the JavaScript: write real quotes \' and ".';
+  return ''}
 // what a compiler would tell a beginner: one line per common runtime error
 const HINTS=[[/Assignment to constant/,'that variable is declared with const but changed later: declare it with let.'],
  [/Cannot read properties of null/,'getElementById/querySelector found nothing: the id is missing in the HTML, or the script runs before the element exists (put the script at the end of body).'],
@@ -427,7 +449,7 @@ const GL_SHIM='<script>(function(){var g=HTMLCanvasElement.prototype.getContext;
 function runTest(p){return new Promise(res=>{const html=buildPage(p.files).replace(/<head[^>]*>/i,x=>x+GL_SHIM);if(!html){res({ok:false,short:'אין קובץ HTML להרצה',report:'[Run] There is no HTML file to run. Write index.html.'});return}
   const id='t'+(++testN)+'_'+Date.now();
   const src=html.split('\n');
-  const withLine=e=>{const m=e.match(/\(line (\d+)\)/);const L=m&&src[+m[1]-1];const h=HINTS.find(x=>x[0].test(e));return (L&&L.trim()?e+'\n    line '+m[1]+': '+L.trim().slice(0,160):e)+(h?'\n    → '+h[1]:'')};
+  const withLine=e=>{const m=e.match(/\(line (\d+)\)/);const L=m&&src[+m[1]-1];const dg=diagnose(e,html),h=HINTS.find(x=>x[0].test(e));return (L&&L.trim()?e+'\n    line '+m[1]+': '+L.trim().slice(0,160):e)+(dg?'\n    → '+dg:h?'\n    → '+h[1]:'')};
   const done=o=>{const errs=[...new Set((o.errors||[]).map(e=>String(e).slice(0,240)))].slice(0,6).map(withLine),pr=o.probe||{},pl=pr.play||{};
     const probs=staticProblems(html);if(LEGACY.test(html))probs.push('It uses the Gami library (gami.js / Gami.game), which does not exist here. Rewrite the whole file in plain JavaScript (canvas or DOM), without gami.js.');
     if(pr.blank)probs.push(pr.canvas?'The canvas stays one flat color: nothing is drawn on it (also after pressing start).'+(/THREE\./.test(html)?' In three.js: add a light (MeshStandardMaterial is black without light) or use MeshBasicMaterial, and point the camera at the objects.':''):'The screen stays empty: nothing is shown.');
