@@ -462,7 +462,10 @@ const TOOLNAME={write:'Write',append:'Append',edit:'Update',read:'Read',run:'Run
 /** draw a model message; returns its segments (tools are applied once they are complete) */
 function renderAsst(el,live,p,final){
   const th=splitThink(live.raw),segs=parseRaw(th.rest);
-  segs.forEach(s=>{if((s.closed||final)&&(s.t==='write'||s.t==='append'||s.t==='edit'))applyTool(s,p)});
+  // each tool is applied exactly once per message (segments are re-parsed on every render)
+  segs.forEach((s,i)=>{if(!((s.closed||final)&&(s.t==='write'||s.t==='append'||s.t==='edit')))return;const k=s.t+'|'+i+'|'+s.path,d=live.done[k];
+    if(d&&(d.closed||!s.closed&&!final)){s.applied=true;s.failed=d.failed;if(s.t==='write'&&!d.closed&&final){}return}
+    if(d&&s.t!=='edit'){s.applied=false}applyTool(s,p);live.done[k]={closed:s.closed,failed:!!s.failed}});
   const body=el.querySelector('.body');
   let thk=el.querySelector('.thk');
   if(th.think){if(!thk){thk=document.createElement('details');thk.className='thk';thk.open=true;thk.innerHTML='<summary></summary><div></div>';el.insertBefore(thk,body);el._tk0=Date.now()}
