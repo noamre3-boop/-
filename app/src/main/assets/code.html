@@ -482,6 +482,12 @@ function autofix(path,p){const r=fixQuotes(path,p.files[path]||'');if(r.n){p.fil
       const tag=/<canvas\b/i.test(t.replace(/<script\b[\s\S]*?<\/script>/gi,''));
       if(cv||tag){t=t.replace(/new THREE\.WebGLRenderer\(\s*(\{)?/,(m,b)=>'new THREE.WebGLRenderer({canvas:'+(cv||'document.querySelector("canvas")')+(b?',':'})')).replace(/[ \t]*document\.body\.appendChild\(\s*renderer\.domElement\s*\)\s*;?/,'');
         if(!/canvas\s*\{[^}]*display\s*:\s*block/.test(t))t=t.replace(/<\/head>/i,'<style>body{margin:0;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style>\n</head>');}}
+    if(/\bTHREE\./.test(t)){
+      // 0x5a3 is not #5a3: a 3-digit hex number is a dark blue, not the CSS short color the model meant
+      t=t.replace(/((?:color|emissive)\s*:\s*|Color\(\s*|setHex\(\s*|Fog\(\s*)0x([0-9a-fA-F]{3})(?![0-9a-fA-F])/g,(m,a,h)=>a+'0x'+h.split('').map(c=>c+c).join(''));
+      // Lambert/Standard/Phong materials are black without a light
+      if(/Mesh(Lambert|Standard|Phong|Physical)Material/.test(t)&&!/\b(Hemisphere|Directional|Ambient|Point|Spot)Light\(/.test(t))
+        t=t.replace(/((?:const|let|var)\s+([\w$]+)\s*=\s*new THREE\.Scene\(\s*\)\s*;?)/,(m,a,v)=>a+'\n'+v+'.add(new THREE.HemisphereLight(0xffffff,0x556677,1));{const s=new THREE.DirectionalLight(0xffffff,0.7);s.position.set(5,10,3);'+v+'.add(s)}')}
     // the game draws on a canvas it created but never put on the page (while an empty <canvas> is shown)
     for(const m of [...t.matchAll(/(?:const|let|var)\s+([\w$]+)\s*=\s*document\.createElement\(\s*['"]canvas['"]\s*\)/g)]){const v=m[1],e=v.replace(/\$/g,'\\$');
       const onPage=new RegExp('(appendChild|append|prepend|insertBefore|replaceWith)\\(\\s*'+e+'\\b').test(t),helper=new RegExp('(CanvasTexture|Texture)\\(\\s*'+e+'\\b|drawImage\\(\\s*'+e+'\\b|'+e+'\\.toDataURL').test(t);
@@ -495,7 +501,7 @@ function autofix(path,p){const r=fixQuotes(path,p.files[path]||'');if(r.n){p.fil
           const late=used.some(i=>{const at=t.search(new RegExp('\\bid\\s*=\\s*["\\\']'+i+'["\\\']'));return at>off+m.length});
           const inHead=off<t.search(/<body\b/i)&&/\bdocument\.(body|getElementById|querySelector|createElement)/.test(m);if((late||inHead)&&!/DOMContentLoaded|window\.onload|addEventListener\(\s*['"]load/.test(m))moves.push(m);return m});
         if(moves.length){moves.forEach(m=>{t=t.replace(m,'')});t=t.replace(/<\/body>/i,moves.join('\n')+'\n</body>')}}}
-    if(t!==t0){p.files[path]=t;addNote('Autofix: '+(/WebGLRenderer\(\{canvas:/.test(t)&&!/WebGLRenderer\(\{canvas:/.test(t0)?'התלת-ממד מצויר עכשיו על ה-canvas שעל המסך':'הסקריפט הועבר לסוף הדף, אחרי האלמנטים שהוא משתמש בהם'))}}
+    if(t!==t0){p.files[path]=t;addNote('Autofix: '+(/WebGLRenderer\(\{canvas:/.test(t)&&!/WebGLRenderer\(\{canvas:/.test(t0)?'התלת-ממד מצויר עכשיו על ה-canvas שעל המסך':/HemisphereLight\(0xffffff,0x556677,1\)\);\{const s=/.test(t)&&!/HemisphereLight\(0xffffff,0x556677,1\)\);\{const s=/.test(t0)?'נוספה תאורה לסצנה (בלי אור הכול שחור)':'תיקוני תצוגה'))}}
   if(/\.(html?|css)$/i.test(path)&&window.CSS&&CSS.supports){const t=p.files[path],fixed=[];
     const css=c=>c.replace(/([{;]\s*)([a-z][a-z-]*)(\s*:)(?=[^;{}]*[;}])/g,(m,a,k,b)=>{if(CSS.supports(k,'inherit'))return m;const r=cssNear(k);if(!r)return m;fixed.push(k+'→'+r);return a+r+b});
     const c=/\.css$/i.test(path)?css(t):t.replace(/(<style[^>]*>)([\s\S]*?)(<\/style>)/gi,(m,a,b,e)=>a+css(b)+e);if(fixed.length){p.files[path]=c;addNote('Autofix CSS: '+fixed.slice(0,4).join(', '))}}

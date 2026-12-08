@@ -199,7 +199,7 @@ for (const pr of prompts) {
   { const total = Object.values(st.files || {}).join('\n').split('\n').length; if (total < 40) fin.errors.push('too small for the request: ' + total + ' lines'); }
   if (APP === 'code' && fin.probe.fill >= 0) { const fill = fin.probe.fill; const need = /THREE\./.test(st.html || '') ? 0.05 : 0.015; if (fill < need) fin.errors.push('almost nothing visible: ' + (fill * 100).toFixed(1) + '% drawn'); }
   // a page that links CSS/JS files that were never written is unstyled / dead
-  if (APP === 'code') { const miss = await page.evaluate(() => missingFiles(proj()).filter(x => /loads/.test(x)).concat(staticProblems(buildPage(proj().files)).filter(x => /canvas stays 300x150/.test(x)))); fin.errors.push(...miss); }
+  if (APP === 'code') { const miss = await page.evaluate(() => missingFiles(proj()).concat(staticProblems(buildPage(proj().files)).filter(x => /canvas stays 300x150/.test(x)))); fin.errors.push(...miss); }
   const pass = !!st.html && !fin.errors.length && !fin.probe.blank && (!gm || (gm.frames > 10 && gm.state !== 'menu'));
   const genTok = runs.reduce((a, r) => a + r.gen_n, 0), promptTok = runs.reduce((a, r) => a + r.prompt_n, 0);
   const rec = { name: pr.name, pass, secs: +secs.toFixed(0), rounds: runs.length, stages: runs.map(r => r.stage).join('>'), genTok, promptTok,
