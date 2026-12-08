@@ -472,6 +472,19 @@ function autofix(path,p){const r=fixQuotes(path,p.files[path]||'');if(r.n){p.fil
     names.forEach(n=>{if(/^(state|gameState|mode|screen|scene|phase|status)$/.test(n)){const m=js.match(new RegExp('\\b'+n+'\\s*===?\\s*([\'"](?:start|menu|title|ready|intro)[\'"])'));if(m){map[n]=m[1];fixed.push(n)}}if(size[n]){map[n]=size[n];fixed.push(n)}
       // numbers used in arithmetic before they get a value make NaN (a NaN camera shows nothing)
       else if(/^(last\w*|prev\w*|\w*Time|delta|dt|t0|start[XY]|pointer[XY]|mouse[XY]|touch[XY]|lastX|lastY|drag[XY]|yaw|pitch|angle\w*|rot[XY]|score|frames?|tick)$/.test(n)&&!map[n]){map[n]=/Time$|^t0$/.test(n)?'performance.now()':'0';fixed.push(n)}});
+    // the game waits for state 'play' but nothing ever sets it: start in 'play'
+    {const m=js.match(/\b(state|gameState|mode|phase)\s*!==?\s*['"](play|playing|running|game)['"]/)||js.match(/\b(state|gameState|mode|phase)\s*===?\s*['"](play|playing|running|game)['"]/);
+      if(m&&!new RegExp('\\b'+m[1]+'\\s*=(?!=)\\s*[\'"]'+m[2]+'[\'"]').test(js.replace(new RegExp('\\b(let|var|const)\\s+'+m[1]+'\\s*=\\s*[\'"][\\w]+[\'"]'),''))){
+        const t2=t.replace(new RegExp('\\b(let|var)(\\s+'+m[1]+'\\s*=\\s*)[\'"][\\w]+[\'"]'),"$1$2'"+m[2]+"'");if(t2!==t){t=t2;p.files[path]=t;addNote('Autofix: שום דבר לא העביר את המשחק למצב "'+m[2]+'", אז הוא מתחיל בו')}}}
+    // a resize() that sizes the canvas but is only called on resize: call it once at the start
+    {const re=/(?:function\s+([\w$]+)\s*\([^)]*\)|(?:const|let|var)\s+([\w$]+)\s*=\s*(?:function\s*)?\([^)]*\)\s*(?:=>)?)\s*\{[^}]*?\.width\s*=\s*(?:window\.)?innerWidth/g;let m,c=0;
+      while((m=re.exec(t))){const n=m[1]||m[2],e=n.replace(/\$/g,'\\$'),calls=(t.match(new RegExp('(?:^|[^\\w$.])'+e+'\\s*\\(','g'))||[]).length-(m[1]?1:0);
+        if(calls<=0){const t2=t.replace(new RegExp("(addEventListener\\(\\s*['\"]resize['\"]\\s*,\\s*"+e+"\\s*\\)\\s*;?)"),'$1 '+n+'();');if(t2!==t){t=t2;c++}}}
+      if(c){p.files[path]=t;addNote('Autofix: פונקציית גודל המסך נקראת עכשיו גם בהתחלה (לפני כן רק כשהמסך משנה גודל)')}}
+    // listeners added at the top on a variable that only gets its element inside init(): wait for it
+    {const late=names.filter(n=>/^(canvas|cv|c|ctx|game|gameCanvas|el|board|stage|screen)$/.test(n)&&new RegExp('(?:^|[^.\\w$])'+n+'\\s*=\\s*document\\.(createElement|getElementById|querySelector)').test(js));
+      if(late.length){let changed=0;t=t.replace(/(<script\b(?![^>]*\bsrc=)[^>]*>)([\s\S]*?)(<\/script>)/gi,(m,a,b,e)=>a+late.reduce((code,v)=>wrapLate(code,v,()=>changed++),b)+e);
+        if(changed){p.files[path]=t;addNote('Autofix: '+changed+' מאזיני מגע/מקלדת מחכים עכשיו שה-canvas ייווצר (לפני כן הם נרשמו כשהוא עוד לא היה קיים)')}}}
     if(fixed.length){t=t.replace(/(<script\b(?![^>]*\bsrc=)[^>]*>)([\s\S]*?)(<\/script>)/gi,(m,a,b,e)=>a+setInits(b,map)+e);if(t!==p.files[path]){p.files[path]=t;addNote('Autofix: '+fixed.join(', ')+' קיבלו ערך התחלתי (גודל המסך / מצב התחלה) — בלי זה לא היה מצויר כלום או שהמשחק לא היה מתחיל')}}}
   // a block that was never closed ("Unexpected end of input"): close it where the next function at the same indentation starts
   if(/\.(html?|js)$/i.test(path)){let n=0;const close=code=>{try{new Function(code);return code}catch(e){if(!/end of input|missing \} after/.test(e.message))return code}
@@ -489,9 +502,11 @@ function autofix(path,p){const r=fixQuotes(path,p.files[path]||'');if(r.n){p.fil
       if(at<0)return code;
       if(/^\s*console\.(log|info|warn|error|debug)\s*\(.*\)\s*;?\s*$/.test(L[at]))L[at]=L[at].replace(/^(\s*)/,'$1// ');
       else if(/[\w)\]]\s*!\s*['"`]/.test(L[at])&&/Unexpected token '!'|Unexpected string/.test(msg))L[at]=L[at].replace(/([\w)\]])\s*!\s*(['"`])/,'$1!==$2');   // state!'play' → state!=='play'
+      else if(/has already been declared/.test(msg)){const v=msg.match(/Identifier '([\w$]+)'/)[1],e=v.replace(/\$/g,'\\$');const r=new RegExp('\\b(let|const|var)\\s+'+e+'\\s*(=|;)');
+        if(!r.test(L[at]))return code;L[at]=L[at].replace(r,(x,k,op)=>op==='='?v+' =':'');const fi=L.findIndex(l=>new RegExp('\\bconst\\s+'+e+'\\b').test(l));if(fi>=0)L[fi]=L[fi].replace(new RegExp('\\bconst(\\s+'+e+'\\b)'),'let$1')}   // declared twice: the second becomes an assignment
       else if(/Invalid or unexpected token/.test(msg)&&/[:=(,]\s*#[0-9a-fA-F]{3,8}\b/.test(L[at]))L[at]=L[at].replace(/([:=(,]\s*)#([0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b(?!['"])/g,"$1'#$2'");   // color:#4fa → color:'#4fa'
       else return code;code=L.join('\n');n++}return code};
-    const t=p.files[path],c=/\.js$/i.test(path)?fixJs(t):t.replace(/(<script\b(?![^>]*\bsrc=)[^>]*>)([\s\S]*?)(<\/script>)/gi,(m,a,b,e)=>a+fixJs(b)+e);if(n){p.files[path]=c;addNote('Autofix: '+n+' שורות עם שגיאת תחביר פשוטה תוקנו (console.log / !== / צבע בלי גרשיים)')}}
+    const t=p.files[path],c=/\.js$/i.test(path)?fixJs(t):t.replace(/(<script\b(?![^>]*\bsrc=)[^>]*>)([\s\S]*?)(<\/script>)/gi,(m,a,b,e)=>a+fixJs(b)+e);if(n){p.files[path]=c;addNote('Autofix: '+n+' שורות עם שגיאת תחביר פשוטה תוקנו (console.log / !== / צבע בלי גרשיים / משתנה שהוגדר פעמיים)')}}
   if(/\.html?$/i.test(path)){let t=p.files[path];const t0=t;
     // three.js drawing into a second canvas while an empty one covers the screen: draw into the existing one
     if(/new THREE\.WebGLRenderer\(/.test(t)&&/appendChild\(\s*renderer\.domElement\s*\)/.test(t)&&!/WebGLRenderer\(\s*\{[^}]*\bcanvas\s*:/.test(t)){
@@ -627,6 +642,13 @@ function apiProblems(html){const out=[];
       if(bad.size)out.push([...bad].slice(0,4).map(b=>v+'.'+b).join(', ')+' do not exist in Canvas 2D (made up). Use only real ones: fillRect, strokeRect, clearRect, fillText, measureText, beginPath, arc, rect, moveTo, lineTo, fill, stroke, drawImage, save, restore, translate, rotate, scale, fillStyle, strokeStyle, font, lineWidth, globalAlpha, textAlign, textBaseline.')})}
   // made-up CSS properties are fixed by autofix (closest real one) — the browser ignores them, so they are not a failure
   return out}
+/** v.addEventListener(...) written at the top level, before v has its element: register it once v exists */
+function wrapLate(code,v,onWrap){const L=code.split('\n');const decl=L.findIndex(l=>new RegExp('\\b(let|var)\\s+(?:[^;]*,\\s*)?'+v+'\\s*[,;]').test(l));if(decl<0)return code;
+  const ind=(L[decl].match(/^\s*/)||[''])[0].length;let out=code,from=0;const re=new RegExp('(^|\\n)([ \\t]*)'+v+'\\.addEventListener\\(','g');let m;const reps=[];
+  while((m=re.exec(code))){if(m[2].length!==ind)continue;const st=m.index+m[1].length+m[2].length;let d=0,i=st+v.length+'.addEventListener'.length,q='';
+    for(;i<code.length;i++){const ch=code[i];if(q){if(ch==='\\'){i++;continue}if(ch===q)q='';continue}if(ch==='"'||ch==="'"||ch==='`'){q=ch;continue}if(ch==='(')d++;else if(ch===')'){d--;if(d===0){i++;break}}}
+    if(code[i]===';')i++;reps.push([st,i])}
+  reps.reverse().forEach(([a,b])=>{const stmt=out.slice(a,b);out=out.slice(0,a)+'(function __w(){if(typeof '+v+'!=="undefined"&&'+v+'&&'+v+'.addEventListener){'+stmt+'}else setTimeout(__w,50)})();'+out.slice(b);onWrap()});return out}
 const scriptsOf=h=>[...h.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)].map(m=>m[1]).join('\n');
 /** let/var statements split into their parts (commas inside () [] {} do not split): [{kw, parts:[{text,name,init}]}] */
 function declStmts(js){const out=[];for(const m of js.matchAll(/\b(let|var)\s+([^;]+);/g)){const parts=[];let d=0,cur='';for(const ch of m[2]){if('([{'.includes(ch))d++;else if(')]}'.includes(ch))d--;if(ch===','&&d===0){parts.push(cur);cur=''}else cur+=ch}parts.push(cur);
