@@ -1747,6 +1747,7 @@ public class MainActivity extends Activity {
         static final String TOUCHJS = "window.__TE=function(t,x,y,el){var a,c,e;try{var p=new Touch({identifier:0,target:el,clientX:x,clientY:y,pageX:x,pageY:y,screenX:x,screenY:y});a=t=='touchend'?[]:[p];var v=new TouchEvent(t,{bubbles:true,cancelable:true,touches:a,targetTouches:a,changedTouches:[p]});if(v.touches&&v.changedTouches)return v}catch(_){}"
             + "var q={identifier:0,target:el,clientX:x,clientY:y,pageX:x,pageY:y,screenX:x,screenY:y};a=t=='touchend'?[]:[q];e=new Event(t,{bubbles:true,cancelable:true});"
             + "try{Object.defineProperty(e,'touches',{value:a});Object.defineProperty(e,'targetTouches',{value:a});Object.defineProperty(e,'changedTouches',{value:[q]})}catch(_){}return e};";
+        // app pages: buttons are pressed like a finger (hold-to-move game buttons listen to pointerdown / touchstart, not click), then clicked
         static final String PLAYTEST = "(function(){var P={};window.__play=P;var g=window.Gami&&Gami.g;"
             + "function T(){var b=document.body;return b?(b.innerText||'').length+':'+b.getElementsByTagName('*').length+':'+(b.innerText||'').slice(0,400):''}"
             + "if(g&&g.first){var pl=function(){try{return g.first('player')}catch(e){return null}},p0=pl(),x0=p0?p0.x:0,y0=p0?p0.y:0,s0=g.score||0,mx=0,mv=0;"
@@ -1765,7 +1766,9 @@ public class MainActivity extends Activity {
             + "else{var mut=0;try{new MutationObserver(function(l){mut+=l.length}).observe(document.body,{subtree:true,childList:true,characterData:true,attributes:true})}catch(e){}var t0=T(),ins=document.querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([type=button]),textarea');"
             + "ins.forEach(function(i){try{i.value='test 12';i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))}catch(e){}});"
             + "var bs=[].slice.call(document.querySelectorAll('button,[onclick],.btn')).slice(0,10);"
-            + "bs.forEach(function(b,i){setTimeout(function(){try{b.click()}catch(e){}},120+i*140)});"
+            + "function H(b,t){var r=b.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;try{b.dispatchEvent(new PointerEvent(t,{bubbles:true,clientX:x,clientY:y,pointerId:2,isPrimary:true,pointerType:'touch'}))}catch(e){}"
+            + "try{b.dispatchEvent(new MouseEvent(t.replace('pointer','mouse'),{bubbles:true,clientX:x,clientY:y}))}catch(e){}var tt={pointerdown:'touchstart',pointerup:'touchend'}[t];if(tt&&window.__TE)try{b.dispatchEvent(__TE(tt,x,y,b))}catch(e){}}"
+            + "bs.forEach(function(b,i){setTimeout(function(){H(b,'pointerdown');setTimeout(function(){H(b,'pointerup');try{b.click()}catch(e){}},90)},120+i*160)});"
             + "setTimeout(function(){P.app=true;P.buttons=bs.length;P.inputs=ins.length;P.changed=mut>0||T()!==t0;P.done=true},1900)}})();";
 
         @JavascriptInterface

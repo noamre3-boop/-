@@ -767,7 +767,8 @@ function runTest(p){return new Promise(res=>{const html=buildPage(p.files).repla
     if(!pr.blank&&pr.canvas&&fill<(/THREE\./.test(html)?0.05:0.015))probs.push('Almost nothing is visible: '+Math.round(fill*1000)/10+'% of the screen is drawn, the rest is one color.'+(/THREE\./.test(html)?' In three.js: add the blocks/objects to the scene, add lights, put the camera where it sees them (camera.position.set(8,6,20); camera.lookAt(8,0,8)) and call renderer.render every frame.':' Draw the world so it fills the screen: background, ground, bigger objects in bright colors, inside canvas.width/height.'));
     if(pl.game&&pl.player&&pl.moved<4&&pl.state==='play')probs.push('Pressing arrows, tapping and dragging did not move the player.');
     {const mf=mainFile(p),n=lines(p.files[mf]||''),ask=(T&&T.askText)||'';if(n<25&&ask.split(/\s+/).length>=6&&/^(תבנה|תכין|בנה|צור|תעשה|תכתוב|build|make|create|write)/i.test(ask.trim()))probs.push(mf+' has only '+n+' lines: far too little for what was asked. Write the complete page with every part of the request.')}
-    if(pl.app&&pl.buttons>0&&!pl.changed&&!pl.inputs&&!/<form\b/i.test(html))probs.push('Pressing the buttons did not change anything on the page.');
+    // a canvas game redraws itself: what its buttons do is on the canvas, which this DOM check cannot see
+    if(pl.app&&pl.buttons>0&&!pl.changed&&!pl.inputs&&!pr.canvas&&!/<form\b/i.test(html))probs.push('Pressing the buttons did not change anything on the page.');
     probs.push(...missingFiles(p));
     const ok=!errs.length&&!probs.length;
     T&&(T.lastShot=o.shotId||'');
