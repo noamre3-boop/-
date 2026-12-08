@@ -2024,7 +2024,8 @@ bool llama_model_base::load_tensors(llama_model_loader & ml) {
 
     load_prec_policy(ml);
 
-    ml.init_mappings(true, use_mlock ? &pimpl->mlock_mmaps : nullptr);
+    // Gami: a model bigger than the phone's RAM is not read in whole at load (it would only evict itself); pages come in on demand
+    ml.init_mappings(getenv("LLAMA_NO_PREFETCH") == nullptr, use_mlock ? &pimpl->mlock_mmaps : nullptr);
     pimpl->mappings.reserve(ml.mappings.size());
 
     // create the backend buffers

@@ -1,6 +1,7 @@
 #include <jni.h>
 #include <string>
 #include <sys/stat.h>
+#include <unistd.h>
 #include <vector>
 #include <atomic>
 #include <mutex>
@@ -248,8 +249,12 @@ Java_com_noam_gemma_Llama_load(JNIEnv *env, jclass, jstring jpath, jint threads,
     mp.progress_callback_user_data = &lcb;
     // Qwen4: the n-gram "engram" table (5-20 GB) is read row by row from flash, never loaded into RAM
     mp.load_mode = LLAMA_LOAD_MODE_MMAP;
-    { struct stat st{}; const bool big = !g_shard.empty() || (stat(p, &st) == 0 && st.st_size > 7LL * 1024 * 1024 * 1024);
-      mp.lazy_mode = big ? LLAMA_LAZY_MODE_ON : LLAMA_LAZY_MODE_AUTO; }   // small models: unchanged behaviour
+    { struct stat st{}; const bool have = stat(p, &st) == 0; const bool big = !g_shard.empty() || (have && st.st_size > 7LL * 1024 * 1024 * 1024);
+      mp.lazy_mode = big ? LLAMA_LAZY_MODE_ON : LLAMA_LAZY_MODE_AUTO;   // small models: unchanged behaviour
+      // the model file does not fit in RAM (e.g. Qwen4 13.4 GB on a 12 GB phone): skip reading it all in at load
+      const long long ram = (long long) sysconf(_SC_PHYS_PAGES) * (long long) sysconf(_SC_PAGE_SIZE);
+      const long long need = (long long) st.st_size + 3LL * 1024 * 1024 * 1024;
+      if (big && ram > 0 && ram < need) setenv("LLAMA_NO_PREFETCH", "1", 1); else unsetenv("LLAMA_NO_PREFETCH"); }
     mp.load_mtp = g_want_mtp && g_self_mtp;   // keep the model's own MTP layer (0.5 GB) instead of skipping it
     if (!g_shard.empty()) {
         const char *paths[2] = {p, g_shard.c_str()};
@@ -257,6 +262,7 @@ Java_com_noam_gemma_Llama_load(JNIEnv *env, jclass, jstring jpath, jint threads,
     } else {
         g_model = llama_model_load_from_file(p, mp);
     }
+    unsetenv("LLAMA_NO_PREFETCH");   // only for this (main) model, never for the small companion
     env->ReleaseStringUTFChars(jpath, p);
     if (!g_model) return env->NewStringUTF("טעינת המודל נכשלה (קובץ פגום או אין מספיק זיכרון)");
 
