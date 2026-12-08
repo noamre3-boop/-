@@ -2,7 +2,7 @@ name: qwen4
 on:
   push:
     branches: [gemma-app]
-    paths: ['eval/T8.java', '.github/workflows/qwen4.yml']
+    paths: ['eval/T8.java', 'app/src/main/cpp/llama.cpp/src/**', '.github/workflows/qwen4.yml']
   workflow_dispatch:
     inputs:
       file: { description: "GGUF in RTorney/Qwen4-35B-A3B-Tarkh-Mobile-GGUF", default: "Qwen4-35B-A3B-Tarkh-Mobile-128E-Turbo-Q4Core-Q2-PV.gguf" }
