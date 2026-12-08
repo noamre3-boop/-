@@ -1303,7 +1303,7 @@ public class MainActivity extends Activity {
             String shortP = "<|turn>user\nWrite a long story about a fox in a forest.<turn|>\n<|turn>model\n";
             js("onBenchStep", "מחמם...");
             benchOnce(shortP, 16, 0);
-            final boolean hasM = Llama.hasMtp();
+            boolean hasM = Llama.hasMtp();
             if (hasM) Llama.mtpUse(false, 0);   // threads first, on plain decoding
             int best = threads(); double bestT = 0;
             for (int t = 2; t <= Math.min(cores, 8); t++) {
@@ -1319,6 +1319,19 @@ public class MainActivity extends Activity {
             prefs.edit().putInt("threads", best).apply();
             // MTP: on a big MoE (Qwen4) checking the guesses can cost as much as it saves, so measure and keep the faster one
             String mtpRes = "";
+            // a model with its own MTP layer that is switched off: load it once for the test (reloading takes seconds)
+            Library.Meta am = metaOf(modelFile.getAbsolutePath());
+            boolean tempSelf = false;
+            if (!hasM && am != null && am.nextn > 0 && am.arch.startsWith("qwen4") && !prefs.getBoolean("mtp_self", false) && prefs.getBoolean("mtp", true)) {
+                js("onBenchStep", "טוען MTP לבדיקה…");
+                prefs.edit().putBoolean("mtp_self", true).apply();
+                loadedPath = null;
+                ensureLoaded(nCtx);
+                Llama.setThreads(best, best);
+                hasM = Llama.hasMtp();
+                tempSelf = true;
+                if (!hasM) { prefs.edit().putBoolean("mtp_self", false).apply(); loadedPath = null; ensureLoaded(nCtx); tempSelf = false; }
+            }
             if (hasM) {
                 byte[][] rr = {"user".getBytes(StandardCharsets.UTF_8)}, cc = {"Write a JavaScript function drawGrid(ctx, w, h, size) that draws grid lines on a 2D canvas, then a function drawChecker(ctx, n, size) that fills a checkerboard.".getBytes(StandardCharsets.UTF_8)};
                 byte[] tp = Llama.applyTemplate(rr, cc, false);
@@ -1337,6 +1350,11 @@ public class MainActivity extends Activity {
                 }
                 Llama.mtpUse(bestN > 0, bestN);
                 prefs.edit().putInt(mtpKey(), bestN).apply();   // 0 = off for this model
+                if (tempSelf && bestN == 0) {   // it did not help: give its memory back
+                    prefs.edit().putBoolean("mtp_self", false).apply();
+                    loadedPath = null;
+                    ensureLoaded(nCtx);
+                }
                 mtpRes = bestN > 0 ? "MTP " + bestN + " (פי " + String.format(java.util.Locale.US, "%.2f", bestV / Math.max(0.01, base)) + ")" : "MTP כבוי (בלי מהיר יותר)";
                 if (bestV > bestT) bestT = bestV;
             }
