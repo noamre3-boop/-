@@ -472,6 +472,20 @@ function autofix(path,p){const r=fixQuotes(path,p.files[path]||'');if(r.n){p.fil
       const L=code.split('\n');let at=-1;for(let i=1;i<=L.length;i++){try{new Function(L.slice(0,i).join('\n'))}catch(e){if(e.message===msg&&!/end of input/.test(msg)){at=i-1;break}}}
       if(at<0||!/^\s*console\.(log|info|warn|error|debug)\s*\(.*\)\s*;?\s*$/.test(L[at]))return code;L[at]=L[at].replace(/^(\s*)/,'$1// ');code=L.join('\n');n++}return code};
     const t=p.files[path],c=/\.js$/i.test(path)?fixJs(t):t.replace(/(<script\b(?![^>]*\bsrc=)[^>]*>)([\s\S]*?)(<\/script>)/gi,(m,a,b,e)=>a+fixJs(b)+e);if(n){p.files[path]=c;addNote('Autofix: שורת console.log שבורה הפכה להערה')}}
+  if(/\.html?$/i.test(path)){let t=p.files[path];const t0=t;
+    // three.js drawing into a second canvas while an empty one covers the screen: draw into the existing one
+    if(/new THREE\.WebGLRenderer\(/.test(t)&&/appendChild\(\s*renderer\.domElement\s*\)/.test(t)&&!/WebGLRenderer\(\s*\{[^}]*\bcanvas\s*:/.test(t)){
+      const cv=(t.match(/(?:const|let|var)\s+([\w$]+)\s*=\s*document\.createElement\(\s*['"]canvas['"]\s*\)/g)||[]).map(x=>x.match(/(?:const|let|var)\s+([\w$]+)/)[1]).find(v=>new RegExp('appendChild\\(\\s*'+v.replace(/\$/g,'\\$')+'\\s*\\)').test(t)&&t.indexOf(v)<t.indexOf('WebGLRenderer('));
+      const tag=/<canvas\b/i.test(t.replace(/<script\b[\s\S]*?<\/script>/gi,''));
+      if(cv||tag){t=t.replace(/new THREE\.WebGLRenderer\(\s*(\{)?/,(m,b)=>'new THREE.WebGLRenderer({canvas:'+(cv||'document.querySelector("canvas")')+(b?',':'})')).replace(/[ \t]*document\.body\.appendChild\(\s*renderer\.domElement\s*\)\s*;?/,'');
+        if(!/canvas\s*\{[^}]*display\s*:\s*block/.test(t))t=t.replace(/<\/head>/i,'<style>body{margin:0;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style>\n</head>');}}
+    // a script that runs before the elements it uses (getElementById → null): move it to the end of <body>
+    {const ids=new Set((t.match(/\bid\s*=\s*["']([\w-]+)["']/g)||[]).map(x=>x.replace(/id\s*=\s*["']|["']/g,'')));const bodyEnd=t.search(/<\/body>/i);
+      if(bodyEnd>0){const moves=[];t.replace(/<script\b(?![^>]*\bsrc=)[^>]*>[\s\S]*?<\/script>/gi,(m,off)=>{const used=[...m.matchAll(/getElementById\(\s*['"]([\w-]+)['"]\s*\)|querySelector\(\s*['"]#([\w-]+)['"]\s*\)/g)].map(x=>x[1]||x[2]).filter(i=>ids.has(i));
+          const late=used.some(i=>{const at=t.search(new RegExp('\\bid\\s*=\\s*["\\\']'+i+'["\\\']'));return at>off+m.length});
+          const inHead=off<t.search(/<body\b/i)&&/\bdocument\.(body|getElementById|querySelector|createElement)/.test(m);if((late||inHead)&&!/DOMContentLoaded|window\.onload|addEventListener\(\s*['"]load/.test(m))moves.push(m);return m});
+        if(moves.length){moves.forEach(m=>{t=t.replace(m,'')});t=t.replace(/<\/body>/i,moves.join('\n')+'\n</body>')}}}
+    if(t!==t0){p.files[path]=t;addNote('Autofix: '+(/WebGLRenderer\(\{canvas:/.test(t)&&!/WebGLRenderer\(\{canvas:/.test(t0)?'התלת-ממד מצויר עכשיו על ה-canvas שעל המסך':'הסקריפט הועבר לסוף הדף, אחרי האלמנטים שהוא משתמש בהם'))}}
   if(/\.(html?|css)$/i.test(path)&&window.CSS&&CSS.supports){const t=p.files[path],fixed=[];
     const css=c=>c.replace(/([{;]\s*)([a-z][a-z-]*)(\s*:)(?=[^;{}]*[;}])/g,(m,a,k,b)=>{if(CSS.supports(k,'inherit'))return m;const r=cssNear(k);if(!r)return m;fixed.push(k+'→'+r);return a+r+b});
     const c=/\.css$/i.test(path)?css(t):t.replace(/(<style[^>]*>)([\s\S]*?)(<\/style>)/gi,(m,a,b,e)=>a+css(b)+e);if(fixed.length){p.files[path]=c;addNote('Autofix CSS: '+fixed.slice(0,4).join(', '))}}
@@ -517,7 +531,11 @@ function diagnose(e,src){const L=src.split('\n'),lm=e.match(/\(line (\d+)\)/),ln
   if(m&&/document\.body/.test(line))return 'document.body is null because this script runs inside <head>, before <body> exists. Move the whole <script> to the end of <body>.';
   if(m){let q=line.match(/getElementById\(\s*['"]([^'"]+)['"]\s*\)|querySelector\(\s*['"]#([\w-]+)['"]\s*\)/);
     if(!q){const v=(line.match(/([A-Za-z_$][\w$]*)\s*\.\s*\w+/)||[])[1];if(v){const dl=L.find(l=>new RegExp('\\b'+v+'\\s*=\\s*document\\.(getElementById|querySelector)').test(l));if(dl)q=dl.match(/getElementById\(\s*['"]([^'"]+)['"]\s*\)|querySelector\(\s*['"]#([\w-]+)['"]\s*\)/)}}
-    if(q){const id=q[1]||q[2],has=new RegExp('id\\s*=\\s*["\']'+id+'["\']').test(src);const all=(src.match(/id\s*=\s*["']([\w-]+)["']/g)||[]).map(x=>x.replace(/id\s*=\s*["']|["']/g,'')).slice(0,8);
+    if(q){const id=q[1]||q[2];
+      {const di=L.findIndex(l=>new RegExp("id\\s*=\\s*[\\\\]?[\"']"+id+"[\\\\]?[\"']").test(l)&&/innerHTML|`|createElement|\.id\s*=/.test(l)),dj=di<0?L.findIndex(l=>new RegExp("\\.id\\s*=\\s*['\"]"+id+"['\"]").test(l)):di,at=dj;
+        if(at>=0){let fi=at;while(fi>=0&&!/function\s+([\w$]+)\s*\(/.test(L[fi]))fi--;const fn=fi>=0?L[fi].match(/function\s+([\w$]+)\s*\(/)[1]:'';const call=fn?L.findIndex((l,i)=>i!==fi&&new RegExp('(^|[^\\w$.])'+fn+'\\s*\\(\\s*\\)').test(l)):-1;
+          if(fn&&call>=0&&call+1>ln)return 'id="'+id+'" is created inside '+fn+'() (line '+(at+1)+'), but line '+ln+' runs before '+fn+'() is called (line '+(call+1)+'). Move line '+ln+' (and the lines like it) into '+fn+'(), right after the element is created.'}}
+      const has=new RegExp('id\\s*=\\s*["\']'+id+'["\']').test(src);const all=(src.match(/id\s*=\s*["']([\w-]+)["']/g)||[]).map(x=>x.replace(/id\s*=\s*["']|["']/g,'')).slice(0,8);
       return has?'The element id="'+id+'" exists, but the script runs before it: put the <script> at the end of <body>.':'There is no element with id="'+id+'" in the HTML. Add <div id="'+id+'"></div> (or fix the id). Ids that exist: '+(all.join(', ')||'none')+'.'}}
   m=e.match(/Cannot read properties of undefined \(reading '([^']+)'\)/);
   if(m&&line){if(/\btouches\b|changedTouches/.test(line))return 'e.touches does not exist on mouse/pointer events. Use pointerdown/pointermove/pointerup with e.clientX/e.clientY (works for touch and mouse), or const t=e.touches?e.touches[0]:e.';
@@ -579,7 +597,7 @@ function unassigned(html){const js=[...html.matchAll(/<script\b(?![^>]*\bsrc=)[^
     if(!set&&uses>1&&!out.includes(n))out.push(n)}
   return out.length?[out.slice(0,5).join(', ')+(out.length>1?' are':' is')+' declared but never given a value, so every use is undefined (for example fillRect(0,0,'+out[0]+',…) draws nothing). Give '+(out.length>1?'them values':'it a value')+' (e.g. '+out[0]+' = canvas.width) before using '+(out.length>1?'them':'it')+'.']:[]}
 function staticProblems(html){const out=apiProblems(html).concat(unassigned(html));
-  if(/WebGLRenderer\(/.test(html)&&/appendChild\(\s*renderer\.domElement\s*\)/.test(html)&&/<canvas\b/i.test(html.replace(/<script\b[\s\S]*?<\/script>/gi,'')))
+  if(/WebGLRenderer\(/.test(html)&&/appendChild\(\s*renderer\.domElement\s*\)/.test(html)&&(/<canvas\b/i.test(html.replace(/<script\b[\s\S]*?<\/script>/gi,''))||(html.match(/(?:const|let|var)\s+([\w$]+)\s*=\s*document\.createElement\(\s*['"]canvas['"]\s*\)/g)||[]).some(x=>{const v=x.match(/(?:const|let|var)\s+([\w$]+)/)[1];return new RegExp('appendChild\\(\\s*'+v.replace(/\$/g,'\\$')+'\\s*\\)').test(html)})))
     out.push('There are two canvases: the <canvas> tag in the HTML stays empty and pushes the 3D view off the screen. Remove the <canvas> tag (renderer.domElement is the canvas), or use it: new THREE.WebGLRenderer({canvas: document.querySelector("canvas")}) without appendChild.');
   {const re=/(?:function\s+([\w$]+)\s*\([^)]*\)|(?:const|let|var)\s+([\w$]+)\s*=\s*(?:function\s*)?\([^)]*\)\s*(?:=>)?)\s*\{[^}]*?\.width\s*=\s*(?:window\.)?innerWidth/g;let m;
     while((m=re.exec(html))){const n=m[1]||m[2],calls=(html.match(new RegExp('(?:^|[^\\w$.])'+n.replace(/\$/g,'\\$')+'\\s*\\(','g'))||[]).length-(m[1]?1:0);
