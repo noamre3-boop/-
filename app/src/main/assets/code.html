@@ -202,7 +202,7 @@ function vibrate(p){try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}}
 function copyText(t){try{A.copy(t);toast('הועתק');return}catch(e){}try{navigator.clipboard.writeText(t);toast('הועתק')}catch(e){}}
 
 // ---------------------------------------------------------------- store
-const DEF={ctx:12288,maxTok:6000,steps:8,fixes:3,temp:0.6,think:false,autoTest:true,voiceLang:'he-IL',autoSpeak:false,voiceSend:true,fs:'m',compact:false,realFiles:true,mt:true,brain:'',lastPrompt:'',stats:{tasks:0,tokens:0,secs:0}};
+const DEF={visual:true,ctx:12288,maxTok:6000,steps:8,fixes:3,temp:0.6,think:false,autoTest:true,voiceLang:'he-IL',autoSpeak:false,voiceSend:true,fs:'m',compact:false,realFiles:true,mt:true,brain:'',lastPrompt:'',stats:{tasks:0,tokens:0,secs:0}};
 let cfg=Object.assign({},DEF),P={},cur='';
 try{cfg=Object.assign({},DEF,JSON.parse(localStorage.getItem('gcx_cfg')||'{}'))}catch(e){}
 try{P=JSON.parse(localStorage.getItem('gcx_projects')||'{}');cur=localStorage.getItem('gcx_cur')||''}catch(e){P={}}
@@ -313,7 +313,7 @@ function modelMsgs(p,withImgs){const out=[],M=p.msgs;let last=-1;for(let i=M.len
     if(m.role==='model'){t=t.replace(/^\s*<think>[\s\S]*?<\/think>\s*/,'');if(old)t=t.replace(/<(write|append)(\s[^>]*)>[\s\S]*?(<\/\1>|$)/g,(x,k,a,c)=>'<'+k+a+'>[… '+lines(x)+' lines …]</'+k+'>')}
     else if(old&&m.kind!=='user'&&t.length>700)t=t.slice(0,700)+'\n[…]';
     else if(old&&m.kind==='user')t=(m.raw||t);
-    out.push({role:m.role,text:t,nimg:withImgs&&i===last?m.nimg||0:0})});
+    out.push({role:m.role,text:t,nimg:withImgs===i||(withImgs===true&&i===last)?m.nimg||0:0})});
   // fit the context window (~3.2 chars per token, keep room for the answer)
   const budget=((cfg.ctx|0)-Math.min(cfg.maxTok|0,(cfg.ctx|0)/2)-900)*3.2;let size=out.reduce((a,m)=>a+m.text.length,0);
   while(size>budget&&out.length>1){let k=out.findIndex((m,i)=>i<out.length-1);if(k<0)break;size-=out[k].text.length;out.splice(k,1)}
@@ -345,10 +345,11 @@ async function agentLoop(p){
     T.step++;
     const el=addAsstEl();T.el=el;
     const system=SYS+(T.call?CALL_SYS:'');
-    const msgs=modelMsgs(p,T.step===1&&T.imgs.length>0);
-    const imgs=T.step===1?T.imgs:[];
+    const look=T.lookAt!==undefined?T.lookAt:-1;
+    const msgs=modelMsgs(p,look>=0?look:(T.step===1&&T.imgs.length>0));
+    const imgs=look>=0?[T.lookShot]:T.step===1?T.imgs:[];T.lookAt=undefined;
     const live={raw:'',done:{}};
-    const r=await generate({system,msgs,imgs,maxTok:cfg.maxTok,temp:cfg.temp,think:cfg.think,stops:STOPS},tok=>{live.raw+=tok;T.tokens++;scheduleRender(el,live,p)});
+    const r=await generate({system,msgs,imgs,maxTok:cfg.maxTok,temp:T.step>1?Math.min(cfg.temp,0.3):cfg.temp,think:cfg.think,stops:STOPS},tok=>{live.raw+=tok;T.tokens++;scheduleRender(el,live,p)});
     T.lastTps=r.stats.tps||gen&&gen.tps||T.lastTps;
     let raw=r.raw;if(r.stats.stop&&!raw.endsWith(r.stats.stop))raw+=r.stats.stop;
     live.raw=raw;const segs=renderAsst(el,live,p,true);
@@ -372,17 +373,27 @@ async function agentLoop(p){
       const card=addRunEl();const tr=await runTest(p);setRunEl(card,tr);
       if(!tr.ok&&T.fixes<(cfg.fixes|0)&&!stopped){T.fixes++;const mf=mainFile(p),small=lines(p.files[mf]||'')<=300;
         p.msgs.push({role:'user',kind:'test',text:tr.report+'\n'+(small?'Fix it: write the complete corrected '+mf+' with <write path="'+mf+'">, the whole file, every line.':'Fix it with <edit> (copy <old> exactly from the file).'),t:Date.now()});save();continue}
+      // one visual check: a model that can see gets the screenshot and fixes what looks wrong
+      const am=activeModel();
+      if(tr.ok&&cfg.visual&&am&&am.vision&&tr.shotId&&!T.looked&&!stopped){T.looked=true;
+        p.msgs.push({role:'user',kind:'look',text:'[Screenshot of the app after I pressed keys and tapped the screen]\nCompare it with the request. If something important is missing, invisible or broken, write the complete fixed file with <write>. If it looks right, answer only: OK',nimg:1,t:Date.now()});
+        T.lookAt=p.msgs.length-1;T.lookShot=tr.shotId;save();addNote('בדיקה חזותית: המודל מסתכל על צילום המסך');continue}
       if(tr.ok)addResultCard(p);
       break}
     if(T.changedThisStep&&!cfg.autoTest)addResultCard(p);
+    if(T.looked&&!T.changedThisStep&&!T.card)addResultCard(p);
     break}}
 function mainFile(p){return p.files['index.html']!==undefined?'index.html':Object.keys(p.files).find(k=>/\.html?$/i.test(k))}
+/** visible autofix, like a linter: typographic quotes used as code quotes inside <script> / .js */
+function fixQuotes(path,src){let n=0;const fx=c=>c.replace(/[\u2018\u2019\u201B\u2032]/g,()=>{n++;return "'"}).replace(/[\u201C\u201D\u201F\u2033]/g,()=>{n++;return '"'});
+  const out=/\.js$/i.test(path)?fx(src):/\.html?$/i.test(path)?src.replace(/(<script\b[^>]*>)([\s\S]*?)(<\/script>)/gi,(m,a,c,b)=>a+fx(c)+b):src;return {out,n}}
+function autofix(path,p){const r=fixQuotes(path,p.files[path]||'');if(r.n){p.files[path]=r.out;addNote('Autofix: '+r.n+' גרשיים מעוצבים בקוד הוחלפו בגרשיים רגילים ('+path+')')}}
 /** apply a finished tool to the project (writes during streaming are applied as they close) */
 function applyTool(s,p){
   if(s.applied)return;
   if(s.t==='write'&&s.path){const b=stripFence(s.body);s.applied=true;
     if(/^\s*<(old|new)>/.test(b)||(p.files[s.path]&&lines(p.files[s.path])>40&&lines(b)<lines(p.files[s.path])/3&&!/<\/html>/i.test(b)&&/\.html?$/.test(s.path))){s.failed=true;return}
-    p.files[s.path]=b;T.changed=T.changedThisStep=true;liveFiles()}
+    p.files[s.path]=b;if(s.closed)autofix(s.path,p);T.changed=T.changedThisStep=true;liveFiles()}
   else if(s.t==='append'&&s.path){p.files[s.path]=(p.files[s.path]||'')+'\n'+stripFence(s.body);s.applied=true;T.changed=T.changedThisStep=true;liveFiles()}
   else if(s.t==='edit'&&s.path&&s.closed){const src=p.files[s.path];const out=src===undefined||!s.hasNew?null:applyEdit(src,s.old,s.nw);s.applied=true;
     if(out===null)s.failed=true;else{p.files[s.path]=out;T.changed=T.changedThisStep=true;liveFiles()}}}
@@ -408,7 +419,7 @@ function runTest(p){return new Promise(res=>{const html=buildPage(p.files);if(!h
     if(pl.app&&pl.buttons>0&&!pl.changed)probs.push('Pressing the buttons did not change anything on the page.');
     const ok=!errs.length&&!probs.length;
     T&&(T.lastShot=o.shotId||'');
-    res({ok,errs,probs,shot:o.shot||'',short:ok?'בלי שגיאות':(errs.length?errs.length+' שגיאות':'')+(probs.length?(errs.length?' · ':'')+probs.length+' בעיות':''),
+    res({ok,errs,probs,shot:o.shot||'',shotId:o.shotId||'',short:ok?'בלי שגיאות':(errs.length?errs.length+' שגיאות':'')+(probs.length?(errs.length?' · ':'')+probs.length+' בעיות':''),
       report:'[Run result: '+mainFile(p)+']\n'+(ok?'No errors. The screen shows content.':(errs.length?'Errors:\n'+errs.map(e=>'- '+e).join('\n')+'\n':'')+(probs.length?'Problems:\n'+probs.map(e=>'- '+e).join('\n'):''))})};
   TESTS[id]=done;setTimeout(()=>{if(TESTS[id]){delete TESTS[id];done({errors:[],probe:{}})}},20000);
   try{A.testApp(id,html,900)}catch(e){delete TESTS[id];done({errors:['test runner unavailable'],probe:{}})}})}
@@ -506,7 +517,7 @@ function addActs(el){const a=document.createElement('div');a.className='acts';
   a.onclick=e=>{const b=e.target.closest('button');if(!b)return;const k=b.dataset.x;if(k==='copy')copyText(spokenText(el)||el.innerText);if(k==='speak'){if(SPEAK.on)stopSpeak();else speak(spokenText(el))}if(k==='retry')retryLast()};el.appendChild(a)}
 function spokenText(el){const c=document.createElement('div');el.querySelectorAll(':scope>.body>.txt').forEach(b=>c.appendChild(b.cloneNode(true)));
   c.querySelectorAll('pre,code').forEach(x=>x.remove());return (c.innerText||c.textContent||'').replace(/[*#`>_~|]/g,' ').replace(/\s+/g,' ').trim().slice(0,900)}
-function addResultCard(p){const html=buildPage(p.files);if(!html)return;const d=document.createElement('div');d.className='card';
+function addResultCard(p){const html=buildPage(p.files);if(!html)return;if(T)T.card=true;const d=document.createElement('div');d.className='card';
   d.innerHTML='<div class="ch"><b></b><button class="btn" data-r="full">מסך מלא</button><button class="btn" data-r="share">שתף</button></div><iframe sandbox="allow-scripts allow-modals allow-forms allow-pointer-lock"></iframe>';
   d.querySelector('b').textContent=(html.match(/<title>([^<]*)/i)||[,p.name])[1]+' · '+lines(p.files[mainFile(p)]||'')+' שורות';
   d.querySelector('iframe').srcdoc=html;d.onclick=e=>{const b=e.target.closest('[data-r]');if(!b)return;if(b.dataset.r==='full')openFull(html);if(b.dataset.r==='share')try{A.share((p.name||'app')+'.html',html)}catch(x){}};
@@ -686,6 +697,7 @@ $('setBtn').onclick=()=>{const c=sheet('sSheet','הגדרות'),s=st();
    '<div class="field"><label>מקסימום צעדים לבקשה <span id="vSteps"></span></label><input type="range" id="sSteps" min="2" max="16" step="1"></div>'+
    '<div class="field"><label>סבבי תיקון אחרי הרצה <span id="vFix"></span></label><input type="range" id="sFix" min="0" max="6" step="1"></div>'+
    '<label class="tg"><input type="checkbox" id="sAuto"> להריץ ולבדוק אוטומטית אחרי כל שינוי</label>'+
+   '<label class="tg"><input type="checkbox" id="sVis"> בדיקה חזותית: מודל עם ראייה מסתכל על התוצאה ומתקן</label>'+
    '<label class="tg"><input type="checkbox" id="sThink"> חשיבה לפני תשובה (איטי יותר)</label>'+
    '<label class="tg"><input type="checkbox" id="sMt"> לתרגם לעברית תשובה שיצאה באנגלית</label>'+
    '<span class="sub">קול</span>'+
@@ -704,7 +716,7 @@ $('setBtn').onclick=()=>{const c=sheet('sSheet','הגדרות'),s=st();
   seg('sCtx','ctx',true);$('vCtx').textContent='';seg('sVl','voiceLang');seg('sFs','fs');
   rng('sTemp','temp','vTemp');rng('sSteps','steps','vSteps');rng('sFix','fixes','vFix');
   const th=$('sTh');th.value=s.threads||4;$('vTh').textContent=th.value;th.oninput=()=>{$('vTh').textContent=th.value};th.onchange=()=>{try{A.setThreads(+th.value)}catch(e){}};
-  tg('sAuto','autoTest');tg('sThink','think');tg('sMt','mt');tg('sVs','voiceSend');tg('sSp','autoSpeak');tg('sCmp','compact');tg('sEnter','enterSend');tg('sReal','realFiles');
+  tg('sAuto','autoTest');tg('sVis','visual');tg('sThink','think');tg('sMt','mt');tg('sVs','voiceSend');tg('sSp','autoSpeak');tg('sCmp','compact');tg('sEnter','enterSend');tg('sReal','realFiles');
   $('sBench').onclick=()=>{if(busy)return;$('sBench').disabled=true;$('sBench').textContent='מודד…';try{A.benchmark(cfg.ctx|0)}catch(e){}};
   $('sDiag').onclick=()=>{$('sSheet').classList.add('hidden');runDiag()};
   $('sStats').textContent=cfg.stats.tasks+' בקשות · '+cfg.stats.tokens.toLocaleString()+' טוקנים · '+Math.round(cfg.stats.secs/60)+' דקות עבודה · '+(s.threads||'?')+'/'+(s.cores||'?')+' ליבות'};

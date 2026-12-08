@@ -17,7 +17,7 @@ jobs:
         lean: [1]
         model:
           - { id: q2b, file: Huihui-Qwen3.5-2B-abliterated.Q4_K_S.gguf, repo: mradermacher/Huihui-Qwen3.5-2B-abliterated-GGUF, gb: "1.21", draft: "" }
-          - { id: q4b, file: Huihui-Qwen3.5-4B-abliterated.Q4_K_S.gguf, repo: mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF, gb: "2.56", draft: "" }
+          - { id: q2bv, file: Huihui-Qwen3.5-2B-abliterated.Q4_K_S.gguf, repo: mradermacher/Huihui-Qwen3.5-2B-abliterated-GGUF, gb: "1.21", draft: "", mm: Huihui-Qwen3.5-2B-abliterated.mmproj-Q8_0.gguf }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
@@ -36,13 +36,15 @@ jobs:
         run: |
           mkdir -p models && cd models
           [ -s m.gguf ] || curl -sSfL -o m.gguf "https://huggingface.co/${{ matrix.model.repo }}/resolve/main/${{ matrix.model.file }}"
+          if [ -n "${{ matrix.model.mm }}" ]; then [ -s mm.gguf ] || curl -sSfL -o mm.gguf "https://huggingface.co/${{ matrix.model.repo }}/resolve/main/${{ matrix.model.mm }}"; fi
           if [ -n "${{ matrix.model.draft }}" ]; then [ -s d.gguf ] || curl -sSfL -o d.gguf "https://huggingface.co/${{ matrix.model.draft }}"; fi
           ls -la
       - name: start llama-server
         run: |
           S=lcpp/build/bin/llama-server; D=lcpp/build/bin
           DR=""; [ -s models/d.gguf ] && DR="-md models/d.gguf --spec-type draft-dspark --spec-draft-n-max 10 --spec-draft-n-min 0"
-          LD_LIBRARY_PATH=$D nohup "$S" -m models/m.gguf $DR -c 32768 -t 4 -fa on --jinja --port 8080 -np 1 > server.log 2>&1 &
+          MM=""; [ -s models/mm.gguf ] && MM="--mmproj models/mm.gguf"
+          LD_LIBRARY_PATH=$D nohup "$S" -m models/m.gguf $MM $DR -c 32768 -t 4 -fa on --jinja --port 8080 -np 1 > server.log 2>&1 &
           for i in $(seq 1 200); do curl -sf localhost:8080/health >/dev/null && echo up && break; sleep 2; done
           tail -5 server.log; nproc; lscpu | grep 'Model name'
       - name: fast model (duo)
@@ -56,7 +58,7 @@ jobs:
         run: |
           gh release create "$TAG" --prerelease --title "$TAG" --notes "Gami real-model eval" --target "${{ github.sha }}" 2>/dev/null || true
           npm i --no-save playwright-core@1.49 >/dev/null 2>&1
-          APP=code MODEL_NAME=${{ matrix.model.id }}-l${{ matrix.lean }}-${{ matrix.prompt }} LEAN=${{ matrix.lean }} FAST=${{ matrix.duo == 1 && 'http://localhost:8081' || '' }} MODEL_FILE=${{ matrix.model.file }} MODEL_GB=${{ matrix.model.gb }} ONLY=${{ matrix.prompt }} FMT=chatml VISION=0 node eval/run.mjs 2>&1 | tee eval-${{ matrix.model.id }}-l${{ matrix.lean }}-${{ matrix.prompt }}.log
+          APP=code MODEL_NAME=${{ matrix.model.id }}-l${{ matrix.lean }}-${{ matrix.prompt }} LEAN=${{ matrix.lean }} FAST=${{ matrix.duo == 1 && 'http://localhost:8081' || '' }} MODEL_FILE=${{ matrix.model.file }} MODEL_GB=${{ matrix.model.gb }} ONLY=${{ matrix.prompt }} FMT=chatml VISION=${{ matrix.model.mm && '1' || '0' }} node eval/run.mjs 2>&1 | tee eval-${{ matrix.model.id }}-l${{ matrix.lean }}-${{ matrix.prompt }}.log
       - name: publish
         if: always()
         env: { GH_TOKEN: "${{ github.token }}" }
