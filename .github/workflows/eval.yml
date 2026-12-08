@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        prompt: [star, pong, whack, flappy, memory, todo, shooter, dodge]
+        prompt: [site, mc, game2d]
         duo: [0]
         lean: [1]
         model:

@@ -112,5 +112,20 @@
   "name": "quiz",
   "text": "תבנה אפליקציית חידון: 5 שאלות טריוויה עם 4 תשובות, צבע ירוק/אדום לפי התשובה, ניקוד בסוף וכפתור שוב.",
   "en": "Build a quiz app: 5 trivia questions with 4 answer buttons each, the answer turns green or red, then the next question, show the final score and a play again button."
+ },
+ {
+  "name": "site",
+  "text": "תבנה אתר נחיתה יפה ומודרני לבית קפה: כותרת גדולה, תפריט עם מחירים, גלריה, שעות פתיחה וטופס הזמנת שולחן",
+  "en": "Build a beautiful modern landing website for a coffee shop: big header, menu with prices, gallery, opening hours and a table booking form"
+ },
+ {
+  "name": "mc",
+  "text": "Build a 3D voxel world like Minecraft where I can place and break blocks",
+  "en": "Build a 3D voxel world like Minecraft where I can place and break blocks"
+ },
+ {
+  "name": "game2d",
+  "text": "תבנה משחק פלטפורמה דו-ממדי: דמות שרצה וקופצת על פלטפורמות, אוספת מטבעות ונמנעת מאויבים, עם שליטה במגע",
+  "en": "Build a 2D platformer game: a character that runs and jumps on platforms, collects coins and avoids enemies, with touch controls"
  }
 ]
