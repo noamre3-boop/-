@@ -464,12 +464,13 @@ function fixQuotes(path,src){let n=0;const ent={'&#39;':"'",'&#x27;':"'",'&apos;
   const out=/\.js$/i.test(path)?fx(src):/\.html?$/i.test(path)?src.replace(/(<script\b[^>]*>)([\s\S]*?)(<\/script>)/gi,(m,a,c,b)=>a+fx(c)+b):src;return {out,n}}
 function autofix(path,p){const r=fixQuotes(path,p.files[path]||'');if(r.n){p.files[path]=r.out;addNote('Autofix: '+r.n+' תווים שבורים בקוד (גרשיים מעוצבים / &#39;) הוחלפו ('+path+')')}
   if(/\.html?$/i.test(path))p.files[path]=withThree(p.files[path],()=>addNote('Autofix: three.js נטען עכשיו לפני הקוד שמשתמש בו ('+path+')'));
-  if(/\.html?$/i.test(path)){const t=p.files[path];const names=[...t.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)].flatMap(m=>[...m[1].matchAll(/\b(?:let|var)\s+([A-Za-z_$][\w$]*(?:\s*,\s*[A-Za-z_$][\w$]*)*)\s*;/g)].flatMap(x=>x[1].split(/\s*,\s*/)));
-    {let t2=p.files[path];const st=names.filter(n=>/^(state|gameState|mode|screen|scene|phase|status)$/.test(n)&&new RegExp('\\b'+n+'\\s*===?\\s*[\'"](start|menu|title|ready|intro)[\'"]').test(t2)&&!new RegExp('\\b(?:let|var|const)\\s+(?:[\\w$]+\\s*,\\s*)*'+n+'\\s*=').test(t2));
-      st.forEach(n=>{const lit=t2.match(new RegExp('\\b'+n+'\\s*===?\\s*([\'"](?:start|menu|title|ready|intro)[\'"])'))[1];t2=t2.replace(new RegExp('\\b(let|var)\\s+((?:[\\w$]+\\s*,\\s*)*)'+n+'(\\s*[,;])'),(x,k,pre,post)=>k+' '+pre+n+'='+lit+post)});
-      if(st.length){p.files[path]=t2;addNote('Autofix: '+st.join(', ')+' מתחיל במצב ההתחלה (בלי זה המשחק אף פעם לא התחיל)')}}
-    const size={width:'innerWidth',height:'innerHeight',w:'innerWidth',h:'innerHeight',W:'innerWidth',H:'innerHeight'};const fix=names.filter(n=>size[n]);
-    if(fix.length){p.files[path]=t.replace(/\b(let|var)\s+([A-Za-z_$][\w$]*(?:\s*,\s*[A-Za-z_$][\w$]*)*)\s*;/g,(m,k,l)=>{const L=l.split(/\s*,\s*/);if(!L.some(n=>fix.includes(n)))return m;return k+' '+L.map(n=>fix.includes(n)?n+'='+size[n]:n).join(', ')+';'});addNote('Autofix: '+fix.join(', ')+' מתחילים בגודל המסך (לפני כן הם היו ריקים, וכל מה שמשתמש בהם לא היה מצויר)')}}
+  if(/\.html?$/i.test(path)){let t=p.files[path];const js=scriptsOf(t);const names=declStmts(js).flatMap(d=>d.parts.filter(x=>x.name&&!x.init).map(x=>x.name));
+    // variables declared without a value: a game state compared with 'start' never starts; screen sizes used before resize() draw nothing
+    const map={},fixed=[],size={width:'innerWidth',height:'innerHeight',w:'innerWidth',h:'innerHeight',W:'innerWidth',H:'innerHeight'};
+    names.forEach(n=>{if(/^(state|gameState|mode|screen|scene|phase|status)$/.test(n)){const m=js.match(new RegExp('\\b'+n+'\\s*===?\\s*([\'"](?:start|menu|title|ready|intro)[\'"])'));if(m){map[n]=m[1];fixed.push(n)}}if(size[n]){map[n]=size[n];fixed.push(n)}
+      // numbers used in arithmetic before they get a value make NaN (a NaN camera shows nothing)
+      else if(/^(last\w*|prev\w*|\w*Time|delta|dt|t0|start[XY]|pointer[XY]|mouse[XY]|touch[XY]|lastX|lastY|drag[XY]|yaw|pitch|angle\w*|rot[XY]|score|frames?|tick)$/.test(n)&&!map[n]){map[n]=/Time$|^t0$/.test(n)?'performance.now()':'0';fixed.push(n)}});
+    if(fixed.length){t=t.replace(/(<script\b(?![^>]*\bsrc=)[^>]*>)([\s\S]*?)(<\/script>)/gi,(m,a,b,e)=>a+setInits(b,map)+e);if(t!==p.files[path]){p.files[path]=t;addNote('Autofix: '+fixed.join(', ')+' קיבלו ערך התחלתי (גודל המסך / מצב התחלה) — בלי זה לא היה מצויר כלום או שהמשחק לא היה מתחיל')}}}
   // a console.log line with a syntax error breaks the whole script but does nothing useful: comment it out
   if(/\.(html?|js)$/i.test(path)){let n=0;const fixJs=code=>{for(let k=0;k<5;k++){let msg='';try{new Function(code);return code}catch(e){msg=e.message}if(/import|export|await/.test(msg))return code;
       const L=code.split('\n');let at=-1;for(let i=1;i<=L.length;i++){try{new Function(L.slice(0,i).join('\n'))}catch(e){if(e.message===msg&&!/end of input/.test(msg)){at=i-1;break}}}
@@ -481,9 +482,12 @@ function autofix(path,p){const r=fixQuotes(path,p.files[path]||'');if(r.n){p.fil
   if(/\.html?$/i.test(path)){let t=p.files[path];const t0=t;
     // three.js drawing into a second canvas while an empty one covers the screen: draw into the existing one
     if(/new THREE\.WebGLRenderer\(/.test(t)&&/appendChild\(\s*renderer\.domElement\s*\)/.test(t)&&!/WebGLRenderer\(\s*\{[^}]*\bcanvas\s*:/.test(t)){
-      const cv=(t.match(/(?:const|let|var)\s+([\w$]+)\s*=\s*document\.createElement\(\s*['"]canvas['"]\s*\)/g)||[]).map(x=>x.match(/(?:const|let|var)\s+([\w$]+)/)[1]).find(v=>new RegExp('appendChild\\(\\s*'+v.replace(/\$/g,'\\$')+'\\s*\\)').test(t)&&t.indexOf(v)<t.indexOf('WebGLRenderer('));
+      const cands=(t.match(/(?:const|let|var)\s+([\w$]+)\s*=\s*document\.createElement\(\s*['"]canvas['"]\s*\)/g)||[]).map(x=>x.match(/(?:const|let|var)\s+([\w$]+)/)[1]).filter(v=>new RegExp('appendChild\\(\\s*'+v.replace(/\$/g,'\\$')+'\\s*\\)').test(t));
+      const two=cands.find(v=>new RegExp(v.replace(/\$/g,'\\$')+'\\.getContext\\(\\s*[\'"]2d').test(t));
+      if(two&&!/body>canvas\{position:fixed/.test(t))t=t.replace(/<\/head>/i,'<style>body{margin:0;overflow:hidden}body>canvas{position:fixed;top:0;left:0}</style>\n</head>');
+      const cv=cands.find(v=>v!==two&&t.indexOf(v)<t.indexOf('WebGLRenderer('));
       const tag=/<canvas\b/i.test(t.replace(/<script\b[\s\S]*?<\/script>/gi,''));
-      if(cv||tag){t=t.replace(/new THREE\.WebGLRenderer\(\s*(\{)?/,(m,b)=>'new THREE.WebGLRenderer({canvas:'+(cv||'document.querySelector("canvas")')+(b?',':'})')).replace(/[ \t]*document\.body\.appendChild\(\s*renderer\.domElement\s*\)\s*;?/,'');
+      if(!two&&(cv||tag)){t=t.replace(/new THREE\.WebGLRenderer\(\s*(\{)?/,(m,b)=>'new THREE.WebGLRenderer({canvas:'+(cv||'document.querySelector("canvas")')+(b?',':'})')).replace(/[ \t]*document\.body\.appendChild\(\s*renderer\.domElement\s*\)\s*;?/,'');
         if(!/canvas\s*\{[^}]*display\s*:\s*block/.test(t))t=t.replace(/<\/head>/i,'<style>body{margin:0;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style>\n</head>');}}
     if(/\bTHREE\./.test(t)){
       // 0x5a3 is not #5a3: a 3-digit hex number is a dark blue, not the CSS short color the model meant
@@ -610,9 +614,15 @@ function apiProblems(html){const out=[];
       if(bad.size)out.push([...bad].slice(0,4).map(b=>v+'.'+b).join(', ')+' do not exist in Canvas 2D (made up). Use only real ones: fillRect, strokeRect, clearRect, fillText, measureText, beginPath, arc, rect, moveTo, lineTo, fill, stroke, drawImage, save, restore, translate, rotate, scale, fillStyle, strokeStyle, font, lineWidth, globalAlpha, textAlign, textBaseline.')})}
   // made-up CSS properties are fixed by autofix (closest real one) — the browser ignores them, so they are not a failure
   return out}
+const scriptsOf=h=>[...h.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)].map(m=>m[1]).join('\n');
+/** let/var statements split into their parts (commas inside () [] {} do not split): [{kw, parts:[{text,name,init}]}] */
+function declStmts(js){const out=[];for(const m of js.matchAll(/\b(let|var)\s+([^;]+);/g)){const parts=[];let d=0,cur='';for(const ch of m[2]){if('([{'.includes(ch))d++;else if(')]}'.includes(ch))d--;if(ch===','&&d===0){parts.push(cur);cur=''}else cur+=ch}parts.push(cur);
+    out.push({full:m[0],kw:m[1],parts:parts.map(x=>{const mm=x.trim().match(/^([A-Za-z_$][\w$]*)\s*(=[\s\S]*)?$/);return mm?{text:x,name:mm[1],init:!!mm[2]}:{text:x,name:null,init:true}})})}return out}
+/** give the listed declared-without-value variables a starting value */
+function setInits(js,map){return js.replace(/\b(let|var)\s+([^;]+);/g,full=>{const d=declStmts(full)[0];if(!d||!d.parts.some(x=>x.name&&!x.init&&map[x.name]!==undefined))return full;return d.kw+' '+d.parts.map(x=>x.name&&!x.init&&map[x.name]!==undefined?x.name+'='+map[x.name]:x.text.trim()).join(', ')+';'})}
 /** variables declared without a value and never given one: every use is undefined (fillRect(0,0,width,height) draws nothing) */
 function unassigned(html){const js=[...html.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)].map(m=>m[1]).join('\n'),out=[];
-  for(const m of js.matchAll(/\b(?:let|var)\s+([A-Za-z_$][\w$]*(?:\s*,\s*[A-Za-z_$][\w$]*)*)\s*;/g))for(const n of m[1].split(/\s*,\s*/)){const e=n.replace(/\$/g,'\\$');
+  for(const n of declStmts(js).flatMap(d=>d.parts.filter(x=>x.name&&!x.init).map(x=>x.name))){const e=n.replace(/\$/g,'\\$');
     const set=new RegExp('(?:^|[^.\\w$])'+e+'\\s*(?:=(?!=)|\\+=|-=|\\*=|\\/=|\\+\\+|--)|\\+\\+\\s*'+e+'\\b|--\\s*'+e+'\\b|for\\s*\\(\\s*'+e+'\\s+(?:of|in)\\b|[\\[{,]\\s*'+e+'\\s*[\\]},][^;\\n]*=').test(js);
     const uses=(js.match(new RegExp('(?:^|[^.\\w$])'+e+'(?![\\w$])','g'))||[]).length;
     if(!set&&uses>1&&!out.includes(n))out.push(n)}
