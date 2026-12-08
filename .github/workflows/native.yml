@@ -38,3 +38,8 @@ jobs:
           java -Djava.library.path=hb -cp jc T7 models/q08.gguf 2>&1 | grep -E "^(load|spec|same|lang)" | tee spec.log
           grep -q "same output: true" spec.log && grep -q "cyrillic in output=false" spec.log
           grep -q "main same: true" duo.log && grep -q "stopped: true" duo.log
+      - name: grammar + saved snapshots
+        run: |
+          javac -cp jc -d jc eval/T9.java
+          java -Djava.library.path=hb -cp jc T9 models/q08.gguf 2>&1 | grep -E "^(load|grammar|first|ckpt)" | tee t9.log
+          grep -q "valid=true" t9.log && grep -q "ckpt reuse after reload: true" t9.log

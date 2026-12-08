@@ -7,6 +7,9 @@ public final class Llama {
     /** returns "" on success, otherwise an error message */
     public static native String load(String path, int threads, int threadsBatch, int nCtx, LoadCallback cb);
     public static native void setShard(String path);
+    public static native void setGrammar(String gbnf);
+    public static native boolean saveCkpts(String path);
+    public static native int loadCkpts(String path);
     public static native String loadVision(String mmprojPath, int maxImageTokens);
     public static native boolean hasVision();
     public static native void setThreads(int n, int nBatch);

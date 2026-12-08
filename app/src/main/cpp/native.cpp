@@ -125,12 +125,78 @@ static void free_all() {
 }
 
 static bool g_qwen4 = false;
+static std::string g_grammar;   // GBNF for the next generations ("" = free text)
+static int g_ckpt_ver = 0, g_ckpt_saved = -1;
 static std::string g_shard;
 
 static bool load_progress(float p, void *ud) {
     auto *cb = (LoadCb *) ud;
     if (cb && cb->obj && cb->mid) cb->env->CallVoidMethod(cb->obj, cb->mid, (jfloat) p);
     return !g_stop.load();
+}
+
+/** GBNF grammar for the following generations ("" = none) */
+extern "C" JNIEXPORT void JNICALL
+Java_com_noam_gemma_Llama_setGrammar(JNIEnv *env, jclass, jstring jg) {
+    const char *p = jg ? env->GetStringUTFChars(jg, nullptr) : nullptr;
+    g_grammar = p ? p : "";
+    if (p) env->ReleaseStringUTFChars(jg, p);
+}
+
+/** Persist the system-prompt state snapshots: after an app restart the first answer skips re-reading the system prompt. */
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_noam_gemma_Llama_saveCkpts(JNIEnv *env, jclass, jstring jpath) {
+    if (!g_ctx || g_ckpts.empty() || g_ckpt_saved == g_ckpt_ver) return JNI_FALSE;
+    const char *p = env->GetStringUTFChars(jpath, nullptr);
+    std::string path(p), tmp = path + ".tmp";
+    env->ReleaseStringUTFChars(jpath, p);
+    FILE *f = fopen(tmp.c_str(), "wb");
+    if (!f) return JNI_FALSE;
+    const uint32_t magic = 0x314B4347, nv = (uint32_t) llama_vocab_n_tokens(llama_model_get_vocab(g_model)), nc = (uint32_t) g_ckpts.size();
+    bool ok = fwrite(&magic, 4, 1, f) == 1 && fwrite(&nv, 4, 1, f) == 1 && fwrite(&nc, 4, 1, f) == 1;
+    for (auto &c : g_ckpts) {
+        if (!ok) break;
+        uint32_t nt = (uint32_t) c.toks.size(); uint64_t nd = c.data.size();
+        ok = fwrite(&nt, 4, 1, f) == 1 && fwrite(c.toks.data(), sizeof(llama_token), nt, f) == nt &&
+             fwrite(&nd, 8, 1, f) == 1 && fwrite(c.data.data(), 1, nd, f) == nd;
+    }
+    ok = (fclose(f) == 0) && ok;
+    if (ok) ok = rename(tmp.c_str(), path.c_str()) == 0;
+    if (!ok) { remove(tmp.c_str()); return JNI_FALSE; }
+    g_ckpt_saved = g_ckpt_ver;
+    return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_noam_gemma_Llama_loadCkpts(JNIEnv *env, jclass, jstring jpath) {
+    if (!g_ctx || g_can_rollback) return 0;
+    const char *p = env->GetStringUTFChars(jpath, nullptr);
+    FILE *f = fopen(p, "rb");
+    env->ReleaseStringUTFChars(jpath, p);
+    if (!f) return 0;
+    uint32_t magic = 0, nv = 0, nc = 0;
+    std::vector<Ckpt> got;
+    bool ok = fread(&magic, 4, 1, f) == 1 && fread(&nv, 4, 1, f) == 1 && fread(&nc, 4, 1, f) == 1 &&
+              magic == 0x314B4347 && nv == (uint32_t) llama_vocab_n_tokens(llama_model_get_vocab(g_model)) && nc <= 8;
+    for (uint32_t i = 0; ok && i < nc; i++) {
+        Ckpt c; uint32_t nt = 0; uint64_t nd = 0;
+        ok = fread(&nt, 4, 1, f) == 1 && nt > 0 && nt < (uint32_t) g_nctx;
+        if (ok) { c.toks.resize(nt); ok = fread(c.toks.data(), sizeof(llama_token), nt, f) == nt; }
+        if (ok) ok = fread(&nd, 8, 1, f) == 1 && nd > 0 && nd < (1ull << 31);
+        if (ok) { c.data.resize(nd); ok = fread(c.data.data(), 1, nd, f) == nd; }
+        if (ok) got.push_back(std::move(c));
+    }
+    fclose(f);
+    if (!ok || got.empty()) return 0;
+    // check that a snapshot really fits this context before trusting the file
+    if (llama_state_seq_set_data(g_ctx, got[0].data.data(), got[0].data.size(), 0) == 0) {
+        llama_memory_clear(llama_get_memory(g_ctx), true);
+        return 0;
+    }
+    g_cache = got[0].toks;
+    g_ckpts = std::move(got);
+    g_ckpt_saved = g_ckpt_ver;
+    return (jint) g_ckpts.size();
 }
 
 /** extra GGUF file loaded together with the next model (Qwen4 engram / PLE table kept in its own file); "" = none */
@@ -599,6 +665,7 @@ Java_com_noam_gemma_Llama_generate(JNIEnv *env, jclass, jbyteArray jprompt, jobj
                 if (sz && llama_state_seq_get_data(g_ctx, c.data.data(), sz, 0) == sz) {
                     g_ckpts.insert(g_ckpts.begin(), std::move(c));
                     if (g_ckpts.size() > 3) g_ckpts.pop_back();
+                    g_ckpt_ver++;
                 }
             }
             env->CallVoidMethod(cb, onPre, (jint) (i - common), (jint) total);
@@ -630,6 +697,24 @@ Java_com_noam_gemma_Llama_generate(JNIEnv *env, jclass, jbyteArray jprompt, jobj
         g_temp = temp;
     }
 
+    // ---- grammar-constrained output (e.g. the JSON game spec): a separate chain so the cached one stays as is
+    struct ChainGuard { llama_sampler *p = nullptr; ~ChainGuard() { if (p) llama_sampler_free(p); } } gchain;
+    if (!g_grammar.empty()) {
+        llama_sampler *gs = llama_sampler_init_grammar(vocab, g_grammar.c_str(), "root");
+        if (gs) {
+            gchain.p = llama_sampler_chain_init(llama_sampler_chain_default_params());
+            if (!g_ban.empty()) llama_sampler_chain_add(gchain.p, llama_sampler_init_logit_bias(llama_vocab_n_tokens(vocab), (int32_t) g_ban.size(), g_ban.data()));
+            llama_sampler_chain_add(gchain.p, gs);
+            if (temp <= 0.01f) llama_sampler_chain_add(gchain.p, llama_sampler_init_greedy());
+            else {
+                llama_sampler_chain_add(gchain.p, llama_sampler_init_top_k(20));
+                llama_sampler_chain_add(gchain.p, llama_sampler_init_temp(temp));
+                llama_sampler_chain_add(gchain.p, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
+            }
+        }
+    }
+    llama_sampler *smpl = gchain.p ? gchain.p : g_smpl;
+
     // ---- generation with n-gram speculative decoding
     std::string pending;
     char buf[256];
@@ -639,7 +724,7 @@ Java_com_noam_gemma_Llama_generate(JNIEnv *env, jclass, jbyteArray jprompt, jobj
     // instead (copy before verifying, restore + replay the accepted tokens on a miss)
     const bool snap = !g_can_rollback;
     // measured on CI: correct, but x1.01 on hybrid models — not worth the risk/memory of a full state copy per step
-    const int maxD = snap ? 0 : std::max(0, std::min((int) maxDraft, 16));
+    const int maxD = (snap || gchain.p) ? 0 : std::max(0, std::min((int) maxDraft, 16));
     std::vector<uint8_t> snapBuf;
     llama_batch batch = llama_batch_init(maxD + 1, 0, 1);
     std::vector<llama_token> draft;
@@ -667,7 +752,7 @@ Java_com_noam_gemma_Llama_generate(JNIEnv *env, jclass, jbyteArray jprompt, jobj
     int dmax = std::min(maxD, 4), cooldown = 3, misses = 0;   // first steps plain: measures the baseline speed
     // drafting must PAY: compare ms per produced token with and without it; switch it off when it does not
     double plainMs = 0, specMs = 0; int plainN = 0, specN = 0, specRounds = 0; bool specOff = false;
-    llama_token cur = llama_sampler_sample(g_smpl, g_ctx, -1);
+    llama_token cur = llama_sampler_sample(smpl, g_ctx, -1);
     while (!stop && !g_stop && gen < maxTok) {
         if (llama_vocab_is_eog(vocab, cur)) break;
         if (!emit(cur)) stop = true;
@@ -706,7 +791,7 @@ Java_com_noam_gemma_Llama_generate(JNIEnv *env, jclass, jbyteArray jprompt, jobj
 
         // verify: sample at each position; accept while it matches the draft
         size_t i = 0;
-        llama_token next = llama_sampler_sample(g_smpl, g_ctx, 0);
+        llama_token next = llama_sampler_sample(smpl, g_ctx, 0);
         while (i < draft.size() && next == draft[i] && !g_stop) {
             if (llama_vocab_is_eog(vocab, next)) break;
             if (!emit(next)) { stop = true; }
@@ -714,7 +799,7 @@ Java_com_noam_gemma_Llama_generate(JNIEnv *env, jclass, jbyteArray jprompt, jobj
             push_hist(next);
             i++;
             if (stop || gen >= maxTok) break;
-            next = llama_sampler_sample(g_smpl, g_ctx, (int32_t) i);
+            next = llama_sampler_sample(smpl, g_ctx, (int32_t) i);
         }
         if ((i < draft.size() || stop) && !snapped) {
             // drop rejected draft tokens from the KV cache

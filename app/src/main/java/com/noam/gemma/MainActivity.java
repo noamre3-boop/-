@@ -352,6 +352,7 @@ public class MainActivity extends Activity {
             prefs.edit().putBoolean("mtp_guard", false).commit();
             mtpNote = me == null || me.isEmpty() ? "" : me;
         }
+        try { int n = Llama.loadCkpts(ckptFile().getAbsolutePath()); if (n > 0) crumb("ckpts restored " + n); } catch (Throwable ignored) { }
         visionTokensLoaded = 0;
         if (visionFile().exists()) { try { js("onLoadProgress", 100); ensureVision(); } catch (Exception ignored) { } }
         js("onLoaded", th);
@@ -642,6 +643,11 @@ public class MainActivity extends Activity {
     private static boolean isLitert(File f) { return f.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".litertlm"); }
     private boolean turboActive() { return isLitert(modelFile); }
     private boolean gemmaActive() { Library.Meta m = metaOf(modelFile.getAbsolutePath()); return m != null ? m.arch.startsWith("gemma") : isGemma(activeId()); }
+    /** saved system-prompt state for the loaded model + context size (instant first answer after a restart) */
+    private File ckptFile() {
+        File m = modelFile;
+        return new File(getCacheDir(), "ckpt_" + Integer.toHexString((m.getAbsolutePath() + "|" + m.length() + "|" + loadedCtx).hashCode()) + ".bin");
+    }
     private File mtpFile() {
         Library.Meta m = metaOf(modelFile.getAbsolutePath());
         if (m == null || !(m.arch.startsWith("gemma") || m.arch.startsWith("qwen4"))) return new File("/nonexistent");
@@ -1014,6 +1020,9 @@ public class MainActivity extends Activity {
                 byte[] r = Llama.applyTemplate(roles, contents, mj.optBoolean("think", false));
                 if (r != null && r.length > 0) prompt = new String(r, StandardCharsets.UTF_8);
             } catch (Exception ignored) { }
+            String gram = "";
+            try { gram = new JSONObject(msgsJson).optString("grammar", ""); } catch (Exception ignored) { }
+            Llama.setGrammar(gram);
             boolean guard = Llama.hasMtp();
             if (guard) prefs.edit().putBoolean("mtp_guard", true).commit();
             JSONArray imgIds = new JSONArray(imgJson == null || imgJson.isEmpty() ? "[]" : imgJson);
@@ -1084,6 +1093,7 @@ public class MainActivity extends Activity {
             stats.put("model", modelFile.getAbsolutePath());
             busy = false;
             js("onRaw", out.toString(), stats.toString());
+            try { Llama.saveCkpts(ckptFile().getAbsolutePath()); } catch (Throwable ignored) { }   // cheap: only when a new snapshot exists
         } catch (Throwable e) {
             busy = false;
             String msg = e.getMessage() == null ? e.toString() : e.getMessage();
