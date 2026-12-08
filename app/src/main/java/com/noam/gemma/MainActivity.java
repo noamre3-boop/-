@@ -331,7 +331,7 @@ public class MainActivity extends Activity {
             return;
         }
         boolean wantMtp = mtpWanted();
-        if (Llama.isLoaded() && path.equals(loadedPath) && nCtx == loadedCtx && (Llama.hasMtp() || !wantMtp || mtpTried)) return;
+        if (Llama.isLoaded() && path.equals(loadedPath) && nCtx <= loadedCtx && (Llama.hasMtp() || !wantMtp || mtpTried)) return;   // a smaller request never reloads the model
         if (!modelFile.exists()) throw new Exception("אין מודל");
         TurboEngine.close();
         js("onLoadProgress", 0);
@@ -1638,10 +1638,14 @@ public class MainActivity extends Activity {
         public boolean hasImage(String id) { return images.containsKey(id); }
 
         @JavascriptInterface
-        public void taskBegin(String text) { GenService.start(MainActivity.this, text); }
+        public void taskBegin(String text) {
+            GenService.start(MainActivity.this, text);
+            runOnUiThread(() -> getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON));
+        }
 
         @JavascriptInterface
         public void taskEnd(String summary) {
+            runOnUiThread(() -> getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON));
             GenService.stop(MainActivity.this);
             if (!inForeground) GenService.done(MainActivity.this, summary);
         }
@@ -1660,6 +1664,30 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void webOpen(String id, String url) {
             new Thread(() -> js("onWeb", id, openUrl(url))).start();
+        }
+
+        /** write a project's files as real files: Download/GemmaCode/Projects/<name>/ (or the app's own folder without storage access). Returns the folder. */
+        @JavascriptInterface
+        public String syncFiles(String name, String filesJson) {
+            try {
+                String safe = name.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
+                if (safe.isEmpty()) safe = "project";
+                File root = allFiles() ? new File(pubDir(), "Projects") : new File(getExternalFilesDir(null), "Projects");
+                File dir = new File(root, safe);
+                JSONObject files = new JSONObject(filesJson);
+                java.util.Iterator<String> it = files.keys();
+                while (it.hasNext()) {
+                    String k = it.next();
+                    if (k.contains("..")) continue;
+                    File f = new File(dir, k);
+                    File par = f.getParentFile();
+                    if (par != null) par.mkdirs();
+                    byte[] b = files.getString(k).getBytes(StandardCharsets.UTF_8);
+                    if (f.exists() && f.length() == b.length && java.util.Arrays.equals(java.nio.file.Files.readAllBytes(f.toPath()), b)) continue;
+                    try (OutputStream o = new FileOutputStream(f)) { o.write(b); }
+                }
+                return dir.getAbsolutePath();
+            } catch (Exception e) { return ""; }
         }
 
         @JavascriptInterface

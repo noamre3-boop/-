@@ -178,6 +178,13 @@ button{font:inherit;color:inherit;cursor:pointer}
 #ov{position:fixed;inset:0;z-index:60;background:#0b0d12f2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
 #ov .big{width:52px;height:52px;border-width:5px}
 #ov .bar{width:70%;margin:0}
+#thinkb{background:none;border:1px solid var(--bd);border-radius:10px;width:34px;height:34px;flex:none;opacity:.55;font-size:15px}
+#thinkb.on{opacity:1;border-color:var(--ac);box-shadow:0 0 0 1px var(--ac) inset}
+.thk{margin:2px 0 6px;border-right:2px solid var(--bd);padding-right:8px}
+.thk summary{cursor:pointer;color:var(--ac);font-size:12.5px;list-style:none}
+.thk .tt{white-space:pre-wrap;color:var(--mu);font:12px/1.5 var(--mono);max-height:180px;overflow:auto;margin-top:4px;unicode-bidi:plaintext}
+#tobot{position:fixed;left:14px;bottom:92px;width:38px;height:38px;border-radius:50%;border:1px solid var(--bd);background:var(--pn2);color:var(--tx);font-size:18px;z-index:20;box-shadow:0 4px 14px #0008}
+
 /* ===== Gami Code (dedicated Qwen4 app): Claude Code look ===== */
 body.cc{--bg:#141413;--pn:#191918;--pn2:#1f1e1c;--bd:#3d3b37;--tx:#ebe8e2;--mu:#9b978e;--ac:#d97757;--grad:#d97757;font:14px/1.55 var(--mono)}
 body.cc #top{background:#141413;border-bottom:1px solid #2b2a27;backdrop-filter:none}
@@ -233,6 +240,7 @@ body.cc pre,body.cc code{background:#1d1c1a}
   <div id="thumbs" class="hidden"></div>
   <div id="inrow">
     <button id="att" title="תמונה">📎</button>
+    <button id="thinkb" title="חשיבה">🧠</button>
     <textarea id="q" rows="1" placeholder="כתוב ל-Gami…"></textarea>
     <button id="send">↑</button>
   </div>
@@ -1086,7 +1094,7 @@ function route(text,nimg){
   if(cfg.lfmOnly!==false&&all.length){
     const one=(nimg?all.find(m=>m.vision&&m===helperModel())||all.find(m=>m.vision):null)||helperModel()||all[0],coder=brainModel();
     // code (build / fix / change) -> the code model; talk and images -> LFM 450M
-    if(coder&&!nimg)return {id:coder.path,mode,type,think:false,why:'Qwen3.6'};
+    if(coder&&!nimg)return {id:coder.path,mode,type,think:!!cfg.thinkAll,why:/qwen4/i.test(coder.arch||coder.file)?'Qwen4':'Qwen3.6'};
     return {id:one.path,mode,type,think:false,why:'LFM 450M',noVision:nimg>0&&!one.vision}}
   const lfm=all.find(m=>/lfm2\.?5-230m/i.test(m.file));
   const q4=all.find(m=>/qwen3\.?5[^\/]*\b4b/i.test(m.file));
@@ -1115,7 +1123,7 @@ function route(text,nimg){
   if(!pick)pick=largestOk(union)||fastest(union);
   let why=type==='vision'?'תמונה':type==='code'?'קוד':type==='think'?'חשיבה':'שיחה';
   if(cfg.quick&&type==='chat'&&estTps(pick)<15){const f=all.filter(m=>(rolesOf(m).includes('fast')||rolesOf(m).includes('chat'))&&!(HEB.test(text)&&/230m/i.test(m.file))).sort((a,b)=>estTps(b)-estTps(a))[0];if(f){pick=f;why='תשובה מהירה'}}
-  return {id:pick.path,mode,type,think:type==='think'&&!!cfg.think,why};
+  return {id:pick.path,mode,type,think:(type==='think'&&!!cfg.think)||!!cfg.thinkAll,why};
 }
 const SHORT={qwen4:'Qwen4 35B',flash_lfm:'Flash 230M',qwen08:'Qwen 0.8B',qwen2b:'Qwen 2B',e4b_q40:'Gemma E4B',e2b_q4km:'Gemma E2B',e4b_q4km:'Gemma E4B',turbo_e2b:'Turbo E2B',turbo_e4b:'Turbo E4B',custom:'מותאם'};
 
@@ -1217,7 +1225,7 @@ function runRound(){
   A.run(prompt,buildMsgs(pr.hist,task.start),JSON.stringify(imgs),JSON.stringify(task.mode==='agent'&&task.stage!=='compare'?STOPS:STOPS_CHAT),cfg.ctx|0,maxT,modelTemp(),cfg.draft|0);
 }
 let lastR=0,rTimer=null;
-window.onToken=t=>{if(!task)return;stopTick();task.raw+=t;scheduleRender();
+window.onToken=t=>{if(!task)return;stopTick();if(!task.tok0)task.tok0=Date.now();task.ntok=(task.ntok||0)+1;task.raw+=t;scheduleRender();
   if(!task.loop&&task.raw.length-(task.loopChk||0)>400){task.loopChk=task.raw.length;if(loopStart(task.raw)>=0){task.loop=true;A.stop()}}};
 // the model repeats the same block again and again: find where the repetition starts
 function loopStart(raw){
@@ -1520,6 +1528,9 @@ function doTool(seg){
   if(seg.t==='search')A.webSearch(id,arg);else A.webOpen(id,arg);
 }
 const webCb={};window.onWeb=(id,res)=>{const f=webCb[id];delete webCb[id];if(f)f(res)};
+/** project files also live as real files on the phone (Download/GemmaCode/Projects/<name>/) */
+function syncReal(pr){if(cfg.realFiles===false)return;try{const dir=A.syncFiles(pr.name||'project',JSON.stringify(pr.files));
+  if(dir&&pr.dir!==dir){pr.dir=dir;save();addToolNote('📂 הקבצים נשמרו בטלפון: '+dir.replace(/^\/storage\/emulated\/0\//,''))}}catch(e){}}
 function finishTask(note){
   const pr=proj();const t=task;
   if(t&&t.draft&&t.lastProblems&&!wantStop){pr.files=Object.assign({},pr.files,t.draft);t.lastProblems=0;note=(note?note+' · ':'')+'נבחרה הטיוטה המהירה (עברה בדיקה)';t.changed=true}
@@ -1527,6 +1538,8 @@ function finishTask(note){
   if(t&&t.live){const f=t.live.querySelector('iframe');if(f)f.remove();t.live=null}
   task=null;busy=false;setSend();stopTick();pipeUpdate();setTimeout(()=>freezeFrames(false),300);
   try{A.taskEnd(note||((t&&t.changed?'הפרויקט עודכן: ':'')+pr.name))}catch(e){}
+  if(t&&Object.keys(pr.files||{}).length)syncReal(pr);
+  try{if(t&&navigator.vibrate)navigator.vibrate(t.changed?[30,60,30]:25)}catch(e){}
   if(t&&t.el){const th=t.el.querySelector('.think');if(th)th.remove();
     const secs=((Date.now()-t.t0)/1000).toFixed(0);
     const meta=document.createElement('div');meta.className='meta';
@@ -1662,11 +1675,25 @@ function renderTask(final){
   else if(final&&task.live)liveUpdate({path:mainFile(proj().files),body:proj().files[mainFile(proj().files)]||''},true);
   const body=task.el.querySelector('.body');renderSegs(body,segs,task.exec);
   const th=task.el.querySelector('.think');
-  if(th&&task.raw.trim()){const last=segs[segs.length-1];
-    th.querySelector('.lt').textContent=last&&!last.closed&&last.t==='write'?'כותב '+last.path+'…':last&&!last.closed&&last.t==='edit'?'עורך '+last.path+'…':'כותב…'}
+  showThinking(task,final);
+  if(th&&task.raw.trim()){const last=segs[segs.length-1],thinking=/<think>(?![\s\S]*<\/think>)/.test(task.raw);
+    const open=last&&!last.closed&&(last.t==='write'||last.t==='code'||last.t==='edit'||last.t==='fix')?last:null,lines=open&&open.body?open.body.split('\n').length:0;
+    const what=thinking?'חושב…':open?(open.t==='write'||open.t==='code'?'כותב ':'עורך ')+(open.path||'קוד')+(lines>1?' · '+lines+' שורות':''):'כותב…';
+    th.querySelector('.lt').textContent=what+liveStats(task)}
   if(final&&th)th.remove();
   scrollEnd();
 }
+/** "· 34s · 17.2 tok/s" for the live status line */
+function liveStats(t){const sec=Math.round((Date.now()-t.t0)/1000),dt=t.tok0?(Date.now()-t.tok0)/1000:0;
+  return ' · '+sec+'s'+(t.ntok>8&&dt>0.5?' · '+(t.ntok/dt).toFixed(1)+' tok/s':'')}
+/** the model's reasoning (<think>…</think>) shown live in a collapsible block, closed when it is done */
+function showThinking(t,final){const m=/<think>([\s\S]*?)(<\/think>|$)/.exec(t.raw);if(!m||!m[1].trim()||!t.el)return;
+  let d=t.el.querySelector('.thk');
+  if(!d){d=document.createElement('details');d.className='thk';d.open=true;d.innerHTML='<summary></summary><div class="tt"></div>';t.el.insertBefore(d,t.el.querySelector('.body'));t.thinkT0=Date.now()}
+  const done=!!m[2]||final;d.querySelector('.tt').textContent=m[1].trim();
+  if(done&&!t.thinkDone){t.thinkDone=Math.max(1,Math.round((Date.now()-(t.tok0||t.thinkT0||t.t0))/1000));d.open=false}
+  d.querySelector('summary').textContent=done?'✻ חשב '+t.thinkDone+' שניות':'✻ חושב…';
+  if(!done){const tt=d.querySelector('.tt');tt.scrollTop=tt.scrollHeight}}
 function addResultCard(el,t){
   const pr=proj();const v=pr.versions.length;const html=pr.versions[v-1].html;
   const c=document.createElement('div');c.className='res';
@@ -1814,6 +1841,10 @@ $('dlpack').onclick=()=>{if(!oneMode())return openModels();dlMode(true);$('pt').
 if(oneMode()){$('dlpack').textContent=ONLY?'⬇ הורד את Gami Code (Qwen4 35B + ראייה · 12.6GB)':'⬇ הורד את Gami (Qwen3.6 + LFM 450M · 11.6GB)';$('opts').parentElement.classList.add('hidden');$('brw').classList.add('hidden')}
 $('scan2').onclick=()=>{loadLib(true);if(LIB.models.length){showSetup(false);ovWanted=true;showOv(true);A.useModel((LIB.models.find(m=>m.active)||LIB.models[0]).path);A.preload(cfg.ctx|0)}else $('pt').textContent='לא נמצאו קבצי GGUF. ודא שאישרת גישה לקבצים ושההורדה הסתיימה.'};
 $('stor2').onclick=()=>A.requestStorage();
+$('thinkb').classList.toggle('on',!!cfg.thinkAll);
+$('thinkb').onclick=()=>{cfg.thinkAll=!cfg.thinkAll;save();$('thinkb').classList.toggle('on',cfg.thinkAll);toast(cfg.thinkAll?'🧠 חשיבה פעילה: חכם יותר, איטי יותר':'⚡ חשיבה כבויה: מהיר')};
+(()=>{const b=document.createElement('button');b.id='tobot';b.className='hidden';b.textContent='↓';b.onclick=()=>{chat.scrollTo({top:chat.scrollHeight,behavior:'smooth'})};document.body.appendChild(b);
+  chat.addEventListener('scroll',()=>b.classList.toggle('hidden',chat.scrollHeight-chat.scrollTop-chat.clientHeight<400),{passive:true})})();
 $('pick').onclick=()=>{try{A.importFile();$('pt').textContent='בחר קובץ .gguf'}catch(e){dlMode(true);$('pt').textContent='בחר קובץ .gguf';A.pickFile()}};
 $('cnl').onclick=()=>A.cancelDownload();
 $('brw').onclick=()=>{const m=st().models.find(m=>m.id===picked);if(!m)return;$('pt').textContent='הקובץ יירד לתיקיית ההורדות. בסיום חזור ולחץ "יש לי קובץ GGUF בטלפון".';A.openInBrowser(m.url)};
