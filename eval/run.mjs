@@ -11,6 +11,7 @@ const MODEL = process.env.MODEL_NAME || 'model';
 const FMT = process.env.FMT || 'chatml';
 const VISION = process.env.VISION === '1';
 const ONLY = (process.env.ONLY || '').split(',').filter(Boolean);
+const APP = process.env.APP || 'index';   // 'code' = the Gami Code front end (code.html)
 const OUT = path.resolve('eval-out', MODEL);
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -154,9 +155,10 @@ await page.addInitScript(([model, fmt, vision, fast, MF, MGB]) => {
     }
   } });
 }, [MODEL, FMT, VISION, !!FAST, process.env.MODEL_FILE || 'LFM2.5-230M-Q4_0.gguf', +(process.env.MODEL_GB || 0.15)]);
-await page.goto('file://' + path.resolve('app/src/main/assets/index.html'));
+await page.goto('file://' + path.resolve('app/src/main/assets/' + APP + '.html'));
 await page.waitForTimeout(1500);
-await page.evaluate(([duo, open, lean]) => { cfg.loops = 3; cfg.vloops = 2; cfg.plan = true; cfg.web = false; cfg.auto = true; cfg.duo = duo; cfg.lean = lean; if (open) { cfg.lfmOnly = false; cfg.mtAll = true; cfg.single = false; cfg.ctx = 32768; } save(); }, [!!FAST, !!process.env.OPEN, process.env.LEAN !== '0']);
+if (APP === 'code') await page.evaluate(() => { cfg.autoTest = true; cfg.steps = 8; cfg.fixes = 3; cfg.realFiles = false; cfg.ctx = 12288; save(true); });
+else await page.evaluate(([duo, open, lean]) => { cfg.loops = 3; cfg.vloops = 2; cfg.plan = true; cfg.web = false; cfg.auto = true; cfg.duo = duo; cfg.lean = lean; if (open) { cfg.lfmOnly = false; cfg.mtAll = true; cfg.single = false; cfg.ctx = 32768; } save(); }, [!!FAST, !!process.env.OPEN, process.env.LEAN !== '0']);
 
 const summary = [];
 for (const pr of prompts) {
@@ -175,7 +177,7 @@ for (const pr of prompts) {
     await page.waitForTimeout(1000);
   }
   const secs = (Date.now() - t0) / 1000;
-  const st = await page.evaluate(() => { const p = proj(); const v = p.versions[p.versions.length - 1]; return { files: p.files, html: v ? v.html : '', tests: [...document.querySelectorAll('#chat .test')].map(e => e.classList.contains('ok')), meta: [...document.querySelectorAll('#chat .meta')].map(e => e.textContent).pop() || '' }; });
+  const st = APP === 'code' ? await page.evaluate(() => { const p = proj(); return { files: p.files, html: buildPage(p.files), tests: [...document.querySelectorAll('.tool')].filter(t => /^Run/.test(t.querySelector('b').textContent)).map(t => t.classList.contains('ok')), meta: [...document.querySelectorAll('#chat .note')].map(e => e.textContent).pop() || '' }; }) : await page.evaluate(() => { const p = proj(); const v = p.versions[p.versions.length - 1]; return { files: p.files, html: v ? v.html : '', tests: [...document.querySelectorAll('#chat .test')].map(e => e.classList.contains('ok')), meta: [...document.querySelectorAll('#chat .meta')].map(e => e.textContent).pop() || '' }; });
   fs.writeFileSync(path.join(OUT, pr.name + '.html'), st.html || '');
   if (st.files['index.html']) fs.writeFileSync(path.join(OUT, pr.name + '.src.html'), st.files['index.html']);
   await page.screenshot({ path: path.join(OUT, pr.name + '.chat.png'), fullPage: false });

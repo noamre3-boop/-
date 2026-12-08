@@ -146,7 +146,7 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(rendererGuard("the app screen"));
         web.addJavascriptInterface(new Bridge(), "Android");
-        web.loadUrl("file:///android_asset/index.html");
+        web.loadUrl(ONLY.isEmpty() ? "file:///android_asset/index.html" : "file:///android_asset/code.html");   // Gami Code: its own clean front end
         web.postDelayed(this::resumePendingDownload, 1500);
         new Thread(this::migrateToPublic).start();
         // crash guard: if the app died while MTP was being loaded/used, turn MTP off automatically
