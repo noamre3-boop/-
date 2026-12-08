@@ -251,8 +251,8 @@ Rules:
 - Put the <script> at the end of <body>, after the elements it uses.
 - It runs on a phone: touch controls (tap / drag), canvas sized to the window, a requestAnimationFrame loop with delta time, visible score, restart after game over.
 - Hebrew text in the app → <html lang="he" dir="rtl">.
-- To change existing code use <edit> with <old> copied exactly from the file. Rewrite with <write> only when most of the file changes.
-- After I run your code I report errors; fix them with <edit>.
+- To change a file under 300 lines, write the whole corrected file again with <write>. Use <edit> only in big files, with <old> copied exactly.
+- After I run your code I report errors; then write the fixed file.
 - After the tools, one short sentence about what you did. Never paste the code again in the text.`;
 const STOPS=['</read>','</run>','<run/>','<run />','</search>','</open>','<|im_start|>','<|im_end|>'];
 const CALL_SYS='\nThis is a spoken phone call: answer in one or two short spoken sentences, no lists, no markdown, no code unless asked to build something.';
@@ -358,6 +358,7 @@ async function agentLoop(p){
     const results=[];
     for(const s of segs){
       if(s.t==='read'){const f=p.files[s.path];results.push(f===undefined?'read '+s.path+': no such file. Files: '+(Object.keys(p.files).join(', ')||'none'):'<file path="'+s.path+'">\n'+f+'\n</file>');setToolResult(el,s,f===undefined?'אין קובץ כזה':lines(f)+' שורות',f===undefined)}
+      if(s.t==='write'&&s.failed)results.push('write '+s.path+' was not applied: <write> must contain the COMPLETE file from <!DOCTYPE html> to </html>, not <old>/<new> and not a fragment.');
       if(s.t==='edit'&&s.failed)results.push('edit '+s.path+' failed: '+(s.hasNew?'the <old> text is not in the file. Copy <old> exactly from the current file':'it needs <old>…</old><new>…</new>')+', or rewrite the whole file with <write>.');
       if(s.t==='search'||s.t==='open'){const res=await web(s.t,s.arg);results.push((s.t==='search'?'search results for "':'page ')+s.arg+'":\n'+res.slice(0,3500));setToolResult(el,s,res.slice(0,240).replace(/\s+/g,' ')+'…',false)}
       if(s.t==='run'){const tr=await runTest(p);results.push(tr.report);setToolResult(el,s,tr.short,!tr.ok,tr.shot)}}
@@ -369,7 +370,8 @@ async function agentLoop(p){
     if(T.changedThisStep&&cfg.autoTest&&!stopped&&Object.keys(p.files).length&&/\.html?$/.test(mainFile(p)||'')){
       T.changedThisStep=false;
       const card=addRunEl();const tr=await runTest(p);setRunEl(card,tr);
-      if(!tr.ok&&T.fixes<(cfg.fixes|0)&&!stopped){T.fixes++;p.msgs.push({role:'user',kind:'test',text:tr.report+'\nFix these problems now with <edit> (or <write> if most of the file must change).',t:Date.now()});save();continue}
+      if(!tr.ok&&T.fixes<(cfg.fixes|0)&&!stopped){T.fixes++;const mf=mainFile(p),small=lines(p.files[mf]||'')<=300;
+        p.msgs.push({role:'user',kind:'test',text:tr.report+'\n'+(small?'Fix it: write the complete corrected '+mf+' with <write path="'+mf+'">, the whole file, every line.':'Fix it with <edit> (copy <old> exactly from the file).'),t:Date.now()});save();continue}
       if(tr.ok)addResultCard(p);
       break}
     if(T.changedThisStep&&!cfg.autoTest)addResultCard(p);
@@ -378,18 +380,28 @@ function mainFile(p){return p.files['index.html']!==undefined?'index.html':Objec
 /** apply a finished tool to the project (writes during streaming are applied as they close) */
 function applyTool(s,p){
   if(s.applied)return;
-  if(s.t==='write'&&s.path){p.files[s.path]=stripFence(s.body);s.applied=true;T.changed=T.changedThisStep=true;liveFiles()}
+  if(s.t==='write'&&s.path){const b=stripFence(s.body);s.applied=true;
+    if(/^\s*<(old|new)>/.test(b)||(p.files[s.path]&&lines(p.files[s.path])>40&&lines(b)<lines(p.files[s.path])/3&&!/<\/html>/i.test(b)&&/\.html?$/.test(s.path))){s.failed=true;return}
+    p.files[s.path]=b;T.changed=T.changedThisStep=true;liveFiles()}
   else if(s.t==='append'&&s.path){p.files[s.path]=(p.files[s.path]||'')+'\n'+stripFence(s.body);s.applied=true;T.changed=T.changedThisStep=true;liveFiles()}
   else if(s.t==='edit'&&s.path&&s.closed){const src=p.files[s.path];const out=src===undefined||!s.hasNew?null:applyEdit(src,s.old,s.nw);s.applied=true;
     if(out===null)s.failed=true;else{p.files[s.path]=out;T.changed=T.changedThisStep=true;liveFiles()}}}
 
 // ---------------------------------------------------------------- running the project (hidden WebView on the phone)
+// what a compiler would tell a beginner: one line per common runtime error
+const HINTS=[[/Assignment to constant/,'that variable is declared with const but changed later: declare it with let.'],
+ [/Cannot read properties of null/,'getElementById/querySelector found nothing: the id is missing in the HTML, or the script runs before the element exists (put the script at the end of body).'],
+ [/before initialization/,'a let/const variable or class is used above the line that declares it: move the declaration up.'],
+ [/is not defined/,'this name is never declared: declare it (let x = …) or fix the spelling.'],
+ [/is not a function/,'calling something that is not a function: check the name and that it is defined.'],
+ [/Cannot read properties of undefined/,'an object or array item does not exist yet: check the index/name and initialize it before use.'],
+ [/Unexpected token|Unexpected end|missing \)|Invalid or unexpected/,'syntax error: a bracket, quote or comma is wrong near this line.']];
 const TESTS={};let testN=0;
 window.onTested=(id,js)=>{const f=TESTS[id];delete TESTS[id];if(f){let o={};try{o=JSON.parse(js)}catch(e){}f(o)}};
 function runTest(p){return new Promise(res=>{const html=buildPage(p.files);if(!html){res({ok:false,short:'אין קובץ HTML להרצה',report:'[Run] There is no HTML file to run. Write index.html.'});return}
   const id='t'+(++testN)+'_'+Date.now();
   const src=html.split('\n');
-  const withLine=e=>{const m=e.match(/\(line (\d+)\)/);const L=m&&src[+m[1]-1];return L&&L.trim()?e+'\n    line '+m[1]+': '+L.trim().slice(0,160):e};
+  const withLine=e=>{const m=e.match(/\(line (\d+)\)/);const L=m&&src[+m[1]-1];const h=HINTS.find(x=>x[0].test(e));return (L&&L.trim()?e+'\n    line '+m[1]+': '+L.trim().slice(0,160):e)+(h?'\n    → '+h[1]:'')};
   const done=o=>{const errs=[...new Set((o.errors||[]).map(e=>String(e).slice(0,240)))].slice(0,6).map(withLine),pr=o.probe||{},pl=pr.play||{};
     const probs=[];if(pr.blank)probs.push(pr.canvas?'The canvas stays one flat color: nothing is drawn on it (also after pressing start).':'The screen stays empty: nothing is shown.');
     if(pl.game&&pl.player&&pl.moved<4&&pl.state==='play')probs.push('Pressing arrows, tapping and dragging did not move the player.');
@@ -472,8 +484,8 @@ function toolEl(s){const d=document.createElement('div');d.className='tool run';
   d.innerHTML='<div class="th"><span class="dot"></span><b>'+TOOLNAME[s.t]+'</b><span class="arg"></span><span class="sum"></span></div><div class="tb hidden"></div>';
   d.querySelector('.arg').textContent=s.path||s.arg||'';d.querySelector('.th').onclick=()=>d.querySelector('.tb').classList.toggle('hidden');return d}
 function updToolEl(n,s,p,final){const sum=n.querySelector('.sum'),tb=n.querySelector('.tb');
-  if(s.t==='write'||s.t==='append'){const L=lines(stripFence(s.body));sum.textContent=(s.closed||final?'':'… ')+'+'+L+' שורות';
-    if(s.closed||final){n.className='tool ok';if(!tb._done){tb._done=1;tb.innerHTML='';const pre=document.createElement('pre');pre.className='code';pre.textContent=stripFence(s.body);tb.appendChild(pre)}}
+  if(s.t==='write'||s.t==='append'){const L=lines(stripFence(s.body));sum.textContent=s.failed?'לא הוחל':(s.closed||final?'':'… ')+'+'+L+' שורות';
+    if(s.closed||final){n.className='tool '+(s.failed?'bad':'ok');if(!tb._done){tb._done=1;tb.innerHTML='';const pre=document.createElement('pre');pre.className='code';pre.textContent=stripFence(s.body);tb.appendChild(pre)}}
     else{n.className='tool run';tb.classList.remove('hidden');let pre=tb.querySelector('pre');if(!pre){pre=document.createElement('pre');pre.className='code';tb.appendChild(pre)}pre.textContent=stripFence(s.body).split('\n').slice(-8).join('\n')}}
   else if(s.t==='edit'){if(s.closed||final){n.className='tool '+(s.failed?'bad':'ok');sum.textContent=s.failed?'לא נמצא':'-'+lines(s.old)+' +'+lines(s.nw);
       if(!tb._done){tb._done=1;const d=document.createElement('div');d.className='diff';s.old.split('\n').forEach(l=>{const x=document.createElement('div');x.className='m';x.textContent='- '+l;d.appendChild(x)});s.nw.split('\n').forEach(l=>{const x=document.createElement('div');x.className='p';x.textContent='+ '+l;d.appendChild(x)});tb.appendChild(d)}}
