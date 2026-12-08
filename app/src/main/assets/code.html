@@ -435,6 +435,7 @@ function projectContext(p){const ks=Object.keys(p.files);if(!ks.length)return ''
   if(ks.some(k=>LEGACY.test(p.files[k])))s+='(Note: this project was made with the old Gami library, which no longer exists. When you change it, rewrite it completely in plain JavaScript without gami.js.)\n';
   return s+'\n'}
 /** history → model messages: older turns are shortened (big file bodies and long results), the current turn stays exact */
+function qwenTpl(){const m=activeModel();return !!m&&/qwen/i.test((m.arch||'')+' '+(m.file||''))}
 function modelMsgs(p,withImgs,side,keep){const out=[],M=p.msgs;let last=-1;for(let i=M.length-1;i>=0;i--)if(M[i].kind==='user'&&(side||!M[i].side)){last=i;break}
   // talk with the fast model during a task stays out of the main model's context
   M.forEach((m,i)=>{if(m.side&&!side)return;const old=i<last;let t=m.text||'';
@@ -442,6 +443,8 @@ function modelMsgs(p,withImgs,side,keep){const out=[],M=p.msgs;let last=-1;for(l
     if(m.role==='model'){if(!(keep&&i>last))t=t.replace(/^\s*<think>[\s\S]*?<\/think>\s*/,'');if(old)t=t.replace(/<(write|append)(\s[^>]*)>[\s\S]*?(<\/\1>|$)/g,(x,k,a,c)=>'<'+k+a+'>[… '+lines(x)+' lines …]</'+k+'>')}
     else if(old&&m.kind!=='user'&&t.length>700)t=t.slice(0,700)+'\n[…]';
     else if(old&&m.kind==='user')t=(m.raw||t);
+    // Qwen templates count only real user messages as a new turn: reports sent as tool responses keep this task's thinking in the prompt (exact cache reuse)
+    if(keep&&!old&&i>last&&m.role==='user'&&m.kind!=='user'&&m.kind!=='look'&&!m.steer&&qwenTpl())t='<tool_response>\n'+t+'\n</tool_response>';
     out.push({role:m.role,text:t,nimg:withImgs===i||(withImgs===true&&i===last)?m.nimg||0:0})});
   // fit the context window (~3.2 chars per token, keep room for the answer)
   const budget=((cfg.ctx|0)-Math.min(cfg.maxTok|0,(cfg.ctx|0)/2)-900)*3.2;let size=out.reduce((a,m)=>a+m.text.length,0);
@@ -473,7 +476,7 @@ async function submit(text){
 async function agentLoop(p){
   while(T.step<(cfg.steps|0)&&!stopped){
     T.step++;
-    if(T.queue&&T.queue.length){p.msgs.push({role:'user',kind:'tool',text:'The user added while you were working:\n- '+T.queue.splice(0).join('\n- '),t:Date.now()});save()}
+    if(T.queue&&T.queue.length){p.msgs.push({role:'user',kind:'tool',steer:true,text:'The user added while you were working:\n- '+T.queue.splice(0).join('\n- '),t:Date.now()});save()}
     const el=addAsstEl();T.el=el;
     const fast=useFast(T);
     const system=fast?FAST_SYS+(T.call?CALL_SYS:'')+extraSys(p):SYS+(T.call?CALL_SYS:'')+(T.plan?'':guideFor(T.askText))+extraSys(p);
