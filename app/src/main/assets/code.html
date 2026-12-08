@@ -259,6 +259,7 @@ function thinkFor(t){const l=thinkLvl();if(l!=='auto')return l;if(!t||t.call)ret
 /** sampling sent to the engine: the user's values; -1 = the model's own default (Qwen: top_p 0.95 while thinking) */
 /** Qwen4 has its own recommended settings (model card): thinking temp 1.0 / top_p 0.95 / top_k 20 / presence 0; answer-only temp 0.7 / top_p 0.8 / presence 1.5 */
 function isQ4(){const m=activeModel();return !!m&&(/^qwen4/i.test(m.arch||'')||/qwen4/i.test(m.file||''))}
+const Q4EFFORT={low:'low',mid:'high',high:'high',max:'xhigh'};
 const Q4SAMP={on:{topK:20,topP:0.95,minP:0,presence:0,temp:1.0},off:{topK:20,topP:0.8,minP:0,presence:1.5,temp:0.7}};
 function sampFor(on){const o=Object.assign({},DEF.samp,cfg.samp||{});
   if(isQ4()){const q=Q4SAMP[on?'on':'off'];for(const k of ['topK','topP','minP','presence'])if(!(o[k]>=0))o[k]=q[k];return o}
@@ -281,6 +282,7 @@ function generate({system,msgs,imgs,maxTok,temp,think,grammar,stops},onTok){
       if(budget<Infinity&&thinkTok>=budget){forced=true;try{A.stop()}catch(e){}}};
     if(!grammar)temp=tempFor(temp,on);
     const body={system,msgs,think:on,sampling:sampFor(on)};if(grammar)body.grammar=grammar;
+    if(on&&isQ4())body.effort=Q4EFFORT[lvl]||'high';   // Qwen4 thinks less or more by itself; the budget stays as a cap
     const args=(mt)=>[chatml(system,msgs),JSON.stringify(body),JSON.stringify(imgs||[]),JSON.stringify(stops||[]),cfg.ctx|0,mt|0,+temp,8];
     gen={reject,onTok:tokCb,tps:0,t0,resolve:r=>{
       if(pre===null)decide();

@@ -21,6 +21,8 @@ public final class Llama {
     public static native void selfMtp(boolean on);
     /** use the loaded MTP drafter or not, and its draft length (no reload) */
     public static native void mtpUse(boolean on, int n);
+    /** reasoning effort passed to the chat template (Qwen4: xhigh/high/low/off; "" = default) */
+    public static native void setReasoningEffort(String effort);
     public static native String loadMtp(String mtpPath);
     public static native boolean hasMtp();
     public static native boolean canRollback();

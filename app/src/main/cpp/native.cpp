@@ -134,11 +134,19 @@ struct SampOv { int k = -1; float p = -1, m = -1, pres = -1, rep = -1; int lastN
 static SampOv g_sov; static int g_sov_ver = 0, g_sov_built = -1;
 static int g_ckpt_ver = 0, g_ckpt_saved = -1;
 static std::string g_shard;
+static std::string g_reff;   // reasoning effort for templates that take it (Qwen4); "" = the template's default
 
 static bool load_progress(float p, void *ud) {
     auto *cb = (LoadCb *) ud;
     if (cb && cb->obj && cb->mid) cb->env->CallVoidMethod(cb->obj, cb->mid, (jfloat) p);
     return !g_stop.load();
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_noam_gemma_Llama_setReasoningEffort(JNIEnv *env, jclass, jstring je) {
+    const char *e = je ? env->GetStringUTFChars(je, nullptr) : nullptr;
+    g_reff = e ? e : "";
+    if (e) env->ReleaseStringUTFChars(je, e);
 }
 
 /** GBNF grammar for the following generations ("" = none) */
@@ -377,6 +385,7 @@ Java_com_noam_gemma_Llama_applyTemplate(JNIEnv *env, jclass, jobjectArray roles,
     }
     in.add_generation_prompt = true;
     in.enable_thinking = think;
+    if (!g_reff.empty()) in.chat_template_kwargs["reasoning_effort"] = "\"" + g_reff + "\"";   // Qwen4: xhigh / high / low / off
     std::string out;
     for (int attempt = 0; attempt < 2 && out.empty(); attempt++) {
         in.use_jinja = attempt == 0;

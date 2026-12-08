@@ -77,6 +77,7 @@ await page.exposeFunction('__run', async (argsJson) => {
   if (stops.length) body.stop = stops;
   if (m.grammar) body.grammar = m.grammar;   // same GBNF the app passes to its own engine
   // the app's model settings and thinking budget (the same values the phone engine gets)
+  if (m.effort) body.chat_template_kwargs = Object.assign({}, body.chat_template_kwargs || {}, { reasoning_effort: m.effort });
   const so = m.sampling || {};
   if (so.topK >= 0) body.top_k = so.topK; if (so.topP >= 0) body.top_p = so.topP; if (so.minP >= 0) body.min_p = so.minP;
   if (so.presence >= 0) body.presence_penalty = so.presence; if (so.repeat >= 0) body.repeat_penalty = so.repeat; if (so.lastN >= 0) body.repeat_last_n = so.lastN; if (so.seed >= 0) body.seed = so.seed;

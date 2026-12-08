@@ -1166,6 +1166,7 @@ public class MainActivity extends Activity {
                     roles[i + 1] = ("model".equals(m.getString("role")) ? "assistant" : "user").getBytes(StandardCharsets.UTF_8);
                     contents[i + 1] = m.getString("text").getBytes(StandardCharsets.UTF_8);
                 }
+                Llama.setReasoningEffort(mj.optString("effort", ""));
                 byte[] r = Llama.applyTemplate(roles, contents, mj.optBoolean("think", false));
                 if (r != null && r.length > 0) prompt = new String(r, StandardCharsets.UTF_8);
             } catch (Exception ignored) { }
