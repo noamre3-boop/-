@@ -241,7 +241,9 @@ window.onPrefill=(d,t)=>{if(gen)status(t>0&&d<t?'קורא הקשר '+Math.round(
 window.onSpeed=v=>{if(gen&&v>0){gen.tps=v}};
 window.onStatus=t=>status(t);
 window.onLoadProgress=p=>{status('טוען מודל '+p+'%');if(!$('ov').classList.contains('hidden'))$('ovb').style.width=p+'%'};
-window.onLoaded=th=>{hideOv();status('');toast('המודל מוכן'+(th?' · '+th+' ליבות':''));updChips()};
+window.onLoaded=th=>{hideOv();status('');toast('המודל מוכן'+(th?' · '+th+' ליבות':''));updChips();
+  // the fast companion loads right after the main model, so talk and voice answer at once
+  setTimeout(()=>{try{const f=slowMain()&&fastModel();if(f&&A.fastPreload)A.fastPreload(f.path,8192)}catch(e){}},1500)};
 window.onNeedVision=()=>{const g=gen;gen=null;if(g)g.reject(new Error('למודל הזה אין קובץ ראייה — הורד אותו בבחירת המודל'))};
 function chatml(system,msgs){return '<|im_start|>system\n'+system+'<|im_end|>\n'+msgs.map(m=>'<|im_start|>'+(m.role==='model'?'assistant':'user')+'\n'+m.text+'<|im_end|>\n').join('')+'<|im_start|>assistant\n'}
 /** model settings in the settings sheet: [key, label, min (= automatic), max, step] */

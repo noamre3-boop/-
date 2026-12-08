@@ -1668,6 +1668,21 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void fastStop() { Llama.fastStop(); }
 
+        /** load the small companion model in the background, so its first answer (talk, voice) is instant */
+        @JavascriptInterface
+        public void fastPreload(String path, int nCtx) {
+            fastExec.submit(() -> {
+                try {
+                    if (Llama.fastLoaded() && path.equals(fastPath)) return;
+                    if (!new File(path).exists()) return;
+                    crumb("helper-preload " + new File(path).getName());
+                    String e = Llama.fastLoad(path, 2, Math.max(4096, Math.min(nCtx, 12288)));
+                    crumbOk();
+                    if (e.isEmpty()) fastPath = path;
+                } catch (Throwable ignored) { }
+            });
+        }
+
         /** on-device translation (ML Kit): Hebrew <-> English for English-only models */
         @JavascriptInterface
         public void translate(String id, String text, String src, String dst) {
