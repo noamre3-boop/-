@@ -217,7 +217,7 @@ function vibrate(p){try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}}
 function copyText(t){try{A.copy(t);toast('הועתק');return}catch(e){}try{navigator.clipboard.writeText(t);toast('הועתק')}catch(e){}}
 
 // ---------------------------------------------------------------- store
-const DEF={duo:true,livePrev:true,fastPath:'',visual:false,ctx:16384,maxTok:6000,steps:8,fixes:3,temp:0.6,think:false,thinkLvl:'auto',thinkOpen:true,samp:{topK:-1,topP:-1,minP:-1,presence:-1,repeat:-1,lastN:-1,seed:-1},autoTest:true,voiceLang:'he-IL',autoSpeak:false,voiceSend:true,fs:'m',compact:false,realFiles:true,mt:true,brain:'',lastPrompt:'',stats:{tasks:0,tokens:0,secs:0}};
+const DEF={duo:true,livePrev:true,brand:true,fastPath:'',visual:false,ctx:16384,maxTok:6000,steps:8,fixes:3,temp:0.6,think:false,thinkLvl:'auto',thinkOpen:true,samp:{topK:-1,topP:-1,minP:-1,presence:-1,repeat:-1,lastN:-1,seed:-1},autoTest:true,voiceLang:'he-IL',autoSpeak:false,voiceSend:true,fs:'m',compact:false,realFiles:true,mt:true,brain:'',lastPrompt:'',stats:{tasks:0,tokens:0,secs:0}};
 let cfg=Object.assign({},DEF),P={},cur='';
 try{cfg=Object.assign({},DEF,JSON.parse(localStorage.getItem('gcx_cfg')||'{}'))}catch(e){}
 if(cfg.think===true&&cfg.thinkLvl==='off')cfg.thinkLvl='mid';if(!cfg.thinkSet&&cfg.thinkLvl==='off')cfg.thinkLvl='auto';cfg.samp=Object.assign({},DEF.samp,cfg.samp||{});
@@ -307,6 +307,10 @@ function fastModel(){if(cfg.duo===false)return null;const act=activeModel();if(!
 function slowMain(){const m=activeModel();return !!m&&(isQ4()||m.gb>=6||estTps(m)<12)}
 function useFast(t){return !!t&&!t.noFast&&t.step===1&&!t.imgs.length&&!t.plan&&!t.lookAt&&slowMain()&&!!fastModel()&&(t.call||!buildAsk(t.askText))}
 const FAST_SYS=`You are Gami Code's quick assistant on the user's Android phone. Talk with the user: answer briefly and clearly, in the user's language (Hebrew → Hebrew). You cannot write or change files and you have no tools: never write <write>, <edit>, <read> or <run>. If the user asks to build or change code, say in one sentence that the main model will do it.`;
+/** shared apps carry a small "made with Gami Code" tag for 4 seconds (then it fades away and never covers the app) */
+function branded(h){if(cfg.brand===false||!h||/data-gami-badge/.test(h))return h;
+  const b='<a data-gami-badge href="https://github.com/noamre3-boop/-/releases" target="_blank" style="position:fixed;top:8px;left:8px;z-index:2147483647;font:600 12px system-ui,sans-serif;color:#fff;background:rgba(20,20,20,.72);padding:5px 9px;border-radius:10px;text-decoration:none;direction:rtl;animation:gamiBadge .6s 4s forwards">⚡ נבנה בטלפון עם Gami Code</a><style>@keyframes gamiBadge{to{opacity:0;visibility:hidden}}</style>';
+  return /<\/body>/i.test(h)?h.replace(/<\/body>(?![\s\S]*<\/body>)/i,b+'</body>'):h+b}
 function fastSel(){const el=$('sFast');if(!el)return;const act=activeModel();
   const small=LIB.models.filter(m=>m.kind==='llm'&&(!act||m.path!==act.path)&&!/mmproj|ngram|engram|(^|[-_.])mtp[-_.]/i.test(m.file)&&m.gb<=3.2);
   el.innerHTML='<option value="">אוטומטי'+(fastModel()&&!cfg.fastPath?' ('+esc(modelName(fastModel()))+')':'')+'</option>'+small.map(m=>'<option value="'+esc(m.path)+'">'+esc(modelName(m))+' · '+m.gb+'GB</option>').join('');
@@ -906,7 +910,7 @@ function spokenText(el){const c=document.createElement('div');el.querySelectorAl
 function addResultCard(p){const html=buildPage(p.files);if(!html)return;if(T)T.card=true;const d=document.createElement('div');d.className='card';
   d.innerHTML='<div class="ch"><b></b><button class="btn" data-r="full">מסך מלא</button><button class="btn" data-r="share">שתף</button></div><iframe sandbox="allow-scripts allow-modals allow-forms allow-pointer-lock"></iframe>';
   d.querySelector('b').textContent=(html.match(/<title>([^<]*)/i)||[,p.name])[1]+' · '+lines(p.files[mainFile(p)]||'')+' שורות';
-  d.querySelector('iframe').srcdoc=html;d.onclick=e=>{const b=e.target.closest('[data-r]');if(!b)return;if(b.dataset.r==='full')openFull(html);if(b.dataset.r==='share')try{A.share((p.name||'app')+'.html',html)}catch(x){}};
+  d.querySelector('iframe').srcdoc=html;d.onclick=e=>{const b=e.target.closest('[data-r]');if(!b)return;if(b.dataset.r==='full')openFull(html);if(b.dataset.r==='share')try{A.share((p.name||'app')+'.html',branded(html))}catch(x){}};
   chat.appendChild(d);scrollEnd();frameIO.observe(d.querySelector('iframe'))}
 /** only the newest game runs; older cards sleep until tapped (each running game costs CPU/GPU) */
 function sleepCards(keep){const cs=[...chat.querySelectorAll('.card')];cs.forEach((c,i)=>{const f=c.querySelector('iframe');const run=keep?c===keep:i===cs.length-1;
@@ -1066,7 +1070,7 @@ function openFile(k){const p=proj(),v=document.createElement('div');v.id='fview'
   $('fSave').onclick=()=>{p.files[k]=ta.value;p.updated=Date.now();save();syncReal(p);toast('נשמר')};
   $('fDel').onclick=()=>{if(!confirm('למחוק את '+k+'?'))return;delete p.files[k];save();v.remove();renderFiles()}}
 function loadPreview(){const h=buildPage(proj().files);$('pempty').classList.toggle('hidden',!!h);$('pframe').classList.toggle('hidden',!h);if(h){$('pframe').srcdoc=h;$('ptitle').textContent=(h.match(/<title>([^<]*)/i)||[,proj().name])[1]}}
-$('pReload').onclick=loadPreview;$('pFull').onclick=()=>{const h=buildPage(proj().files);if(h)openFull(h)};$('pShare').onclick=()=>{const h=buildPage(proj().files);if(h)try{A.share((proj().name||'app')+'.html',h)}catch(e){}};
+$('pReload').onclick=loadPreview;$('pFull').onclick=()=>{const h=buildPage(proj().files);if(h)openFull(h)};$('pShare').onclick=()=>{const h=buildPage(proj().files);if(h)try{A.share((proj().name||'app')+'.html',branded(h))}catch(e){}};
 let fullHtml='',land=false;
 function openFull(h){fullHtml=h;$('fullf').srcdoc=h;$('full').classList.remove('hidden')}
 $('fullX').onclick=()=>{$('full').classList.add('hidden');$('fullf').srcdoc='';if(land){land=false;try{A.rotate(false)}catch(e){}}};
@@ -1115,6 +1119,7 @@ $('setBtn').onclick=()=>{const c=sheet('sSheet','הגדרות'),s=st();
    '<label class="tg"><input type="checkbox" id="sVis"> בדיקה חזותית: מודל עם ראייה מסתכל על התוצאה ומתקן</label>'+
    '<label class="tg"><input type="checkbox" id="sMt"> לתרגם לעברית תשובה שיצאה באנגלית</label>'+
    '<label class="tg"><input type="checkbox" id="sSMtp"> MTP מובנה של Qwen4: מנחש 1–3 טוקנים מראש. לוקח עוד ~1GB זיכרון, ובבדיקה על מעבד לא האיץ. אחרי שמדליקים כדאי להריץ /bench</label>'+
+   '<label class="tg"><input type="checkbox" id="sBrand"> בקבצים ששולחים: תג קטן "נבנה בטלפון עם Gami Code" ל-4 שניות</label>'+
    '<label class="tg"><input type="checkbox" id="sDuo"> שני מודלים במקביל: מודל קטן ומהיר עונה בשיחה ובקול, גם כשהמודל הראשי בונה</label>'+
    '<div class="row" id="sFastRow" style="display:flex;gap:8px;align-items:center;margin:2px 0 8px"><span style="flex:none">המודל המהיר</span><select id="sFast" class="search" style="flex:1"></select></div>'+
    '<span class="sub">קול</span>'+
@@ -1145,7 +1150,7 @@ $('setBtn').onclick=()=>{const c=sheet('sSheet','הגדרות'),s=st();
   tg('sTo','thinkOpen');tg('sSound','sound');
   {const l=$('sLight');l.checked=cfg.theme==='light';l.onchange=()=>setTheme(l.checked?'light':'dark')}
   {const t=$('sPrefs');t.value=cfg.prefs||'';t.oninput=()=>{cfg.prefs=t.value;save()}}
-  tg('sAuto','autoTest');tg('sDuo','duo');fastSel();try{const ei=JSON.parse(A.engineInfo()||'{}'),el=$('sSMtp');el.parentNode.style.display=ei.selfMtpAvail?'':'none';el.checked=!!ei.selfMtp;el.onchange=()=>{try{A.setSelfMtp(el.checked)}catch(e){}toast(el.checked?'MTP יופעל בטעינה הבאה · אחר כך /bench בודק אם הוא מהיר יותר':'MTP כבוי')}}catch(e){const el=$('sSMtp');if(el)el.parentNode.style.display='none'}tg('sVis','visual');tg('sMt','mt');tg('sVs','voiceSend');tg('sSp','autoSpeak');tg('sCmp','compact');tg('sEnter','enterSend');tg('sReal','realFiles');
+  tg('sAuto','autoTest');tg('sDuo','duo');tg('sBrand','brand');fastSel();try{const ei=JSON.parse(A.engineInfo()||'{}'),el=$('sSMtp');el.parentNode.style.display=ei.selfMtpAvail?'':'none';el.checked=!!ei.selfMtp;el.onchange=()=>{try{A.setSelfMtp(el.checked)}catch(e){}toast(el.checked?'MTP יופעל בטעינה הבאה · אחר כך /bench בודק אם הוא מהיר יותר':'MTP כבוי')}}catch(e){const el=$('sSMtp');if(el)el.parentNode.style.display='none'}tg('sVis','visual');tg('sMt','mt');tg('sVs','voiceSend');tg('sSp','autoSpeak');tg('sCmp','compact');tg('sEnter','enterSend');tg('sReal','realFiles');
   $('sBench').onclick=()=>{if(busy)return;$('sBench').disabled=true;$('sBench').textContent='מודד…';try{A.benchmark(cfg.ctx|0)}catch(e){}};
   $('sDiag').onclick=()=>{$('sSheet').classList.add('hidden');runDiag()};
   $('sStats').textContent=cfg.stats.tasks+' בקשות · '+cfg.stats.tokens.toLocaleString()+' טוקנים · '+Math.round(cfg.stats.secs/60)+' דקות עבודה · '+(s.threads||'?')+'/'+(s.cores||'?')+' ליבות'};

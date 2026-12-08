@@ -517,6 +517,7 @@ static jstring gen_mtp(JNIEnv *env, jobject cb, jmethodID onTok, jmethodID onPre
         sp.penalty_repeat = o.rep >= 0 ? o.rep : g_lfm ? 1.05f : 1.0f;
         sp.penalty_present = o.pres >= 0 ? o.pres : g_qwen4 ? 1.5f : g_qwen ? 0.35f : 0.0f;
         if (sp.temp <= 0.0f) { sp.penalty_present = 0.0f; sp.penalty_repeat = 1.0f; }   // greedy: same tokens as the plain path
+        sp.logit_bias = g_ban;   // language guard: no Cyrillic / CJK tokens the user never asked for (as in the plain path)
         if (o.seed >= 0) sp.seed = (uint32_t) o.seed;
         g_csmpl = common_sampler_init(g_model, sp);
         g_ctemp = temp;
