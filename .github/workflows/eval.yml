@@ -16,8 +16,8 @@ jobs:
         duo: [0]
         lean: [1]
         model:
-          - { id: q4, file: Qwen4-35B-A3B-Tarkh-Mobile-128E-Turbo-Q4Core-Q2-PV.gguf, repo: RTorney/Qwen4-35B-A3B-Tarkh-Mobile-GGUF, gb: "11.98", draft: "", mm: mmproj-Qwen4-35B-A3B-Q8_0.gguf, visual: "0" }
-          - { id: q4v, file: Qwen4-35B-A3B-Tarkh-Mobile-128E-Turbo-Q4Core-Q2-PV.gguf, repo: RTorney/Qwen4-35B-A3B-Tarkh-Mobile-GGUF, gb: "11.98", draft: "", mm: mmproj-Qwen4-35B-A3B-Q8_0.gguf, visual: "1" }
+          - { id: q4b, file: Huihui-Qwen3.5-4B-abliterated.Q4_K_S.gguf, repo: mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF, gb: "2.56", draft: "", mm: Huihui-Qwen3.5-4B-abliterated.mmproj-Q8_0.gguf, visual: "0" }
+          - { id: q4bv, file: Huihui-Qwen3.5-4B-abliterated.Q4_K_S.gguf, repo: mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF, gb: "2.56", draft: "", mm: Huihui-Qwen3.5-4B-abliterated.mmproj-Q8_0.gguf, visual: "1" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
@@ -58,7 +58,7 @@ jobs:
         run: |
           gh release create "$TAG" --prerelease --title "$TAG" --notes "Gami real-model eval" --target "${{ github.sha }}" 2>/dev/null || true
           npm i --no-save playwright-core@1.49 >/dev/null 2>&1
-          APP=code MODEL_NAME=${{ matrix.model.id }}-l${{ matrix.lean }}-${{ matrix.prompt }} LEAN=${{ matrix.lean }} FAST=${{ matrix.duo == 1 && 'http://localhost:8081' || '' }} MODEL_FILE=${{ matrix.model.file }} MODEL_GB=${{ matrix.model.gb }} ONLY=${{ matrix.prompt }} PRESENCE=1.5 VISUAL=${{ matrix.model.visual }} FMT=chatml VISION=${{ matrix.model.mm && '1' || '0' }} node eval/run.mjs 2>&1 | tee eval-${{ matrix.model.id }}-l${{ matrix.lean }}-${{ matrix.prompt }}.log
+          APP=code MODEL_NAME=${{ matrix.model.id }}-l${{ matrix.lean }}-${{ matrix.prompt }} LEAN=${{ matrix.lean }} FAST=${{ matrix.duo == 1 && 'http://localhost:8081' || '' }} MODEL_FILE=${{ matrix.model.file }} MODEL_GB=${{ matrix.model.gb }} ONLY=${{ matrix.prompt }} PRESENCE=0 VISUAL=${{ matrix.model.visual }} FMT=chatml VISION=${{ matrix.model.mm && '1' || '0' }} node eval/run.mjs 2>&1 | tee eval-${{ matrix.model.id }}-l${{ matrix.lean }}-${{ matrix.prompt }}.log
       - name: publish
         if: always()
         env: { GH_TOKEN: "${{ github.token }}" }

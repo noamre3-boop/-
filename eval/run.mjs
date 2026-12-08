@@ -185,7 +185,11 @@ for (const pr of prompts) {
   let fin = { errors: ['no html produced'], probe: {} };
   if (st.html) fin = await testHtml(st.html, 1500, path.join(OUT, pr.name + '.final.jpg'));
   const gm = fin.probe.gami;
-  const pass = !!st.html && !fin.errors.length && !fin.probe.blank && (!gm || (gm.frames > 10 && gm.state !== 'menu'));
+  // code shown as text / broken structure fails too (a page full of source text has no errors but is not an app)
+  const shown = (st.html || '').replace(/<script\b[\s\S]*?(<\/script>|$)/gi, ' ').replace(/<style\b[\s\S]*?(<\/style>|$)/gi, ' ').replace(/<[^>]+>/g, ' ');
+  const codeAsText = (shown.match(/\bfunction\s+\w+\s*\(|=>|\b(const|let|var)\s+\w+\s*=|\bdocument\.\w+|\);/g) || []).length >= 3;
+  if (codeAsText) fin.errors.push('code shown as text on the page');
+  const pass = !!st.html && !fin.errors.length && (!fin.probe.blank || /WebGLRenderer|getContext\(\s*['"]webgl/.test(st.html)) && (!gm || (gm.frames > 10 && gm.state !== 'menu'));
   const genTok = runs.reduce((a, r) => a + r.gen_n, 0), promptTok = runs.reduce((a, r) => a + r.prompt_n, 0);
   const rec = { name: pr.name, pass, secs: +secs.toFixed(0), rounds: runs.length, stages: runs.map(r => r.stage).join('>'), genTok, promptTok,
     avgTps: runs.length ? +(runs.reduce((a, r) => a + r.tps, 0) / runs.length).toFixed(1) : 0, avgPps: runs.length ? +(runs.reduce((a, r) => a + r.pps, 0) / runs.length).toFixed(1) : 0,

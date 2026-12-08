@@ -411,6 +411,15 @@ const HINTS=[[/Assignment to constant/,'that variable is declared with const but
  [/is not a function/,'calling something that is not a function: check the name and that it is defined.'],
  [/Cannot read properties of undefined/,'an object or array item does not exist yet: check the index/name and initialize it before use.'],
  [/Unexpected token|Unexpected end|missing \)|Invalid or unexpected/,'syntax error: a bracket, quote or comma is wrong near this line.']];
+/** problems visible in the page source itself: code shown as text, broken document structure */
+function staticProblems(html){const out=[];
+  const text=html.replace(/<script\b[\s\S]*?(<\/script>|$)/gi,' ').replace(/<style\b[\s\S]*?(<\/style>|$)/gi,' ').replace(/<!--[\s\S]*?-->/g,' ').replace(/<[^>]+>/g,' ');
+  const js=(text.match(/\bfunction\s+\w+\s*\(|=>|\b(const|let|var)\s+\w+\s*=|\bdocument\.\w+|\bfor\s*\(|\);/g)||[]).length;
+  if(js>=3)out.push('JavaScript is shown as plain text on the page: it is outside a <script> tag. Put all code inside <script>…</script> at the end of <body>.');
+  const css=(text.match(/[.#]?[\w-]+\s*\{[^{}]*:[^{}]*;[^{}]*\}/g)||[]).length;
+  if(css>=2)out.push('CSS is shown as plain text on the page: put it inside <style>…</style> in <head>.');
+  const nh=(html.match(/<html\b/gi)||[]).length;if(nh>1)out.push('The page has '+nh+' <html> tags: write ONE clean document: <!DOCTYPE html><html><head>…</head><body>…</body></html>.');
+  return out}
 const LEGACY=/src=["']gami\.js["']|\bGami\.(game|rand|g\b)|\bG\.game\(/;
 const TESTS={};let testN=0;
 window.onTested=(id,js)=>{const f=TESTS[id];delete TESTS[id];if(f){let o={};try{o=JSON.parse(js)}catch(e){}f(o)}};
@@ -420,7 +429,7 @@ function runTest(p){return new Promise(res=>{const html=buildPage(p.files);if(!h
   const withLine=e=>{const m=e.match(/\(line (\d+)\)/);const L=m&&src[+m[1]-1];const h=HINTS.find(x=>x[0].test(e));return (L&&L.trim()?e+'\n    line '+m[1]+': '+L.trim().slice(0,160):e)+(h?'\n    → '+h[1]:'')};
   const done=o=>{const errs=[...new Set((o.errors||[]).map(e=>String(e).slice(0,240)))].slice(0,6).map(withLine),pr=o.probe||{},pl=pr.play||{};
     const gl=/getContext\(\s*['"]webgl|WebGLRenderer|THREE\.|babylon/i.test(html);   // a WebGL canvas reads back empty: no blank check there
-    const probs=[];if(LEGACY.test(html))probs.push('It uses the Gami library (gami.js / Gami.game), which does not exist here. Rewrite the whole file in plain JavaScript (canvas or DOM), without gami.js.');
+    const probs=staticProblems(html);if(LEGACY.test(html))probs.push('It uses the Gami library (gami.js / Gami.game), which does not exist here. Rewrite the whole file in plain JavaScript (canvas or DOM), without gami.js.');
     if(pr.blank&&!gl)probs.push(pr.canvas?'The canvas stays one flat color: nothing is drawn on it (also after pressing start).':'The screen stays empty: nothing is shown.');
     if(pl.game&&pl.player&&pl.moved<4&&pl.state==='play')probs.push('Pressing arrows, tapping and dragging did not move the player.');
     if(pl.app&&pl.buttons>0&&!pl.changed)probs.push('Pressing the buttons did not change anything on the page.');
