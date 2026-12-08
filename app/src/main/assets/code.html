@@ -559,7 +559,7 @@ function staticProblems(html){const out=apiProblems(html);
   const js=(text.match(/\bfunction\s+\w+\s*\(|=>|\b(const|let|var)\s+\w+\s*=|\bdocument\.\w+|\bfor\s*\(|\);/g)||[]).length;
   if(js>=3)out.push('JavaScript is shown as plain text on the page: it is outside a <script> tag. Put all code inside <script>…<\/script> at the end of <body>.');
   const css=(text.match(/[.#]?[\w-]+\s*\{[^{}]*:[^{}]*;[^{}]*\}/g)||[]).length;
-  if(css>=2)out.push('CSS is shown as plain text on the page: put it inside <style>…</style> in <head>.');
+  if(css>=1)out.push('CSS is shown as plain text on the page: put it inside <style>…</style> in <head>.');
   const nh=(html.match(/<html\b/gi)||[]).length;if(nh>1)out.push('The page has '+nh+' <html> tags: write ONE clean document: <!DOCTYPE html><html><head>…</head><body>…</body></html>.');
   return out}
 const LEGACY=/src=["']gami\.js["']|\bGami\.(game|rand|g\b)|\bG\.game\(/;
@@ -575,6 +575,7 @@ function runTest(p){return new Promise(res=>{const html=buildPage(p.files).repla
     const probs=staticProblems(html);if(LEGACY.test(html))probs.push('It uses the Gami library (gami.js / Gami.game), which does not exist here. Rewrite the whole file in plain JavaScript (canvas or DOM), without gami.js.');
     if(pr.blank)probs.push(pr.canvas?'The canvas stays one flat color: nothing is drawn on it (also after pressing start).'+(/THREE\./.test(html)?' In three.js: add a light (MeshStandardMaterial is black without light) or use MeshBasicMaterial, and point the camera at the objects.':''):'The screen stays empty: nothing is shown.');
     if(pl.game&&pl.player&&pl.moved<4&&pl.state==='play')probs.push('Pressing arrows, tapping and dragging did not move the player.');
+    {const mf=mainFile(p),n=lines(p.files[mf]||''),ask=(T&&T.askText)||'';if(n<25&&ask.split(/\s+/).length>=6&&/^(תבנה|תכין|בנה|צור|תעשה|תכתוב|build|make|create|write)/i.test(ask.trim()))probs.push(mf+' has only '+n+' lines: far too little for what was asked. Write the complete page with every part of the request.')}
     if(pl.app&&pl.buttons>0&&!pl.changed&&!pl.inputs&&!/<form\b/i.test(html))probs.push('Pressing the buttons did not change anything on the page.');
     probs.push(...missingFiles(p));
     const ok=!errs.length&&!probs.length;

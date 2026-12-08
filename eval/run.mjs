@@ -196,6 +196,7 @@ for (const pr of prompts) {
   const shown = (st.html || '').replace(/<script\b[\s\S]*?(<\/script>|$)/gi, ' ').replace(/<style\b[\s\S]*?(<\/style>|$)/gi, ' ').replace(/<[^>]+>/g, ' ');
   const codeAsText = (shown.match(/\bfunction\s+\w+\s*\(|=>|\b(const|let|var)\s+\w+\s*=|\bdocument\.\w+|\);/g) || []).length >= 3;
   if (codeAsText) fin.errors.push('code shown as text on the page');
+  { const total = Object.values(st.files || {}).join('\n').split('\n').length; if (total < 40) fin.errors.push('too small for the request: ' + total + ' lines'); }
   // a page that links CSS/JS files that were never written is unstyled / dead
   if (APP === 'code') { const miss = await page.evaluate(() => missingFiles(proj()).filter(x => /loads/.test(x)).concat(staticProblems(buildPage(proj().files)).filter(x => /canvas stays 300x150/.test(x)))); fin.errors.push(...miss); }
   const pass = !!st.html && !fin.errors.length && !fin.probe.blank && (!gm || (gm.frames > 10 && gm.state !== 'menu'));

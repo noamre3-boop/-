@@ -17,9 +17,9 @@ jobs:
         lean: [1]
         rep: [1]
         model:
-          # Qwen4 35B-A3B mobile build (128 experts, Q2) — the phone's Qwen4; presence 1.5 as on the phone; with and without thinking
-          - { id: qw4, file: Qwen4-35B-A3B-Tarkh-Mobile-128E-Turbo-Q4Core-Q2-PV.gguf, repo: RTorney/Qwen4-35B-A3B-Tarkh-Mobile-GGUF, gb: "11.98", draft: "", mm: "", visual: "0", pres: "1.5", think: "off" }
-          - { id: qw4t, file: Qwen4-35B-A3B-Tarkh-Mobile-128E-Turbo-Q4Core-Q2-PV.gguf, repo: RTorney/Qwen4-35B-A3B-Tarkh-Mobile-GGUF, gb: "11.98", draft: "", mm: "", visual: "0", pres: "1.5", think: "mid" }
+          # Qwen3.5 4B (the phone's code model), without and with medium thinking
+          - { id: q4b, file: Huihui-Qwen3.5-4B-abliterated.Q4_K_S.gguf, repo: mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF, gb: "2.56", draft: "", mm: "", visual: "0", pres: "0", think: "off" }
+          - { id: q4bt, file: Huihui-Qwen3.5-4B-abliterated.Q4_K_S.gguf, repo: mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF, gb: "2.56", draft: "", mm: "", visual: "0", pres: "0", think: "mid" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
