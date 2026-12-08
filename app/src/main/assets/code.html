@@ -247,7 +247,7 @@ the complete file
 
 Rules:
 - When no code is needed, just answer. Always answer in the user's language (Hebrew → Hebrew), briefly.
-- New project: one <write path="index.html"> with a complete working file, CSS and JS inside it. No placeholders, no "...", nothing left out. Keep it short and simple: about 100-200 lines.
+- New project: one <write path="index.html"> with a complete working file: all CSS in <style> and all JS in <script> inside it, no <link href="styles.css"> or <script src="script.js">. There are no image files: for pictures use https://picsum.photos/seed/WORD/600/400 or CSS colors/gradients. No placeholders, no "...", nothing left out. Keep it short and simple: about 100-200 lines.
 - Put the <script> at the end of <body>, after the elements it uses.
 - Plain HTML, CSS and JavaScript only. There is NO gami.js and NO Gami library here: never write Gami.game, g.spawn or <script src="gami.js">. Only when the user asks for 3D, load three.js: <script src="https://unpkg.com/three@0.149.0/build/three.min.js"><\/script> (add lights, or use MeshBasicMaterial). 2D games use a plain <canvas> with getContext('2d').
 - It runs on a phone: touch controls (tap / drag), canvas sized to the window, a requestAnimationFrame loop with delta time, visible score, restart after game over.
@@ -271,7 +271,8 @@ const GUIDE_2D=`
 - loop: let last=0; function loop(t){const dt=Math.min(0.05,(t-last)/1000);last=t;update(dt);draw();requestAnimationFrame(loop)} requestAnimationFrame(loop)
 - input: pointerdown/pointermove/pointerup on the canvas (touch + mouse) and keydown/keyup for arrows; on-screen buttons for left / right / jump when needed
 - physics: vy+=gravity*dt; x+=vx*dt; y+=vy*dt; AABB overlap for collisions (a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y)
-- draw everything every frame: background, objects, then score/lives text on top`;
+- keep everything on the screen: positions relative to canvas.width/height; a platformer has a ground across the whole bottom, and the player respawns at the start if it falls below the screen
+- draw everything every frame: background, objects (bright colors, at least 30px), then score/lives text on top`;
 function guideFor(t){t=t||'';if(/\b3d\b|תלת|minecraft|מיינקראפט|voxel|three\.js|קוביות/i.test(t))return GUIDE_3D;if(/game|משחק|platform|פלטפורמ|snake|נחש|shooter|יריות|jump|קפיצ/i.test(t))return GUIDE_2D;return ''}
 const STOPS=['</read>','</run>','<run/>','<run />','</search>','</open>','<|im_start|>','<|im_end|>'];
 const CALL_SYS='\nThis is a spoken phone call: answer in one or two short spoken sentences, no lists, no markdown, no code unless asked to build something.';
@@ -462,6 +463,14 @@ const HINTS=[[/Assignment to constant/,'that variable is declared with const but
  [/Cannot read properties of undefined/,'an object or array item does not exist yet: check the index/name and initialize it before use.'],
  [/Unexpected token|Unexpected end|missing \)|Invalid or unexpected/,'syntax error: a bracket, quote or comma is wrong near this line.']];
 /** problems visible in the page source itself: code shown as text, broken document structure */
+/** local files the page loads that do not exist in the project */
+function missingFiles(p){const e=mainFile(p),h=p.files[e]||'',out=[],seen={};const re=/<(link|script|img|source|audio|video)\b[^>]*?\b(href|src)=["']([^"'#?]+)[^"']*["']/gi;let m;
+  while((m=re.exec(h))){const u=m[3].trim(),k=normPath(u);if(!u||/^(https?:|data:|blob:|\/\/|mailto:|tel:|javascript:)/i.test(u)||p.files[k]!==undefined||seen[k])continue;seen[k]=1;
+    if(/\.css$/i.test(u))out.push(e+' loads '+u+', but that file does not exist, so the page has no design. Put all the CSS inside <style> in '+e+' and remove the <link>.');
+    else if(/\.js$/i.test(u))out.push(e+' loads '+u+', but that file does not exist, so nothing works. Put the JavaScript inside <script> at the end of the body of '+e+'.');
+    else if(/^(img|source)$/i.test(m[1]))(out.img=out.img||[]).push(u)}
+  if(out.img)out.push('These images do not exist (there are no image files): '+out.img.slice(0,6).join(', ')+'. Use https://picsum.photos/seed/WORD/600/400 (a different WORD for each) instead, or CSS color blocks.');
+  return out.slice(0,5)}
 function staticProblems(html){const out=[];
   const text=html.replace(/<script\b[\s\S]*?(<\/script>|$)/gi,' ').replace(/<style\b[\s\S]*?(<\/style>|$)/gi,' ').replace(/<!--[\s\S]*?-->/g,' ').replace(/<[^>]+>/g,' ');
   const js=(text.match(/\bfunction\s+\w+\s*\(|=>|\b(const|let|var)\s+\w+\s*=|\bdocument\.\w+|\bfor\s*\(|\);/g)||[]).length;
@@ -483,7 +492,8 @@ function runTest(p){return new Promise(res=>{const html=buildPage(p.files).repla
     const probs=staticProblems(html);if(LEGACY.test(html))probs.push('It uses the Gami library (gami.js / Gami.game), which does not exist here. Rewrite the whole file in plain JavaScript (canvas or DOM), without gami.js.');
     if(pr.blank)probs.push(pr.canvas?'The canvas stays one flat color: nothing is drawn on it (also after pressing start).'+(/THREE\./.test(html)?' In three.js: add a light (MeshStandardMaterial is black without light) or use MeshBasicMaterial, and point the camera at the objects.':''):'The screen stays empty: nothing is shown.');
     if(pl.game&&pl.player&&pl.moved<4&&pl.state==='play')probs.push('Pressing arrows, tapping and dragging did not move the player.');
-    if(pl.app&&pl.buttons>0&&!pl.changed)probs.push('Pressing the buttons did not change anything on the page.');
+    if(pl.app&&pl.buttons>0&&!pl.changed&&!pl.inputs&&!/<form\b/i.test(html))probs.push('Pressing the buttons did not change anything on the page.');
+    probs.push(...missingFiles(p));
     const ok=!errs.length&&!probs.length;
     T&&(T.lastShot=o.shotId||'');
     res({ok,errs,probs,shot:o.shot||'',shotId:o.shotId||'',short:ok?'בלי שגיאות':(errs.length?errs.length+' שגיאות':'')+(probs.length?(errs.length?' · ':'')+probs.length+' בעיות':''),

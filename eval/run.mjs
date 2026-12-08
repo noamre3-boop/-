@@ -190,6 +190,8 @@ for (const pr of prompts) {
   const shown = (st.html || '').replace(/<script\b[\s\S]*?(<\/script>|$)/gi, ' ').replace(/<style\b[\s\S]*?(<\/style>|$)/gi, ' ').replace(/<[^>]+>/g, ' ');
   const codeAsText = (shown.match(/\bfunction\s+\w+\s*\(|=>|\b(const|let|var)\s+\w+\s*=|\bdocument\.\w+|\);/g) || []).length >= 3;
   if (codeAsText) fin.errors.push('code shown as text on the page');
+  // a page that links CSS/JS files that were never written is unstyled / dead
+  if (APP === 'code') { const miss = await page.evaluate(() => missingFiles(proj()).filter(x => /loads/.test(x))); fin.errors.push(...miss); }
   const pass = !!st.html && !fin.errors.length && !fin.probe.blank && (!gm || (gm.frames > 10 && gm.state !== 'menu'));
   const genTok = runs.reduce((a, r) => a + r.gen_n, 0), promptTok = runs.reduce((a, r) => a + r.prompt_n, 0);
   const rec = { name: pr.name, pass, secs: +secs.toFixed(0), rounds: runs.length, stages: runs.map(r => r.stage).join('>'), genTok, promptTok,
