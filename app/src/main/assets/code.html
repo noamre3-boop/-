@@ -281,7 +281,7 @@ function generate({system,msgs,imgs,maxTok,temp,think,grammar,stops},onTok){
       if(draftAt<0&&thinkTok>60){const m=/```[a-z]*\s*\n\s*(<!DOCTYPE|<html\b)|\n\s*<!DOCTYPE html/i.exec(acc.slice(-400));if(m){draftAt=acc.length-Math.min(400,acc.length)+m.index;forced='draft';try{A.stop()}catch(e){}return}}
       if(budget<Infinity&&thinkTok>=budget){forced=true;try{A.stop()}catch(e){}}};
     if(!grammar)temp=tempFor(temp,on);
-    const body={system,msgs,think:on,sampling:sampFor(on)};if(grammar)body.grammar=grammar;
+    const body={system,msgs,think:on,sampling:sampFor(on),keepThink:on};if(grammar)body.grammar=grammar;
     if(on&&isQ4())body.effort=Q4EFFORT[lvl]||'high';   // Qwen4 thinks less or more by itself; the budget stays as a cap
     const args=(mt)=>[chatml(system,msgs),JSON.stringify(body),JSON.stringify(imgs||[]),JSON.stringify(stops||[]),cfg.ctx|0,mt|0,+temp,8];
     gen={reject,onTok:tokCb,tps:0,t0,resolve:r=>{
@@ -435,10 +435,11 @@ function projectContext(p){const ks=Object.keys(p.files);if(!ks.length)return ''
   if(ks.some(k=>LEGACY.test(p.files[k])))s+='(Note: this project was made with the old Gami library, which no longer exists. When you change it, rewrite it completely in plain JavaScript without gami.js.)\n';
   return s+'\n'}
 /** history → model messages: older turns are shortened (big file bodies and long results), the current turn stays exact */
-function modelMsgs(p,withImgs,side){const out=[],M=p.msgs;let last=-1;for(let i=M.length-1;i>=0;i--)if(M[i].kind==='user'&&(side||!M[i].side)){last=i;break}
+function modelMsgs(p,withImgs,side,keep){const out=[],M=p.msgs;let last=-1;for(let i=M.length-1;i>=0;i--)if(M[i].kind==='user'&&(side||!M[i].side)){last=i;break}
   // talk with the fast model during a task stays out of the main model's context
   M.forEach((m,i)=>{if(m.side&&!side)return;const old=i<last;let t=m.text||'';
-    if(m.role==='model'){t=t.replace(/^\s*<think>[\s\S]*?<\/think>\s*/,'');if(old)t=t.replace(/<(write|append)(\s[^>]*)>[\s\S]*?(<\/\1>|$)/g,(x,k,a,c)=>'<'+k+a+'>[… '+lines(x)+' lines …]</'+k+'>')}
+    // this task's own thinking stays (keep): the engine then reuses its cache instead of re-reading the whole answer
+    if(m.role==='model'){if(!(keep&&i>last))t=t.replace(/^\s*<think>[\s\S]*?<\/think>\s*/,'');if(old)t=t.replace(/<(write|append)(\s[^>]*)>[\s\S]*?(<\/\1>|$)/g,(x,k,a,c)=>'<'+k+a+'>[… '+lines(x)+' lines …]</'+k+'>')}
     else if(old&&m.kind!=='user'&&t.length>700)t=t.slice(0,700)+'\n[…]';
     else if(old&&m.kind==='user')t=(m.raw||t);
     out.push({role:m.role,text:t,nimg:withImgs===i||(withImgs===true&&i===last)?m.nimg||0:0})});
@@ -477,7 +478,7 @@ async function agentLoop(p){
     const fast=useFast(T);
     const system=fast?FAST_SYS+(T.call?CALL_SYS:'')+extraSys(p):SYS+(T.call?CALL_SYS:'')+(T.plan?'':guideFor(T.askText))+extraSys(p);
     const look=T.lookAt!==undefined?T.lookAt:-1;
-    const msgs=modelMsgs(p,look>=0?look:(T.step===1&&T.imgs.length>0));
+    const msgs=modelMsgs(p,look>=0?look:(T.step===1&&T.imgs.length>0),false,true);
     const imgs=look>=0?[T.lookShot]:T.step===1?T.imgs:[];T.lookAt=undefined;
     const live={raw:'',done:{}};
     // talk goes to the fast model (no tools: its stream is applied to a scratch copy, never to the project)

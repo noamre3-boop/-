@@ -43,3 +43,8 @@ jobs:
           javac -cp jc -d jc eval/T9.java
           java -Djava.library.path=hb -cp jc T9 models/q08.gguf 2>&1 | grep -E "^(load|grammar|first|ckpt)" | tee t9.log
           grep -q "valid=true" t9.log && grep -q "ckpt reuse after reload: true" t9.log
+      - name: earlier thinking kept for cache reuse
+        run: |
+          javac -cp jc -d jc eval/T11.java
+          java -Djava.library.path=hb -cp jc T11 models/q08.gguf 2>&1 | grep -E "^(load|preserve|on around)" | tee t11.log
+          grep -q "load=''" t11.log && grep -q "preserve off keeps plan: false" t11.log

@@ -1167,6 +1167,7 @@ public class MainActivity extends Activity {
                     contents[i + 1] = m.getString("text").getBytes(StandardCharsets.UTF_8);
                 }
                 Llama.setReasoningEffort(mj.optString("effort", ""));
+                Llama.setPreserveThinking(mj.optBoolean("keepThink", false));
                 byte[] r = Llama.applyTemplate(roles, contents, mj.optBoolean("think", false));
                 if (r != null && r.length > 0) prompt = new String(r, StandardCharsets.UTF_8);
             } catch (Exception ignored) { }

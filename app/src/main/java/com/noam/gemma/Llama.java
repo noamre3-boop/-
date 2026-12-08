@@ -23,6 +23,8 @@ public final class Llama {
     public static native void mtpUse(boolean on, int n);
     /** reasoning effort passed to the chat template (Qwen4: xhigh/high/low/off; "" = default) */
     public static native void setReasoningEffort(String effort);
+    /** keep earlier steps' thinking in the rendered prompt (exact KV reuse across fix rounds) */
+    public static native void setPreserveThinking(boolean on);
     public static native String loadMtp(String mtpPath);
     public static native boolean hasMtp();
     public static native boolean canRollback();

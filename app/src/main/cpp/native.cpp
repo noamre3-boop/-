@@ -134,6 +134,7 @@ struct SampOv { int k = -1; float p = -1, m = -1, pres = -1, rep = -1; int lastN
 static SampOv g_sov; static int g_sov_ver = 0, g_sov_built = -1;
 static int g_ckpt_ver = 0, g_ckpt_saved = -1;
 static std::string g_shard;
+static bool g_preserve = false;   // render past thinking (current task) instead of dropping it
 static std::string g_reff;   // reasoning effort for templates that take it (Qwen4); "" = the template's default
 
 static bool load_progress(float p, void *ud) {
@@ -141,6 +142,9 @@ static bool load_progress(float p, void *ud) {
     if (cb && cb->obj && cb->mid) cb->env->CallVoidMethod(cb->obj, cb->mid, (jfloat) p);
     return !g_stop.load();
 }
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_noam_gemma_Llama_setPreserveThinking(JNIEnv *, jclass, jboolean on) { g_preserve = on; }
 
 extern "C" JNIEXPORT void JNICALL
 Java_com_noam_gemma_Llama_setReasoningEffort(JNIEnv *env, jclass, jstring je) {
@@ -381,8 +385,22 @@ Java_com_noam_gemma_Llama_applyTemplate(JNIEnv *env, jclass, jobjectArray roles,
         m.role = jbytes(env, r);
         m.content = jbytes(env, c);
         env->DeleteLocalRef(r); env->DeleteLocalRef(c);
+        // keep the thinking of this task's earlier steps: the prompt then repeats exactly what was generated,
+        // so the KV cache is reused instead of re-reading the whole previous answer on every fix round
+        if (g_preserve && m.role == "assistant") {
+            size_t a = m.content.find_first_not_of(" \n");
+            size_t e = m.content.find("</think>");
+            if (a != std::string::npos && m.content.compare(a, 7, "<think>") == 0 && e != std::string::npos && e > a) {
+                std::string th = m.content.substr(a + 7, e - a - 7), rest = m.content.substr(e + 8);
+                while (!th.empty() && th.front() == '\n') th.erase(0, 1);
+                while (!th.empty() && th.back() == '\n') th.pop_back();
+                while (!rest.empty() && rest.front() == '\n') rest.erase(0, 1);
+                m.reasoning_content = th; m.content = rest;
+            }
+        }
         in.messages.push_back(m);
     }
+    if (g_preserve) in.chat_template_kwargs["preserve_reasoning"] = "true";
     in.add_generation_prompt = true;
     in.enable_thinking = think;
     if (!g_reff.empty()) in.chat_template_kwargs["reasoning_effort"] = "\"" + g_reff + "\"";   // Qwen4: xhigh / high / low / off

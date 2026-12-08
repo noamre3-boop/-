@@ -71,7 +71,11 @@ await page.exposeFunction('__run', async (argsJson) => {
     const role = x.role === 'model' ? 'assistant' : 'user';
     const n = (x.text.match(/<__media__>/g) || []).length, text = x.text.replace(/<__media__>\n?/g, '');
     if (n && imgs.length && VISION) messages.push({ role, content: [...imgs.slice(0, n).map(id => ({ type: 'image_url', image_url: { url: IMAGES.get(id) } })), { type: 'text', text }] });
-    else messages.push({ role, content: text });
+    else if (m.keepThink && role === 'assistant' && /^\s*<think>[\s\S]*?<\/think>/.test(text)) {
+      // same split as the phone engine: this task's earlier thinking goes back as reasoning_content (exact KV reuse)
+      const mm = text.match(/^\s*<think>\n*([\s\S]*?)\n*<\/think>\n*([\s\S]*)$/);
+      messages.push({ role, content: mm[2], reasoning_content: mm[1] });
+    } else messages.push({ role, content: text });
   }
   const body = { messages, stream: true, max_tokens: maxTok, temperature: temp, top_k: 20, top_p: 0.95, min_p: 0.05, repeat_penalty: 1.0, presence_penalty: +(process.env.PRESENCE || 0), cache_prompt: true, chat_template_kwargs: { enable_thinking: !!m.think }, timings_per_token: false };
   if (stops.length) body.stop = stops;
