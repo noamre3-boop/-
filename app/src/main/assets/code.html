@@ -441,6 +441,11 @@ function projectContext(p){const ks=Object.keys(p.files);if(!ks.length)return ''
   if(ks.some(k=>LEGACY.test(p.files[k])))s+='(Note: this project was made with the old Gami library, which no longer exists. When you change it, rewrite it completely in plain JavaScript without gami.js.)\n';
   return s+'\n'}
 /** history → model messages: older turns are shortened (big file bodies and long results), the current turn stays exact */
+/** slow, strong models fix with small <edit>s instead of rewriting the whole file (minutes saved per fix on a phone) */
+function editFix(){return slowMain()&&isQ4()}
+const RULE_WRITE='- To change a file under 300 lines, write the whole corrected file again with <write>. Use <edit> only in big files, with <old> copied exactly.';
+const RULE_EDIT='- To fix or change a few lines, use <edit> with <old> copied exactly from the file and the new lines in <new>: much faster than rewriting. Rewrite the whole file with <write> only for a big change.';
+function sysText(){return editFix()?SYS.replace(RULE_WRITE,RULE_EDIT):SYS}
 function qwenTpl(){const m=activeModel();return !!m&&/qwen/i.test((m.arch||'')+' '+(m.file||''))}
 function modelMsgs(p,withImgs,side,keep){const out=[],M=p.msgs;let last=-1;for(let i=M.length-1;i>=0;i--)if(M[i].kind==='user'&&(side||!M[i].side)){last=i;break}
   // talk with the fast model during a task stays out of the main model's context
@@ -485,7 +490,7 @@ async function agentLoop(p){
     if(T.queue&&T.queue.length){p.msgs.push({role:'user',kind:'tool',steer:true,text:'The user added while you were working:\n- '+T.queue.splice(0).join('\n- '),t:Date.now()});save()}
     const el=addAsstEl();T.el=el;
     const fast=useFast(T);
-    const system=fast?FAST_SYS+(T.call?CALL_SYS:'')+extraSys(p):SYS+(T.call?CALL_SYS:'')+(T.plan?'':guideFor(T.askText))+extraSys(p);
+    const system=fast?FAST_SYS+(T.call?CALL_SYS:'')+extraSys(p):sysText()+(T.call?CALL_SYS:'')+(T.plan?'':guideFor(T.askText))+extraSys(p);
     const look=T.lookAt!==undefined?T.lookAt:-1;
     const msgs=modelMsgs(p,look>=0?look:(T.step===1&&T.imgs.length>0),false,true);
     const imgs=look>=0?[T.lookShot]:T.step===1?T.imgs:[];T.lookAt=undefined;
@@ -524,7 +529,7 @@ async function agentLoop(p){
       if(!tr.ok&&T.fixes<(cfg.fixes|0)+(guideFor(T.askText)===GUIDE_3D?2:0)&&!stopped){T.fixes++;const mf=mainFile(p),small=lines(p.files[mf]||'')<=300;
         const same=T.same;T.same=false;T.hot=same;
         const fresh=T.fixes>=3&&small;if(fresh){T.hot=false;addNote('התיקונים לא עבדו: המודל כותב את הקובץ מחדש מאפס, פשוט יותר')}
-        p.msgs.push({role:'user',kind:'test',text:tr.report+(same?'\nYour new file was IDENTICAL to the old one, so nothing was fixed. Change the exact lines named above.':'')+'\n'+(fresh?'Your fixes did not work. Forget the old file and write the whole '+mf+' again FROM SCRATCH with <write path="'+mf+'">: simpler and shorter, plain and correct code, and avoid every error listed above.':small?'Fix it: write the complete corrected '+mf+' with <write path="'+mf+'">, the whole file, every line.':'Fix it with <edit> (copy <old> exactly from the file).'),t:Date.now()});save();continue}
+        p.msgs.push({role:'user',kind:'test',text:tr.report+(same?'\nYour new file was IDENTICAL to the old one, so nothing was fixed. Change the exact lines named above.':'')+'\n'+(fresh?'Your fixes did not work. Forget the old file and write the whole '+mf+' again FROM SCRATCH with <write path="'+mf+'">: simpler and shorter, plain and correct code, and avoid every error listed above.':small&&!editFix()?'Fix it: write the complete corrected '+mf+' with <write path="'+mf+'">, the whole file, every line.':'Fix it with <edit>: copy the exact lines into <old> and put the corrected lines in <new>, one <edit> per place. Do not rewrite the whole file.'),t:Date.now()});save();continue}
       // one visual check: a model that can see gets the screenshot and fixes what looks wrong
       const am=activeModel();
       if(tr.ok&&cfg.visual&&am&&am.vision&&tr.shotId&&!T.looked&&!stopped){T.looked=true;
