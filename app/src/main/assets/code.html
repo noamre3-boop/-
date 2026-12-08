@@ -249,7 +249,7 @@ Rules:
 - When no code is needed, just answer. Always answer in the user's language (Hebrew → Hebrew), briefly.
 - New project: one <write path="index.html"> with a complete working file, CSS and JS inside it. No placeholders, no "...", nothing left out. Keep it short and simple: about 100-200 lines.
 - Put the <script> at the end of <body>, after the elements it uses.
-- Plain HTML, CSS and JavaScript only. There is NO gami.js and NO Gami library here: never write Gami.game, g.spawn or <script src="gami.js">. For 3D you may load three.js: <script src="https://unpkg.com/three@0.149.0/build/three.min.js"></script>.
+- Plain HTML, CSS and JavaScript only. There is NO gami.js and NO Gami library here: never write Gami.game, g.spawn or <script src="gami.js">. For 3D you may load three.js: <script src="https://unpkg.com/three@0.149.0/build/three.min.js"><\/script>.
 - It runs on a phone: touch controls (tap / drag), canvas sized to the window, a requestAnimationFrame loop with delta time, visible score, restart after game over.
 - Hebrew text in the app → <html lang="he" dir="rtl">.
 - To change a file under 300 lines, write the whole corrected file again with <write>. Use <edit> only in big files, with <old> copied exactly.
@@ -415,7 +415,7 @@ const HINTS=[[/Assignment to constant/,'that variable is declared with const but
 function staticProblems(html){const out=[];
   const text=html.replace(/<script\b[\s\S]*?(<\/script>|$)/gi,' ').replace(/<style\b[\s\S]*?(<\/style>|$)/gi,' ').replace(/<!--[\s\S]*?-->/g,' ').replace(/<[^>]+>/g,' ');
   const js=(text.match(/\bfunction\s+\w+\s*\(|=>|\b(const|let|var)\s+\w+\s*=|\bdocument\.\w+|\bfor\s*\(|\);/g)||[]).length;
-  if(js>=3)out.push('JavaScript is shown as plain text on the page: it is outside a <script> tag. Put all code inside <script>…</script> at the end of <body>.');
+  if(js>=3)out.push('JavaScript is shown as plain text on the page: it is outside a <script> tag. Put all code inside <script>…<\/script> at the end of <body>.');
   const css=(text.match(/[.#]?[\w-]+\s*\{[^{}]*:[^{}]*;[^{}]*\}/g)||[]).length;
   if(css>=2)out.push('CSS is shown as plain text on the page: put it inside <style>…</style> in <head>.');
   const nh=(html.match(/<html\b/gi)||[]).length;if(nh>1)out.push('The page has '+nh+' <html> tags: write ONE clean document: <!DOCTYPE html><html><head>…</head><body>…</body></html>.');
