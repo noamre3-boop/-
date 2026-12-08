@@ -234,7 +234,7 @@ function syncReal(p){if(!cfg.realFiles||!Object.keys(p.files).length)return;try{
 let busy=false,gen=null,stopped=false;
 window.onToken=t=>{if(gen&&gen.onTok)gen.onTok(t)};
 window.onRaw=(raw,js)=>{const g=gen;gen=null;if(!g)return;let o={};try{o=JSON.parse(js||'{}')}catch(e){}g.resolve({raw:raw||'',stats:o})};
-window.onError=e=>{hideOv();const g=gen;gen=null;if(g)g.reject(new Error(e||'שגיאה'));else if(e)toast(String(e))};
+window.onError=e=>{hideOv();if(BENCH){BENCH=false;status('')}const g=gen;gen=null;if(g)g.reject(new Error(e||'שגיאה'));else if(e)toast(String(e))};
 window.onPrefill=(d,t)=>{if(gen)status(t>0&&d<t?'קורא הקשר '+Math.round(d/t*100)+'%':'')};
 window.onSpeed=v=>{if(gen&&v>0){gen.tps=v}};
 window.onStatus=t=>status(t);
@@ -443,6 +443,7 @@ let T=null;   // the running request
 async function submit(text){
   text=(text||'').trim();if(busy){if(text&&!text.startsWith('/')&&fastModel())sideChat(text);return}if(!text&&!pending.length)return;
   if(text.startsWith('/')&&runSlash(text))return;
+  if(BENCH){toast('מכייל מהירות, עוד רגע');return}
   if(!hasModel()){openModels();toast('קודם בחר או הורד מודל');return}
   q.value='';autoGrow();try{localStorage.removeItem('gcx_draft_'+cur)}catch(e){}
   stopSpeak();vibrate(10);
@@ -783,6 +784,7 @@ function finishTask(note){
     if(!stopped&&t.plan)actionRow([['בצע את התוכנית',()=>submit('מאשר. בצע את התוכנית עכשיו, צעד אחרי צעד.'),true],['שנה את התוכנית',()=>{q.value='תשנה בתוכנית: ';autoGrow();q.focus()}]]);
     else if(!stopped&&t.cutText)actionRow([['המשך',()=>submit('המשך בדיוק מאיפה שעצרת.'),true]]);
     else if(!stopped&&t.changed&&!t.call&&!CALL.on)followUps(p,t);
+    if(!stopped&&!t.call&&!CALL.on&&!t.fastUsed&&sec>20&&!(cfg.benched||{})[benchKey()]&&!SESSION.benchAsked){SESSION.benchAsked=1;actionRow([['כייל מהירות לטלפון הזה (דקה)',benchNow,false]])}
     if(t.changed){syncReal(p);if(view==='files')renderFiles();if(view==='prev')loadPreview()}
     vibrate(t.changed?[25,50,25]:15)}
   save();updChips();sleepCards();
@@ -921,7 +923,7 @@ let pending=[];
 window.onImage=(id,url)=>{pending.push({id,url});drawThumbs()};
 function drawThumbs(){const t=$('thumbs');t.innerHTML='';pending.forEach((x,i)=>{const im=document.createElement('img');im.src=x.url;im.onclick=()=>{pending.splice(i,1);try{A.dropImage(x.id)}catch(e){}drawThumbs()};t.appendChild(im)});t.classList.toggle('hidden',!pending.length)}
 $('att').onclick=()=>{try{A.pickImage()}catch(e){}};
-const SLASH=[['/new','פרויקט חדש'],['/model','בחירת מודל'],['/call','שיחה קולית'],['/think','רמת חשיבה: אוטומטית / כבויה / קצרה / בינונית / עמוקה / ללא הגבלה'],['/run','הרצה ובדיקה'],['/plan','מצב תכנון: קודם תוכנית, אתה מאשר, ואז הוא בונה'],['/fix','להריץ ולתקן את כל השגיאות'],['/review','סקירת קוד: באגים ובעיות'],['/explain','הסבר איך הקוד עובד'],['/undo','ביטול השינוי האחרון בקבצים'],['/rewind','חזרה לנקודה קודמת (קבצים / שיחה)'],['/compact','סיכום השיחה כדי לפנות הקשר'],['/init','יצירת זיכרון פרויקט GAMI.md'],['/memory','עריכת זיכרון הפרויקט'],['/prefs','הוראות אישיות קבועות למודל'],['/effort','רמת חשיבה (כמו /think)'],['/temp','טמפרטורה, למשל /temp 0.4'],['/continue','המשך התשובה האחרונה'],['/retry','לנסות שוב את הבקשה האחרונה'],['/copy','העתקת התשובה האחרונה'],['/find','חיפוש בשיחה'],['/rename','שינוי שם לפרויקט'],['/cost','טוקנים, זמן ומהירות'],['/status','מודל, הגדרות ופרויקט'],['/md','ייצוא השיחה כ-Markdown'],['/theme','מצב בהיר / כהה'],['/stop','עצירה'],['/doctor','בדיקת מערכת'],['/files','קבצים'],['/clear','ניקוי שיחה (הקבצים נשארים)'],['/export','ייצוא ZIP'],['/diag','בדיקת מערכת'],['/help','עזרה']];
+const SLASH=[['/new','פרויקט חדש'],['/model','בחירת מודל'],['/bench','כיול מהירות: ליבות ו-MTP לטלפון הזה'],['/call','שיחה קולית'],['/think','רמת חשיבה: אוטומטית / כבויה / קצרה / בינונית / עמוקה / ללא הגבלה'],['/run','הרצה ובדיקה'],['/plan','מצב תכנון: קודם תוכנית, אתה מאשר, ואז הוא בונה'],['/fix','להריץ ולתקן את כל השגיאות'],['/review','סקירת קוד: באגים ובעיות'],['/explain','הסבר איך הקוד עובד'],['/undo','ביטול השינוי האחרון בקבצים'],['/rewind','חזרה לנקודה קודמת (קבצים / שיחה)'],['/compact','סיכום השיחה כדי לפנות הקשר'],['/init','יצירת זיכרון פרויקט GAMI.md'],['/memory','עריכת זיכרון הפרויקט'],['/prefs','הוראות אישיות קבועות למודל'],['/effort','רמת חשיבה (כמו /think)'],['/temp','טמפרטורה, למשל /temp 0.4'],['/continue','המשך התשובה האחרונה'],['/retry','לנסות שוב את הבקשה האחרונה'],['/copy','העתקת התשובה האחרונה'],['/find','חיפוש בשיחה'],['/rename','שינוי שם לפרויקט'],['/cost','טוקנים, זמן ומהירות'],['/status','מודל, הגדרות ופרויקט'],['/md','ייצוא השיחה כ-Markdown'],['/theme','מצב בהיר / כהה'],['/stop','עצירה'],['/doctor','בדיקת מערכת'],['/files','קבצים'],['/clear','ניקוי שיחה (הקבצים נשארים)'],['/export','ייצוא ZIP'],['/diag','בדיקת מערכת'],['/help','עזרה']];
 function slashMenu(){const s=$('slash'),v=q.value;if(!/^\/\S*$/.test(v)){s.classList.add('hidden');return}
   const L=SLASH.filter(x=>x[0].startsWith(v));s.innerHTML='';L.forEach(x=>{const b=document.createElement('button');b.innerHTML='<b>'+x[0]+'</b> '+x[1];b.onclick=()=>{s.classList.add('hidden');if(/^\/(plan|find|rename|temp)$/.test(x[0])){q.value=x[0]+' ';autoGrow();q.focus();return}q.value='';runSlash(x[0])};s.appendChild(b)});s.classList.toggle('hidden',!L.length)}
 function runSlash(t){const c=t.split(/\s+/)[0],arg=t.slice(c.length).trim();q.value='';autoGrow();$('slash').classList.add('hidden');
@@ -937,6 +939,7 @@ function runSlash(t){const c=t.split(/\s+/)[0],arg=t.slice(c.length).trim();q.va
     case '/memory':{const p=proj();if(p.files['GAMI.md']===undefined){p.files['GAMI.md']='# זיכרון הפרויקט\n- \n';save()}switchView('files');openFile('GAMI.md');return true}
     case '/prefs':$('setBtn').click();setTimeout(()=>{const t=$('sPrefs');if(t){t.scrollIntoView({block:'center'});t.focus()}},200);return true;
     case '/effort':return runSlash('/think'+(arg?' '+arg:''));
+    case '/bench':case '/speed':case '/כייל':{benchNow();return true}
     case '/temp':{const v=parseFloat(arg);if(v>=0&&v<=2){cfg.temp=v;cfg.tempSet=true;save();toast('טמפרטורה '+v)}else toast('טמפרטורה עכשיו: '+cfg.temp);return true}
     case '/continue':submit('המשך בדיוק מאיפה שעצרת.');return true;case '/retry':retryLast();return true;
     case '/copy':{const l=[...chat.querySelectorAll('.msg.a')].pop();if(l)copyText(spokenText(l)||l.innerText);return true}
@@ -1119,8 +1122,12 @@ $('setBtn').onclick=()=>{const c=sheet('sSheet','הגדרות'),s=st();
   $('sBench').onclick=()=>{if(busy)return;$('sBench').disabled=true;$('sBench').textContent='מודד…';try{A.benchmark(cfg.ctx|0)}catch(e){}};
   $('sDiag').onclick=()=>{$('sSheet').classList.add('hidden');runDiag()};
   $('sStats').textContent=cfg.stats.tasks+' בקשות · '+cfg.stats.tokens.toLocaleString()+' טוקנים · '+Math.round(cfg.stats.secs/60)+' דקות עבודה · '+(s.threads||'?')+'/'+(s.cores||'?')+' ליבות'};
-window.onBenchStep=t=>{const b=$('sBench');if(b)b.textContent=t};
-window.onBench=(best,pps,th,a,b2,mtp)=>{hideOv();const b=$('sBench');if(b){b.disabled=false;b.textContent='נמדד: '+(+best).toFixed(1)+' טוקנים/שנייה · '+th+' ליבות'+(mtp?' · '+mtp:'')}toast('מהירות: '+(+best).toFixed(1)+' טוקנים/שנייה'+(mtp?' · '+mtp:''),4000);loadLib(true);updChips()};
+let BENCH=false;
+/** one-minute speed calibration for this phone + model: threads, and MTP on/off/1-3 (kept per model) */
+function benchNow(){if(busy||BENCH)return;BENCH=true;status('מכייל מהירות…');addNote('מכייל מהירות לטלפון הזה: ליבות ו-MTP (בערך דקה)');try{A.benchmark(cfg.ctx|0)}catch(e){BENCH=false;status('')}}
+function benchKey(){const m=activeModel();return m?m.file+'|'+m.gb:''}
+window.onBenchStep=t=>{const b=$('sBench');if(b)b.textContent=t;if(BENCH)status(t)};
+window.onBench=(best,pps,th,a,b2,mtp)=>{hideOv();(cfg.benched=cfg.benched||{})[benchKey()]=+(+best).toFixed(1);save();if(BENCH){BENCH=false;status('');addNote('כויל: '+(+best).toFixed(1)+' טוקנים/שנייה · '+th+' ליבות'+(mtp?' · '+mtp:''))}const b=$('sBench');if(b){b.disabled=false;b.textContent='נמדד: '+(+best).toFixed(1)+' טוקנים/שנייה · '+th+' ליבות'+(mtp?' · '+mtp:'')}toast('מהירות: '+(+best).toFixed(1)+' טוקנים/שנייה'+(mtp?' · '+mtp:''),4000);loadLib(true);updChips()};
 window.onMeasured=()=>{loadLib(true);updChips()};
 function look(){document.body.dataset.fs=cfg.fs||'m';document.body.classList.toggle('compact',!!cfg.compact)}
 
