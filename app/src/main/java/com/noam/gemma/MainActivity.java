@@ -46,7 +46,7 @@ public class MainActivity extends Activity {
         {"e2b_q4km", "Gemma 4 E2B · Q4_K_M (הכי מהיר)", "https://huggingface.co/llmfan46/gemma-4-E2B-it-ultra-uncensored-heretic-GGUF/resolve/main/gemma-4-E2B-it-ultra-uncensored-heretic-Q4_K_M.gguf", "3.43"},
         {"e4b_q4km", "Gemma 4 E4B · Q4_K_M (איכותי, איטי יותר)", "https://huggingface.co/llmfan46/gemma-4-E4B-it-ultra-uncensored-heretic-GGUF/resolve/main/gemma-4-E4B-it-ultra-uncensored-heretic-Q4_K_M.gguf", "5.34"},
         {"turbo_e2b", "⚡ טורבו GPU · Gemma 4 E2B (רשמי, הכי מהיר)", "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it-gpu.litertlm", "2.34"},
-        {"qwen4", "🦾 Qwen4 35B-A3B · מובייל (12GB, הכי חכם, ~20 טוק/ש)", "https://huggingface.co/RTorney/Qwen4-35B-A3B-Tarkh-Mobile-GGUF/resolve/main/Qwen4-35B-A3B-Tarkh-Mobile-128E-Turbo-Q4Core-Q2-PV.gguf", "11.16"},
+        {"qwen4", "🧪 Qwen4 35B-A3B · ניסיוני (12GB הורדה, ~6GB זיכרון)", "https://huggingface.co/RTorney/Qwen4-35B-A3B-Tarkh-Mobile-GGUF/resolve/main/Qwen4-35B-A3B-Tarkh-Mobile-128E-Turbo-Q4Core-Q2-PV.gguf", "11.16"},
         {"turbo_e4b", "⚡ טורבו GPU · Gemma 4 E4B (רשמי)", "https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/main/gemma-4-E4B-it-gpu.litertlm", "3.31"},
     };
     // 8-bit vision encoders: ~half the size of BF16 and much faster on phone CPUs (int8 dot-product kernels)
@@ -382,7 +382,7 @@ public class MainActivity extends Activity {
         String mm = mmFor(id);
         if (!mm.isEmpty()) l.add(new String[]{mm, mmUrl(mm)});
         if (isGemma(id) && !id.equals("custom")) l.add(new String[]{mtpFor(id), mtpUrl(mtpFor(id))});
-        if (id.equals("qwen4")) l.add(new String[]{"mtp_qwen4", Q4M + "mtp-Qwen4-35B-A3B-Q4_0.gguf"});   // native MTP drafter (~1.3x)
+        // Qwen4 MTP drafter is not downloaded: on CPU it measured slower (6.7 vs 9.4 tok/s), see eval/T8.java
         return l;
     }
     private String urlOf(String id) { for (String[] m : MODELS) if (m[0].equals(id)) return m[2]; return ""; }
