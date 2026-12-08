@@ -2,7 +2,7 @@ name: qwen4-gsq
 on:
   push:
     branches: [gemma-app]
-    paths: ['eval/T9.java', 'app/src/main/cpp/native.cpp', '.github/workflows/qwen4i.yml']
+    paths: ['eval/T10.java', 'app/src/main/cpp/native.cpp', '.github/workflows/qwen4i.yml']
   workflow_dispatch:
 jobs:
   qwen4i:
@@ -28,8 +28,8 @@ jobs:
           cmake --build hb -j $(nproc) --target gemmajni 2>&1 | tail -2
       - name: run
         run: |
-          mkdir -p jc && javac -d jc app/src/main/java/com/noam/gemma/Llama.java eval/T9.java
-          java -Djava.library.path=hb -cp jc T9 /mnt/m/q-00001-of-00002.gguf /mnt/m/ngram.gguf > full.log 2>&1 || true
+          mkdir -p jc && javac -d jc app/src/main/java/com/noam/gemma/Llama.java eval/T10.java
+          java -Djava.library.path=hb -cp jc T10 /mnt/m/q-00001-of-00002.gguf /mnt/m/ngram.gguf > full.log 2>&1 || true
           grep -iE "error|fail|unknown|invalid|missing|wrong|nextn|mtp" full.log | grep -v "^common_" | head -30
           grep -vE "^(llama_|load_|print_info|common_|srv|graph_|sched_|llama_context|\.)" full.log | tee q4i.log
           grep -q "load plain=''" q4i.log && grep -q "mtp off at runtime" q4i.log
