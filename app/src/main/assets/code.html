@@ -449,7 +449,8 @@ function fixQuotes(path,src){let n=0;const ent={'&#39;':"'",'&#x27;':"'",'&apos;
   const fx=c=>c.replace(/&(#39|#x27|apos|quot|#34|amp|lt|gt);/g,m=>{n++;return ent[m]}).replace(/[\u2018\u2019\u201B\u2032]/g,()=>{n++;return "'"}).replace(/[\u201C\u201D\u201F\u2033]/g,()=>{n++;return '"'});
   const out=/\.js$/i.test(path)?fx(src):/\.html?$/i.test(path)?src.replace(/(<script\b[^>]*>)([\s\S]*?)(<\/script>)/gi,(m,a,c,b)=>a+fx(c)+b):src;return {out,n}}
 function autofix(path,p){const r=fixQuotes(path,p.files[path]||'');if(r.n){p.files[path]=r.out;addNote('Autofix: '+r.n+' תווים שבורים בקוד (גרשיים מעוצבים / &#39;) הוחלפו ('+path+')')}
-  if(/\.html?$/i.test(path))p.files[path]=withThree(p.files[path],()=>addNote('Autofix: נוספה טעינת three.js ל-'+path));
+  if(/\.html?$/i.test(path))p.files[path]=withThree(p.files[path],()=>addNote('Autofix: three.js נטען עכשיו לפני הקוד שמשתמש בו ('+path+')'));
+  if(/\.(html?|js)$/i.test(path)){const t=p.files[path],c=t.replace(/getContext\(\s*(2d|webgl2|webgl)\s*([,)])/g,"getContext('$1'$2");if(c!==t){p.files[path]=c;addNote('Autofix: getContext(2d) → getContext(\'2d\')')}}
   if(/\.(js|css)$/i.test(path)){const t=p.files[path],c=t.replace(/^\s*<(script|style)\b[^>]*>\s*\n?/i,'').replace(/(\s*<\/(script|style|body|html)>)+\s*$/i,'\n');if(c!==t){p.files[path]=c;addNote('Autofix: הוסרו תגיות HTML מתוך '+path)}}}
 /** apply a finished tool to the project (writes during streaming are applied as they close) */
 function applyTool(s,p){
@@ -475,7 +476,12 @@ function syntaxErrors(html){const out=[];const re=/<script\b([^>]*)>([\s\S]*?)<\
 /** precise diagnosis from the source: where a name is declared, which id is missing, which const is reassigned */
 function diagnose(e,src){const L=src.split('\n'),lm=e.match(/\(line (\d+)\)/),ln=lm?+lm[1]:0,line=ln?L[ln-1]||'':'';
   const decl=name=>{const re=new RegExp('(function\\s+'+name+'\\s*\\(|(?:const|let|var)\\s+'+name+'\\b|\\b'+name+'\\s*=\\s*(?:function|\\())');const out=[];L.forEach((l,i)=>{if(re.test(l))out.push(i+1)});return out};
-  let m=e.match(/(\w+) is not defined/);
+  let m=e.match(/\b(global|require|process|module|exports|__dirname|Buffer) is not defined/);
+  if(m)return m[1]+' is Node.js, not the browser. Here there is only the page: use window / document and plain <script> code, no require/module/process.';
+  m=e.match(/Identifier '([\w$]+)' has already been declared/);
+  if(m){const n=m[1],ds=[];L.forEach((l,i)=>{if(new RegExp('\\b(?:let|const|var|function|class)\\s+(?:[\\w$]+\\s*,\\s*)*'+n.replace(/\$/g,'\\$')+'\\b').test(l))ds.push(i+1)});
+    if(ds.length>1)return n+' is declared twice (lines '+ds.slice(0,3).join(' and ')+'). Keep the first; at line '+ds[1]+' write "'+n+' = …" without let/const, or remove it.'}
+  m=e.match(/(\w+) is not defined/);
   if(m){const n=m[1],d=decl(n);
     if(d.length){const ind=(L[d[0]-1].match(/^\s*/)||[''])[0].length,useInd=(line.match(/^\s*/)||[''])[0].length;
       return n+' is declared at line '+d[0]+' but inside another function or block, so line '+ln+' cannot see it. Move "'+L[d[0]-1].trim().slice(0,60)+'" out to the top level of the script.'}
@@ -511,8 +517,14 @@ const HINTS=[[/Assignment to constant/,'that variable is declared with const but
 /** problems visible in the page source itself: code shown as text, broken document structure */
 const THREE_TAG='<script src="https://unpkg.com/three@0.149.0/build/three.min.js"><\/script>';
 /** a page that uses THREE but never loads three.js gets the script tag (before its own scripts) */
-function withThree(h,onFix){if(!/\bTHREE\./.test(h)||/<script[^>]+src=["'][^"']*three/i.test(h)||/import\s[^;]*['"]three/.test(h))return h;onFix&&onFix();
-  return /<\/head>/i.test(h)?h.replace(/<\/head>/i,THREE_TAG+'\n</head>'):/<script\b/i.test(h)?h.replace(/<script\b/i,THREE_TAG+'\n<script'):THREE_TAG+'\n'+h}
+function withThree(h,onFix){if(!/\bTHREE\./.test(h)||/import\s[^;]*['"]three/.test(h))return h;
+  const tagRe=/[ \t]*<script[^>]+src=["'][^"']*three[^"']*["'][^>]*>\s*<\/script>[ \t]*\n?/i;
+  const firstUse=x=>{const re=/<script\b(?![^>]*\bsrc=)[^>]*>[\s\S]*?(<\/script>|$)/gi;let m;while((m=re.exec(x))){if(/\bTHREE\./.test(m[0]))return m.index}return -1};
+  const tm=h.match(tagRe);let first=firstUse(h);
+  if(tm&&(first<0||tm.index<first))return h;   // loaded before it is used
+  onFix&&onFix();let tag=THREE_TAG;
+  if(tm){h=h.slice(0,tm.index)+h.slice(tm.index+tm[0].length);tag=tm[0].trim();first=firstUse(h)}
+  return first>=0?h.slice(0,first)+tag+'\n'+h.slice(first):/<\/head>/i.test(h)?h.replace(/<\/head>/i,tag+'\n</head>'):tag+'\n'+h}
 /** local files the page loads that do not exist in the project */
 function missingFiles(p){const e=mainFile(p),h=p.files[e]||'',out=[],seen={};const re=/<(link|script|img|source|audio|video)\b[^>]*?\b(href|src)=["']([^"'#?]+)[^"']*["']/gi;let m;
   while((m=re.exec(h))){const u=m[3].trim(),k=normPath(u);if(!u||/^(https?:|data:|blob:|\/\/|mailto:|tel:|javascript:)/i.test(u)||p.files[k]!==undefined||seen[k])continue;seen[k]=1;
@@ -521,7 +533,16 @@ function missingFiles(p){const e=mainFile(p),h=p.files[e]||'',out=[],seen={};con
     else if(/^(img|source)$/i.test(m[1]))(out.img=out.img||[]).push(u)}
   if(out.img)out.push('These images do not exist (there are no image files): '+out.img.slice(0,6).join(', ')+'. Use https://picsum.photos/seed/WORD/600/400 (a different WORD for each) instead, or CSS color blocks.');
   return out.slice(0,5)}
-function staticProblems(html){const out=[];
+/** APIs the model made up: Canvas 2D members and CSS properties that do not exist (checked against this browser) */
+function apiProblems(html){const out=[];
+  const P=window.CanvasRenderingContext2D&&CanvasRenderingContext2D.prototype;
+  if(P){const vars=[...new Set([...html.matchAll(/([A-Za-z_$][\w$]*)\s*=\s*[\w$.]+\.getContext\(\s*['"]2d['"]/g)].map(m=>m[1]))];
+    vars.forEach(v=>{const bad=new Set();for(const m of html.matchAll(new RegExp('(?:^|[^\\w$.])'+v.replace(/\$/g,'\\$')+'\\.([A-Za-z_$][\\w$]*)','g')))if(!(m[1] in P))bad.add(m[1]);
+      if(bad.size)out.push([...bad].slice(0,4).map(b=>v+'.'+b).join(', ')+' do not exist in Canvas 2D (made up). Use only real ones: fillRect, strokeRect, clearRect, fillText, measureText, beginPath, arc, rect, moveTo, lineTo, fill, stroke, drawImage, save, restore, translate, rotate, scale, fillStyle, strokeStyle, font, lineWidth, globalAlpha, textAlign, textBaseline.')})}
+  if(window.CSS&&CSS.supports){const bad=new Set();for(const st of html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi))for(const m of st[1].matchAll(/[{;]\s*([a-z][a-z-]*)\s*:([^;{}]*)(?=[;}])/g)){const k=m[1];if(!bad.has(k)&&!CSS.supports(k,'inherit'))bad.add(k)}
+    if(bad.size)out.push('These are not CSS properties (made up): '+[...bad].slice(0,5).join(', ')+'. Use real ones (border, border-radius, background, color, padding, margin, display, position, font-size, gap, box-shadow…).')}
+  return out}
+function staticProblems(html){const out=apiProblems(html);
   {const re=/(?:function\s+([\w$]+)\s*\([^)]*\)|(?:const|let|var)\s+([\w$]+)\s*=\s*(?:function\s*)?\([^)]*\)\s*(?:=>)?)\s*\{[^}]*?\.width\s*=\s*(?:window\.)?innerWidth/g;let m;
     while((m=re.exec(html))){const n=m[1]||m[2],calls=(html.match(new RegExp('(?:^|[^\\w$.])'+n.replace(/\$/g,'\\$')+'\\s*\\(','g'))||[]).length-(m[1]?1:0);
       if(calls<=0){out.push(n+'() sets the canvas size but is only called on resize, so the canvas stays 300x150 and everything is tiny or off-screen. Call '+n+'() once right after defining it, before anything uses canvas.width/height.');break}}}
