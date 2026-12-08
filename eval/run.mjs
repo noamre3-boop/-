@@ -86,11 +86,20 @@ await page.exposeFunction('__run', async (argsJson) => {
   if (so.topK >= 0) body.top_k = so.topK; if (so.topP >= 0) body.top_p = so.topP; if (so.minP >= 0) body.min_p = so.minP;
   if (so.presence >= 0) body.presence_penalty = so.presence; if (so.repeat >= 0) body.repeat_penalty = so.repeat; if (so.lastN >= 0) body.repeat_last_n = so.lastN; if (so.seed >= 0) body.seed = so.seed;
   body.reasoning_format = 'none';   // keep the thinking in the text, like the phone
-  if (m.prefill) messages.push({ role: 'assistant', content: m.prefill.replace(/^\s*<think>\n?/, '') });
   abort = new AbortController();
   const t0 = Date.now(); let raw = '', timings = null, buf = '', pending = '', lastFlush = 0;
   try {
-    const r = await fetch(SERVER + '/v1/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: abort.signal });
+    let url = SERVER + '/v1/chat/completions', payload = body;
+    if (m.prefill) {
+      // like the phone: render the conversation with the template, then append the forced start as raw text
+      // (as a chat message the server re-renders it differently, so its cache would not match the phone's)
+      const tp = await (await fetch(SERVER + '/apply-template', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ messages, chat_template_kwargs: body.chat_template_kwargs }), signal: abort.signal })).json();
+      let pre = m.prefill; if (/<think>\n?$/.test(tp.prompt)) pre = pre.replace(/^\s*<think>\n?/, '');
+      url = SERVER + '/completion';
+      payload = { prompt: tp.prompt + pre, n_predict: maxTok, stream: true, cache_prompt: true, temperature: body.temperature, top_k: body.top_k, top_p: body.top_p, min_p: body.min_p,
+        presence_penalty: body.presence_penalty, repeat_penalty: body.repeat_penalty, repeat_last_n: body.repeat_last_n, seed: body.seed, stop: body.stop || [] };
+    }
+    const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload), signal: abort.signal });
     if (!r.ok) throw new Error('server ' + r.status + ' ' + (await r.text()).slice(0, 300));
     const dec = new TextDecoder();
     for await (const chunk of r.body) {
@@ -101,7 +110,7 @@ await page.exposeFunction('__run', async (argsJson) => {
         if (!line.startsWith('data:')) continue;
         const d = line.slice(5).trim(); if (d === '[DONE]') continue;
         const j = JSON.parse(d); if (j.timings) timings = j.timings;
-        const t = j.choices && j.choices[0] && j.choices[0].delta && j.choices[0].delta.content;
+        const t = j.choices ? (j.choices[0] && j.choices[0].delta && j.choices[0].delta.content) : j.content;   // chat stream or /completion stream
         if (t) { raw += t; pending += t; }
       }
       if (pending && Date.now() - lastFlush > 150) { const p = pending; pending = ''; lastFlush = Date.now(); await page.evaluate(t => window.onToken(t), p); }
