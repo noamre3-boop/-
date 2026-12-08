@@ -268,6 +268,15 @@ function sampFor(on){const o=Object.assign({},DEF.samp,cfg.samp||{});
   if(on&&!(o.topP>=0))o.topP=0.95;return o}
 /** the temperature to use: the user's own, or Qwen4's recommended one while the setting is untouched */
 function tempFor(temp,on){return isQ4()&&cfg.temp===DEF.temp&&!cfg.tempSet?Q4SAMP[on?'on':'off'].temp:temp}
+/** where a degenerate loop starts in an answer (-1 = none): stray closing tool tags after the file was closed,
+ *  or the same line over and over outside any file (a 2-bit model once wrote "</write>" 900 times: ~10 minutes lost) */
+function loopAt(t){let d=0,lastOk=-1,stray=0;const re=/<(\/?)(write|append|edit)\b[^>]*>/g;let m;
+  while((m=re.exec(t))){if(!m[1])d++;else if(d>0){d--;if(!d)lastOk=m.index+m[0].length}else if(++stray>=3)return lastOk>=0?lastOk:m.index}
+  if(d)return -1;
+  const L=t.split('\n');let i=L.length-1;while(i>=0&&!L[i].trim())i--;if(i<0)return -1;const last=L[i].trim();if(last.length<2)return -1;
+  let n=0,j=i;while(j>=0&&(L[j].trim()===last||!L[j].trim())){if(L[j].trim())n++;j--}
+  if(n<6)return -1;return L.slice(0,j+2).join('\n').length}
+function cutLoops(raw){const k=raw.lastIndexOf('</think>'),head=k>=0?raw.slice(0,k+8):'',ans=k>=0?raw.slice(k+8):raw,i=loopAt(ans);return i>=0?head+ans.slice(0,i):raw}
 function generate({system,msgs,imgs,maxTok,temp,think,grammar,stops},onTok){
   const lvl=think===true?'mid':THINK[think]?think:'off',on=lvl!=='off'&&!grammar,budget=on?THINK[lvl].b:0;
   if(on)maxTok=(maxTok|0)+(budget<Infinity?budget:4096);   // thinking does not eat the answer's room
@@ -276,9 +285,11 @@ function generate({system,msgs,imgs,maxTok,temp,think,grammar,stops},onTok){
     const emit=t=>{if(onTok&&t)onTok(t)};
     // the template may open <think> itself: the text then starts inside the thinking, so add the tag to what we show
     const decide=()=>{pre=/^\s*<think>/.test(acc)?'':'<think>';emit(pre+acc)};
-    let draftAt=-1;
+    let draftAt=-1,chk=0,looped=false,acc2='';
+    // stop a degenerate loop in the answer as soon as it shows up
+    const guard=t=>{if(looped||++chk%12)return;const k=t.lastIndexOf('</think>');if(loopAt(k>=0?t.slice(k+8):t)>=0){looped=true;try{A.stop()}catch(e){}}};
     const tokCb=tok=>{acc+=tok;if(pre===null){if(acc.trimStart().length>=8||acc.includes('</think>'))decide();return}
-      emit(tok);if(!on||forced||acc.includes('</think>'))return;++thinkTok;
+      emit(tok);if(!on||forced||acc.includes('</think>')){if(!on||acc.includes('</think>'))guard(acc);return}++thinkTok;
       // the plan is done and the model starts writing the whole file inside its thinking: it would write it twice, so end the thinking here
       if(draftAt<0&&thinkTok>60){const m=/```[a-z]*\s*\n\s*(<!DOCTYPE|<html\b)|\n\s*<!DOCTYPE html/i.exec(acc.slice(-400));if(m){draftAt=acc.length-Math.min(400,acc.length)+m.index;forced='draft';try{A.stop()}catch(e){}return}}
       if(budget<Infinity&&thinkTok>=budget){forced=true;try{A.stop()}catch(e){}}};
@@ -293,10 +304,10 @@ function generate({system,msgs,imgs,maxTok,temp,think,grammar,stops},onTok){
         // thinking budget used up: close the thinking and let the model answer from what it thought
         if(forced==='draft'&&draftAt>=0)raw=(pre+acc.slice(0,draftAt)).replace(/\s+$/,'');   // keep the plan, drop the started draft
         const p1=raw.replace(/\s+$/,'')+THINK_END;emit(THINK_END);body.prefill=p1;
-        gen={reject,onTok:emit,tps:gen?gen.tps:0,t0:Date.now(),resolve:r2=>resolve({raw:p1+(r2.raw||''),stats:Object.assign({},r2.stats,{thinkTok,thinkForced:true,thinkDraft:forced==='draft',thinkSecs:Math.round((Date.now()-t0)/1000)})})};
+        gen={reject,onTok:t=>{emit(t);acc2+=t;guard(acc2)},tps:gen?gen.tps:0,t0:Date.now(),resolve:r2=>resolve({raw:cutLoops(p1+(r2.raw||acc2)),stats:Object.assign({},r2.stats,{thinkTok,thinkForced:true,thinkDraft:forced==='draft',looped,thinkSecs:Math.round((Date.now()-t0)/1000)})})};
         try{A.run(...args(Math.max(512,(maxTok|0)-thinkTok)))}catch(e){gen=null;reject(e)}return}
       if(on&&pre&&!raw.includes('</think>'))raw=raw.slice(pre.length);   // it never thought: all of it is the answer
-      resolve({raw,stats:Object.assign({},r.stats,{thinkTok})})}};
+      resolve({raw:cutLoops(raw),stats:Object.assign({},r.stats,{thinkTok,looped})})}};
     try{A.run(...args(maxTok))}catch(e){gen=null;reject(e)}})}
 
 // ---------------------------------------------------------------- duo: a small fast model next to the main one
