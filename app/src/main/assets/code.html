@@ -247,7 +247,8 @@ the complete file
 
 Rules:
 - When no code is needed, just answer. Always answer in the user's language (Hebrew → Hebrew), briefly.
-- New project: one <write path="index.html"> with a complete working file, CSS and JS inside it. No placeholders, no "...", nothing left out.
+- New project: one <write path="index.html"> with a complete working file, CSS and JS inside it. No placeholders, no "...", nothing left out. Keep it short and simple: about 100-200 lines.
+- Put the <script> at the end of <body>, after the elements it uses.
 - It runs on a phone: touch controls (tap / drag), canvas sized to the window, a requestAnimationFrame loop with delta time, visible score, restart after game over.
 - Hebrew text in the app → <html lang="he" dir="rtl">.
 - To change existing code use <edit> with <old> copied exactly from the file. Rewrite with <write> only when most of the file changes.
@@ -268,7 +269,7 @@ function parseRaw(raw){
     const k=m[1],at=m[2],self=/\/\s*$/.test(at),start=re.lastIndex;
     let end=-1,body='';if(self){end=start}else{end=raw.indexOf('</'+k+'>',start);body=end<0?raw.slice(start):raw.slice(start,end)}
     const s={t:k,path:normPath(attr(at,'path')),body,closed:end>=0};
-    if(k==='edit'){const o=body.match(/<old>([\s\S]*?)(<\/old>|$)/),n=body.match(/<new>([\s\S]*?)(<\/new>|$)/);s.old=o?stripNums(o[1].replace(/^\n/,'').replace(/\n$/,'')):'';s.nw=n?n[1].replace(/^\n/,'').replace(/\n$/,''):'';s.hasNew=!!(n&&n[2])}
+    if(k==='edit'){const o=body.match(/<old>([\s\S]*?)(<\/old>|<new>|$)/),n=body.match(/<new>([\s\S]*?)(<\/new>|$)/);s.old=o?stripNums(o[1].replace(/^\n/,'').replace(/\n$/,'')):'';s.nw=n?n[1].replace(/^\n/,'').replace(/\n$/,''):'';s.hasNew=!!n}
     if(k==='search'||k==='open')s.arg=body.trim();
     segs.push(s);
     if(end<0){i=raw.length;break}
@@ -288,6 +289,7 @@ function applyEdit(src,old,nw){
       return L.slice(0,a).concat(base?N:N.map(x=>x?ind+x:x),L.slice(b)).join('\n')}}
   return null}
 function lines(s){return s?s.split('\n').length:0}
+const STORE_SHIM='<script>(function(){try{localStorage.getItem("_")}catch(e){var d={},s={getItem:function(k){return k in d?d[k]:null},setItem:function(k,v){d[k]=String(v)},removeItem:function(k){delete d[k]},clear:function(){d={}},key:function(i){return Object.keys(d)[i]||null},get length(){return Object.keys(d).length}};try{Object.defineProperty(window,"localStorage",{value:s,configurable:true})}catch(x){}try{Object.defineProperty(window,"sessionStorage",{value:s,configurable:true})}catch(x){}}})()<\/script>';
 /** the project as one runnable page: local css/js files inlined */
 function buildPage(files){
   let entry=files['index.html']!==undefined?'index.html':Object.keys(files).find(k=>/\.html?$/i.test(k));
@@ -297,6 +299,7 @@ function buildPage(files){
   h=h.replace(/<link([^>]*?)href=["']([^"']+\.css)["']([^>]*)>/gi,(m,a,href)=>{const k=normPath(href);return files[k]!==undefined?'<style>'+files[k]+'</style>':m});
   if(!/<html|<body|<head/i.test(h))h='<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head><body>'+h+'</body></html>';
   if(!/name=["']viewport/i.test(h))h=h.replace(/<head[^>]*>/i,x=>x+'<meta name="viewport" content="width=device-width,initial-scale=1">');
+  h=h.replace(/<head[^>]*>/i,x=>x+STORE_SHIM);
   return h}
 /** what the model sees about the project at the start of a request */
 function projectContext(p){const ks=Object.keys(p.files);if(!ks.length)return '';
@@ -355,10 +358,11 @@ async function agentLoop(p){
     const results=[];
     for(const s of segs){
       if(s.t==='read'){const f=p.files[s.path];results.push(f===undefined?'read '+s.path+': no such file. Files: '+(Object.keys(p.files).join(', ')||'none'):'<file path="'+s.path+'">\n'+f+'\n</file>');setToolResult(el,s,f===undefined?'אין קובץ כזה':lines(f)+' שורות',f===undefined)}
-      if(s.t==='edit'&&s.failed)results.push('edit '+s.path+' failed: the <old> text is not in the file. Copy <old> exactly from the current file (it is above), or rewrite the file with <write>.');
+      if(s.t==='edit'&&s.failed)results.push('edit '+s.path+' failed: '+(s.hasNew?'the <old> text is not in the file. Copy <old> exactly from the current file':'it needs <old>…</old><new>…</new>')+', or rewrite the whole file with <write>.');
       if(s.t==='search'||s.t==='open'){const res=await web(s.t,s.arg);results.push((s.t==='search'?'search results for "':'page ')+s.arg+'":\n'+res.slice(0,3500));setToolResult(el,s,res.slice(0,240).replace(/\s+/g,' ')+'…',false)}
       if(s.t==='run'){const tr=await runTest(p);results.push(tr.report);setToolResult(el,s,tr.short,!tr.ok,tr.shot)}}
-    const cut=segs.find(s=>(s.t==='write'||s.t==='append')&&!s.closed&&!s.fenced);
+    const hitLimit=(r.stats.gen|0)>=(cfg.maxTok|0)-8;
+    const cut=hitLimit&&segs.find(s=>(s.t==='write'||s.t==='append')&&!s.closed&&!s.fenced&&!/<\/html>\s*$/i.test(s.body));
     if(cut&&!stopped){results.push('Your file '+cut.path+' was cut off at line '+lines(p.files[cut.path]||'')+'. Continue it: write ONLY the missing rest inside <append path="'+cut.path+'"> … </append>.')}
     if(results.length&&!stopped){p.msgs.push({role:'user',kind:'tool',text:results.join('\n\n'),t:Date.now()});save();continue}
     // files changed and the model did not run them itself: run, and give it the problems to fix
@@ -376,7 +380,7 @@ function applyTool(s,p){
   if(s.applied)return;
   if(s.t==='write'&&s.path){p.files[s.path]=stripFence(s.body);s.applied=true;T.changed=T.changedThisStep=true;liveFiles()}
   else if(s.t==='append'&&s.path){p.files[s.path]=(p.files[s.path]||'')+'\n'+stripFence(s.body);s.applied=true;T.changed=T.changedThisStep=true;liveFiles()}
-  else if(s.t==='edit'&&s.path&&s.closed){const src=p.files[s.path];const out=src===undefined?null:applyEdit(src,s.old,s.nw);s.applied=true;
+  else if(s.t==='edit'&&s.path&&s.closed){const src=p.files[s.path];const out=src===undefined||!s.hasNew?null:applyEdit(src,s.old,s.nw);s.applied=true;
     if(out===null)s.failed=true;else{p.files[s.path]=out;T.changed=T.changedThisStep=true;liveFiles()}}}
 
 // ---------------------------------------------------------------- running the project (hidden WebView on the phone)
@@ -384,8 +388,10 @@ const TESTS={};let testN=0;
 window.onTested=(id,js)=>{const f=TESTS[id];delete TESTS[id];if(f){let o={};try{o=JSON.parse(js)}catch(e){}f(o)}};
 function runTest(p){return new Promise(res=>{const html=buildPage(p.files);if(!html){res({ok:false,short:'אין קובץ HTML להרצה',report:'[Run] There is no HTML file to run. Write index.html.'});return}
   const id='t'+(++testN)+'_'+Date.now();
-  const done=o=>{const errs=[...new Set((o.errors||[]).map(e=>String(e).slice(0,240)))].slice(0,6),pr=o.probe||{},pl=pr.play||{};
-    const probs=[];if(pr.blank)probs.push('The screen stays empty: nothing is drawn or shown.');
+  const src=html.split('\n');
+  const withLine=e=>{const m=e.match(/\(line (\d+)\)/);const L=m&&src[+m[1]-1];return L&&L.trim()?e+'\n    line '+m[1]+': '+L.trim().slice(0,160):e};
+  const done=o=>{const errs=[...new Set((o.errors||[]).map(e=>String(e).slice(0,240)))].slice(0,6).map(withLine),pr=o.probe||{},pl=pr.play||{};
+    const probs=[];if(pr.blank)probs.push(pr.canvas?'The canvas stays one flat color: nothing is drawn on it (also after pressing start).':'The screen stays empty: nothing is shown.');
     if(pl.game&&pl.player&&pl.moved<4&&pl.state==='play')probs.push('Pressing arrows, tapping and dragging did not move the player.');
     if(pl.app&&pl.buttons>0&&!pl.changed)probs.push('Pressing the buttons did not change anything on the page.');
     const ok=!errs.length&&!probs.length;
