@@ -316,7 +316,12 @@ public class MainActivity extends Activity {
         return t > 0 ? t : Math.min(perfCores(), 4);
     }
 
-    private boolean mtpWanted() { return prefs.getBoolean("mtp", true) && mtpFile().exists(); }
+    /** Qwen4 GSQ-RCO and similar: the MTP layer is inside the model file, no drafter to download */
+    private boolean selfMtp() {
+        Library.Meta m = metaOf(modelFile.getAbsolutePath());
+        return m != null && m.nextn > 0 && m.arch.startsWith("qwen4");
+    }
+    private boolean mtpWanted() { return prefs.getBoolean("mtp", true) && (mtpFile().exists() || selfMtp()); }
 
     private synchronized void ensureLoaded(int nCtx) throws Exception {
         String path = modelFile.getAbsolutePath();
@@ -337,19 +342,22 @@ public class MainActivity extends Activity {
         TurboEngine.close();
         js("onLoadProgress", 0);
         int th = threads();
+        boolean self = wantMtp && selfMtp();
         Llama.wantMtp(wantMtp, prefs.getInt("mtpN", 3));
+        Llama.selfMtp(self);
+        if (self) prefs.edit().putBoolean("mtp_guard", true).commit();   // a crash while loading the MTP layer turns MTP off next time
         crumb("load " + new File(path).getName() + " ctx=" + nCtx);
         Llama.setShard(pleFile());
         String err = Llama.load(path, th, th, nCtx, p -> js("onLoadProgress", (int) (p * 100)));
         crumbOk();
-        if (err != null && !err.isEmpty()) { loadedPath = null; throw new Exception(err); }
+        if (err != null && !err.isEmpty()) { loadedPath = null; if (self) prefs.edit().putBoolean("mtp_guard", false).commit(); throw new Exception(err); }
         loadedPath = path;
         loadedCtx = nCtx;
         mtpTried = false;
         if (wantMtp) {
             mtpTried = true;
             prefs.edit().putBoolean("mtp_guard", true).commit();
-            String me = Llama.loadMtp(mtpFile().getAbsolutePath());
+            String me = Llama.loadMtp(self ? "" : mtpFile().getAbsolutePath());
             prefs.edit().putBoolean("mtp_guard", false).commit();
             mtpNote = me == null || me.isEmpty() ? "" : me;
         }
@@ -786,6 +794,7 @@ public class MainActivity extends Activity {
     private File mtpFile() {
         Library.Meta m = metaOf(modelFile.getAbsolutePath());
         if (m == null || !(m.arch.startsWith("gemma") || m.arch.startsWith("qwen4"))) return new File("/nonexistent");
+        if (m.arch.startsWith("qwen4") && m.nextn > 0) return new File("/nonexistent");   // it has its own MTP layer
         Library.Meta t = Library.pair(m, lib(false), "mtp");
         if (t == null && m.arch.startsWith("qwen4") && fileFor("mtp_qwen4").exists()) return fileFor("mtp_qwen4");
         return t == null ? new File("/nonexistent") : new File(t.path);

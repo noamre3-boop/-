@@ -75,6 +75,7 @@ static common_sampler *g_csmpl = nullptr;
 static float g_ctemp = -1.f;
 static int g_mtp_n = 3;
 static bool g_want_mtp = false;
+static bool g_self_mtp = false;   // Qwen4 GGUFs that carry their own MTP layer: no separate drafter file
 static common_chat_templates_ptr g_tmpls;   // the model's own chat template (jinja), works for any GGUF
 
 static void free_mtp() {
@@ -235,6 +236,7 @@ Java_com_noam_gemma_Llama_load(JNIEnv *env, jclass, jstring jpath, jint threads,
     mp.load_mode = LLAMA_LOAD_MODE_MMAP;
     { struct stat st{}; const bool big = !g_shard.empty() || (stat(p, &st) == 0 && st.st_size > 7LL * 1024 * 1024 * 1024);
       mp.lazy_mode = big ? LLAMA_LAZY_MODE_ON : LLAMA_LAZY_MODE_AUTO; }   // small models: unchanged behaviour
+    mp.load_mtp = g_want_mtp && g_self_mtp;   // keep the model's own MTP layer (0.5 GB) instead of skipping it
     if (!g_shard.empty()) {
         const char *paths[2] = {p, g_shard.c_str()};
         g_model = llama_model_load_from_splits(paths, 2, mp);
@@ -298,6 +300,9 @@ Java_com_noam_gemma_Llama_wantMtp(JNIEnv *, jclass, jboolean on, jint nDraft) {
     g_want_mtp = on;
     g_mtp_n = std::max(1, std::min((int) nDraft, 6));
 }
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_noam_gemma_Llama_selfMtp(JNIEnv *, jclass, jboolean on) { g_self_mtp = on; }
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_com_noam_gemma_Llama_loadMtp(JNIEnv *env, jclass, jstring jpath) {

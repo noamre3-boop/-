@@ -23,6 +23,7 @@ final class Library {
         String path, file, arch = "", name = "", sizeLabel = "", kind = "llm"; // llm | mmproj | mtp | ple | litert
         long bytes;
         boolean hasTemplate;
+        int nextn;   // >0: the model has its own MTP (NextN) layer
     }
 
     // ---------- GGUF header reader ----------
@@ -61,7 +62,7 @@ final class Library {
 
     /** Qwen4 n-gram "engram" (PLE) table kept in its own file: a helper of the model, loaded with it */
     static boolean isPleFile(String low) {
-        return low.endsWith(".gguf_file") || low.contains("engram") || low.contains("ngram-table") || low.contains("ngram_table") || low.startsWith("model_ple_");
+        return low.endsWith(".gguf_file") || low.contains("engram") || low.contains("ngram-table") || low.contains("ngram_table") || low.contains("-ngram-") || low.startsWith("model_ple_");
     }
 
     static Meta read(File f) {
@@ -84,6 +85,7 @@ final class Library {
                     else if (key.equals("general.size_label")) m.sizeLabel = (String) v;
                     else if (key.equals("general.type") && "mmproj".equals(v)) m.kind = "mmproj";
                 }
+                if (key.endsWith(".nextn_predict_layers") && v instanceof Long) m.nextn = (int) (long) (Long) v;
                 if (key.startsWith("clip.")) m.kind = "mmproj";
                 if (key.startsWith("tokenizer.ggml.tokens")) break;   // everything we need comes before the vocab
             }
@@ -123,15 +125,16 @@ final class Library {
                 String ck = f.getAbsolutePath() + "|" + f.length() + "|" + f.lastModified();
                 Meta m = null;
                 JSONObject c = cache.optJSONObject(ck);
+                if (c != null && !c.has("nextn") && c.optString("arch").startsWith("qwen4")) c = null;   // re-read: older entries did not note the MTP layer
                 if (c != null) {
                     m = new Meta(); m.path = f.getAbsolutePath(); m.file = f.getName(); m.bytes = f.length();
-                    m.arch = c.optString("arch"); m.name = c.optString("name"); m.sizeLabel = c.optString("size"); m.kind = c.optString("kind"); m.hasTemplate = c.optBoolean("tpl");
+                    m.arch = c.optString("arch"); m.name = c.optString("name"); m.sizeLabel = c.optString("size"); m.kind = c.optString("kind"); m.hasTemplate = c.optBoolean("tpl"); m.nextn = c.optInt("nextn");
                     if (m.kind.equals("llm") && isMtpFile(n, m.bytes)) m.kind = "mtp";   // older cache entries
                     if (m.kind.equals("llm") && isPleFile(n)) m.kind = "ple";
                 } else {
                     m = read(f);
                     if (m != null) try {
-                        cache.put(ck, new JSONObject().put("arch", m.arch).put("name", m.name).put("size", m.sizeLabel).put("kind", m.kind).put("tpl", m.hasTemplate));
+                        cache.put(ck, new JSONObject().put("arch", m.arch).put("name", m.name).put("size", m.sizeLabel).put("kind", m.kind).put("tpl", m.hasTemplate).put("nextn", m.nextn));
                     } catch (Exception ignored) { }
                 }
                 if (m != null) out.add(m);
@@ -170,6 +173,6 @@ final class Library {
 
     static JSONObject toJson(Meta m) throws Exception {
         return new JSONObject().put("path", m.path).put("file", m.file).put("arch", m.arch).put("name", m.name)
-            .put("size", m.sizeLabel).put("kind", m.kind).put("gb", Math.round(m.bytes / 1e7) / 100.0).put("tpl", m.hasTemplate);
+            .put("size", m.sizeLabel).put("kind", m.kind).put("gb", Math.round(m.bytes / 1e7) / 100.0).put("tpl", m.hasTemplate).put("nextn", m.nextn);
     }
 }
