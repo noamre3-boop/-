@@ -34,6 +34,7 @@ svg.i{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 @keyframes fin{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
 .u{font-family:var(--mono);color:var(--tx);background:var(--pn);border:1px solid var(--bd);border-radius:10px;padding:8px 11px;white-space:pre-wrap;word-wrap:break-word;unicode-bidi:plaintext;-webkit-user-select:text;user-select:text}
 .u img{max-width:150px;border-radius:6px;display:block;margin-bottom:6px}
+.side{font-size:11px;color:var(--wa);margin:0 0 4px}
 .u .ut{display:block;text-align:left;font-size:10.5px;color:var(--dim);margin-top:3px}
 .a{position:relative;padding-right:16px;-webkit-user-select:text;user-select:text}
 .a::before{content:"";position:absolute;right:2px;top:9px;width:7px;height:7px;border-radius:50%;background:var(--ac)}
@@ -214,7 +215,7 @@ function vibrate(p){try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}}
 function copyText(t){try{A.copy(t);toast('הועתק');return}catch(e){}try{navigator.clipboard.writeText(t);toast('הועתק')}catch(e){}}
 
 // ---------------------------------------------------------------- store
-const DEF={visual:false,ctx:16384,maxTok:6000,steps:8,fixes:3,temp:0.6,think:false,thinkLvl:'auto',thinkOpen:true,samp:{topK:-1,topP:-1,minP:-1,presence:-1,repeat:-1,lastN:-1,seed:-1},autoTest:true,voiceLang:'he-IL',autoSpeak:false,voiceSend:true,fs:'m',compact:false,realFiles:true,mt:true,brain:'',lastPrompt:'',stats:{tasks:0,tokens:0,secs:0}};
+const DEF={duo:true,fastPath:'',visual:false,ctx:16384,maxTok:6000,steps:8,fixes:3,temp:0.6,think:false,thinkLvl:'auto',thinkOpen:true,samp:{topK:-1,topP:-1,minP:-1,presence:-1,repeat:-1,lastN:-1,seed:-1},autoTest:true,voiceLang:'he-IL',autoSpeak:false,voiceSend:true,fs:'m',compact:false,realFiles:true,mt:true,brain:'',lastPrompt:'',stats:{tasks:0,tokens:0,secs:0}};
 let cfg=Object.assign({},DEF),P={},cur='';
 try{cfg=Object.assign({},DEF,JSON.parse(localStorage.getItem('gcx_cfg')||'{}'))}catch(e){}
 if(cfg.think===true&&cfg.thinkLvl==='off')cfg.thinkLvl='mid';if(!cfg.thinkSet&&cfg.thinkLvl==='off')cfg.thinkLvl='auto';cfg.samp=Object.assign({},DEF.samp,cfg.samp||{});
@@ -250,7 +251,9 @@ const THINK_ORDER=['auto','off','low','mid','high','max'];
 const THINK_END='\n\nConsidering the limited time, I have to give the solution based on the thinking directly now.\n</think>\n\n';
 function thinkLvl(){return THINK[cfg.thinkLvl]?cfg.thinkLvl:'auto'}
 /** the level for this request: auto thinks (medium) when building or fixing code — in tests it turned failed games into working ones */
-function thinkFor(t){const l=thinkLvl();if(l!=='auto')return l;if(!t||t.call)return 'off';const a=t.askText||'';return /^(תבנה|תכין|בנה|צור|תעשה|תכתוב|תוסיף|תשנה|תתקן|תריץ|build|make|create|write|add|fix|change)/i.test(a.trim())||/משחק|אתר|אפליקציה|game|app|site|page|מיינקראפט|minecraft|3d|תלת/i.test(a)||t.fixes>0?'mid':'off'}
+/** does the request ask to build or change code (as opposed to talking about it)? */
+function buildAsk(a){a=(a||'').trim();return /^(תבנה|תכין|בנה|צור|תעשה|תכתוב|תוסיף|תשנה|תתקן|תריץ|תעדכן|תמחק|תסיר|תחליף|build|make|create|write|add|fix|change|update|remove|delete|replace)/i.test(a)||/משחק|אתר|אפליקציה|game|app|site|page|מיינקראפט|minecraft|3d|תלת/i.test(a)}
+function thinkFor(t){const l=thinkLvl();if(l!=='auto')return l;if(!t||t.call)return 'off';return buildAsk(t.askText)||t.fixes>0?'mid':'off'}
 /** sampling sent to the engine: the user's values; -1 = the model's own default (Qwen: top_p 0.95 while thinking) */
 /** Qwen4 has its own recommended settings (model card): thinking temp 1.0 / top_p 0.95 / top_k 20 / presence 0; answer-only temp 0.7 / top_p 0.8 / presence 1.5 */
 function isQ4(){const m=activeModel();return !!m&&(/^qwen4/i.test(m.arch||'')||/qwen4/i.test(m.file||''))}
@@ -284,6 +287,43 @@ function generate({system,msgs,imgs,maxTok,temp,think,grammar,stops},onTok){
       if(on&&pre&&!raw.includes('</think>'))raw=raw.slice(pre.length);   // it never thought: all of it is the answer
       resolve({raw,stats:Object.assign({},r.stats,{thinkTok})})}};
     try{A.run(...args(maxTok))}catch(e){gen=null;reject(e)}})}
+
+// ---------------------------------------------------------------- duo: a small fast model next to the main one
+// The main model (e.g. Qwen4) builds; a small model answers talk and voice right away, also while the main one is busy.
+function fastModel(){if(cfg.duo===false)return null;const act=activeModel();if(!act||act.kind==='litert')return null;
+  const ok=m=>m.kind==='llm'&&m.path!==act.path&&!/mmproj|ngram|engram|(^|[-_.])mtp[-_.]/i.test(m.file)&&m.gb>=0.3&&m.gb<=3.2&&m.gb<=act.gb*0.5;
+  if(cfg.fastPath){const f=LIB.models.find(m=>m.path===cfg.fastPath&&ok(m));if(f)return f}
+  return LIB.models.filter(ok).sort((a,b)=>b.gb-a.gb)[0]||null}
+/** the main model is slow enough that a quick answer is worth a second model */
+function slowMain(){const m=activeModel();return !!m&&(isQ4()||m.gb>=6||estTps(m)<12)}
+function useFast(t){return !!t&&!t.noFast&&t.step===1&&!t.imgs.length&&!t.plan&&!t.lookAt&&slowMain()&&!!fastModel()&&(t.call||!buildAsk(t.askText))}
+const FAST_SYS=`You are Gami Code's quick assistant on the user's Android phone. Talk with the user: answer briefly and clearly, in the user's language (Hebrew → Hebrew). You cannot write or change files and you have no tools: never write <write>, <edit>, <read> or <run>. If the user asks to build or change code, say in one sentence that the main model will do it.`;
+function fastSel(){const el=$('sFast');if(!el)return;const act=activeModel();
+  const small=LIB.models.filter(m=>m.kind==='llm'&&(!act||m.path!==act.path)&&!/mmproj|ngram|engram|(^|[-_.])mtp[-_.]/i.test(m.file)&&m.gb<=3.2);
+  el.innerHTML='<option value="">אוטומטי'+(fastModel()&&!cfg.fastPath?' ('+esc(modelName(fastModel()))+')':'')+'</option>'+small.map(m=>'<option value="'+esc(m.path)+'">'+esc(modelName(m))+' · '+m.gb+'GB</option>').join('');
+  el.value=cfg.fastPath||'';el.onchange=()=>{cfg.fastPath=el.value;save()};
+  $('sFastRow').style.opacity=cfg.duo===false?0.5:1;if(!small.length)el.innerHTML='<option value="">אין מודל קטן מותקן (עד 3GB)</option>'}
+const FL={};let fastSeq=0;
+window.onFastToken=(tag,t)=>{const l=FL[tag];if(l)l.tok(t)};
+window.onFastRaw=(tag,raw,js)=>{const l=FL[tag];delete FL[tag];if(!l)return;let o={};try{o=JSON.parse(js||'{}')}catch(e){}l.done(raw||'',o)};
+window.onFastError=(tag,msg)=>{const l=FL[tag];delete FL[tag];if(l)l.fail(msg)};
+function fastGenerate({system,msgs,maxTok,temp,stops},onTok){const m=fastModel();
+  return new Promise((resolve,reject)=>{if(!m){reject(new Error('אין מודל מהיר'));return}const tag='f'+(++fastSeq);
+    FL[tag]={tok:t=>{if(onTok&&t)onTok(t)},fail:e=>reject(new Error(e||'שגיאה במודל המהיר')),
+      done:(raw,o)=>resolve({raw:raw.replace(/^\s*<think>[\s\S]*?<\/think>\s*/,''),stats:Object.assign({engine:'fast',model:m.file},o)})};
+    try{A.fastRun(m.path,JSON.stringify({system,msgs,think:false}),JSON.stringify(stops||[]),Math.min(cfg.ctx|0,8192),maxTok|0,+temp,tag)}catch(e){delete FL[tag];reject(e)}})}
+/** a message sent while the main model works: the fast model answers now; an instruction is also handed to the main model */
+async function sideChat(text){const p=proj();q.value='';autoGrow();stopSpeak();vibrate(10);
+  const um={role:'user',kind:'user',side:true,text,raw:text,show:text,t:Date.now()};p.msgs.push(um);addUserEl(um);
+  if(T&&buildAsk(text)){(T.queue=T.queue||[]).push(text);addNote('ההוראה תועבר למודל הראשי בצעד הבא')}
+  const el=addAsstEl(),live={raw:'',done:{}},scratch={files:Object.assign({},p.files),msgs:[]};
+  const hist=modelMsgs(p,false,true).slice(-5);
+  try{const r=await fastGenerate({system:FAST_SYS+(CALL.on?CALL_SYS:''),msgs:hist,maxTok:600,temp:0.6,stops:STOPS},t=>{live.raw+=t;scheduleRender(el,live,scratch)});
+    live.raw=r.raw.replace(/<(write|append|edit|read|run)\b[\s\S]*$/,'').trim()||'…';renderAsst(el,live,scratch,true);addActs(el);
+    p.msgs.push({role:'model',kind:'model',side:true,text:live.raw,t:Date.now()});save();
+    el.querySelector('.body').insertAdjacentHTML('beforebegin','<div class="side">⚡ '+esc(modelName(fastModel()))+(r.stats.tps?' · '+(+r.stats.tps).toFixed(0)+' טוקנים/שנייה':'')+'</div>');
+    const said=spokenText(el);if((CALL.on||cfg.autoSpeak)&&!(said&&speak(said))&&CALL.on)setTimeout(listen,300)}
+  catch(e){el.remove();toast(e.message||String(e))}}
 
 // ---------------------------------------------------------------- agent
 const SYS=`You are Gami Code, a coding agent on the user's Android phone. You build and fix web games and apps (HTML, CSS, JavaScript), and you also just talk.
@@ -386,8 +426,9 @@ function projectContext(p){const ks=Object.keys(p.files);if(!ks.length)return ''
   if(ks.some(k=>LEGACY.test(p.files[k])))s+='(Note: this project was made with the old Gami library, which no longer exists. When you change it, rewrite it completely in plain JavaScript without gami.js.)\n';
   return s+'\n'}
 /** history → model messages: older turns are shortened (big file bodies and long results), the current turn stays exact */
-function modelMsgs(p,withImgs){const out=[],M=p.msgs;let last=-1;for(let i=M.length-1;i>=0;i--)if(M[i].kind==='user'){last=i;break}
-  M.forEach((m,i)=>{const old=i<last;let t=m.text||'';
+function modelMsgs(p,withImgs,side){const out=[],M=p.msgs;let last=-1;for(let i=M.length-1;i>=0;i--)if(M[i].kind==='user'&&(side||!M[i].side)){last=i;break}
+  // talk with the fast model during a task stays out of the main model's context
+  M.forEach((m,i)=>{if(m.side&&!side)return;const old=i<last;let t=m.text||'';
     if(m.role==='model'){t=t.replace(/^\s*<think>[\s\S]*?<\/think>\s*/,'');if(old)t=t.replace(/<(write|append)(\s[^>]*)>[\s\S]*?(<\/\1>|$)/g,(x,k,a,c)=>'<'+k+a+'>[… '+lines(x)+' lines …]</'+k+'>')}
     else if(old&&m.kind!=='user'&&t.length>700)t=t.slice(0,700)+'\n[…]';
     else if(old&&m.kind==='user')t=(m.raw||t);
@@ -400,7 +441,7 @@ function modelMsgs(p,withImgs){const out=[],M=p.msgs;let last=-1;for(let i=M.len
 
 let T=null;   // the running request
 async function submit(text){
-  text=(text||'').trim();if(busy){return}if(!text&&!pending.length)return;
+  text=(text||'').trim();if(busy){if(text&&!text.startsWith('/')&&fastModel())sideChat(text);return}if(!text&&!pending.length)return;
   if(text.startsWith('/')&&runSlash(text))return;
   if(!hasModel()){openModels();toast('קודם בחר או הורד מודל');return}
   q.value='';autoGrow();try{localStorage.removeItem('gcx_draft_'+cur)}catch(e){}
@@ -421,13 +462,20 @@ async function submit(text){
 async function agentLoop(p){
   while(T.step<(cfg.steps|0)&&!stopped){
     T.step++;
+    if(T.queue&&T.queue.length){p.msgs.push({role:'user',kind:'tool',text:'The user added while you were working:\n- '+T.queue.splice(0).join('\n- '),t:Date.now()});save()}
     const el=addAsstEl();T.el=el;
-    const system=SYS+(T.call?CALL_SYS:'')+(T.plan?'':guideFor(T.askText))+extraSys(p);
+    const fast=useFast(T);
+    const system=fast?FAST_SYS+(T.call?CALL_SYS:'')+extraSys(p):SYS+(T.call?CALL_SYS:'')+(T.plan?'':guideFor(T.askText))+extraSys(p);
     const look=T.lookAt!==undefined?T.lookAt:-1;
     const msgs=modelMsgs(p,look>=0?look:(T.step===1&&T.imgs.length>0));
     const imgs=look>=0?[T.lookShot]:T.step===1?T.imgs:[];T.lookAt=undefined;
     const live={raw:'',done:{}};
-    const r=await generate({system,msgs,imgs,maxTok:cfg.maxTok,temp:T.hot?0.8:T.step>1?Math.min(cfg.temp,0.3):cfg.temp,think:thinkFor(T),stops:STOPS},tok=>{live.raw+=tok;T.tokens++;scheduleRender(el,live,p)});
+    // talk goes to the fast model (no tools: its stream is applied to a scratch copy, never to the project)
+    const scratch=fast?{files:Object.assign({},p.files),msgs:[]}:p;
+    const r=fast?await fastGenerate({system,msgs,maxTok:Math.min(cfg.maxTok|0,1200),temp:0.6,stops:STOPS},tok=>{live.raw+=tok;T.tokens++;scheduleRender(el,live,scratch)}).catch(e=>({failed:e}))
+      :await generate({system,msgs,imgs,maxTok:cfg.maxTok,temp:T.hot?0.8:T.step>1?Math.min(cfg.temp,0.3):cfg.temp,think:thinkFor(T),stops:STOPS},tok=>{live.raw+=tok;T.tokens++;scheduleRender(el,live,p)});
+    if(fast&&(r.failed||parseRaw(r.raw).some(s=>s.t!=='text'&&s.t!=='code'))){el.remove();T.noFast=true;T.step--;if(!r.failed)addNote('המודל המהיר העביר את הבקשה למודל הראשי');continue}
+    if(fast){T.fastUsed=true;el.querySelector('.body').insertAdjacentHTML('beforebegin','<div class="side">⚡ '+esc(modelName(fastModel()))+'</div>')}
     T.lastTps=r.stats.tps||gen&&gen.tps||T.lastTps;
     let raw=r.raw;if(r.stats.stop&&!raw.endsWith(r.stats.stop))raw+=r.stats.stop;
     live.raw=raw;const segs=renderAsst(el,live,p,true);
@@ -725,6 +773,7 @@ function web(kind,arg){return new Promise(res=>{const id='w'+(++webN);WEB[id]=re
 // ---------------------------------------------------------------- finishing a request
 function finishTask(note){
   const p=proj(),t=T;busy=false;T=null;setSend();status('');
+  if(t&&t.queue&&t.queue.length&&!stopped){const nx=t.queue.join('\n');setTimeout(()=>submit(nx),400)}
   try{A.taskEnd(note||(t&&t.changed?'הפרויקט עודכן: ':'')+p.name)}catch(e){}
   if(t){cfg.stats.tasks++;cfg.stats.tokens+=t.tokens;cfg.stats.secs+=Math.round((Date.now()-t.t0)/1000);
     const sec=Math.round((Date.now()-t.t0)/1000);SESSION.tasks++;SESSION.tokens+=t.tokens;SESSION.secs+=sec;SESSION.think+=t.thinkS|0;
@@ -744,7 +793,7 @@ function finishTask(note){
     if(t.call||cfg.autoSpeak||CALL.on)tr.then(()=>{const s=spokenText(last);if(!(s&&(t.call||CALL.on||cfg.autoSpeak)&&speak(s))&&CALL.on)setTimeout(listen,300)})
     return}
   if(CALL.on)setTimeout(listen,400)}
-function stopTask(){if(!busy)return;stopped=true;stopSpeak();try{A.stop()}catch(e){}Object.keys(TESTS).forEach(k=>{const f=TESTS[k];delete TESTS[k];f({errors:[],probe:{}})})}
+function stopTask(){if(!busy)return;stopped=true;stopSpeak();try{A.stop()}catch(e){}try{A.fastStop()}catch(e){}Object.keys(TESTS).forEach(k=>{const f=TESTS[k];delete TESTS[k];f({errors:[],probe:{}})})}
 const MT={};let mtN=0;window.onTranslated=(id,out)=>{const r=MT[id];delete MT[id];if(r)r(out&&out.trim()?out:null)};
 function translate(text,src,dst){return new Promise(res=>{if(typeof A.translate!=='function'){res(null);return}const id='mt'+(++mtN);MT[id]=res;try{A.translate(id,text,src,dst)}catch(e){delete MT[id];res(null);return}setTimeout(()=>{if(MT[id]){delete MT[id];res(null)}},15000)})}
 
@@ -909,7 +958,7 @@ const CALL={on:false,retry:0},SPEAK={on:false};let listening=false;
 function langOf(t){return HEB.test(t||'')?'he-IL':'en-US'}
 function speak(t){t=(t||'').trim();if(!t)return false;try{SPEAK.on=true;return A.speak(t,langOf(t))!==false}catch(e){SPEAK.on=false;return false}}
 function stopSpeak(){try{A.stopSpeaking()}catch(e){}SPEAK.on=false}
-function listen(){if(listening||busy)return;stopSpeak();listening=true;$('mic').classList.add('rec');if(CALL.on)$('callTxt').textContent='מקשיב…';try{A.listen(cfg.voiceLang)}catch(e){listening=false;$('mic').classList.remove('rec');toast('אין זיהוי דיבור במכשיר')}}
+function listen(){if(listening||busy&&!fastModel())return;stopSpeak();listening=true;$('mic').classList.add('rec');if(CALL.on)$('callTxt').textContent='מקשיב…';try{A.listen(cfg.voiceLang)}catch(e){listening=false;$('mic').classList.remove('rec');toast('אין זיהוי דיבור במכשיר')}}
 function callToggle(on){CALL.on=on===undefined?!CALL.on:on;$('callBand').classList.toggle('hidden',!CALL.on);updChips();
   if(CALL.on){CALL.retry=0;toast('שיחה פעילה: דבר, אני עונה בקול');listen()}else{stopSpeak();if(listening)try{A.stopListening()}catch(e){}}}
 $('mic').onclick=()=>{if(listening){try{A.stopListening()}catch(e){}return}listen()};
@@ -920,7 +969,7 @@ window.onVoicePartial=t=>{if(t){q.value=t;autoGrow()}};
 window.onVoiceFinal=t=>{listening=false;$('mic').classList.remove('rec');if(!t){if(CALL.on&&CALL.retry++<2)setTimeout(listen,300);return}
   CALL.retry=0;q.value=t;autoGrow();if(CALL.on){$('callTxt').textContent='עונה…';submit(t)}else if(cfg.voiceSend)submit(t)};
 window.onVoiceErr=e=>{listening=false;$('mic').classList.remove('rec');if(e){toast(e,4000);if(CALL.on&&/הרשאת|אין/.test(e))callToggle(false);return}if(CALL.on&&!busy&&CALL.retry++<2)setTimeout(listen,300)};
-window.onSpeak=s=>{if(s==='done'){SPEAK.on=false;if(CALL.on&&!busy)setTimeout(listen,250)}else if(CALL.on)$('callTxt').textContent='מדבר…'};
+window.onSpeak=s=>{if(s==='done'){SPEAK.on=false;if(CALL.on&&(!busy||fastModel()))setTimeout(listen,250)}else if(CALL.on)$('callTxt').textContent='מדבר…'};
 
 // ---------------------------------------------------------------- models
 let LIB={models:[],extras:[]};
@@ -1036,6 +1085,8 @@ $('setBtn').onclick=()=>{const c=sheet('sSheet','הגדרות'),s=st();
    '<label class="tg"><input type="checkbox" id="sAuto"> להריץ ולבדוק אוטומטית אחרי כל שינוי</label>'+
    '<label class="tg"><input type="checkbox" id="sVis"> בדיקה חזותית: מודל עם ראייה מסתכל על התוצאה ומתקן</label>'+
    '<label class="tg"><input type="checkbox" id="sMt"> לתרגם לעברית תשובה שיצאה באנגלית</label>'+
+   '<label class="tg"><input type="checkbox" id="sDuo"> שני מודלים במקביל: מודל קטן ומהיר עונה בשיחה ובקול, גם כשהמודל הראשי בונה</label>'+
+   '<div class="row" id="sFastRow" style="display:flex;gap:8px;align-items:center;margin:2px 0 8px"><span style="flex:none">המודל המהיר</span><select id="sFast" class="search" style="flex:1"></select></div>'+
    '<span class="sub">קול</span>'+
    '<div class="field"><label>שפת דיבור</label><div class="seg" id="sVl"><button data-v="he-IL">עברית</button><button data-v="en-US">English</button></div></div>'+
    '<label class="tg"><input type="checkbox" id="sVs"> לשלוח מיד אחרי הכתבה</label>'+
@@ -1064,12 +1115,12 @@ $('setBtn').onclick=()=>{const c=sheet('sSheet','הגדרות'),s=st();
   tg('sTo','thinkOpen');tg('sSound','sound');
   {const l=$('sLight');l.checked=cfg.theme==='light';l.onchange=()=>setTheme(l.checked?'light':'dark')}
   {const t=$('sPrefs');t.value=cfg.prefs||'';t.oninput=()=>{cfg.prefs=t.value;save()}}
-  tg('sAuto','autoTest');tg('sVis','visual');tg('sMt','mt');tg('sVs','voiceSend');tg('sSp','autoSpeak');tg('sCmp','compact');tg('sEnter','enterSend');tg('sReal','realFiles');
+  tg('sAuto','autoTest');tg('sDuo','duo');fastSel();tg('sVis','visual');tg('sMt','mt');tg('sVs','voiceSend');tg('sSp','autoSpeak');tg('sCmp','compact');tg('sEnter','enterSend');tg('sReal','realFiles');
   $('sBench').onclick=()=>{if(busy)return;$('sBench').disabled=true;$('sBench').textContent='מודד…';try{A.benchmark(cfg.ctx|0)}catch(e){}};
   $('sDiag').onclick=()=>{$('sSheet').classList.add('hidden');runDiag()};
   $('sStats').textContent=cfg.stats.tasks+' בקשות · '+cfg.stats.tokens.toLocaleString()+' טוקנים · '+Math.round(cfg.stats.secs/60)+' דקות עבודה · '+(s.threads||'?')+'/'+(s.cores||'?')+' ליבות'};
 window.onBenchStep=t=>{const b=$('sBench');if(b)b.textContent=t};
-window.onBench=(best,pps,th)=>{hideOv();const b=$('sBench');if(b){b.disabled=false;b.textContent='נמדד: '+(+best).toFixed(1)+' טוקנים/שנייה · '+th+' ליבות'}toast('מהירות: '+(+best).toFixed(1)+' טוקנים/שנייה');loadLib(true);updChips()};
+window.onBench=(best,pps,th,a,b2,mtp)=>{hideOv();const b=$('sBench');if(b){b.disabled=false;b.textContent='נמדד: '+(+best).toFixed(1)+' טוקנים/שנייה · '+th+' ליבות'+(mtp?' · '+mtp:'')}toast('מהירות: '+(+best).toFixed(1)+' טוקנים/שנייה'+(mtp?' · '+mtp:''),4000);loadLib(true);updChips()};
 window.onMeasured=()=>{loadLib(true);updChips()};
 function look(){document.body.dataset.fs=cfg.fs||'m';document.body.classList.toggle('compact',!!cfg.compact)}
 

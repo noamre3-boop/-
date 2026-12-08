@@ -19,6 +19,8 @@ public final class Llama {
     public static native void wantMtp(boolean on, int nDraft);
     /** the model carries its own MTP layer (Qwen4 GSQ-RCO): load it with the model; then loadMtp("") */
     public static native void selfMtp(boolean on);
+    /** use the loaded MTP drafter or not, and its draft length (no reload) */
+    public static native void mtpUse(boolean on, int n);
     public static native String loadMtp(String mtpPath);
     public static native boolean hasMtp();
     public static native boolean canRollback();

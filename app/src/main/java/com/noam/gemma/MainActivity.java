@@ -321,6 +321,8 @@ public class MainActivity extends Activity {
         Library.Meta m = metaOf(modelFile.getAbsolutePath());
         return m != null && m.nextn > 0 && m.arch.startsWith("qwen4");
     }
+    /** the speed test's MTP choice for this model: -1 not measured, 0 off, n = draft length */
+    private String mtpKey() { return "mtpbest_" + modelFile.getName() + "_" + modelFile.length(); }
     private boolean mtpWanted() { return prefs.getBoolean("mtp", true) && (mtpFile().exists() || selfMtp()); }
 
     private synchronized void ensureLoaded(int nCtx) throws Exception {
@@ -360,6 +362,8 @@ public class MainActivity extends Activity {
             String me = Llama.loadMtp(self ? "" : mtpFile().getAbsolutePath());
             prefs.edit().putBoolean("mtp_guard", false).commit();
             mtpNote = me == null || me.isEmpty() ? "" : me;
+            int b = prefs.getInt(mtpKey(), -1);
+            if (b >= 0 && Llama.hasMtp()) Llama.mtpUse(b > 0, b);
         }
         try { int n = Llama.loadCkpts(ckptFile().getAbsolutePath()); if (n > 0) crumb("ckpts restored " + n); } catch (Throwable ignored) { }
         visionTokensLoaded = 0;
@@ -1285,6 +1289,8 @@ public class MainActivity extends Activity {
             String shortP = "<|turn>user\nWrite a long story about a fox in a forest.<turn|>\n<|turn>model\n";
             js("onBenchStep", "מחמם...");
             benchOnce(shortP, 16, 0);
+            final boolean hasM = Llama.hasMtp();
+            if (hasM) Llama.mtpUse(false, 0);   // threads first, on plain decoding
             int best = threads(); double bestT = 0;
             for (int t = 2; t <= Math.min(cores, 8); t++) {
                 Llama.setThreads(t, t);
@@ -1297,6 +1303,29 @@ public class MainActivity extends Activity {
             }
             Llama.setThreads(best, best);
             prefs.edit().putInt("threads", best).apply();
+            // MTP: on a big MoE (Qwen4) checking the guesses can cost as much as it saves, so measure and keep the faster one
+            String mtpRes = "";
+            if (hasM) {
+                byte[][] rr = {"user".getBytes(StandardCharsets.UTF_8)}, cc = {"Write a JavaScript function drawGrid(ctx, w, h, size) that draws grid lines on a 2D canvas, then a function drawChecker(ctx, n, size) that fills a checkerboard.".getBytes(StandardCharsets.UTF_8)};
+                byte[] tp = Llama.applyTemplate(rr, cc, false);
+                String cp = tp != null && tp.length > 0 ? new String(tp, StandardCharsets.UTF_8) : shortP;
+                js("onBenchStep", "בודק MTP…");
+                String r0 = benchOnce(cp, 96, 0);
+                double base = r0 == null || r0.startsWith("ERR:") ? 0 : tps(r0), bestV = base;
+                int bestN = 0;
+                for (int n = 1; n <= Math.max(1, prefs.getInt("mtpN", 3)); n++) {
+                    Llama.mtpUse(true, n);
+                    String r1 = benchOnce(cp, 96, 0);
+                    if (r1 == null || r1.startsWith("ERR:")) continue;
+                    double v = tps(r1);
+                    js("onBenchStep", "MTP " + n + ": " + String.format(java.util.Locale.US, "%.1f", v) + " tok/s · בלי MTP: " + String.format(java.util.Locale.US, "%.1f", base));
+                    if (v > bestV * 1.04) { bestV = v; bestN = n; }
+                }
+                Llama.mtpUse(bestN > 0, bestN);
+                prefs.edit().putInt(mtpKey(), bestN).apply();   // 0 = off for this model
+                mtpRes = bestN > 0 ? "MTP " + bestN + " (פי " + String.format(java.util.Locale.US, "%.2f", bestV / Math.max(0.01, base)) + ")" : "MTP כבוי (בלי מהיר יותר)";
+                if (bestV > bestT) bestT = bestV;
+            }
             StringBuilder p = new StringBuilder("<|turn>user\nRepeat this text exactly:\n");
             for (int i = 0; i < 30; i++) p.append("The quick brown fox jumps over the lazy dog number ").append(i).append(". ");
             p.append("<turn|>\n<|turn>model\n");
@@ -1304,7 +1333,7 @@ public class MainActivity extends Activity {
             String rNo = benchOnce(p.toString(), 120, 0);
             String rDr = benchOnce(p.toString(), 120, prefs.getInt("draft", 10));
             Llama.resetCache();
-            js("onBench", bestT, pps(rNo), best, tps(rNo), tps(rDr));
+            js("onBench", bestT, pps(rNo), best, tps(rNo), tps(rDr), mtpRes);
         } catch (Throwable e) {
             js("onError", "בדיקה נכשלה: " + e.getMessage());
         } finally {

@@ -26,4 +26,12 @@ public class T9{
     System.out.println("mtp "+r1+"  rss: "+rss());
     System.out.println("out1: "+s1.toString().replace("\n","\\n"));
     System.out.println("same output: "+s0.toString().equals(s1.toString())+String.format("  ms/token %.0f -> %.0f  speedup x%.2f",msTok(r0),msTok(r1),msTok(r0)/msTok(r1)));
+    // runtime switch: draft length 1..3 and MTP off, without reloading (what the app's speed test does)
+    for(int n=1;n<=3;n++){Llama.mtpUse(true,n);Llama.resetCache();StringBuilder sn=new StringBuilder();String rn=Llama.generate(p.getBytes(),null,200,0f,0,cb(sn));
+      System.out.println("mtp n="+n+" "+rn+String.format("  ms/token %.0f  speedup x%.2f  same=%b",msTok(rn),msTok(r0)/msTok(rn),sn.toString().equals(s0.toString())));}
+    Llama.mtpUse(false,0);Llama.resetCache();StringBuilder so=new StringBuilder();String ro=Llama.generate(p.getBytes(),null,200,0f,0,cb(so));
+    System.out.println("mtp off at runtime "+ro+String.format("  ms/token %.0f  same=%b",msTok(ro),so.toString().equals(s0.toString())));
+    // sampled (temp 0.7) with the Qwen4 defaults (presence 1.5) through the MTP path
+    Llama.mtpUse(true,3);Llama.resetCache();StringBuilder st=new StringBuilder();String rt=Llama.generate(p.getBytes(),null,200,0.7f,0,cb(st));
+    System.out.println("mtp temp0.7 "+rt+"  out: "+st.toString().replace("\n","\\n").substring(0,Math.min(300,st.length())));
     Llama.unload();}}

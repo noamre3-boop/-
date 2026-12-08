@@ -76,6 +76,8 @@ static float g_ctemp = -1.f;
 static int g_mtp_n = 3;
 static bool g_want_mtp = false;
 static bool g_self_mtp = false;   // Qwen4 GGUFs that carry their own MTP layer: no separate drafter file
+static bool g_mtp_off = false;   // MTP loaded but not used (the speed test found plain decoding faster)
+static int g_mtp_res = 3;         // drafts reserved at load (rollback state); n can go lower at runtime
 static common_chat_templates_ptr g_tmpls;   // the model's own chat template (jinja), works for any GGUF
 
 static void free_mtp() {
@@ -259,6 +261,7 @@ Java_com_noam_gemma_Llama_load(JNIEnv *env, jclass, jstring jpath, jint threads,
     cp.swa_full = true;                 // allows KV reuse + speculative rollback
     cp.no_perf = true;
     if (g_want_mtp) cp.n_rs_seq = (uint32_t) g_mtp_n;
+    g_mtp_res = g_mtp_n; g_mtp_off = false;
     g_ctx = llama_init_from_model(g_model, cp);
     if (!g_ctx) {
         cp.flash_attn_type = LLAMA_FLASH_ATTN_TYPE_AUTO;
@@ -299,6 +302,13 @@ extern "C" JNIEXPORT void JNICALL
 Java_com_noam_gemma_Llama_wantMtp(JNIEnv *, jclass, jboolean on, jint nDraft) {
     g_want_mtp = on;
     g_mtp_n = std::max(1, std::min((int) nDraft, 6));
+}
+
+/** use the loaded MTP drafter or not, and how many tokens it guesses (1..reserved); no reload needed */
+extern "C" JNIEXPORT void JNICALL
+Java_com_noam_gemma_Llama_mtpUse(JNIEnv *, jclass, jboolean on, jint n) {
+    g_mtp_off = !on;
+    if (n > 0) g_mtp_n = std::max(1, std::min((int) n, g_mtp_res));
 }
 
 extern "C" JNIEXPORT void JNICALL
@@ -466,15 +476,23 @@ static jstring gen_mtp(JNIEnv *env, jobject cb, jmethodID onTok, jmethodID onPre
     }
     double t1 = now_ms();
 
-    if (!g_csmpl || g_ctemp != temp) {
+    static int csov_built = -1;
+    if (!g_csmpl || g_ctemp != temp || csov_built != g_sov_ver) {
         if (g_csmpl) common_sampler_free(g_csmpl);
+        // same choices as the plain path: the user's overrides, else the model family's own defaults
+        const SampOv &o = g_sov;
         common_params_sampling sp;
         sp.temp = temp <= 0.01f ? 0.0f : temp;
-        sp.top_k = 40;
-        sp.top_p = 0.95f;
-        sp.min_p = 0.05f;
+        sp.top_k = o.k >= 0 ? o.k : g_lfm ? 50 : 20;
+        sp.top_p = o.p >= 0 ? o.p : g_qwen ? 0.8f : 0.95f;
+        sp.min_p = o.m >= 0 ? o.m : g_lfm ? 0.15f : g_qwen ? 0.0f : 0.05f;
+        sp.penalty_last_n = o.lastN >= 0 ? o.lastN : 192;
+        sp.penalty_repeat = o.rep >= 0 ? o.rep : g_lfm ? 1.05f : 1.0f;
+        sp.penalty_present = o.pres >= 0 ? o.pres : g_qwen4 ? 1.5f : g_qwen ? 0.35f : 0.0f;
+        if (o.seed >= 0) sp.seed = (uint32_t) o.seed;
         g_csmpl = common_sampler_init(g_model, sp);
         g_ctemp = temp;
+        csov_built = g_sov_ver;
     } else {
         common_sampler_reset(g_csmpl);
     }
@@ -625,7 +643,7 @@ Java_com_noam_gemma_Llama_generate(JNIEnv *env, jclass, jbyteArray jprompt, jobj
         if (keep < 256) { maxTok = g_nctx / 4; keep = g_nctx - maxTok - 8; }
         if ((int) toks.size() > keep) toks.erase(toks.begin() + 1, toks.end() - (keep - 1));
 
-        if (g_spec && g_ctx_dft && toks.size() >= 2) {
+        if (g_spec && g_ctx_dft && !g_mtp_off && toks.size() >= 2) {
             return gen_mtp(env, cb, onTok, onPre, vocab, toks, maxTok, temp);
         }
 

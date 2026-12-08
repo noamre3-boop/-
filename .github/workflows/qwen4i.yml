@@ -32,7 +32,7 @@ jobs:
           java -Djava.library.path=hb -cp jc T9 /mnt/m/q-00001-of-00002.gguf /mnt/m/ngram.gguf > full.log 2>&1 || true
           grep -iE "error|fail|unknown|invalid|missing|wrong|nextn|mtp" full.log | grep -v "^common_" | head -30
           grep -vE "^(llama_|load_|print_info|common_|srv|graph_|sched_|llama_context|\.)" full.log | tee q4i.log
-          grep -q "load plain=''" q4i.log
+          grep -q "load plain=''" q4i.log && grep -q "mtp off at runtime" q4i.log
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: qwen4i-log, path: '*.log' }
