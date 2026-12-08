@@ -1,0 +1,37 @@
+name: qwen4
+on:
+  workflow_dispatch:
+    inputs:
+      file: { description: "GGUF in RTorney/Qwen4-35B-A3B-Tarkh-Mobile-GGUF", default: "Qwen4-35B-A3B-Tarkh-Mobile-128E-Turbo-Q4Core-Q2-PV.gguf" }
+jobs:
+  qwen4:
+    # Qwen4 35B-A3B (expert-pruned for 12 GB phones) on the app's own native engine (native.cpp + vendored llama.cpp)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - name: room
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h / /mnt; free -g; nproc
+      - name: model
+        run: |
+          sudo mkdir -p /mnt/m && sudo chown $USER /mnt/m && cd /mnt/m
+          B=https://huggingface.co/RTorney/Qwen4-35B-A3B-Tarkh-Mobile-GGUF/resolve/main
+          curl -sSfL -o model.gguf "$B/${{ inputs.file }}" &
+          curl -sSfL -o mtp.gguf "$B/mtp-Qwen4-35B-A3B-Q4_0.gguf" &
+          wait; ls -la
+      - name: build native (host)
+        run: |
+          cmake -S app/src/main/cpp -B hb -DCMAKE_BUILD_TYPE=Release > /dev/null
+          cmake --build hb -j $(nproc) --target gemmajni 2>&1 | tail -2
+      - name: run
+        run: |
+          mkdir -p jc && javac -d jc app/src/main/java/com/noam/gemma/Llama.java eval/T8.java
+          java -Djava.library.path=hb -cp jc T8 /mnt/m/model.gguf /mnt/m/mtp.gguf $(nproc) 2>&1 | grep -vE "^(llama_|load_|print_info|common_|srv|graph_|sched_|llama_context|\.)" | tee q4.log
+          grep -q "load=''" q4.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: qwen4-log, path: q4.log }

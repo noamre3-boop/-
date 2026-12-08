@@ -6,6 +6,7 @@ public final class Llama {
     public interface GenCallback { boolean onToken(byte[] utf8); void onPrefill(int done, int total); }
     /** returns "" on success, otherwise an error message */
     public static native String load(String path, int threads, int threadsBatch, int nCtx, LoadCallback cb);
+    public static native void setShard(String path);
     public static native String loadVision(String mmprojPath, int maxImageTokens);
     public static native boolean hasVision();
     public static native void setThreads(int n, int nBatch);

@@ -46,12 +46,14 @@ public class MainActivity extends Activity {
         {"e2b_q4km", "Gemma 4 E2B · Q4_K_M (הכי מהיר)", "https://huggingface.co/llmfan46/gemma-4-E2B-it-ultra-uncensored-heretic-GGUF/resolve/main/gemma-4-E2B-it-ultra-uncensored-heretic-Q4_K_M.gguf", "3.43"},
         {"e4b_q4km", "Gemma 4 E4B · Q4_K_M (איכותי, איטי יותר)", "https://huggingface.co/llmfan46/gemma-4-E4B-it-ultra-uncensored-heretic-GGUF/resolve/main/gemma-4-E4B-it-ultra-uncensored-heretic-Q4_K_M.gguf", "5.34"},
         {"turbo_e2b", "⚡ טורבו GPU · Gemma 4 E2B (רשמי, הכי מהיר)", "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it-gpu.litertlm", "2.34"},
+        {"qwen4", "🦾 Qwen4 35B-A3B · מובייל (12GB, הכי חכם, ~20 טוק/ש)", "https://huggingface.co/RTorney/Qwen4-35B-A3B-Tarkh-Mobile-GGUF/resolve/main/Qwen4-35B-A3B-Tarkh-Mobile-128E-Turbo-Q4Core-Q2-PV.gguf", "11.16"},
         {"turbo_e4b", "⚡ טורבו GPU · Gemma 4 E4B (רשמי)", "https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/main/gemma-4-E4B-it-gpu.litertlm", "3.31"},
     };
     // 8-bit vision encoders: ~half the size of BF16 and much faster on phone CPUs (int8 dot-product kernels)
     static final String MMPROJ_E4B = "https://huggingface.co/ggml-org/gemma-4-E4B-it-GGUF/resolve/main/mmproj-gemma-4-E4B-it-Q8_0.gguf";
     static final String MMPROJ_E2B = "https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF/resolve/main/mmproj-gemma-4-E2B-it-Q8_0.gguf";
     static final String MTP_E4B = "https://huggingface.co/ggml-org/gemma-4-E4B-it-GGUF/resolve/main/mtp-gemma-4-E4B-it-Q4_0.gguf";
+    static final String Q4M = "https://huggingface.co/RTorney/Qwen4-35B-A3B-Tarkh-Mobile-GGUF/resolve/main/";
     static final String MTP_E2B = "https://huggingface.co/ggml-org/gemma-4-E2B-it-GGUF/resolve/main/mtp-gemma-4-E2B-it-Q4_0.gguf";
     private volatile boolean inForeground = true;
     private volatile boolean dlRunning = false;
@@ -336,6 +338,7 @@ public class MainActivity extends Activity {
         int th = threads();
         Llama.wantMtp(wantMtp, prefs.getInt("mtpN", 3));
         crumb("load " + new File(path).getName() + " ctx=" + nCtx);
+        Llama.setShard(pleFile());
         String err = Llama.load(path, th, th, nCtx, p -> js("onLoadProgress", (int) (p * 100)));
         crumbOk();
         if (err != null && !err.isEmpty()) { loadedPath = null; throw new Exception(err); }
@@ -359,6 +362,7 @@ public class MainActivity extends Activity {
     private static String mmFor(String id) {
         if (id.equals("qwen08")) return "mm_qwen08";
         if (id.equals("qwen2b")) return "mm_qwen2b";
+        if (id.equals("qwen4")) return "mm_qwen4";
         if (id.startsWith("flash") || isTurbo(id)) return "";
         return id.startsWith("e2b") ? "mmq8_e2b" : "mmq8_e4b";
     }
@@ -366,6 +370,7 @@ public class MainActivity extends Activity {
         switch (mm) {
             case "mm_qwen08": return Q08 + "mmproj-Q8_0.gguf";
             case "mm_qwen2b": return Q2B + "mmproj-Q8_0.gguf";
+            case "mm_qwen4": return Q4M + "mmproj-Qwen4-35B-A3B-Q8_0.gguf";
             case "mmq8_e2b": return MMPROJ_E2B;
             default: return MMPROJ_E4B;
         }
@@ -377,6 +382,7 @@ public class MainActivity extends Activity {
         String mm = mmFor(id);
         if (!mm.isEmpty()) l.add(new String[]{mm, mmUrl(mm)});
         if (isGemma(id) && !id.equals("custom")) l.add(new String[]{mtpFor(id), mtpUrl(mtpFor(id))});
+        if (id.equals("qwen4")) l.add(new String[]{"mtp_qwen4", Q4M + "mtp-Qwen4-35B-A3B-Q4_0.gguf"});   // native MTP drafter (~1.3x)
         return l;
     }
     private String urlOf(String id) { for (String[] m : MODELS) if (m[0].equals(id)) return m[2]; return ""; }
@@ -631,9 +637,17 @@ public class MainActivity extends Activity {
     private boolean gemmaActive() { Library.Meta m = metaOf(modelFile.getAbsolutePath()); return m != null ? m.arch.startsWith("gemma") : isGemma(activeId()); }
     private File mtpFile() {
         Library.Meta m = metaOf(modelFile.getAbsolutePath());
-        if (m == null || !m.arch.startsWith("gemma")) return new File("/nonexistent");
+        if (m == null || !(m.arch.startsWith("gemma") || m.arch.startsWith("qwen4"))) return new File("/nonexistent");
         Library.Meta t = Library.pair(m, lib(false), "mtp");
+        if (t == null && m.arch.startsWith("qwen4") && fileFor("mtp_qwen4").exists()) return fileFor("mtp_qwen4");
         return t == null ? new File("/nonexistent") : new File(t.path);
+    }
+    /** separate engram/PLE file for Qwen4 models that ship it apart from the model ("" = built in) */
+    private String pleFile() {
+        Library.Meta m = metaOf(modelFile.getAbsolutePath());
+        if (m == null || !m.arch.startsWith("qwen4")) return "";
+        Library.Meta t = Library.pair(m, lib(false), "ple");
+        return t == null ? "" : t.path;
     }
     private String visionId() { return mmFor(activeId()); }
     private static boolean isAux(String id) { return id.startsWith("mm") || id.startsWith("mtp") || id.contains("."); }

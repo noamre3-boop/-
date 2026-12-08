@@ -1040,10 +1040,10 @@ function shortName(m){if(!m)return '';const c=catOf(m.file);return (c?c.name.rep
 // ================= auto router: picks the fastest model that can do the job =================
 const AGENT_RE=/(תבנה|בנה |לבנות|תכין|תצור|ליצור|צור |תכתוב קוד|קוד|משחק|אפליקצי|אתר|דף נחיתה|html|css|javascript|python|תקן|באג|תוסיף|הוסף|תשנה|שנה את|עדכן|תשפר|שפר את|תעתיק|העתק|להעתיק|תשחזר|תעשה כמו|תעצב|עיצוב של|מסך|ממשק|build|make a|create|code|app|game|website|fix|bug|refactor|copy|clone|replicate|recreate|remake|design|screen|ui\b)/i;
 const HEB=/[\u0590-\u05FF]/;
-const ORDER={agent:['qwen2b','e4b_q40','e2b_q4km','e4b_q4km','qwen08','turbo_e2b','turbo_e4b','custom','flash_lfm'],
-  chatHe:['qwen08','qwen2b','turbo_e2b','e2b_q4km','e4b_q40','e4b_q4km','turbo_e4b','custom','flash_lfm'],
-  chatEn:['flash_lfm','qwen08','qwen2b','turbo_e2b','e2b_q4km','e4b_q40','e4b_q4km','turbo_e4b','custom'],
-  vision:['qwen08','qwen2b','turbo_e2b','e2b_q4km','e4b_q40','e4b_q4km','turbo_e4b']};
+const ORDER={agent:['qwen2b','qwen4','e4b_q40','e2b_q4km','e4b_q4km','qwen08','turbo_e2b','turbo_e4b','custom','flash_lfm'],
+  chatHe:['qwen08','qwen2b','qwen4','turbo_e2b','e2b_q4km','e4b_q40','e4b_q4km','turbo_e4b','custom','flash_lfm'],
+  chatEn:['flash_lfm','qwen08','qwen2b','qwen4','turbo_e2b','e2b_q4km','e4b_q40','e4b_q4km','turbo_e4b','custom'],
+  vision:['qwen08','qwen2b','qwen4','turbo_e2b','e2b_q4km','e4b_q40','e4b_q4km','turbo_e4b']};
 function route(text,nimg){
   const pr=proj();loadLib(false);
   const agent=AGENT_RE.test(text)||(nimg>0&&/(כמו|כזה|כזאת|הזה|הזאת|like this|same)/i.test(text))||(Object.keys(pr.files).length>0&&text.length<220&&/(זה|אותו|שנה|צבע|כפתור|מסך|רקע|גודל|מהיר|איטי|שלב|ניקוד|טקסט|עיצוב|לחצן|עובד|לא עובד|it|this|color|button|screen|level|score|faster|slower)/i.test(text));
@@ -1085,7 +1085,7 @@ function route(text,nimg){
   if(cfg.quick&&type==='chat'&&estTps(pick)<15){const f=all.filter(m=>(rolesOf(m).includes('fast')||rolesOf(m).includes('chat'))&&!(HEB.test(text)&&/230m/i.test(m.file))).sort((a,b)=>estTps(b)-estTps(a))[0];if(f){pick=f;why='תשובה מהירה'}}
   return {id:pick.path,mode,type,think:type==='think'&&!!cfg.think,why};
 }
-const SHORT={flash_lfm:'Flash 230M',qwen08:'Qwen 0.8B',qwen2b:'Qwen 2B',e4b_q40:'Gemma E4B',e2b_q4km:'Gemma E2B',e4b_q4km:'Gemma E4B',turbo_e2b:'Turbo E2B',turbo_e4b:'Turbo E4B',custom:'מותאם'};
+const SHORT={qwen4:'Qwen4 35B',flash_lfm:'Flash 230M',qwen08:'Qwen 0.8B',qwen2b:'Qwen 2B',e4b_q40:'Gemma E4B',e2b_q4km:'Gemma E2B',e4b_q4km:'Gemma E4B',turbo_e2b:'Turbo E2B',turbo_e4b:'Turbo E4B',custom:'מותאם'};
 
 // ================= agent loop =================
 let busy=false,task=null,wantStop=false;

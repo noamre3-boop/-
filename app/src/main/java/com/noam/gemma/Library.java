@@ -20,7 +20,7 @@ import java.util.Locale;
  */
 final class Library {
     static final class Meta {
-        String path, file, arch = "", name = "", sizeLabel = "", kind = "llm"; // llm | mmproj | mtp | litert
+        String path, file, arch = "", name = "", sizeLabel = "", kind = "llm"; // llm | mmproj | mtp | ple | litert
         long bytes;
         boolean hasTemplate;
     }
@@ -56,7 +56,12 @@ final class Library {
 
     /** MTP / draft-head side files are helpers of a model, never a model of their own (e.g. mtp-Qwen4-35B-A3B-Q8_0.gguf, 2 GB) */
     static boolean isMtpFile(String low, long bytes) {
-        return low.startsWith("mtp-") || low.startsWith("mtp_") || low.contains("-mtp-q") || low.contains(".mtp.") || low.contains("dspark") || (low.contains("mtp") && bytes < 400_000_000L);
+        return low.startsWith("mtp-") || low.startsWith("mtp_") || low.startsWith("model_mtp_") || low.contains("-mtp-q") || low.contains(".mtp.") || low.contains("dspark") || (low.contains("mtp") && bytes < 400_000_000L);
+    }
+
+    /** Qwen4 n-gram "engram" (PLE) table kept in its own file: a helper of the model, loaded with it */
+    static boolean isPleFile(String low) {
+        return low.endsWith(".gguf_file") || low.contains("engram") || low.contains("ngram-table") || low.contains("ngram_table") || low.startsWith("model_ple_");
     }
 
     static Meta read(File f) {
@@ -87,6 +92,7 @@ final class Library {
         }
         if (m.arch.equals("clip") || low.contains("mmproj") || low.startsWith("model_mm")) m.kind = "mmproj";
         else if (isMtpFile(low, m.bytes)) m.kind = "mtp";
+        else if (isPleFile(low)) m.kind = "ple";
         // some converters store a hash as the model name; use the file name then
         if (m.name.isEmpty() || m.name.matches("^[0-9a-fA-F]{16,}$")) m.name = m.file.replaceAll("\\.gguf$", "");
         return m;
@@ -112,7 +118,7 @@ final class Library {
             if (fs == null) continue;
             for (File f : fs) {
                 String n = f.getName().toLowerCase(Locale.ROOT);
-                if (!f.isFile() || !(n.endsWith(".gguf") || n.endsWith(".litertlm")) || f.length() < 5_000_000L) continue;
+                if (!f.isFile() || !(n.endsWith(".gguf") || n.endsWith(".gguf_file") || n.endsWith(".litertlm")) || f.length() < 5_000_000L) continue;
                 if (!seen.add(f.getName() + "/" + f.length())) continue;   // same file in two folders
                 String ck = f.getAbsolutePath() + "|" + f.length() + "|" + f.lastModified();
                 Meta m = null;
@@ -121,6 +127,7 @@ final class Library {
                     m = new Meta(); m.path = f.getAbsolutePath(); m.file = f.getName(); m.bytes = f.length();
                     m.arch = c.optString("arch"); m.name = c.optString("name"); m.sizeLabel = c.optString("size"); m.kind = c.optString("kind"); m.hasTemplate = c.optBoolean("tpl");
                     if (m.kind.equals("llm") && isMtpFile(n, m.bytes)) m.kind = "mtp";   // older cache entries
+                    if (m.kind.equals("llm") && isPleFile(n)) m.kind = "ple";
                 } else {
                     m = read(f);
                     if (m != null) try {
@@ -135,8 +142,8 @@ final class Library {
 
     // ---------- pairing (model <-> vision encoder / MTP drafter) ----------
     static String key(String file) {
-        String s = file.toLowerCase(Locale.ROOT).replaceAll("\\.(gguf|litertlm)$", "");
-        s = s.replaceAll("^model_", "").replaceAll("(^|[._-])(mmproj|mmq8|mm|mtp)([._-]|$)", "$1$3");
+        String s = file.toLowerCase(Locale.ROOT).replaceAll("\\.(gguf_file|gguf|litertlm)$", "");
+        s = s.replaceAll("^model_", "").replaceAll("(^|[._-])(mmproj|mmq8|mm|mtp|ple|engram|ngram-table)([._-]|$)", "$1$3");
         s = s.replaceAll("[._-](i?q\\d[\\w]*|f16|bf16|q40|q4km|ud[\\w-]*|it|gpu|abliterated|heretic|uncensored|ultra)(?=[._-]|$)", "");
         s = s.replaceAll("[^a-z0-9]+", "");
         return s;
@@ -154,7 +161,7 @@ final class Library {
             if (mk.equals(k) || k.startsWith(mk) || mk.startsWith(k)) sc += 100;
             else if (mk.length() >= 3 && (k.endsWith(mk) || k.contains(mk))) sc += 60;   // e.g. "gemma4e4b" <-> "e4b"
             else if (k.length() >= 3 && (mk.endsWith(k) || mk.contains(k))) sc += 60;
-            if (!m.arch.isEmpty() && !model.arch.isEmpty() && kind.equals("mtp") && !m.arch.equals(model.arch)) sc -= 50;
+            if (!m.arch.isEmpty() && !model.arch.isEmpty() && (kind.equals("mtp") || kind.equals("ple")) && !m.arch.equals(model.arch)) sc -= 50;
             // a vision file must really belong to the model (a wrong one fails to load or answers garbage)
             if (sc > bestScore && sc >= (kind.equals("mmproj") ? 60 : 3)) { bestScore = sc; best = m; }
         }

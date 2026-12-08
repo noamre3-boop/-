@@ -1,5 +1,6 @@
 #include <jni.h>
 #include <string>
+#include <sys/stat.h>
 #include <vector>
 #include <atomic>
 #include <mutex>
@@ -123,10 +124,20 @@ static void free_all() {
     g_temp = -1.f;
 }
 
+static std::string g_shard;
+
 static bool load_progress(float p, void *ud) {
     auto *cb = (LoadCb *) ud;
     if (cb && cb->obj && cb->mid) cb->env->CallVoidMethod(cb->obj, cb->mid, (jfloat) p);
     return !g_stop.load();
+}
+
+/** extra GGUF file loaded together with the next model (Qwen4 engram / PLE table kept in its own file); "" = none */
+extern "C" JNIEXPORT void JNICALL
+Java_com_noam_gemma_Llama_setShard(JNIEnv *env, jclass, jstring jpath) {
+    const char *p = jpath ? env->GetStringUTFChars(jpath, nullptr) : nullptr;
+    g_shard = p ? p : "";
+    if (p) env->ReleaseStringUTFChars(jpath, p);
 }
 
 extern "C" JNIEXPORT jstring JNICALL
@@ -144,7 +155,16 @@ Java_com_noam_gemma_Llama_load(JNIEnv *env, jclass, jstring jpath, jint threads,
     mp.use_extra_bufts = true;          // runtime repack of Q4_0 for ARM (KleidiAI / i8mm) kernels
     mp.progress_callback = load_progress;
     mp.progress_callback_user_data = &lcb;
-    g_model = llama_model_load_from_file(p, mp);
+    // Qwen4: the n-gram "engram" table (5-20 GB) is read row by row from flash, never loaded into RAM
+    mp.load_mode = LLAMA_LOAD_MODE_MMAP;
+    { struct stat st{}; const bool big = !g_shard.empty() || (stat(p, &st) == 0 && st.st_size > 7LL * 1024 * 1024 * 1024);
+      mp.lazy_mode = big ? LLAMA_LAZY_MODE_ON : LLAMA_LAZY_MODE_AUTO; }   // small models: unchanged behaviour
+    if (!g_shard.empty()) {
+        const char *paths[2] = {p, g_shard.c_str()};
+        g_model = llama_model_load_from_splits(paths, 2, mp);
+    } else {
+        g_model = llama_model_load_from_file(p, mp);
+    }
     env->ReleaseStringUTFChars(jpath, p);
     if (!g_model) return env->NewStringUTF("טעינת המודל נכשלה (קובץ פגום או אין מספיק זיכרון)");
 
@@ -172,7 +192,7 @@ Java_com_noam_gemma_Llama_load(JNIEnv *env, jclass, jstring jpath, jint threads,
     g_nctx = (int) llama_n_ctx(g_ctx);
     g_threads = threads;
     g_can_rollback = common_context_can_seq_rm(g_ctx) == COMMON_CONTEXT_SEQ_RM_TYPE_PART;
-    { char arch[64] = {0}; llama_model_meta_val_str(g_model, "general.architecture", arch, sizeof(arch)); g_lfm = strncmp(arch, "lfm2", 4) == 0; g_qwen = strncmp(arch, "qwen3", 5) == 0; }
+    { char arch[64] = {0}; llama_model_meta_val_str(g_model, "general.architecture", arch, sizeof(arch)); g_lfm = strncmp(arch, "lfm2", 4) == 0; g_qwen = strncmp(arch, "qwen3", 5) == 0 || strncmp(arch, "qwen4", 5) == 0; }
     build_lang_ban(llama_model_get_vocab(g_model));
     if (g_smpl) { llama_sampler_free(g_smpl); g_smpl = nullptr; } g_temp = -1.f;
     try { g_tmpls = common_chat_templates_init(g_model, ""); } catch (...) { g_tmpls.reset(); }
