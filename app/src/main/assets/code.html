@@ -467,6 +467,9 @@ function autofix(path,p){const r=fixQuotes(path,p.files[path]||'');if(r.n){p.fil
   if(/\.html?$/i.test(path)){const t=p.files[path],un=(unassigned(t)[0]||'').split(' ')[0].replace(/,$/,'');const names=un?(unassigned(t)[0].split(/ (?:are|is) declared/)[0]).split(/\s*,\s*/):[];
     const size={width:'innerWidth',height:'innerHeight',w:'innerWidth',h:'innerHeight',W:'innerWidth',H:'innerHeight'};const fix=names.filter(n=>size[n]);
     if(fix.length){p.files[path]=t.replace(/\b(let|var)\s+([A-Za-z_$][\w$]*(?:\s*,\s*[A-Za-z_$][\w$]*)*)\s*;/g,(m,k,l)=>{const L=l.split(/\s*,\s*/);if(!L.some(n=>fix.includes(n)))return m;return k+' '+L.map(n=>fix.includes(n)?n+'='+size[n]:n).join(', ')+';'});addNote('Autofix: '+fix.join(', ')+' קיבלו ערך (גודל המסך) — בלי זה לא היה מצויר כלום')}}
+  if(/\.(html?|css)$/i.test(path)&&window.CSS&&CSS.supports){const t=p.files[path],fixed=[];
+    const css=c=>c.replace(/([{;]\s*)([a-z][a-z-]*)(\s*:)(?=[^;{}]*[;}])/g,(m,a,k,b)=>{if(CSS.supports(k,'inherit'))return m;const r=cssNear(k);if(!r)return m;fixed.push(k+'→'+r);return a+r+b});
+    const c=/\.css$/i.test(path)?css(t):t.replace(/(<style[^>]*>)([\s\S]*?)(<\/style>)/gi,(m,a,b,e)=>a+css(b)+e);if(fixed.length){p.files[path]=c;addNote('Autofix CSS: '+fixed.slice(0,4).join(', '))}}
   if(/\.(html?|js)$/i.test(path)){const t=p.files[path],c=t.replace(/getContext\(\s*(2d|webgl2|webgl)\s*([,)])/g,"getContext('$1'$2");if(c!==t){p.files[path]=c;addNote('Autofix: getContext(2d) → getContext(\'2d\')')}}
   if(/\.(js|css)$/i.test(path)){const t=p.files[path],c=t.replace(/^\s*<(script|style)\b[^>]*>\s*\n?/i,'').replace(/(\s*<\/(script|style|body|html)>)+\s*$/i,'\n');if(c!==t){p.files[path]=c;addNote('Autofix: הוסרו תגיות HTML מתוך '+path)}}}
 /** apply a finished tool to the project (writes during streaming are applied as they close) */
@@ -550,14 +553,18 @@ function missingFiles(p){const e=mainFile(p),h=p.files[e]||'',out=[],seen={};con
     else if(/^(img|source)$/i.test(m[1]))(out.img=out.img||[]).push(u)}
   if(out.img)out.push('These images do not exist (there are no image files): '+out.img.slice(0,6).join(', ')+'. Use https://picsum.photos/seed/WORD/600/400 (a different WORD for each) instead, or CSS color blocks.');
   return out.slice(0,5)}
+/** the real CSS property closest to a made-up one (list → list-style, bottm → bottom), or '' */
+let CSSP=null;function cssNear(k){if(!CSSP){CSSP=[];for(const x in document.body.style)if(/^[a-z]/.test(x)&&typeof document.body.style[x]==='string')CSSP.push(x.replace(/[A-Z]/g,c=>'-'+c.toLowerCase()))}
+  const pre=CSSP.filter(x=>x.startsWith(k+'-')).sort((a,b)=>a.length-b.length)[0];if(pre)return pre;
+  const ed=(a,b)=>{const d=Array.from({length:a.length+1},(_,i)=>[i]);for(let j=1;j<=b.length;j++)d[0][j]=j;for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return d[a.length][b.length]};
+  let best='',bd=3;for(const x of CSSP){if(Math.abs(x.length-k.length)>2)continue;const e=ed(k,x);if(e<bd){bd=e;best=x}}return best}
 /** APIs the model made up: Canvas 2D members and CSS properties that do not exist (checked against this browser) */
 function apiProblems(html){const out=[];
   const P=window.CanvasRenderingContext2D&&CanvasRenderingContext2D.prototype;
   if(P){const vars=[...new Set([...html.matchAll(/([A-Za-z_$][\w$]*)\s*=\s*[\w$.]+\.getContext\(\s*['"]2d['"]/g)].map(m=>m[1]))];
     vars.forEach(v=>{const bad=new Set();for(const m of html.matchAll(new RegExp('(?:^|[^\\w$.])'+v.replace(/\$/g,'\\$')+'\\.([A-Za-z_$][\\w$]*)','g')))if(!(m[1] in P))bad.add(m[1]);
       if(bad.size)out.push([...bad].slice(0,4).map(b=>v+'.'+b).join(', ')+' do not exist in Canvas 2D (made up). Use only real ones: fillRect, strokeRect, clearRect, fillText, measureText, beginPath, arc, rect, moveTo, lineTo, fill, stroke, drawImage, save, restore, translate, rotate, scale, fillStyle, strokeStyle, font, lineWidth, globalAlpha, textAlign, textBaseline.')})}
-  if(window.CSS&&CSS.supports){const bad=new Set();for(const st of html.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi))for(const m of st[1].matchAll(/[{;]\s*([a-z][a-z-]*)\s*:([^;{}]*)(?=[;}])/g)){const k=m[1];if(!bad.has(k)&&!CSS.supports(k,'inherit'))bad.add(k)}
-    if(bad.size)out.push('These are not CSS properties (made up): '+[...bad].slice(0,5).join(', ')+'. Use real ones (border, border-radius, background, color, padding, margin, display, position, font-size, gap, box-shadow…).')}
+  // made-up CSS properties are fixed by autofix (closest real one) — the browser ignores them, so they are not a failure
   return out}
 /** variables declared without a value and never given one: every use is undefined (fillRect(0,0,width,height) draws nothing) */
 function unassigned(html){const js=[...html.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)].map(m=>m[1]).join('\n'),out=[];
