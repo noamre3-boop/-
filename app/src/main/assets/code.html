@@ -467,6 +467,11 @@ function autofix(path,p){const r=fixQuotes(path,p.files[path]||'');if(r.n){p.fil
   if(/\.html?$/i.test(path)){const t=p.files[path],un=(unassigned(t)[0]||'').split(' ')[0].replace(/,$/,'');const names=un?(unassigned(t)[0].split(/ (?:are|is) declared/)[0]).split(/\s*,\s*/):[];
     const size={width:'innerWidth',height:'innerHeight',w:'innerWidth',h:'innerHeight',W:'innerWidth',H:'innerHeight'};const fix=names.filter(n=>size[n]);
     if(fix.length){p.files[path]=t.replace(/\b(let|var)\s+([A-Za-z_$][\w$]*(?:\s*,\s*[A-Za-z_$][\w$]*)*)\s*;/g,(m,k,l)=>{const L=l.split(/\s*,\s*/);if(!L.some(n=>fix.includes(n)))return m;return k+' '+L.map(n=>fix.includes(n)?n+'='+size[n]:n).join(', ')+';'});addNote('Autofix: '+fix.join(', ')+' קיבלו ערך (גודל המסך) — בלי זה לא היה מצויר כלום')}}
+  // a console.log line with a syntax error breaks the whole script but does nothing useful: comment it out
+  if(/\.(html?|js)$/i.test(path)){let n=0;const fixJs=code=>{for(let k=0;k<5;k++){let msg='';try{new Function(code);return code}catch(e){msg=e.message}if(/import|export|await/.test(msg))return code;
+      const L=code.split('\n');let at=-1;for(let i=1;i<=L.length;i++){try{new Function(L.slice(0,i).join('\n'))}catch(e){if(e.message===msg&&!/end of input/.test(msg)){at=i-1;break}}}
+      if(at<0||!/^\s*console\.(log|info|warn|error|debug)\s*\(.*\)\s*;?\s*$/.test(L[at]))return code;L[at]=L[at].replace(/^(\s*)/,'$1// ');code=L.join('\n');n++}return code};
+    const t=p.files[path],c=/\.js$/i.test(path)?fixJs(t):t.replace(/(<script\b(?![^>]*\bsrc=)[^>]*>)([\s\S]*?)(<\/script>)/gi,(m,a,b,e)=>a+fixJs(b)+e);if(n){p.files[path]=c;addNote('Autofix: שורת console.log שבורה הפכה להערה')}}
   if(/\.(html?|css)$/i.test(path)&&window.CSS&&CSS.supports){const t=p.files[path],fixed=[];
     const css=c=>c.replace(/([{;]\s*)([a-z][a-z-]*)(\s*:)(?=[^;{}]*[;}])/g,(m,a,k,b)=>{if(CSS.supports(k,'inherit'))return m;const r=cssNear(k);if(!r)return m;fixed.push(k+'→'+r);return a+r+b});
     const c=/\.css$/i.test(path)?css(t):t.replace(/(<style[^>]*>)([\s\S]*?)(<\/style>)/gi,(m,a,b,e)=>a+css(b)+e);if(fixed.length){p.files[path]=c;addNote('Autofix CSS: '+fixed.slice(0,4).join(', '))}}
