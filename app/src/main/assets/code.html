@@ -319,6 +319,8 @@ function normPath(p){return (p||'').trim().replace(/^\.?\//,'').replace(/\\/g,'/
 function parseRaw(raw){
   const segs=[];let i=0;const re=/<(write|append|edit|read|run|search|open)\b([^>]*)>/g;let m;
   while((m=re.exec(raw))){
+    // a tag mentioned inside a ``` code block, or a file tool without a path, is just text (e.g. a comment that says <write>)
+    if(/^(write|append|edit|read)$/.test(m[1])&&!attr(m[2],'path')||((raw.slice(i,m.index).match(/```/g)||[]).length%2))continue;
     if(m.index>i)segs.push({t:'text',v:raw.slice(i,m.index)});
     const k=m[1],at=m[2],self=/\/\s*$/.test(at),start=re.lastIndex;
     let end=-1,body='';if(self){end=start}else{end=raw.indexOf('</'+k+'>',start);body=end<0?raw.slice(start):raw.slice(start,end)}
