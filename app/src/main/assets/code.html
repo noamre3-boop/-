@@ -268,11 +268,11 @@ const GUIDE_3D=`
 - loop: function loop(){requestAnimationFrame(loop);renderer.render(scene,camera)} loop(); on resize update camera.aspect and renderer.setSize`;
 const GUIDE_2D=`
 2D game guide — use these pieces:
-- <canvas> sized to the window (also on resize); const ctx=canvas.getContext('2d')
+- size: function resize(){canvas.width=innerWidth;canvas.height=innerHeight} resize(); addEventListener('resize',resize); call resize() once BEFORE anything uses canvas.width/height; const ctx=canvas.getContext('2d')
 - states: 'start' (title + tap to play), 'play', 'over' (score + tap to restart); reset() sets everything back
 - loop: let last=0; function loop(t){const dt=Math.min(0.05,(t-last)/1000);last=t;update(dt);draw();requestAnimationFrame(loop)} requestAnimationFrame(loop)
 - input: pointerdown/pointermove/pointerup on the canvas (touch + mouse) and keydown/keyup for arrows; on-screen buttons for left / right / jump when needed
-- physics: vy+=gravity*dt; x+=vx*dt; y+=vy*dt; AABB overlap for collisions (a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y)
+- physics in pixels per second, always times dt: gravity about 1500, jump vy=-650, run speed about 250; vy+=gravity*dt; x+=vx*dt; y+=vy*dt; AABB overlap for collisions (a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y)
 - keep everything on the screen: positions relative to canvas.width/height; a platformer has a ground across the whole bottom, and the player respawns at the start if it falls below the screen
 - draw everything every frame: background, objects (bright colors, at least 30px), then score/lives text on top`;
 function guideFor(t){t=t||'';if(/\b3d\b|תלת|minecraft|מיינקראפט|voxel|three\.js|קוביות/i.test(t))return GUIDE_3D;if(/game|משחק|platform|פלטפורמ|snake|נחש|shooter|יריות|jump|קפיצ/i.test(t))return GUIDE_2D;return ''}
@@ -481,6 +481,9 @@ function missingFiles(p){const e=mainFile(p),h=p.files[e]||'',out=[],seen={};con
   if(out.img)out.push('These images do not exist (there are no image files): '+out.img.slice(0,6).join(', ')+'. Use https://picsum.photos/seed/WORD/600/400 (a different WORD for each) instead, or CSS color blocks.');
   return out.slice(0,5)}
 function staticProblems(html){const out=[];
+  {const re=/(?:function\s+([\w$]+)\s*\([^)]*\)|(?:const|let|var)\s+([\w$]+)\s*=\s*(?:function\s*)?\([^)]*\)\s*(?:=>)?)\s*\{[^}]*?\.width\s*=\s*(?:window\.)?innerWidth/g;let m;
+    while((m=re.exec(html))){const n=m[1]||m[2],calls=(html.match(new RegExp('(?:^|[^\\w$.])'+n.replace(/\$/g,'\\$')+'\\s*\\(','g'))||[]).length-(m[1]?1:0);
+      if(calls<=0){out.push(n+'() sets the canvas size but is only called on resize, so the canvas stays 300x150 and everything is tiny or off-screen. Call '+n+'() once right after defining it, before anything uses canvas.width/height.');break}}}
   const text=html.replace(/<script\b[\s\S]*?(<\/script>|$)/gi,' ').replace(/<style\b[\s\S]*?(<\/style>|$)/gi,' ').replace(/<!--[\s\S]*?-->/g,' ').replace(/<[^>]+>/g,' ');
   const js=(text.match(/\bfunction\s+\w+\s*\(|=>|\b(const|let|var)\s+\w+\s*=|\bdocument\.\w+|\bfor\s*\(|\);/g)||[]).length;
   if(js>=3)out.push('JavaScript is shown as plain text on the page: it is outside a <script> tag. Put all code inside <script>…<\/script> at the end of <body>.');
