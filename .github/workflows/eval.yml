@@ -15,10 +15,11 @@ jobs:
         prompt: [site, mc, game2d]
         duo: [0]
         lean: [1]
-        rep: [1, 2]
+        rep: [1]
         model:
-          - { id: q4b, file: Huihui-Qwen3.5-4B-abliterated.Q4_K_S.gguf, repo: mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF, gb: "2.56", draft: "", mm: Huihui-Qwen3.5-4B-abliterated.mmproj-Q8_0.gguf, visual: "0" }
-          - { id: q4bv, file: Huihui-Qwen3.5-4B-abliterated.Q4_K_S.gguf, repo: mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF, gb: "2.56", draft: "", mm: Huihui-Qwen3.5-4B-abliterated.mmproj-Q8_0.gguf, visual: "1" }
+          # Qwen4 35B-A3B mobile build (128 experts, Q2) — the phone's Qwen4; presence 1.5 as on the phone; with and without thinking
+          - { id: qw4, file: Qwen4-35B-A3B-Tarkh-Mobile-128E-Turbo-Q4Core-Q2-PV.gguf, repo: RTorney/Qwen4-35B-A3B-Tarkh-Mobile-GGUF, gb: "11.98", draft: "", mm: "", visual: "0", pres: "1.5", think: "off" }
+          - { id: qw4t, file: Qwen4-35B-A3B-Tarkh-Mobile-128E-Turbo-Q4Core-Q2-PV.gguf, repo: RTorney/Qwen4-35B-A3B-Tarkh-Mobile-GGUF, gb: "11.98", draft: "", mm: "", visual: "0", pres: "1.5", think: "mid" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
@@ -32,7 +33,7 @@ jobs:
           cmake --build build -j $(nproc) --target llama-server 2>&1 | tail -3
           ls build/bin
       - uses: actions/cache@v4
-        with: { path: models, key: "model-${{ matrix.model.id }}-v2" }
+        with: { path: models, key: "model-${{ matrix.model.file }}-v3" }
       - name: model
         run: |
           mkdir -p models && cd models
@@ -59,7 +60,7 @@ jobs:
         run: |
           gh release create "$TAG" --prerelease --title "$TAG" --notes "Gami real-model eval" --target "${{ github.sha }}" 2>/dev/null || true
           npm i --no-save playwright-core@1.49 >/dev/null 2>&1
-          APP=code MODEL_NAME=${{ matrix.model.id }}-l${{ matrix.lean }}r${{ matrix.rep }}-${{ matrix.prompt }} LEAN=${{ matrix.lean }} FAST=${{ matrix.duo == 1 && 'http://localhost:8081' || '' }} MODEL_FILE=${{ matrix.model.file }} MODEL_GB=${{ matrix.model.gb }} ONLY=${{ matrix.prompt }} PRESENCE=0 VISUAL=${{ matrix.model.visual }} FMT=chatml VISION=${{ matrix.model.mm && '1' || '0' }} node eval/run.mjs 2>&1 | tee eval-${{ matrix.model.id }}-l${{ matrix.lean }}r${{ matrix.rep }}-${{ matrix.prompt }}.log
+          APP=code MODEL_NAME=${{ matrix.model.id }}-l${{ matrix.lean }}r${{ matrix.rep }}-${{ matrix.prompt }} LEAN=${{ matrix.lean }} FAST=${{ matrix.duo == 1 && 'http://localhost:8081' || '' }} MODEL_FILE=${{ matrix.model.file }} MODEL_GB=${{ matrix.model.gb }} ONLY=${{ matrix.prompt }} PRESENCE=${{ matrix.model.pres || '0' }} THINK=${{ matrix.model.think || 'off' }} VISUAL=${{ matrix.model.visual }} FMT=chatml VISION=${{ matrix.model.mm && '1' || '0' }} node eval/run.mjs 2>&1 | tee eval-${{ matrix.model.id }}-l${{ matrix.lean }}r${{ matrix.rep }}-${{ matrix.prompt }}.log
       - name: publish
         if: always()
         env: { GH_TOKEN: "${{ github.token }}" }
