@@ -133,7 +133,10 @@ pre.code{direction:ltr;text-align:left;margin:8px 0;background:#0f0f0e;border:1p
 .row .rm small{color:var(--mu);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row .ck{width:16px;height:16px;color:var(--ac)}
 .field{margin:10px 0}.field label{display:flex;justify-content:space-between;font-size:13.5px;margin-bottom:5px}.field label span{color:var(--mu);font-family:var(--mono)}
-.field input[type=range]{width:100%;accent-color:var(--ac)}
+.field input[type=range]{width:100%;accent-color:var(--ac);direction:ltr}
+.field .inp{width:100%;box-sizing:border-box;border:1px solid var(--bd);border-radius:8px;padding:7px 9px;background:var(--pn2);color:inherit;font-family:var(--mono);font-size:13px}
+.seg{flex-wrap:wrap}.seg button{min-width:52px}
+.thk>div{max-height:46vh;overflow:auto}
 .seg{display:flex;gap:6px}.seg button{flex:1;border:1px solid var(--bd);border-radius:8px;padding:6px;font-size:13px;background:var(--pn2)}.seg button.on{border-color:var(--ac);color:var(--ac)}
 .tg{display:flex;align-items:center;gap:10px;padding:7px 0;font-size:14px}.tg input{width:18px;height:18px;accent-color:var(--ac)}
 .search{width:100%;padding:8px 10px;border-radius:8px;border:1px solid var(--bd);background:var(--pn2);outline:none}
@@ -202,9 +205,10 @@ function vibrate(p){try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}}
 function copyText(t){try{A.copy(t);toast('הועתק');return}catch(e){}try{navigator.clipboard.writeText(t);toast('הועתק')}catch(e){}}
 
 // ---------------------------------------------------------------- store
-const DEF={visual:false,ctx:12288,maxTok:6000,steps:8,fixes:3,temp:0.6,think:false,autoTest:true,voiceLang:'he-IL',autoSpeak:false,voiceSend:true,fs:'m',compact:false,realFiles:true,mt:true,brain:'',lastPrompt:'',stats:{tasks:0,tokens:0,secs:0}};
+const DEF={visual:false,ctx:12288,maxTok:6000,steps:8,fixes:3,temp:0.6,think:false,thinkLvl:'off',thinkOpen:true,samp:{topK:-1,topP:-1,minP:-1,presence:-1,repeat:-1,lastN:-1,seed:-1},autoTest:true,voiceLang:'he-IL',autoSpeak:false,voiceSend:true,fs:'m',compact:false,realFiles:true,mt:true,brain:'',lastPrompt:'',stats:{tasks:0,tokens:0,secs:0}};
 let cfg=Object.assign({},DEF),P={},cur='';
 try{cfg=Object.assign({},DEF,JSON.parse(localStorage.getItem('gcx_cfg')||'{}'))}catch(e){}
+if(cfg.think===true&&cfg.thinkLvl==='off')cfg.thinkLvl='mid';cfg.samp=Object.assign({},DEF.samp,cfg.samp||{});
 try{P=JSON.parse(localStorage.getItem('gcx_projects')||'{}');cur=localStorage.getItem('gcx_cur')||''}catch(e){P={}}
 // one-time import of projects made with the previous Gami Code (files only; the old chat format is not compatible)
 if(!Object.keys(P).length){try{const old=JSON.parse(localStorage.getItem('gc_projects')||'{}');Object.keys(old).forEach(id=>{const o=old[id];if(o&&o.files&&Object.keys(o.files).length)P[id]={id,name:o.name||'פרויקט',files:o.files,msgs:[],updated:Date.now(),pin:!!o.pin,imported:true}})}catch(e){}}
@@ -228,10 +232,38 @@ window.onLoadProgress=p=>{status('טוען מודל '+p+'%');if(!$('ov').classLi
 window.onLoaded=th=>{hideOv();status('');toast('המודל מוכן'+(th?' · '+th+' ליבות':''));updChips()};
 window.onNeedVision=()=>{const g=gen;gen=null;if(g)g.reject(new Error('למודל הזה אין קובץ ראייה — הורד אותו בבחירת המודל'))};
 function chatml(system,msgs){return '<|im_start|>system\n'+system+'<|im_end|>\n'+msgs.map(m=>'<|im_start|>'+(m.role==='model'?'assistant':'user')+'\n'+m.text+'<|im_end|>\n').join('')+'<|im_start|>assistant\n'}
+/** model settings in the settings sheet: [key, label, min (= automatic), max, step] */
+const SAMP_UI=[['topP','top_p (מגוון מילים)',-0.05,1,0.05],['topK','top_k (כמה מועמדים לכל מילה)',-1,100,1],['minP','min_p (חיתוך מילים לא סבירות)',-0.01,0.3,0.01],
+  ['presence','presence penalty (נגד חזרות על נושאים)',-0.1,2,0.1],['repeat','repeat penalty (נגד חזרה על מילים)',0.95,1.5,0.05],['lastN','חלון חזרות (טוקנים אחרונים)',-32,1024,32]];
+/** thinking levels: how many tokens the model may think before it must answer */
+const THINK={off:{n:'כבויה',b:0},low:{n:'קצרה',b:512},mid:{n:'בינונית',b:1536},high:{n:'עמוקה',b:4096},max:{n:'ללא הגבלה',b:Infinity}};
+const THINK_ORDER=['off','low','mid','high','max'];
+const THINK_END='\n\nConsidering the limited time, I have to give the solution based on the thinking directly now.\n</think>\n\n';
+function thinkLvl(){return THINK[cfg.thinkLvl]?cfg.thinkLvl:'off'}
+/** sampling sent to the engine: the user's values; -1 = the model's own default (Qwen: top_p 0.95 while thinking) */
+function sampFor(on){const o=Object.assign({},DEF.samp,cfg.samp||{});if(on&&!(o.topP>=0))o.topP=0.95;return o}
 function generate({system,msgs,imgs,maxTok,temp,think,grammar,stops},onTok){
-  return new Promise((resolve,reject)=>{gen={resolve,reject,onTok,tps:0,t0:Date.now()};
-    const body={system,msgs,think:!!think};if(grammar)body.grammar=grammar;
-    try{A.run(chatml(system,msgs),JSON.stringify(body),JSON.stringify(imgs||[]),JSON.stringify(stops||[]),cfg.ctx|0,maxTok|0,+temp,8)}catch(e){gen=null;reject(e)}})}
+  const lvl=think===true?'mid':THINK[think]?think:'off',on=lvl!=='off'&&!grammar,budget=on?THINK[lvl].b:0;
+  return new Promise((resolve,reject)=>{
+    let acc='',pre=on?null:'',thinkTok=0,forced=false;const t0=Date.now();
+    const emit=t=>{if(onTok&&t)onTok(t)};
+    // the template may open <think> itself: the text then starts inside the thinking, so add the tag to what we show
+    const decide=()=>{pre=/^\s*<think>/.test(acc)?'':'<think>';emit(pre+acc)};
+    const tokCb=tok=>{acc+=tok;if(pre===null){if(acc.trimStart().length>=8||acc.includes('</think>'))decide();return}
+      emit(tok);if(on&&!forced&&budget<Infinity&&!acc.includes('</think>')&&++thinkTok>=budget){forced=true;try{A.stop()}catch(e){}}};
+    const body={system,msgs,think:on,sampling:sampFor(on)};if(grammar)body.grammar=grammar;
+    const args=(mt)=>[chatml(system,msgs),JSON.stringify(body),JSON.stringify(imgs||[]),JSON.stringify(stops||[]),cfg.ctx|0,mt|0,+temp,8];
+    gen={reject,onTok:tokCb,tps:0,t0,resolve:r=>{
+      if(pre===null)decide();
+      let raw=pre+(r.raw!=null&&r.raw!==''?r.raw:acc);
+      if(forced&&!stopped&&!raw.includes('</think>')){
+        // thinking budget used up: close the thinking and let the model answer from what it thought
+        const p1=raw.replace(/\s+$/,'')+THINK_END;emit(THINK_END);body.prefill=p1;
+        gen={reject,onTok:emit,tps:gen?gen.tps:0,t0:Date.now(),resolve:r2=>resolve({raw:p1+(r2.raw||''),stats:Object.assign({},r2.stats,{thinkTok,thinkForced:true,thinkSecs:Math.round((Date.now()-t0)/1000)})})};
+        try{A.run(...args(Math.max(512,(maxTok|0)-thinkTok)))}catch(e){gen=null;reject(e)}return}
+      if(on&&pre&&!raw.includes('</think>'))raw=raw.slice(pre.length);   // it never thought: all of it is the answer
+      resolve({raw,stats:Object.assign({},r.stats,{thinkTok})})}};
+    try{A.run(...args(maxTok))}catch(e){gen=null;reject(e)}})}
 
 // ---------------------------------------------------------------- agent
 const SYS=`You are Gami Code, a coding agent on the user's Android phone. You build and fix web games and apps (HTML, CSS, JavaScript), and you also just talk.
@@ -373,7 +405,7 @@ async function agentLoop(p){
     const msgs=modelMsgs(p,look>=0?look:(T.step===1&&T.imgs.length>0));
     const imgs=look>=0?[T.lookShot]:T.step===1?T.imgs:[];T.lookAt=undefined;
     const live={raw:'',done:{}};
-    const r=await generate({system,msgs,imgs,maxTok:cfg.maxTok,temp:T.hot?0.8:T.step>1?Math.min(cfg.temp,0.3):cfg.temp,think:cfg.think,stops:STOPS},tok=>{live.raw+=tok;T.tokens++;scheduleRender(el,live,p)});
+    const r=await generate({system,msgs,imgs,maxTok:cfg.maxTok,temp:T.hot?0.8:T.step>1?Math.min(cfg.temp,0.3):cfg.temp,think:T.call?'off':thinkLvl(),stops:STOPS},tok=>{live.raw+=tok;T.tokens++;scheduleRender(el,live,p)});
     T.lastTps=r.stats.tps||gen&&gen.tps||T.lastTps;
     let raw=r.raw;if(r.stats.stop&&!raw.endsWith(r.stats.stop))raw+=r.stats.stop;
     live.raw=raw;const segs=renderAsst(el,live,p,true);
@@ -576,8 +608,9 @@ function renderAsst(el,live,p,final){
   const body=el.querySelector('.body');
   let thk=el.querySelector('.thk');
   if(th.think){if(!thk){thk=document.createElement('details');thk.className='thk';thk.open=true;thk.innerHTML='<summary></summary><div></div>';el.insertBefore(thk,body);el._tk0=Date.now()}
-    thk.querySelector('div').textContent=th.think;const done=th.done||final;if(done&&!el._tkd){el._tkd=Math.max(1,Math.round((Date.now()-el._tk0)/1000));thk.open=false}
-    thk.querySelector('summary').textContent=done?'חשב '+(el._tkd||1)+' שניות':'חושב…'}
+    const tdiv=thk.querySelector('div'),stick=tdiv.scrollHeight-tdiv.scrollTop-tdiv.clientHeight<30;tdiv.textContent=th.think;if(stick)tdiv.scrollTop=tdiv.scrollHeight;
+    const done=th.done||final,words=th.think.split(/\s+/).length;if(done&&!el._tkd){el._tkd=Math.max(1,Math.round((Date.now()-el._tk0)/1000));if(!cfg.thinkOpen)thk.open=false}
+    thk.querySelector('summary').textContent=(done?'חשב '+(el._tkd||1)+' שניות':'חושב… '+Math.round((Date.now()-el._tk0)/1000)+'s')+' · '+words+' מילים'+(/Considering the limited time/.test(th.think+(th.rest||''))?' · הגיע לגבול החשיבה':'')}
   // re-render only what changed: one child per segment
   const kids=body.children;
   segs.forEach((s,i)=>{let n=kids[i];const key=s.t+'|'+s.path+'|'+i;
@@ -659,12 +692,12 @@ let pending=[];
 window.onImage=(id,url)=>{pending.push({id,url});drawThumbs()};
 function drawThumbs(){const t=$('thumbs');t.innerHTML='';pending.forEach((x,i)=>{const im=document.createElement('img');im.src=x.url;im.onclick=()=>{pending.splice(i,1);try{A.dropImage(x.id)}catch(e){}drawThumbs()};t.appendChild(im)});t.classList.toggle('hidden',!pending.length)}
 $('att').onclick=()=>{try{A.pickImage()}catch(e){}};
-const SLASH=[['/new','פרויקט חדש'],['/model','בחירת מודל'],['/call','שיחה קולית'],['/think','חשיבה לפני תשובה'],['/run','הרצה ובדיקה'],['/files','קבצים'],['/clear','ניקוי שיחה (הקבצים נשארים)'],['/export','ייצוא ZIP'],['/diag','בדיקת מערכת'],['/help','עזרה']];
+const SLASH=[['/new','פרויקט חדש'],['/model','בחירת מודל'],['/call','שיחה קולית'],['/think','רמת חשיבה: כבויה / קצרה / בינונית / עמוקה / ללא הגבלה'],['/run','הרצה ובדיקה'],['/files','קבצים'],['/clear','ניקוי שיחה (הקבצים נשארים)'],['/export','ייצוא ZIP'],['/diag','בדיקת מערכת'],['/help','עזרה']];
 function slashMenu(){const s=$('slash'),v=q.value;if(!/^\/\S*$/.test(v)){s.classList.add('hidden');return}
   const L=SLASH.filter(x=>x[0].startsWith(v));s.innerHTML='';L.forEach(x=>{const b=document.createElement('button');b.innerHTML='<b>'+x[0]+'</b> '+x[1];b.onclick=()=>{s.classList.add('hidden');q.value='';runSlash(x[0])};s.appendChild(b)});s.classList.toggle('hidden',!L.length)}
 function runSlash(t){const c=t.split(/\s+/)[0],arg=t.slice(c.length).trim();q.value='';autoGrow();$('slash').classList.add('hidden');
   switch(c){case '/new':newProject(arg||'פרויקט חדש');openProject();return true;case '/model':openModels();return true;case '/call':callToggle();return true;
-    case '/think':cfg.think=!cfg.think;save();updChips();toast(cfg.think?'חשיבה פועלת':'חשיבה כבויה');return true;
+    case '/think':{const a=THINK_ORDER.find(k=>k===arg||THINK[k].n===arg);cfg.thinkLvl=a||THINK_ORDER[(THINK_ORDER.indexOf(thinkLvl())+1)%THINK_ORDER.length];cfg.think=cfg.thinkLvl!=='off';save();updChips();toast('חשיבה: '+THINK[cfg.thinkLvl].n+(THINK[cfg.thinkLvl].b&&THINK[cfg.thinkLvl].b<Infinity?' (עד '+THINK[cfg.thinkLvl].b+' טוקנים)':''));return true}
     case '/run':if(!busy)manualRun();return true;case '/files':switchView('files');return true;
     case '/clear':proj().msgs=[];save();try{A.newChat()}catch(e){}renderHistory();return true;
     case '/export':try{A.exportZip(proj().name||'project',JSON.stringify(proj().files))}catch(e){}return true;
@@ -733,7 +766,7 @@ function st(){try{return JSON.parse(A.state())}catch(e){return {}}}
 function showOv(t){$('ovt').textContent=t||'טוען…';$('ovb').style.width='0';$('ov').classList.remove('hidden');clearTimeout(showOv._t);showOv._t=setTimeout(hideOv,90000)}
 function hideOv(){$('ov').classList.add('hidden')}
 function updChips(){const m=activeModel();$('modelChip').innerHTML='<span>'+esc(modelName(m))+'</span>'+ic('chev');
-  $('thinkChip').innerHTML=ic('think')+'חשיבה';$('thinkChip').classList.toggle('on',!!cfg.think);
+  $('thinkChip').innerHTML=ic('think')+(thinkLvl()==='off'?'חשיבה':'חשיבה: '+THINK[thinkLvl()].n);$('thinkChip').classList.toggle('on',thinkLvl()!=='off');
   $('callChip').innerHTML=ic('phone')+(CALL.on?'נתק':'שיחה');$('callChip').classList.toggle('on',CALL.on);
   const p=proj(),n=p.msgs.reduce((a,x)=>a+(x.text||'').length,0),pc=Math.min(100,Math.round(n/3.2/(cfg.ctx|0)*100));$('ctxInfo').textContent=p.msgs.length?'הקשר '+pc+'%':''}
 $('modelChip').onclick=openModels;$('thinkChip').onclick=()=>runSlash('/think');$('callChip').onclick=()=>callToggle();
@@ -784,9 +817,17 @@ function openProject(){const p=proj();$('pname').textContent=p.name;renderHistor
 // ---------------------------------------------------------------- settings
 $('setBtn').onclick=()=>{const c=sheet('sSheet','הגדרות'),s=st();
   c.innerHTML=
+   '<span class="sub">חשיבה</span>'+
+   '<div class="field"><label>רמת חשיבה <span id="vTl"></span></label><div class="seg" id="sTl">'+THINK_ORDER.map(k=>'<button data-v="'+k+'">'+THINK[k].n+'</button>').join('')+'</div></div>'+
+   '<label class="tg"><input type="checkbox" id="sTo"> להשאיר את תהליך החשיבה המלא פתוח אחרי שהמודל סיים</label>'+
    '<span class="sub">מודל</span>'+
-   '<div class="field"><label>זיכרון שיחה <span id="vCtx"></span></label><div class="seg" id="sCtx"><button data-v="4096">4K</button><button data-v="8192">8K</button><button data-v="12288">12K</button><button data-v="16384">16K</button></div></div>'+
-   '<div class="field"><label>יצירתיות <span id="vTemp"></span></label><input type="range" id="sTemp" min="0.1" max="1" step="0.1"></div>'+
+   '<div class="field"><label>זיכרון שיחה (הקשר) <span id="vCtx"></span></label><div class="seg" id="sCtx"><button data-v="4096">4K</button><button data-v="8192">8K</button><button data-v="12288">12K</button><button data-v="16384">16K</button><button data-v="24576">24K</button><button data-v="32768">32K</button></div></div>'+
+   '<div class="field"><label>אורך תשובה מקסימלי <span id="vMt"></span></label><input type="range" id="sMaxTok" min="1000" max="16000" step="500"></div>'+
+   '<div class="field"><label>טמפרטורה (יצירתיות) <span id="vTemp"></span></label><input type="range" id="sTemp" min="0" max="1.5" step="0.05"></div>'+
+   SAMP_UI.map(x=>'<div class="field"><label>'+x[1]+' <span id="v_'+x[0]+'"></span></label><input type="range" id="s_'+x[0]+'" min="'+x[2]+'" max="'+x[3]+'" step="'+x[4]+'"></div>').join('')+
+   '<div class="field"><label>Seed (זרע אקראיות)</label><input id="sSeed" class="inp" type="number" min="-1" placeholder="-1 = אקראי"></div>'+
+   '<div class="meta">מחוון בקצה השמאלי = אוטומטי (ברירת המחדל של המודל). בחשיבה Qwen ממליץ top_p 0.95.</div>'+
+   '<button class="btn wide" id="sSampReset">איפוס הגדרות המודל</button>'+
    '<div class="field"><label>ליבות <span id="vTh"></span></label><input type="range" id="sTh" min="1" max="'+(s.cores||8)+'" step="1"></div>'+
    '<button class="btn wide" id="sBench">מדידת מהירות ובחירת ליבות אוטומטית</button>'+
    '<span class="sub">סוכן</span>'+
@@ -794,7 +835,6 @@ $('setBtn').onclick=()=>{const c=sheet('sSheet','הגדרות'),s=st();
    '<div class="field"><label>סבבי תיקון אחרי הרצה <span id="vFix"></span></label><input type="range" id="sFix" min="0" max="6" step="1"></div>'+
    '<label class="tg"><input type="checkbox" id="sAuto"> להריץ ולבדוק אוטומטית אחרי כל שינוי</label>'+
    '<label class="tg"><input type="checkbox" id="sVis"> בדיקה חזותית: מודל עם ראייה מסתכל על התוצאה ומתקן</label>'+
-   '<label class="tg"><input type="checkbox" id="sThink"> חשיבה לפני תשובה (איטי יותר)</label>'+
    '<label class="tg"><input type="checkbox" id="sMt"> לתרגם לעברית תשובה שיצאה באנגלית</label>'+
    '<span class="sub">קול</span>'+
    '<div class="field"><label>שפת דיבור</label><div class="seg" id="sVl"><button data-v="he-IL">עברית</button><button data-v="en-US">English</button></div></div>'+
@@ -812,7 +852,15 @@ $('setBtn').onclick=()=>{const c=sheet('sSheet','הגדרות'),s=st();
   seg('sCtx','ctx',true);$('vCtx').textContent='';seg('sVl','voiceLang');seg('sFs','fs');
   rng('sTemp','temp','vTemp');rng('sSteps','steps','vSteps');rng('sFix','fixes','vFix');
   const th=$('sTh');th.value=s.threads||4;$('vTh').textContent=th.value;th.oninput=()=>{$('vTh').textContent=th.value};th.onchange=()=>{try{A.setThreads(+th.value)}catch(e){}};
-  tg('sAuto','autoTest');tg('sVis','visual');tg('sThink','think');tg('sMt','mt');tg('sVs','voiceSend');tg('sSp','autoSpeak');tg('sCmp','compact');tg('sEnter','enterSend');tg('sReal','realFiles');
+  {const el=$('sTl'),mark=()=>{el.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===thinkLvl()));const t=THINK[thinkLvl()];$('vTl').textContent=t.b===0?'':t.b<Infinity?'עד '+t.b+' טוקנים':'עד סוף אורך התשובה'};mark();
+    el.onclick=e=>{const b=e.target.closest('button');if(!b)return;cfg.thinkLvl=b.dataset.v;cfg.think=cfg.thinkLvl!=='off';save();mark();updChips()}}
+  rng('sMaxTok','maxTok','vMt',v=>v+' טוקנים');
+  const sampRng=()=>SAMP_UI.forEach(([k,,mn,mx,stp])=>{const el=$('s_'+k),lab=$('v_'+k),auto=+mn,show=()=>{lab.textContent=cfg.samp[k]<0?'אוטומטי':String(cfg.samp[k])};
+      el.value=cfg.samp[k]<0?auto:cfg.samp[k];show();el.oninput=()=>{const v=+el.value;cfg.samp[k]=v<=auto?-1:+v.toFixed(3);show();save()}});sampRng();
+  const sd=$('sSeed');sd.value=cfg.samp.seed;sd.onchange=()=>{cfg.samp.seed=Math.max(-1,parseInt(sd.value,10)||-1);sd.value=cfg.samp.seed;save()};
+  $('sSampReset').onclick=()=>{cfg.samp=Object.assign({},DEF.samp);cfg.temp=DEF.temp;cfg.maxTok=DEF.maxTok;save();sampRng();sd.value=-1;rng('sTemp','temp','vTemp');rng('sMaxTok','maxTok','vMt',v=>v+' טוקנים');toast('הגדרות המודל אופסו')};
+  tg('sTo','thinkOpen');
+  tg('sAuto','autoTest');tg('sVis','visual');tg('sMt','mt');tg('sVs','voiceSend');tg('sSp','autoSpeak');tg('sCmp','compact');tg('sEnter','enterSend');tg('sReal','realFiles');
   $('sBench').onclick=()=>{if(busy)return;$('sBench').disabled=true;$('sBench').textContent='מודד…';try{A.benchmark(cfg.ctx|0)}catch(e){}};
   $('sDiag').onclick=()=>{$('sSheet').classList.add('hidden');runDiag()};
   $('sStats').textContent=cfg.stats.tasks+' בקשות · '+cfg.stats.tokens.toLocaleString()+' טוקנים · '+Math.round(cfg.stats.secs/60)+' דקות עבודה · '+(s.threads||'?')+'/'+(s.cores||'?')+' ליבות'};

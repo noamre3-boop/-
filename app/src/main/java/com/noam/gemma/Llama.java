@@ -8,6 +8,8 @@ public final class Llama {
     public static native String load(String path, int threads, int threadsBatch, int nCtx, LoadCallback cb);
     public static native void setShard(String path);
     public static native void setGrammar(String gbnf);
+    /** sampling overrides from the settings; negative = the model's default */
+    public static native void setSampling(int topK, float topP, float minP, float presence, float repeat, int lastN, int seed);
     public static native boolean saveCkpts(String path);
     public static native int loadCkpts(String path);
     public static native String loadVision(String mmprojPath, int maxImageTokens);

@@ -126,6 +126,9 @@ static void free_all() {
 
 static bool g_qwen4 = false;
 static std::string g_grammar;   // GBNF for the next generations ("" = free text)
+/** user sampling overrides from the settings; a negative value = the model's own default */
+struct SampOv { int k = -1; float p = -1, m = -1, pres = -1, rep = -1; int lastN = -1; int seed = -1; };
+static SampOv g_sov; static int g_sov_ver = 0, g_sov_built = -1;
 static int g_ckpt_ver = 0, g_ckpt_saved = -1;
 static std::string g_shard;
 
@@ -136,6 +139,12 @@ static bool load_progress(float p, void *ud) {
 }
 
 /** GBNF grammar for the following generations ("" = none) */
+extern "C" JNIEXPORT void JNICALL
+Java_com_noam_gemma_Llama_setSampling(JNIEnv *, jclass, jint k, jfloat p, jfloat m, jfloat pres, jfloat rep, jint lastN, jint seed) {
+    SampOv o; o.k = k; o.p = p; o.m = m; o.pres = pres; o.rep = rep; o.lastN = lastN; o.seed = seed;
+    if (memcmp(&o, &g_sov, sizeof o) != 0) { g_sov = o; g_sov_ver++; }
+}
+
 extern "C" JNIEXPORT void JNICALL
 Java_com_noam_gemma_Llama_setGrammar(JNIEnv *env, jclass, jstring jg) {
     const char *p = jg ? env->GetStringUTFChars(jg, nullptr) : nullptr;
@@ -677,22 +686,25 @@ Java_com_noam_gemma_Llama_generate(JNIEnv *env, jclass, jbyteArray jprompt, jobj
     double t1 = now_ms();
 
     // ---- sampler (rebuilt only when temperature changes)
-    if (!g_smpl || g_temp != temp) {
+    if (!g_smpl || g_temp != temp || g_sov_built != g_sov_ver) {
         if (g_smpl) llama_sampler_free(g_smpl);
+        g_sov_built = g_sov_ver;
+        const SampOv &o = g_sov;
         g_smpl = llama_sampler_chain_init(llama_sampler_chain_default_params());
         if (temp <= 0.01f) {
             if (!g_ban.empty()) llama_sampler_chain_add(g_smpl, llama_sampler_init_logit_bias(llama_vocab_n_tokens(vocab), (int32_t) g_ban.size(), g_ban.data()));
             llama_sampler_chain_add(g_smpl, llama_sampler_init_greedy());
         } else {
             if (!g_ban.empty()) llama_sampler_chain_add(g_smpl, llama_sampler_init_logit_bias(llama_vocab_n_tokens(vocab), (int32_t) g_ban.size(), g_ban.data()));
-            llama_sampler_chain_add(g_smpl, llama_sampler_init_top_k(g_lfm ? 50 : 20));
-            if (g_lfm) llama_sampler_chain_add(g_smpl, llama_sampler_init_penalties(llama_vocab_n_tokens(vocab), 64, 1.05f, 0.0f, 0.0f));   // LFM2.5: repetition_penalty 1.05 (after top-k: cheap)
+            llama_sampler_chain_add(g_smpl, llama_sampler_init_top_k(o.k >= 0 ? o.k : g_lfm ? 50 : 20));
+            if (o.pres >= 0 || o.rep >= 0) llama_sampler_chain_add(g_smpl, llama_sampler_init_penalties(llama_vocab_n_tokens(vocab), o.lastN >= 0 ? o.lastN : 192, o.rep >= 0 ? o.rep : 1.0f, 0.0f, o.pres >= 0 ? o.pres : 0.0f));
+            else if (g_lfm) llama_sampler_chain_add(g_smpl, llama_sampler_init_penalties(llama_vocab_n_tokens(vocab), 64, 1.05f, 0.0f, 0.0f));   // LFM2.5: repetition_penalty 1.05 (after top-k: cheap)
             // Qwen3.6 (non-thinking): top_p 0.8; a light presence penalty stops the "says it twice" loops of quantized builds
-            if (g_qwen) llama_sampler_chain_add(g_smpl, llama_sampler_init_penalties(llama_vocab_n_tokens(vocab), 192, 1.0f, 0.0f, g_qwen4 ? 1.5f : 0.35f));   // Qwen4 2-bit builds loop without the official 1.5
-            llama_sampler_chain_add(g_smpl, llama_sampler_init_top_p(g_qwen ? 0.8f : 0.95f, 1));
-            llama_sampler_chain_add(g_smpl, llama_sampler_init_min_p(g_lfm ? 0.15f : g_qwen ? 0.0f : 0.05f, 1));   // LFM2.5: min_p 0.15; Qwen: 0; others: cuts junk tokens
+            else if (g_qwen) llama_sampler_chain_add(g_smpl, llama_sampler_init_penalties(llama_vocab_n_tokens(vocab), 192, 1.0f, 0.0f, g_qwen4 ? 1.5f : 0.35f));   // Qwen4 2-bit builds loop without the official 1.5
+            llama_sampler_chain_add(g_smpl, llama_sampler_init_top_p(o.p >= 0 ? o.p : g_qwen ? 0.8f : 0.95f, 1));
+            llama_sampler_chain_add(g_smpl, llama_sampler_init_min_p(o.m >= 0 ? o.m : g_lfm ? 0.15f : g_qwen ? 0.0f : 0.05f, 1));   // LFM2.5: min_p 0.15; Qwen: 0; others: cuts junk tokens
             llama_sampler_chain_add(g_smpl, llama_sampler_init_temp(temp));
-            llama_sampler_chain_add(g_smpl, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
+            llama_sampler_chain_add(g_smpl, llama_sampler_init_dist(o.seed >= 0 ? (uint32_t) o.seed : LLAMA_DEFAULT_SEED));
         }
         g_temp = temp;
     }

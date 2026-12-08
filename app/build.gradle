@@ -10,8 +10,8 @@ android {
         applicationId "com.noam.gemma"
         minSdk 26
         targetSdk 34
-        versionCode 71
-        versionName "22.5"
+        versionCode 72
+        versionName "22.6"
         ndk { abiFilters "arm64-v8a" }
         buildConfigField "String", "ONLY", '""'
         manifestPlaceholders = [appLabel: "Gami"]

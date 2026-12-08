@@ -76,6 +76,12 @@ await page.exposeFunction('__run', async (argsJson) => {
   const body = { messages, stream: true, max_tokens: maxTok, temperature: temp, top_k: 20, top_p: 0.95, min_p: 0.05, repeat_penalty: 1.0, presence_penalty: +(process.env.PRESENCE || 0), cache_prompt: true, chat_template_kwargs: { enable_thinking: !!m.think }, timings_per_token: false };
   if (stops.length) body.stop = stops;
   if (m.grammar) body.grammar = m.grammar;   // same GBNF the app passes to its own engine
+  // the app's model settings and thinking budget (the same values the phone engine gets)
+  const so = m.sampling || {};
+  if (so.topK >= 0) body.top_k = so.topK; if (so.topP >= 0) body.top_p = so.topP; if (so.minP >= 0) body.min_p = so.minP;
+  if (so.presence >= 0) body.presence_penalty = so.presence; if (so.repeat >= 0) body.repeat_penalty = so.repeat; if (so.lastN >= 0) body.repeat_last_n = so.lastN; if (so.seed >= 0) body.seed = so.seed;
+  body.reasoning_format = 'none';   // keep the thinking in the text, like the phone
+  if (m.prefill) messages.push({ role: 'assistant', content: m.prefill.replace(/^\s*<think>\n?/, '') });
   abort = new AbortController();
   const t0 = Date.now(); let raw = '', timings = null, buf = '', pending = '', lastFlush = 0;
   try {

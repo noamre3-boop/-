@@ -1156,9 +1156,23 @@ public class MainActivity extends Activity {
                 byte[] r = Llama.applyTemplate(roles, contents, mj.optBoolean("think", false));
                 if (r != null && r.length > 0) prompt = new String(r, StandardCharsets.UTF_8);
             } catch (Exception ignored) { }
+            // continue the answer from a given start (thinking budget: the thinking so far + its forced end)
+            try {
+                String pre = new JSONObject(msgsJson).optString("prefill", "");
+                if (!pre.isEmpty()) {
+                    if (prompt.endsWith("<think>\n") || prompt.endsWith("<think>")) pre = pre.replaceFirst("^\\s*<think>\\n?", "");
+                    prompt = prompt + pre;
+                }
+            } catch (Exception ignored) { }
             String gram = "";
             try { gram = new JSONObject(msgsJson).optString("grammar", ""); } catch (Exception ignored) { }
             Llama.setGrammar(gram);
+            try {
+                JSONObject so = new JSONObject(msgsJson).optJSONObject("sampling");
+                if (so == null) so = new JSONObject();
+                Llama.setSampling(so.optInt("topK", -1), (float) so.optDouble("topP", -1), (float) so.optDouble("minP", -1),
+                        (float) so.optDouble("presence", -1), (float) so.optDouble("repeat", -1), so.optInt("lastN", -1), so.optInt("seed", -1));
+            } catch (Throwable ignored) { }
             boolean guard = Llama.hasMtp();
             if (guard) prefs.edit().putBoolean("mtp_guard", true).commit();
             JSONArray imgIds = new JSONArray(imgJson == null || imgJson.isEmpty() ? "[]" : imgJson);
