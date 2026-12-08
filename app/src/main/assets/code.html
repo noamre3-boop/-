@@ -34,6 +34,8 @@ svg.i{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stro
 @keyframes fin{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
 .u{font-family:var(--mono);color:var(--tx);background:var(--pn);border:1px solid var(--bd);border-radius:10px;padding:8px 11px;white-space:pre-wrap;word-wrap:break-word;unicode-bidi:plaintext;-webkit-user-select:text;user-select:text}
 .u img{max-width:150px;border-radius:6px;display:block;margin-bottom:6px}
+.tool .lp{height:200px;overflow:hidden;direction:ltr;border-bottom:1px solid var(--bd);background:#fff;pointer-events:none}
+.tool .lp iframe{display:block;border:0;width:200%;height:400px;transform:scale(.5);transform-origin:0 0}
 .side{font-size:11px;color:var(--wa);margin:0 0 4px}
 .u .ut{display:block;text-align:left;font-size:10.5px;color:var(--dim);margin-top:3px}
 .a{position:relative;padding-right:16px;-webkit-user-select:text;user-select:text}
@@ -215,7 +217,7 @@ function vibrate(p){try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}}
 function copyText(t){try{A.copy(t);toast('הועתק');return}catch(e){}try{navigator.clipboard.writeText(t);toast('הועתק')}catch(e){}}
 
 // ---------------------------------------------------------------- store
-const DEF={duo:true,fastPath:'',visual:false,ctx:16384,maxTok:6000,steps:8,fixes:3,temp:0.6,think:false,thinkLvl:'auto',thinkOpen:true,samp:{topK:-1,topP:-1,minP:-1,presence:-1,repeat:-1,lastN:-1,seed:-1},autoTest:true,voiceLang:'he-IL',autoSpeak:false,voiceSend:true,fs:'m',compact:false,realFiles:true,mt:true,brain:'',lastPrompt:'',stats:{tasks:0,tokens:0,secs:0}};
+const DEF={duo:true,livePrev:true,fastPath:'',visual:false,ctx:16384,maxTok:6000,steps:8,fixes:3,temp:0.6,think:false,thinkLvl:'auto',thinkOpen:true,samp:{topK:-1,topP:-1,minP:-1,presence:-1,repeat:-1,lastN:-1,seed:-1},autoTest:true,voiceLang:'he-IL',autoSpeak:false,voiceSend:true,fs:'m',compact:false,realFiles:true,mt:true,brain:'',lastPrompt:'',stats:{tasks:0,tokens:0,secs:0}};
 let cfg=Object.assign({},DEF),P={},cur='';
 try{cfg=Object.assign({},DEF,JSON.parse(localStorage.getItem('gcx_cfg')||'{}'))}catch(e){}
 if(cfg.think===true&&cfg.thinkLvl==='off')cfg.thinkLvl='mid';if(!cfg.thinkSet&&cfg.thinkLvl==='off')cfg.thinkLvl='auto';cfg.samp=Object.assign({},DEF.samp,cfg.samp||{});
@@ -857,10 +859,18 @@ function renderAsst(el,live,p,final){
 function toolEl(s){const d=document.createElement('div');d.className='tool run';
   d.innerHTML='<div class="th"><span class="dot"></span><b>'+TOOLNAME[s.t]+'</b><span class="arg"></span><span class="sum"></span></div><div class="tb hidden"></div>';
   d.querySelector('.arg').textContent=s.path||s.arg||'';d.querySelector('.th').onclick=()=>d.querySelector('.tb').classList.toggle('hidden');return d}
+/** the page taking shape while the model writes it: markup + CSS only (no scripts, so it costs the phone almost nothing) */
+function livePrev(n,s){if(cfg.livePrev===false||!/\.html?$/i.test(s.path||''))return;const now=Date.now();if(now-(n._lp||0)<4000)return;
+  const h=stripFence(s.body);if(lines(h)<12||!/<body\b/i.test(h))return;n._lp=now;
+  let w=n.querySelector('.lp'),f=w&&w.firstChild;if(!w){w=document.createElement('div');w.className='lp';f=document.createElement('iframe');f.setAttribute('sandbox','allow-same-origin');f.setAttribute('aria-label','תצוגה חיה');
+    // half scale, and follow the newest part of the page
+    f.onload=()=>{try{f.contentWindow.scrollTo(0,f.contentDocument.documentElement.scrollHeight)}catch(e){}};w.appendChild(f);n.querySelector('.th').after(w)}
+  f.srcdoc=h.replace(/<script\b[\s\S]*?(<\/script>|$)/gi,'').replace(/<link\b[^>]*>/gi,'')}
 function updToolEl(n,s,p,final){const sum=n.querySelector('.sum'),tb=n.querySelector('.tb');
   if(s.t==='write'||s.t==='append'){const L=lines(stripFence(s.body));sum.textContent=s.failed?'לא הוחל':(s.closed||final?'':'… ')+'+'+L+' שורות';
     if(s.closed||final){n.className='tool '+(s.failed?'bad':'ok');if(!tb._done){tb._done=1;tb.innerHTML='';const pre=document.createElement('pre');pre.className='code';pre.textContent=stripFence(s.body);tb.appendChild(pre)}}
-    else{n.className='tool run';tb.classList.remove('hidden');let pre=tb.querySelector('pre');if(!pre){pre=document.createElement('pre');pre.className='code';tb.appendChild(pre)}pre.textContent=stripFence(s.body).split('\n').slice(-8).join('\n')}}
+    else{n.className='tool run';tb.classList.remove('hidden');let pre=tb.querySelector('pre');if(!pre){pre=document.createElement('pre');pre.className='code';tb.appendChild(pre)}pre.textContent=stripFence(s.body).split('\n').slice(-8).join('\n');livePrev(n,s)}
+    if(s.closed||final){const lp=n.querySelector('.lp');if(lp)lp.remove()}}
   else if(s.t==='edit'){if(s.closed||final){n.className='tool '+(s.failed?'bad':'ok');sum.textContent=s.failed?'לא נמצא':'-'+lines(s.old)+' +'+lines(s.nw);
       if(!tb._done){tb._done=1;const d=document.createElement('div');d.className='diff';s.old.split('\n').forEach(l=>{const x=document.createElement('div');x.className='m';x.textContent='- '+l;d.appendChild(x)});s.nw.split('\n').forEach(l=>{const x=document.createElement('div');x.className='p';x.textContent='+ '+l;d.appendChild(x)});tb.appendChild(d)}}
     else sum.textContent='…'}
