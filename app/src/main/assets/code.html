@@ -202,7 +202,7 @@ function vibrate(p){try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}}
 function copyText(t){try{A.copy(t);toast('הועתק');return}catch(e){}try{navigator.clipboard.writeText(t);toast('הועתק')}catch(e){}}
 
 // ---------------------------------------------------------------- store
-const DEF={visual:true,ctx:12288,maxTok:6000,steps:8,fixes:3,temp:0.6,think:false,autoTest:true,voiceLang:'he-IL',autoSpeak:false,voiceSend:true,fs:'m',compact:false,realFiles:true,mt:true,brain:'',lastPrompt:'',stats:{tasks:0,tokens:0,secs:0}};
+const DEF={visual:false,ctx:12288,maxTok:6000,steps:8,fixes:3,temp:0.6,think:false,autoTest:true,voiceLang:'he-IL',autoSpeak:false,voiceSend:true,fs:'m',compact:false,realFiles:true,mt:true,brain:'',lastPrompt:'',stats:{tasks:0,tokens:0,secs:0}};
 let cfg=Object.assign({},DEF),P={},cur='';
 try{cfg=Object.assign({},DEF,JSON.parse(localStorage.getItem('gcx_cfg')||'{}'))}catch(e){}
 try{P=JSON.parse(localStorage.getItem('gcx_projects')||'{}');cur=localStorage.getItem('gcx_cur')||''}catch(e){P={}}
@@ -268,7 +268,7 @@ function parseRaw(raw){
     if(m.index>i)segs.push({t:'text',v:raw.slice(i,m.index)});
     const k=m[1],at=m[2],self=/\/\s*$/.test(at),start=re.lastIndex;
     let end=-1,body='';if(self){end=start}else{end=raw.indexOf('</'+k+'>',start);body=end<0?raw.slice(start):raw.slice(start,end)}
-    const s={t:k,path:normPath(attr(at,'path')),body,closed:end>=0};
+    const s={t:k,path:normPath(attr(at,'path')),body,closed:end>=0||(k==='edit'&&/<\/new>\s*$/.test(body))};
     if(k==='edit'){const o=body.match(/<old>([\s\S]*?)(<\/old>|<new>|$)/),n=body.match(/<new>([\s\S]*?)(<\/new>|$)/);s.old=o?stripNums(o[1].replace(/^\n/,'').replace(/\n$/,'')):'';s.nw=n?n[1].replace(/^\n/,'').replace(/\n$/,''):'';s.hasNew=!!n}
     if(k==='search'||k==='open')s.arg=body.trim();
     segs.push(s);
@@ -367,10 +367,11 @@ async function agentLoop(p){
     const cut=hitLimit&&segs.find(s=>(s.t==='write'||s.t==='append')&&!s.closed&&!s.fenced&&!/<\/html>\s*$/i.test(s.body));
     if(cut&&!stopped){results.push('Your file '+cut.path+' was cut off at line '+lines(p.files[cut.path]||'')+'. Continue it: write ONLY the missing rest inside <append path="'+cut.path+'"> … </append>.')}
     if(results.length&&!stopped){p.msgs.push({role:'user',kind:'tool',text:results.join('\n\n'),t:Date.now()});save();continue}
+    if(T.lastFail&&!T.changedThisStep&&T.fixes<(cfg.fixes|0)&&!stopped){T.fixes++;const mf=mainFile(p);p.msgs.push({role:'user',kind:'test',text:'You did not change any file, so the errors are still there. Write the complete fixed '+mf+' now with <write path="'+mf+'">.',t:Date.now()});save();continue}
     // files changed and the model did not run them itself: run, and give it the problems to fix
     if(T.changedThisStep&&cfg.autoTest&&!stopped&&Object.keys(p.files).length&&/\.html?$/.test(mainFile(p)||'')){
       T.changedThisStep=false;
-      const card=addRunEl();const tr=await runTest(p);setRunEl(card,tr);
+      const card=addRunEl();const tr=await runTest(p);setRunEl(card,tr);T.lastFail=!tr.ok;
       if(!tr.ok&&T.fixes<(cfg.fixes|0)&&!stopped){T.fixes++;const mf=mainFile(p),small=lines(p.files[mf]||'')<=300;
         p.msgs.push({role:'user',kind:'test',text:tr.report+'\n'+(small?'Fix it: write the complete corrected '+mf+' with <write path="'+mf+'">, the whole file, every line.':'Fix it with <edit> (copy <old> exactly from the file).'),t:Date.now()});save();continue}
       // one visual check: a model that can see gets the screenshot and fixes what looks wrong
@@ -403,6 +404,7 @@ function applyTool(s,p){
 const HINTS=[[/Assignment to constant/,'that variable is declared with const but changed later: declare it with let.'],
  [/Cannot read properties of null/,'getElementById/querySelector found nothing: the id is missing in the HTML, or the script runs before the element exists (put the script at the end of body).'],
  [/before initialization/,'a let/const variable or class is used above the line that declares it: move the declaration up.'],
+ [/is not defined \(line 1\)/,'called from an onclick="…" attribute: that function must be declared at the top level of the script (not inside another function), or use addEventListener.'],
  [/is not defined/,'this name is never declared: declare it (let x = …) or fix the spelling.'],
  [/is not a function/,'calling something that is not a function: check the name and that it is defined.'],
  [/Cannot read properties of undefined/,'an object or array item does not exist yet: check the index/name and initialize it before use.'],
