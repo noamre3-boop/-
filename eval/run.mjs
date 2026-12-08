@@ -113,7 +113,8 @@ async function testHtml(html, waitMs, shotPath) {
   p.on('console', m => { if (m.type() === 'error' && errors.length < 20) errors.push(m.text()); });
   let probe = {}, shot = '';
   try {
-    await p.setContent(ONERR + html, { timeout: 15000 });
+    const GL = '<script>(function(){var g=HTMLCanvasElement.prototype.getContext;HTMLCanvasElement.prototype.getContext=function(t,o){if(/webgl/i.test(t))o=Object.assign({},o||{},{preserveDrawingBuffer:true});return g.call(this,t,o)}})()</script>';
+    await p.setContent(ONERR + GL + html, { timeout: 15000 });
     await p.waitForTimeout(Math.max(800, waitMs)); await p.evaluate(POKE); await p.waitForTimeout(2600);
     probe = JSON.parse(await p.evaluate(PROBE)); delete probe.snap;
     const buf = await p.screenshot({ type: 'jpeg', quality: 80 }); if (shotPath) fs.writeFileSync(shotPath, buf);
@@ -189,7 +190,7 @@ for (const pr of prompts) {
   const shown = (st.html || '').replace(/<script\b[\s\S]*?(<\/script>|$)/gi, ' ').replace(/<style\b[\s\S]*?(<\/style>|$)/gi, ' ').replace(/<[^>]+>/g, ' ');
   const codeAsText = (shown.match(/\bfunction\s+\w+\s*\(|=>|\b(const|let|var)\s+\w+\s*=|\bdocument\.\w+|\);/g) || []).length >= 3;
   if (codeAsText) fin.errors.push('code shown as text on the page');
-  const pass = !!st.html && !fin.errors.length && (!fin.probe.blank || /WebGLRenderer|getContext\(\s*['"]webgl/.test(st.html)) && (!gm || (gm.frames > 10 && gm.state !== 'menu'));
+  const pass = !!st.html && !fin.errors.length && !fin.probe.blank && (!gm || (gm.frames > 10 && gm.state !== 'menu'));
   const genTok = runs.reduce((a, r) => a + r.gen_n, 0), promptTok = runs.reduce((a, r) => a + r.prompt_n, 0);
   const rec = { name: pr.name, pass, secs: +secs.toFixed(0), rounds: runs.length, stages: runs.map(r => r.stage).join('>'), genTok, promptTok,
     avgTps: runs.length ? +(runs.reduce((a, r) => a + r.tps, 0) / runs.length).toFixed(1) : 0, avgPps: runs.length ? +(runs.reduce((a, r) => a + r.pps, 0) / runs.length).toFixed(1) : 0,
