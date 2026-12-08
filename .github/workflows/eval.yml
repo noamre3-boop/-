@@ -18,7 +18,8 @@ jobs:
         rep: [1, 2]
         model:
           # Qwen4 35B-A3B, full 256 experts, GSQ-RCO 2.75 bpw (ISTA-DASLab, ~96% of BF16 quality) + its n-gram table as shard 2 (memory-mapped)
-          - { id: qw4i, file: Qwen4-35B-A3B-GSQ-RCO-IQ2_S-00001-of-00002.gguf, repo: ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF, gb: "13.39", draft: "", mm: "", visual: "0", pres: "1.5", think: "auto", ple: "ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf" }
+          # short thinking (reasoning effort low, 512-token cap): is it faster without losing quality?
+          - { id: qw4l, file: Qwen4-35B-A3B-GSQ-RCO-IQ2_S-00001-of-00002.gguf, repo: ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF, gb: "13.39", draft: "", mm: "", visual: "0", pres: "1.5", think: "low", ple: "ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
