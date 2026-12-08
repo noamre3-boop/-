@@ -249,6 +249,7 @@ Rules:
 - When no code is needed, just answer. Always answer in the user's language (Hebrew → Hebrew), briefly.
 - New project: one <write path="index.html"> with a complete working file, CSS and JS inside it. No placeholders, no "...", nothing left out. Keep it short and simple: about 100-200 lines.
 - Put the <script> at the end of <body>, after the elements it uses.
+- Plain HTML, CSS and JavaScript only. There is NO gami.js and NO Gami library here: never write Gami.game, g.spawn or <script src="gami.js">. For 3D you may load three.js: <script src="https://unpkg.com/three@0.149.0/build/three.min.js"></script>.
 - It runs on a phone: touch controls (tap / drag), canvas sized to the window, a requestAnimationFrame loop with delta time, visible score, restart after game over.
 - Hebrew text in the app → <html lang="he" dir="rtl">.
 - To change a file under 300 lines, write the whole corrected file again with <write>. Use <edit> only in big files, with <old> copied exactly.
@@ -306,6 +307,7 @@ function projectContext(p){const ks=Object.keys(p.files);if(!ks.length)return ''
   const total=ks.reduce((a,k)=>a+p.files[k].length,0);
   let s='[Project files: '+ks.map(k=>k+' ('+lines(p.files[k])+' lines)').join(', ')+']\n';
   if(total<=9000)ks.forEach(k=>{s+='<file path="'+k+'">\n'+p.files[k]+'\n</file>\n'});else s+='(Large project: use <read path="..."></read> to see a file before editing it.)\n';
+  if(ks.some(k=>LEGACY.test(p.files[k])))s+='(Note: this project was made with the old Gami library, which no longer exists. When you change it, rewrite it completely in plain JavaScript without gami.js.)\n';
   return s+'\n'}
 /** history → model messages: older turns are shortened (big file bodies and long results), the current turn stays exact */
 function modelMsgs(p,withImgs){const out=[],M=p.msgs;let last=-1;for(let i=M.length-1;i>=0;i--)if(M[i].kind==='user'){last=i;break}
@@ -409,6 +411,7 @@ const HINTS=[[/Assignment to constant/,'that variable is declared with const but
  [/is not a function/,'calling something that is not a function: check the name and that it is defined.'],
  [/Cannot read properties of undefined/,'an object or array item does not exist yet: check the index/name and initialize it before use.'],
  [/Unexpected token|Unexpected end|missing \)|Invalid or unexpected/,'syntax error: a bracket, quote or comma is wrong near this line.']];
+const LEGACY=/src=["']gami\.js["']|\bGami\.(game|rand|g\b)|\bG\.game\(/;
 const TESTS={};let testN=0;
 window.onTested=(id,js)=>{const f=TESTS[id];delete TESTS[id];if(f){let o={};try{o=JSON.parse(js)}catch(e){}f(o)}};
 function runTest(p){return new Promise(res=>{const html=buildPage(p.files);if(!html){res({ok:false,short:'אין קובץ HTML להרצה',report:'[Run] There is no HTML file to run. Write index.html.'});return}
@@ -417,7 +420,8 @@ function runTest(p){return new Promise(res=>{const html=buildPage(p.files);if(!h
   const withLine=e=>{const m=e.match(/\(line (\d+)\)/);const L=m&&src[+m[1]-1];const h=HINTS.find(x=>x[0].test(e));return (L&&L.trim()?e+'\n    line '+m[1]+': '+L.trim().slice(0,160):e)+(h?'\n    → '+h[1]:'')};
   const done=o=>{const errs=[...new Set((o.errors||[]).map(e=>String(e).slice(0,240)))].slice(0,6).map(withLine),pr=o.probe||{},pl=pr.play||{};
     const gl=/getContext\(\s*['"]webgl|WebGLRenderer|THREE\.|babylon/i.test(html);   // a WebGL canvas reads back empty: no blank check there
-    const probs=[];if(pr.blank&&!gl)probs.push(pr.canvas?'The canvas stays one flat color: nothing is drawn on it (also after pressing start).':'The screen stays empty: nothing is shown.');
+    const probs=[];if(LEGACY.test(html))probs.push('It uses the Gami library (gami.js / Gami.game), which does not exist here. Rewrite the whole file in plain JavaScript (canvas or DOM), without gami.js.');
+    if(pr.blank&&!gl)probs.push(pr.canvas?'The canvas stays one flat color: nothing is drawn on it (also after pressing start).':'The screen stays empty: nothing is shown.');
     if(pl.game&&pl.player&&pl.moved<4&&pl.state==='play')probs.push('Pressing arrows, tapping and dragging did not move the player.');
     if(pl.app&&pl.buttons>0&&!pl.changed)probs.push('Pressing the buttons did not change anything on the page.');
     const ok=!errs.length&&!probs.length;
@@ -543,7 +547,7 @@ function renderHistory(){chat.innerHTML='';const p=proj();
       if(th.think){const t=document.createElement('details');t.className='thk';t.innerHTML='<summary>חשב</summary><div></div>';t.querySelector('div').textContent=th.think;el.insertBefore(t,body)}
       const nx=p.msgs[i+1];if(!nx||nx.kind==='user')addActs(el)}
     else if(m.kind==='test'){const d=document.createElement('div');d.className='note';d.textContent='הרצה: '+(m.text.split('\n').find(l=>l.startsWith('- '))||'').slice(2,140);chat.appendChild(d)}});
-  if(p.imported&&!p.msgs.length)addNote('הפרויקט יובא מהגרסה הקודמת: הקבצים כאן, השיחה הישנה לא.');
+  if(p.imported&&!p.msgs.length)addNote('הפרויקט יובא מהגרסה הקודמת: הקבצים כאן, השיחה הישנה לא.'+(Object.values(p.files).some(f=>LEGACY.test(f))?' הקוד שלו משתמש בספריית Gami הישנה, שלא קיימת יותר — בבקשה הבאה הוא ייכתב מחדש ב-JavaScript רגיל.':''));
   chat.scrollTop=chat.scrollHeight}
 function welcome(){const p=proj();const d=document.createElement('div');d.className='welcome';d.id='welcome';
   const has=Object.keys(p.files).length;
