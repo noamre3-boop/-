@@ -253,6 +253,7 @@ function thinkLvl(){return THINK[cfg.thinkLvl]?cfg.thinkLvl:'off'}
 function sampFor(on){const o=Object.assign({},DEF.samp,cfg.samp||{});if(on&&!(o.topP>=0))o.topP=0.95;return o}
 function generate({system,msgs,imgs,maxTok,temp,think,grammar,stops},onTok){
   const lvl=think===true?'mid':THINK[think]?think:'off',on=lvl!=='off'&&!grammar,budget=on?THINK[lvl].b:0;
+  if(on)maxTok=(maxTok|0)+(budget<Infinity?budget:4096);   // thinking does not eat the answer's room
   return new Promise((resolve,reject)=>{
     let acc='',pre=on?null:'',thinkTok=0,forced=false;const t0=Date.now();
     const emit=t=>{if(onTok&&t)onTok(t)};
@@ -420,9 +421,11 @@ async function agentLoop(p){
     T.lastTps=r.stats.tps||gen&&gen.tps||T.lastTps;
     let raw=r.raw;if(r.stats.stop&&!raw.endsWith(r.stats.stop))raw+=r.stats.stop;
     live.raw=raw;const segs=renderAsst(el,live,p,true);
+    // files written in this step get the same safety fixes even if the model never closed the tag
+    [...new Set(segs.filter(s=>(s.t==='write'||s.t==='append'||s.t==='edit')&&s.path&&p.files[s.path]!==undefined).map(s=>s.path))].forEach(k=>autofix(k,p));
     p.msgs.push({role:'model',kind:'model',text:raw,t:Date.now()});save();
     if(stopped||T.plan)break;
-    if((r.stats.gen|0)>=(cfg.maxTok|0)-8&&!segs.some(s=>s.t!=='text'))T.cutText=true;
+    if((r.stats.gen|0)-(r.stats.thinkForced?0:(r.stats.thinkTok|0))>=(cfg.maxTok|0)-8&&!segs.some(s=>s.t!=='text'))T.cutText=true;
     // results the model needs before it can go on: read / run / web / failed edits
     const results=[];
     for(const s of segs){
@@ -431,7 +434,7 @@ async function agentLoop(p){
       if(s.t==='edit'&&s.failed)results.push('edit '+s.path+' failed: '+(s.hasNew?'the <old> text is not in the file. Copy <old> exactly from the current file':'it needs <old>…</old><new>…</new>')+', or rewrite the whole file with <write>.');
       if(s.t==='search'||s.t==='open'){const res=await web(s.t,s.arg);results.push((s.t==='search'?'search results for "':'page ')+s.arg+'":\n'+res.slice(0,3500));setToolResult(el,s,res.slice(0,240).replace(/\s+/g,' ')+'…',false)}
       if(s.t==='run'){const tr=await runTest(p);results.push(tr.report);setToolResult(el,s,tr.short,!tr.ok,tr.shot)}}
-    const hitLimit=(r.stats.gen|0)>=(cfg.maxTok|0)-8;
+    const hitLimit=(r.stats.gen|0)-(r.stats.thinkForced?0:(r.stats.thinkTok|0))>=(cfg.maxTok|0)-8;
     const cut=hitLimit&&segs.find(s=>(s.t==='write'||s.t==='append')&&!s.closed&&!s.fenced&&!/<\/html>\s*$/i.test(s.body));
     if(cut&&!stopped){results.push('Your file '+cut.path+' was cut off at line '+lines(p.files[cut.path]||'')+'. Continue it: write ONLY the missing rest inside <append path="'+cut.path+'"> … </append>.')}
     if(results.length&&!stopped){p.msgs.push({role:'user',kind:'tool',text:results.join('\n\n'),t:Date.now()});save();continue}
