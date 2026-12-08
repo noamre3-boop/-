@@ -18,7 +18,7 @@ jobs:
         rep: [1, 2]
         model:
           # Qwen3.5 4B (the phone's code model), without and with medium thinking
-          - { id: q4b, file: Huihui-Qwen3.5-4B-abliterated.Q4_K_S.gguf, repo: mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF, gb: "2.56", draft: "", mm: "", visual: "0", pres: "0", think: "off" }
+          - { id: q4b, file: Huihui-Qwen3.5-4B-abliterated.Q4_K_S.gguf, repo: mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF, gb: "2.56", draft: "", mm: "", visual: "0", pres: "0", think: "auto" }
           - { id: q4bt, file: Huihui-Qwen3.5-4B-abliterated.Q4_K_S.gguf, repo: mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF, gb: "2.56", draft: "", mm: "", visual: "0", pres: "0", think: "mid" }
     steps:
       - uses: actions/checkout@v4

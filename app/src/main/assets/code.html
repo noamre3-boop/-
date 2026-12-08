@@ -214,10 +214,10 @@ function vibrate(p){try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}}
 function copyText(t){try{A.copy(t);toast('הועתק');return}catch(e){}try{navigator.clipboard.writeText(t);toast('הועתק')}catch(e){}}
 
 // ---------------------------------------------------------------- store
-const DEF={visual:false,ctx:16384,maxTok:6000,steps:8,fixes:3,temp:0.6,think:false,thinkLvl:'off',thinkOpen:true,samp:{topK:-1,topP:-1,minP:-1,presence:-1,repeat:-1,lastN:-1,seed:-1},autoTest:true,voiceLang:'he-IL',autoSpeak:false,voiceSend:true,fs:'m',compact:false,realFiles:true,mt:true,brain:'',lastPrompt:'',stats:{tasks:0,tokens:0,secs:0}};
+const DEF={visual:false,ctx:16384,maxTok:6000,steps:8,fixes:3,temp:0.6,think:false,thinkLvl:'auto',thinkOpen:true,samp:{topK:-1,topP:-1,minP:-1,presence:-1,repeat:-1,lastN:-1,seed:-1},autoTest:true,voiceLang:'he-IL',autoSpeak:false,voiceSend:true,fs:'m',compact:false,realFiles:true,mt:true,brain:'',lastPrompt:'',stats:{tasks:0,tokens:0,secs:0}};
 let cfg=Object.assign({},DEF),P={},cur='';
 try{cfg=Object.assign({},DEF,JSON.parse(localStorage.getItem('gcx_cfg')||'{}'))}catch(e){}
-if(cfg.think===true&&cfg.thinkLvl==='off')cfg.thinkLvl='mid';cfg.samp=Object.assign({},DEF.samp,cfg.samp||{});
+if(cfg.think===true&&cfg.thinkLvl==='off')cfg.thinkLvl='mid';if(!cfg.thinkSet&&cfg.thinkLvl==='off')cfg.thinkLvl='auto';cfg.samp=Object.assign({},DEF.samp,cfg.samp||{});
 try{P=JSON.parse(localStorage.getItem('gcx_projects')||'{}');cur=localStorage.getItem('gcx_cur')||''}catch(e){P={}}
 // one-time import of projects made with the previous Gami Code (files only; the old chat format is not compatible)
 if(!Object.keys(P).length){try{const old=JSON.parse(localStorage.getItem('gc_projects')||'{}');Object.keys(old).forEach(id=>{const o=old[id];if(o&&o.files&&Object.keys(o.files).length)P[id]={id,name:o.name||'פרויקט',files:o.files,msgs:[],updated:Date.now(),pin:!!o.pin,imported:true}})}catch(e){}}
@@ -245,10 +245,12 @@ function chatml(system,msgs){return '<|im_start|>system\n'+system+'<|im_end|>\n'
 const SAMP_UI=[['topP','top_p (מגוון מילים)',-0.05,1,0.05],['topK','top_k (כמה מועמדים לכל מילה)',-1,100,1],['minP','min_p (חיתוך מילים לא סבירות)',-0.01,0.3,0.01],
   ['presence','presence penalty (נגד חזרות על נושאים)',-0.1,2,0.1],['repeat','repeat penalty (נגד חזרה על מילים)',0.95,1.5,0.05],['lastN','חלון חזרות (טוקנים אחרונים)',-32,1024,32]];
 /** thinking levels: how many tokens the model may think before it must answer */
-const THINK={off:{n:'כבויה',b:0},low:{n:'קצרה',b:512},mid:{n:'בינונית',b:1536},high:{n:'עמוקה',b:4096},max:{n:'ללא הגבלה',b:Infinity}};
-const THINK_ORDER=['off','low','mid','high','max'];
+const THINK={auto:{n:'אוטומטית',b:1536},off:{n:'כבויה',b:0},low:{n:'קצרה',b:512},mid:{n:'בינונית',b:1536},high:{n:'עמוקה',b:4096},max:{n:'ללא הגבלה',b:Infinity}};
+const THINK_ORDER=['auto','off','low','mid','high','max'];
 const THINK_END='\n\nConsidering the limited time, I have to give the solution based on the thinking directly now.\n</think>\n\n';
-function thinkLvl(){return THINK[cfg.thinkLvl]?cfg.thinkLvl:'off'}
+function thinkLvl(){return THINK[cfg.thinkLvl]?cfg.thinkLvl:'auto'}
+/** the level for this request: auto thinks (medium) when building or fixing code — in tests it turned failed games into working ones */
+function thinkFor(t){const l=thinkLvl();if(l!=='auto')return l;if(!t||t.call)return 'off';const a=t.askText||'';return /^(תבנה|תכין|בנה|צור|תעשה|תכתוב|תוסיף|תשנה|תתקן|תריץ|build|make|create|write|add|fix|change)/i.test(a.trim())||/משחק|אתר|אפליקציה|game|app|site|page|מיינקראפט|minecraft|3d|תלת/i.test(a)||t.fixes>0?'mid':'off'}
 /** sampling sent to the engine: the user's values; -1 = the model's own default (Qwen: top_p 0.95 while thinking) */
 function sampFor(on){const o=Object.assign({},DEF.samp,cfg.samp||{});if(on&&!(o.topP>=0))o.topP=0.95;return o}
 function generate({system,msgs,imgs,maxTok,temp,think,grammar,stops},onTok){
@@ -417,7 +419,7 @@ async function agentLoop(p){
     const msgs=modelMsgs(p,look>=0?look:(T.step===1&&T.imgs.length>0));
     const imgs=look>=0?[T.lookShot]:T.step===1?T.imgs:[];T.lookAt=undefined;
     const live={raw:'',done:{}};
-    const r=await generate({system,msgs,imgs,maxTok:cfg.maxTok,temp:T.hot?0.8:T.step>1?Math.min(cfg.temp,0.3):cfg.temp,think:T.call?'off':thinkLvl(),stops:STOPS},tok=>{live.raw+=tok;T.tokens++;scheduleRender(el,live,p)});
+    const r=await generate({system,msgs,imgs,maxTok:cfg.maxTok,temp:T.hot?0.8:T.step>1?Math.min(cfg.temp,0.3):cfg.temp,think:thinkFor(T),stops:STOPS},tok=>{live.raw+=tok;T.tokens++;scheduleRender(el,live,p)});
     T.lastTps=r.stats.tps||gen&&gen.tps||T.lastTps;
     let raw=r.raw;if(r.stats.stop&&!raw.endsWith(r.stats.stop))raw+=r.stats.stop;
     live.raw=raw;const segs=renderAsst(el,live,p,true);
@@ -487,8 +489,9 @@ function autofix(path,p){const r=fixQuotes(path,p.files[path]||'');if(r.n){p.fil
       if(at<0)return code;
       if(/^\s*console\.(log|info|warn|error|debug)\s*\(.*\)\s*;?\s*$/.test(L[at]))L[at]=L[at].replace(/^(\s*)/,'$1// ');
       else if(/[\w)\]]\s*!\s*['"`]/.test(L[at])&&/Unexpected token '!'|Unexpected string/.test(msg))L[at]=L[at].replace(/([\w)\]])\s*!\s*(['"`])/,'$1!==$2');   // state!'play' → state!=='play'
+      else if(/Invalid or unexpected token/.test(msg)&&/[:=(,]\s*#[0-9a-fA-F]{3,8}\b/.test(L[at]))L[at]=L[at].replace(/([:=(,]\s*)#([0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b(?!['"])/g,"$1'#$2'");   // color:#4fa → color:'#4fa'
       else return code;code=L.join('\n');n++}return code};
-    const t=p.files[path],c=/\.js$/i.test(path)?fixJs(t):t.replace(/(<script\b(?![^>]*\bsrc=)[^>]*>)([\s\S]*?)(<\/script>)/gi,(m,a,b,e)=>a+fixJs(b)+e);if(n){p.files[path]=c;addNote('Autofix: '+n+' שורות עם שגיאת תחביר פשוטה תוקנו (console.log / !==)')}}
+    const t=p.files[path],c=/\.js$/i.test(path)?fixJs(t):t.replace(/(<script\b(?![^>]*\bsrc=)[^>]*>)([\s\S]*?)(<\/script>)/gi,(m,a,b,e)=>a+fixJs(b)+e);if(n){p.files[path]=c;addNote('Autofix: '+n+' שורות עם שגיאת תחביר פשוטה תוקנו (console.log / !== / צבע בלי גרשיים)')}}
   if(/\.html?$/i.test(path)){let t=p.files[path];const t0=t;
     // three.js drawing into a second canvas while an empty one covers the screen: draw into the existing one
     if(/new THREE\.WebGLRenderer\(/.test(t)&&/appendChild\(\s*renderer\.domElement\s*\)/.test(t)&&!/WebGLRenderer\(\s*\{[^}]*\bcanvas\s*:/.test(t)){
@@ -831,12 +834,12 @@ let pending=[];
 window.onImage=(id,url)=>{pending.push({id,url});drawThumbs()};
 function drawThumbs(){const t=$('thumbs');t.innerHTML='';pending.forEach((x,i)=>{const im=document.createElement('img');im.src=x.url;im.onclick=()=>{pending.splice(i,1);try{A.dropImage(x.id)}catch(e){}drawThumbs()};t.appendChild(im)});t.classList.toggle('hidden',!pending.length)}
 $('att').onclick=()=>{try{A.pickImage()}catch(e){}};
-const SLASH=[['/new','פרויקט חדש'],['/model','בחירת מודל'],['/call','שיחה קולית'],['/think','רמת חשיבה: כבויה / קצרה / בינונית / עמוקה / ללא הגבלה'],['/run','הרצה ובדיקה'],['/plan','מצב תכנון: קודם תוכנית, אתה מאשר, ואז הוא בונה'],['/fix','להריץ ולתקן את כל השגיאות'],['/review','סקירת קוד: באגים ובעיות'],['/explain','הסבר איך הקוד עובד'],['/undo','ביטול השינוי האחרון בקבצים'],['/rewind','חזרה לנקודה קודמת (קבצים / שיחה)'],['/compact','סיכום השיחה כדי לפנות הקשר'],['/init','יצירת זיכרון פרויקט GAMI.md'],['/memory','עריכת זיכרון הפרויקט'],['/prefs','הוראות אישיות קבועות למודל'],['/effort','רמת חשיבה (כמו /think)'],['/temp','טמפרטורה, למשל /temp 0.4'],['/continue','המשך התשובה האחרונה'],['/retry','לנסות שוב את הבקשה האחרונה'],['/copy','העתקת התשובה האחרונה'],['/find','חיפוש בשיחה'],['/rename','שינוי שם לפרויקט'],['/cost','טוקנים, זמן ומהירות'],['/status','מודל, הגדרות ופרויקט'],['/md','ייצוא השיחה כ-Markdown'],['/theme','מצב בהיר / כהה'],['/stop','עצירה'],['/doctor','בדיקת מערכת'],['/files','קבצים'],['/clear','ניקוי שיחה (הקבצים נשארים)'],['/export','ייצוא ZIP'],['/diag','בדיקת מערכת'],['/help','עזרה']];
+const SLASH=[['/new','פרויקט חדש'],['/model','בחירת מודל'],['/call','שיחה קולית'],['/think','רמת חשיבה: אוטומטית / כבויה / קצרה / בינונית / עמוקה / ללא הגבלה'],['/run','הרצה ובדיקה'],['/plan','מצב תכנון: קודם תוכנית, אתה מאשר, ואז הוא בונה'],['/fix','להריץ ולתקן את כל השגיאות'],['/review','סקירת קוד: באגים ובעיות'],['/explain','הסבר איך הקוד עובד'],['/undo','ביטול השינוי האחרון בקבצים'],['/rewind','חזרה לנקודה קודמת (קבצים / שיחה)'],['/compact','סיכום השיחה כדי לפנות הקשר'],['/init','יצירת זיכרון פרויקט GAMI.md'],['/memory','עריכת זיכרון הפרויקט'],['/prefs','הוראות אישיות קבועות למודל'],['/effort','רמת חשיבה (כמו /think)'],['/temp','טמפרטורה, למשל /temp 0.4'],['/continue','המשך התשובה האחרונה'],['/retry','לנסות שוב את הבקשה האחרונה'],['/copy','העתקת התשובה האחרונה'],['/find','חיפוש בשיחה'],['/rename','שינוי שם לפרויקט'],['/cost','טוקנים, זמן ומהירות'],['/status','מודל, הגדרות ופרויקט'],['/md','ייצוא השיחה כ-Markdown'],['/theme','מצב בהיר / כהה'],['/stop','עצירה'],['/doctor','בדיקת מערכת'],['/files','קבצים'],['/clear','ניקוי שיחה (הקבצים נשארים)'],['/export','ייצוא ZIP'],['/diag','בדיקת מערכת'],['/help','עזרה']];
 function slashMenu(){const s=$('slash'),v=q.value;if(!/^\/\S*$/.test(v)){s.classList.add('hidden');return}
   const L=SLASH.filter(x=>x[0].startsWith(v));s.innerHTML='';L.forEach(x=>{const b=document.createElement('button');b.innerHTML='<b>'+x[0]+'</b> '+x[1];b.onclick=()=>{s.classList.add('hidden');if(/^\/(plan|find|rename|temp)$/.test(x[0])){q.value=x[0]+' ';autoGrow();q.focus();return}q.value='';runSlash(x[0])};s.appendChild(b)});s.classList.toggle('hidden',!L.length)}
 function runSlash(t){const c=t.split(/\s+/)[0],arg=t.slice(c.length).trim();q.value='';autoGrow();$('slash').classList.add('hidden');
   switch(c){case '/new':newProject(arg||'פרויקט חדש');openProject();return true;case '/model':openModels();return true;case '/call':callToggle();return true;
-    case '/think':{const a=THINK_ORDER.find(k=>k===arg||THINK[k].n===arg);cfg.thinkLvl=a||THINK_ORDER[(THINK_ORDER.indexOf(thinkLvl())+1)%THINK_ORDER.length];cfg.think=cfg.thinkLvl!=='off';save();updChips();toast('חשיבה: '+THINK[cfg.thinkLvl].n+(THINK[cfg.thinkLvl].b&&THINK[cfg.thinkLvl].b<Infinity?' (עד '+THINK[cfg.thinkLvl].b+' טוקנים)':''));return true}
+    case '/think':{const a=THINK_ORDER.find(k=>k===arg||THINK[k].n===arg);cfg.thinkLvl=a||THINK_ORDER[(THINK_ORDER.indexOf(thinkLvl())+1)%THINK_ORDER.length];cfg.thinkSet=true;cfg.think=cfg.thinkLvl!=='off';save();updChips();toast('חשיבה: '+THINK[cfg.thinkLvl].n+(THINK[cfg.thinkLvl].b&&THINK[cfg.thinkLvl].b<Infinity?' (עד '+THINK[cfg.thinkLvl].b+' טוקנים)':''));return true}
     case '/run':if(!busy)manualRun();return true;
     case '/plan':if(!arg){q.value='/plan ';autoGrow();q.focus();toast('כתוב מה לבנות: הוא יציע תוכנית קודם');return true}PLAN_NEXT=true;submit(arg);return true;
     case '/fix':submit('תריץ את הפרויקט, תמצא את כל השגיאות ותתקן אותן.'+(arg?' '+arg:''));return true;
@@ -1012,8 +1015,8 @@ $('setBtn').onclick=()=>{const c=sheet('sSheet','הגדרות'),s=st();
   seg('sCtx','ctx',true);$('vCtx').textContent='';seg('sVl','voiceLang');seg('sFs','fs');
   rng('sTemp','temp','vTemp');rng('sSteps','steps','vSteps');rng('sFix','fixes','vFix');
   const th=$('sTh');th.value=s.threads||4;$('vTh').textContent=th.value;th.oninput=()=>{$('vTh').textContent=th.value};th.onchange=()=>{try{A.setThreads(+th.value)}catch(e){}};
-  {const el=$('sTl'),mark=()=>{el.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===thinkLvl()));const t=THINK[thinkLvl()];$('vTl').textContent=t.b===0?'':t.b<Infinity?'עד '+t.b+' טוקנים':'עד סוף אורך התשובה'};mark();
-    el.onclick=e=>{const b=e.target.closest('button');if(!b)return;cfg.thinkLvl=b.dataset.v;cfg.think=cfg.thinkLvl!=='off';save();mark();updChips()}}
+  {const el=$('sTl'),mark=()=>{el.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===thinkLvl()));const t=THINK[thinkLvl()];$('vTl').textContent=thinkLvl()==='auto'?'בינונית כשבונים או מתקנים קוד, כבויה בשיחה':t.b===0?'':t.b<Infinity?'עד '+t.b+' טוקנים':'עד סוף אורך התשובה'};mark();
+    el.onclick=e=>{const b=e.target.closest('button');if(!b)return;cfg.thinkLvl=b.dataset.v;cfg.thinkSet=true;cfg.think=cfg.thinkLvl!=='off';save();mark();updChips()}}
   rng('sMaxTok','maxTok','vMt',v=>v+' טוקנים');
   const sampRng=()=>SAMP_UI.forEach(([k,,mn,mx,stp])=>{const el=$('s_'+k),lab=$('v_'+k),auto=+mn,show=()=>{lab.textContent=cfg.samp[k]<0?'אוטומטי':String(cfg.samp[k])};
       el.value=cfg.samp[k]<0?auto:cfg.samp[k];show();el.oninput=()=>{const v=+el.value;cfg.samp[k]=v<=auto?-1:+v.toFixed(3);show();save()}});sampRng();
