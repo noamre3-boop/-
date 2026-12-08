@@ -321,6 +321,14 @@ function slowMain(){const m=activeModel();return !!m&&(isQ4()||m.gb>=6||estTps(m
 function useFast(t){return !!t&&!t.noFast&&t.step===1&&!t.imgs.length&&!t.plan&&!t.lookAt&&slowMain()&&!!fastModel()&&(t.call||!buildAsk(t.askText))}
 const FAST_SYS=`You are Gami Code's quick assistant on the user's Android phone. Talk with the user: answer briefly and clearly, in the user's language (Hebrew → Hebrew). You cannot write or change files and you have no tools: never write <write>, <edit>, <read> or <run>. If the user asks to build or change code, say in one sentence that the main model will do it.`;
 /** shared apps carry a small "made with Gami Code" tag for 4 seconds (then it fades away and never covers the app) */
+/** the built app as an icon on the home screen: tapping it opens the app full screen */
+function appIcon(name){const c=document.createElement('canvas');c.width=c.height=216;const g=c.getContext('2d');let h=0;for(const ch of name)h=(h*31+ch.charCodeAt(0))>>>0;
+  const hue=h%360,gr=g.createLinearGradient(0,0,216,216);gr.addColorStop(0,'hsl('+hue+',70%,55%)');gr.addColorStop(1,'hsl('+((hue+50)%360)+',75%,38%)');g.fillStyle=gr;g.fillRect(0,0,216,216);
+  const t=([...name.trim()].find(ch=>/\p{L}|\p{Extended_Pictographic}/u.test(ch))||'★');g.fillStyle='#fff';g.font='bold 108px system-ui,sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(t,108,114);return c.toDataURL('image/png')}
+function pinApp(p,html){const name=((html||'').match(/<title>([^<]{1,40})/i)||[,p.name||'App'])[1].trim();let ok=false;try{ok=A.pinApp(p.id||cur,name,appIcon(name))}catch(e){}
+  toast(ok?'אשר בחלון שנפתח: "'+name+'" יופיע במסך הבית':'הטלפון לא מאפשר להוסיף קיצור דרך',4000)}
+function playApp(id){const p=P[id];if(!p){toast('האפליקציה לא נמצאה');return}const h=buildPage(p.files);if(h)openFull(h)}
+window.onPlayApp=id=>playApp(id);
 function branded(h){if(cfg.brand===false||!h||/data-gami-badge/.test(h))return h;
   const b='<a data-gami-badge href="https://github.com/noamre3-boop/-/releases" target="_blank" style="position:fixed;top:8px;left:8px;z-index:2147483647;font:600 12px system-ui,sans-serif;color:#fff;background:rgba(20,20,20,.72);padding:5px 9px;border-radius:10px;text-decoration:none;direction:rtl;animation:gamiBadge .6s 4s forwards">⚡ נבנה בטלפון עם Gami Code</a><style>@keyframes gamiBadge{to{opacity:0;visibility:hidden}}</style>';
   return /<\/body>/i.test(h)?h.replace(/<\/body>(?![\s\S]*<\/body>)/i,b+'</body>'):h+b}
@@ -933,9 +941,9 @@ function addActs(el){const a=document.createElement('div');a.className='acts';
 function spokenText(el){const c=document.createElement('div');el.querySelectorAll(':scope>.body>.txt').forEach(b=>c.appendChild(b.cloneNode(true)));
   c.querySelectorAll('pre,code').forEach(x=>x.remove());return (c.innerText||c.textContent||'').replace(/[*#`>_~|]/g,' ').replace(/\s+/g,' ').trim().slice(0,900)}
 function addResultCard(p){const html=buildPage(p.files);if(!html)return;if(T)T.card=true;const d=document.createElement('div');d.className='card';
-  d.innerHTML='<div class="ch"><b></b><button class="btn" data-r="full">מסך מלא</button><button class="btn" data-r="share">שתף</button></div><iframe sandbox="allow-scripts allow-modals allow-forms allow-pointer-lock"></iframe>';
+  d.innerHTML='<div class="ch"><b></b><button class="btn" data-r="full">מסך מלא</button><button class="btn" data-r="share">שתף</button><button class="btn" data-r="pin">למסך הבית</button></div><iframe sandbox="allow-scripts allow-modals allow-forms allow-pointer-lock"></iframe>';
   d.querySelector('b').textContent=(html.match(/<title>([^<]*)/i)||[,p.name])[1]+' · '+lines(p.files[mainFile(p)]||'')+' שורות';
-  d.querySelector('iframe').srcdoc=html;d.onclick=e=>{const b=e.target.closest('[data-r]');if(!b)return;if(b.dataset.r==='full')openFull(html);if(b.dataset.r==='share')try{A.share((p.name||'app')+'.html',branded(html))}catch(x){}};
+  d.querySelector('iframe').srcdoc=html;d.onclick=e=>{const b=e.target.closest('[data-r]');if(!b)return;if(b.dataset.r==='full')openFull(html);if(b.dataset.r==='share')try{A.share((p.name||'app')+'.html',branded(html))}catch(x){}if(b.dataset.r==='pin')pinApp(p,html)};
   chat.appendChild(d);scrollEnd();frameIO.observe(d.querySelector('iframe'))}
 /** only the newest game runs; older cards sleep until tapped (each running game costs CPU/GPU) */
 function sleepCards(keep){const cs=[...chat.querySelectorAll('.card')];cs.forEach((c,i)=>{const f=c.querySelector('iframe');const run=keep?c===keep:i===cs.length-1;
@@ -1295,6 +1303,7 @@ window.onBack=()=>{const open=[...document.querySelectorAll('.sheet:not(.hidden)
   look();loadLib(true);
   const m=activeModel();if(m&&!cfg.brain){cfg.brain=m.path;save()}
   openProject();
+  try{const pp=A.takePlay&&A.takePlay();if(pp)setTimeout(()=>playApp(pp),300)}catch(e){}
   const s=st();
   if(m){try{if(!m.active)A.useModel(m.path)}catch(e){}if(!s.loaded){showOv('טוען '+modelName(m)+'…');A.preload(cfg.ctx|0)}}
   try{const ex=A.lastExit&&A.lastExit();if(ex)addNote('האפליקציה נסגרה בפעם הקודמת: '+ex.split('\n')[0])}catch(e){}

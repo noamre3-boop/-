@@ -130,10 +130,21 @@ public class MainActivity extends Activity {
         } catch (Throwable ignored) { }
     }
 
+    /** a project opened from its home-screen icon */
+    private volatile String pendingPlay = null;
+
+    @Override protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        setIntent(i);
+        String p = i == null ? null : i.getStringExtra("play");
+        if (p != null) js("onPlayApp", p);
+    }
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         prefs = getSharedPreferences("gemma", MODE_PRIVATE);
+        try { pendingPlay = getIntent() != null ? getIntent().getStringExtra("play") : null; } catch (Throwable ignored) { }
         readLastExit();
         migrateOldModel();
         try { libCache = new JSONObject(prefs.getString("libcache", "{}")); libCfg = new JSONObject(prefs.getString("libcfg", "{}")); } catch (Exception ignored) { }
@@ -1667,6 +1678,30 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void fastStop() { Llama.fastStop(); }
+
+        /** the project to open full screen because the app was started from its home-screen icon ("" = none) */
+        @JavascriptInterface
+        public String takePlay() { String p = pendingPlay; pendingPlay = null; return p == null ? "" : p; }
+
+        /** put a built app on the home screen: its icon opens the app full screen inside Gami Code */
+        @JavascriptInterface
+        public boolean pinApp(String id, String label, String pngDataUrl) {
+            try {
+                android.content.pm.ShortcutManager sm = getSystemService(android.content.pm.ShortcutManager.class);
+                if (sm == null || !sm.isRequestPinShortcutSupported()) return false;
+                byte[] png = android.util.Base64.decode(pngDataUrl.replaceFirst("^data:image/\\w+;base64,", ""), android.util.Base64.DEFAULT);
+                android.graphics.Bitmap bmp = android.graphics.BitmapFactory.decodeByteArray(png, 0, png.length);
+                Intent it = new Intent(MainActivity.this, MainActivity.class).setAction(Intent.ACTION_VIEW).putExtra("play", id)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                String l = label == null || label.trim().isEmpty() ? "App" : label.trim();
+                android.content.pm.ShortcutInfo si = new android.content.pm.ShortcutInfo.Builder(MainActivity.this, "app_" + id)
+                        .setShortLabel(l.length() > 12 ? l.substring(0, 12) : l).setLongLabel(l.length() > 25 ? l.substring(0, 25) : l)
+                        .setIcon(bmp != null ? android.graphics.drawable.Icon.createWithAdaptiveBitmap(bmp)
+                                             : android.graphics.drawable.Icon.createWithResource(MainActivity.this, R.drawable.ic_launcher))
+                        .setIntent(it).build();
+                return sm.requestPinShortcut(si, null);
+            } catch (Throwable e) { return false; }
+        }
 
         /** load the small companion model in the background, so its first answer (talk, voice) is instant */
         @JavascriptInterface
