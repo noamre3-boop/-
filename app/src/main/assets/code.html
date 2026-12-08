@@ -814,7 +814,7 @@ function finishTask(note){
     if(!stopped&&!t.call&&!CALL.on&&sec>60&&slowMain()&&cfg.duo!==false&&!fastModel()&&!cfg.duoAsked){cfg.duoAsked=1;const c=CATALOG.find(x=>x.name==='Qwen3.5 2B');
       if(c)actionRow([['להוריד Qwen3.5 2B (1.2GB) לשיחה מהירה במקביל',()=>{if(A.downloading&&A.downloading()){toast('יש כבר הורדה פעילה');return}try{A.downloadFiles(JSON.stringify(c.files))}catch(e){}toast('מוריד Qwen3.5 2B: אחרי ההורדה הוא יענה מיד בשיחה ובקול')},false]])}
     if(!stopped&&!t.call&&!CALL.on&&!t.fastUsed&&sec>20&&!(cfg.benched||{})[benchKey()]&&!SESSION.benchAsked){SESSION.benchAsked=1;actionRow([['כייל מהירות לטלפון הזה (דקה)',benchNow,false]])}
-    if(t.changed){syncReal(p);if(view==='files')renderFiles();if(view==='prev')loadPreview()}
+    if(t.changed){syncReal(p);if(view==='files')renderFiles();if(view==='prev')loadPreview();const mf=mainFile(p),n=mf?lines(p.files[mf]||''):0;if(n>=40)cfg.avgLines=Math.round((cfg.avgLines||140)*0.7+n*0.3)}
     vibrate(t.changed?[25,50,25]:15)}
   save();updChips();sleepCards();
   const last=[...$('chat').querySelectorAll('.msg.a')].pop();if(last&&!last.querySelector('.acts'))addActs(last);
@@ -880,7 +880,12 @@ function renderAsst(el,live,p,final){
   const lv=el.querySelector('.live');
   if(final){if(lv)lv.remove()}
   else if(lv){const open=segs.filter(s=>s.t!=='text'&&!s.closed).pop();
-    lv.querySelector('.lw').textContent=th.think&&!th.done?'חושב':open?(TOOLNAME[open.t]+' '+(open.path||open.arg||'')+(open.body&&open.t!=='edit'?' · '+lines(open.body)+' שורות':'')):'כותב';
+    let eta='';
+    // a page being written: estimate the time left from the usual length of a page and the current writing speed
+    if(open&&(open.t==='write'||open.t==='append')&&open.body){const L=lines(open.body),k=open.path||'';live.w0=live.w0||{};const w=live.w0[k]=live.w0[k]||{t:Date.now(),l:L};
+      const secs=(Date.now()-w.t)/1000,rate=(L-w.l)/Math.max(1,secs),exp=Math.max(L+5,cfg.avgLines||140);
+      if(L-w.l>=8&&secs>=10&&rate>0){const left=Math.round((exp-L)/rate);if(left>=20)eta=' · ~'+(left>=90?Math.round(left/60)+' דק׳':left+'s')+' לסיום'}}
+    lv.querySelector('.lw').textContent=(th.think&&!th.done?'חושב':open?(TOOLNAME[open.t]+' '+(open.path||open.arg||'')+(open.body&&open.t!=='edit'?' · '+lines(open.body)+' שורות':'')):'כותב')+eta;
     const s=Math.round((Date.now()-T.t0)/1000),tps=gen&&gen.tps;lv.querySelector('.lt').textContent=' · '+s+'s'+(tps?' · '+tps.toFixed(1)+' tok/s':'')+(T&&T.step>1?' · צעד '+T.step:'')+(T&&T.fixes?' · תיקון '+T.fixes:'')}
   scrollEnd();return segs}
 function toolEl(s){const d=document.createElement('div');d.className='tool run';
