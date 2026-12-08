@@ -9,7 +9,9 @@ public class T8{
   public static void main(String[] a){
     int th=Integer.parseInt(a.length>2?a[2]:"4");
     long t=System.currentTimeMillis();
-    System.out.println("load='"+Llama.load(a[0],th,th,8192,null)+"' "+(System.currentTimeMillis()-t)+"ms rollback="+Llama.canRollback()+" "+rss());
+    String le=Llama.load(a[0],th,th,8192,null);
+    System.out.println("load='"+le+"' "+(System.currentTimeMillis()-t)+"ms rollback="+Llama.canRollback()+" "+rss());
+    if(!le.isEmpty())return;
     String p=tpl("You are an expert JavaScript game programmer. Answer with code only.","Write a JavaScript function moveBall(ball, dt, W, H) that moves the ball by its velocity and bounces it off the walls.");
     StringBuilder s0=new StringBuilder();String r0=gen(p,200,s0);
     System.out.println("plain "+r0+" tok/s="+String.format("%.2f",tps(r0))+" "+rss());

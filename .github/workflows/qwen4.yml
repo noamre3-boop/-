@@ -33,8 +33,10 @@ jobs:
       - name: run
         run: |
           mkdir -p jc && javac -d jc app/src/main/java/com/noam/gemma/Llama.java eval/T8.java
-          java -Djava.library.path=hb -cp jc T8 /mnt/m/model.gguf /mnt/m/mtp.gguf $(nproc) 2>&1 | grep -vE "^(llama_|load_|print_info|common_|srv|graph_|sched_|llama_context|\.)" | tee q4.log
+          java -Djava.library.path=hb -cp jc T8 /mnt/m/model.gguf /mnt/m/mtp.gguf $(nproc) > full.log 2>&1 || true
+          grep -iE "error|fail|unknown|invalid|expected|missing|wrong" full.log | grep -v "^common_" | head -30
+          grep -vE "^(llama_|load_|print_info|common_|srv|graph_|sched_|llama_context|\.)" full.log | tee q4.log
           grep -q "load=''" q4.log
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: qwen4-log, path: q4.log }
+        with: { name: qwen4-log, path: '*.log' }
