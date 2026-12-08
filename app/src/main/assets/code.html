@@ -260,7 +260,9 @@ const GUIDE_3D=`
 - renderer=new THREE.WebGLRenderer({antialias:true}); renderer.setSize(innerWidth,innerHeight); document.body.appendChild(renderer.domElement)
 - scene=new THREE.Scene(); scene.background=new THREE.Color(0x87ceeb); camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,0.1,500)
 - lights: scene.add(new THREE.HemisphereLight(0xffffff,0x556677,1)); const sun=new THREE.DirectionalLight(0xffffff,0.7); sun.position.set(5,10,3); scene.add(sun)
-- blocks: ONE shared new THREE.BoxGeometry(1,1,1); MeshLambertMaterial per block type; mesh.position.set(x,y,z) at integers; keep them in an array and a Map "x,y,z"->mesh
+- block look (so each block is visible): function tex(c){const k=document.createElement('canvas');k.width=k.height=16;const g=k.getContext('2d');g.fillStyle=c;g.fillRect(0,0,16,16);g.strokeStyle='rgba(0,0,0,.35)';g.strokeRect(.5,.5,15,15);const t=new THREE.CanvasTexture(k);t.magFilter=THREE.NearestFilter;return t}; const MAT={grass:new THREE.MeshLambertMaterial({map:tex('#5a3')}),dirt:new THREE.MeshLambertMaterial({map:tex('#864')}),stone:new THREE.MeshLambertMaterial({map:tex('#888')})}
+- world: ONE shared new THREE.BoxGeometry(1,1,1); a 16x16 ground with small hills (height 1-3 from Math.sin), grass on top, dirt below; mesh.position.set(x,y,z) at integers; keep meshes in an array blocks and a Map "x,y,z"->mesh
+- camera starts above the world looking at it: camera.position.set(8,6,20); camera.lookAt(8,0,8); touch handlers go on renderer.domElement (use pointer events with e.clientX/e.clientY)
 - pick: raycaster.setFromCamera(new THREE.Vector2(0,0),camera); const hit=raycaster.intersectObjects(blocks)[0]; break = remove hit.object; place = hit.object.position + hit.face.normal
 - phone: drag on the screen turns the camera (yaw/pitch), on-screen arrow buttons walk, a crosshair in the middle, buttons "שבור" and "הנח"
 - loop: function loop(){requestAnimationFrame(loop);renderer.render(scene,camera)} loop(); on resize update camera.aspect and renderer.setSize`;
@@ -449,6 +451,13 @@ function diagnose(e,src){const L=src.split('\n'),lm=e.match(/\(line (\d+)\)/),ln
     if(!q){const v=(line.match(/([A-Za-z_$][\w$]*)\s*\.\s*\w+/)||[])[1];if(v){const dl=L.find(l=>new RegExp('\\b'+v+'\\s*=\\s*document\\.(getElementById|querySelector)').test(l));if(dl)q=dl.match(/getElementById\(\s*['"]([^'"]+)['"]\s*\)|querySelector\(\s*['"]#([\w-]+)['"]\s*\)/)}}
     if(q){const id=q[1]||q[2],has=new RegExp('id\\s*=\\s*["\']'+id+'["\']').test(src);const all=(src.match(/id\s*=\s*["']([\w-]+)["']/g)||[]).map(x=>x.replace(/id\s*=\s*["']|["']/g,'')).slice(0,8);
       return has?'The element id="'+id+'" exists, but the script runs before it: put the <script> at the end of <body>.':'There is no element with id="'+id+'" in the HTML. Add <div id="'+id+'"></div> (or fix the id). Ids that exist: '+(all.join(', ')||'none')+'.'}}
+  m=e.match(/Cannot read properties of undefined \(reading '([^']+)'\)/);
+  if(m&&line){if(/\btouches\b|changedTouches/.test(line))return 'e.touches does not exist on mouse/pointer events. Use pointerdown/pointermove/pointerup with e.clientX/e.clientY (works for touch and mouse), or const t=e.touches?e.touches[0]:e.';
+    const k=m[1].replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),v=(line.match(new RegExp('([A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*|\\[[^\\]]*\\])*)\\s*(?:\\.\\s*'+k+'\\b|\\[\\s*["\']?'+k+'\\b)'))||[])[1];
+    if(v){if(/^[A-Za-z_$][\w$]*$/.test(v)){const d=L.findIndex(l=>new RegExp('(?:let|var)\\s+(?:[\\w$]+\\s*,\\s*)*'+v+'\\s*[;,]').test(l)),a=L.some((l,i)=>i!==d&&new RegExp('(?:^|[^.\\w$])'+v+'\\s*=[^=]').test(l));
+        if(d>=0&&!a)return v+' is declared at line '+(d+1)+' but never given a value, so it is undefined at line '+ln+'.'+(/canvas/i.test(v)&&/THREE\./.test(src)?' With three.js use '+v+'=renderer.domElement after creating the renderer.':' Assign it before it is used.')}
+      {const ai=L.findIndex(l=>new RegExp('(?:^|[^.\\w$])'+v.replace(/[$]/g,'\\$')+'\\s*=[^=]').test(l));if(ai>=0&&/^[A-Za-z_$][\w$]*$/.test(v))return v+' only gets its value at line '+(ai+1)+' ("'+L[ai].trim().slice(0,60)+'"), which has not run yet when line '+ln+' runs. Move line '+ln+' (and the code like it) to right after that assignment, inside the same function.'}
+      return v+' is undefined at line '+ln+'. Make sure it has a value before this line runs'+(/\[/.test(v)?' (check the index is inside the array)':'')+'.'}}
   m=e.match(/Assignment to constant/);
   if(m){const v=(line.match(/([A-Za-z_$][\w$.]*)\s*(?:[+\-*/]?=|\+\+|--)/)||[])[1];if(v){const base=v.split('.')[0],d=L.findIndex(l=>new RegExp('const\\s+'+base+'\\b').test(l));if(d>=0)return base+' is declared with const at line '+(d+1)+' and changed at line '+ln+': change it to let.'}}
   if(/Unexpected token '&'/.test(e))return 'HTML entities (&#39; &quot; &amp;) are inside the JavaScript: write real quotes \' and ".';

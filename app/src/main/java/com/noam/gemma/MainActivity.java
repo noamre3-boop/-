@@ -1690,13 +1690,18 @@ public class MainActivity extends Activity {
          * screen, tap — and measure what changed (player moved? score? things on screen?). For apps:
          * type into inputs and press the buttons, then check that the page changed.
          */
+        /** test taps send touch events like a real finger (with e.touches), so touch code is tested and does not fail on fake events */
+        static final String TOUCHJS = "window.__TE=function(t,x,y,el){var a,c,e;try{var p=new Touch({identifier:0,target:el,clientX:x,clientY:y,pageX:x,pageY:y,screenX:x,screenY:y});a=t=='touchend'?[]:[p];return new TouchEvent(t,{bubbles:true,cancelable:true,touches:a,targetTouches:a,changedTouches:[p]})}catch(_){}"
+            + "var q={identifier:0,target:el,clientX:x,clientY:y,pageX:x,pageY:y,screenX:x,screenY:y};a=t=='touchend'?[]:[q];e=new Event(t,{bubbles:true,cancelable:true});"
+            + "try{Object.defineProperty(e,'touches',{value:a});Object.defineProperty(e,'targetTouches',{value:a});Object.defineProperty(e,'changedTouches',{value:[q]})}catch(_){}return e};";
         static final String PLAYTEST = "(function(){var P={};window.__play=P;var g=window.Gami&&Gami.g;"
             + "function T(){var b=document.body;return b?(b.innerText||'').length+':'+b.getElementsByTagName('*').length+':'+(b.innerText||'').slice(0,400):''}"
             + "if(g&&g.first){var pl=function(){try{return g.first('player')}catch(e){return null}},p0=pl(),x0=p0?p0.x:0,y0=p0?p0.y:0,s0=g.score||0,mx=0,mv=0;"
             + "var cv=document.querySelector('canvas'),R=cv?cv.getBoundingClientRect():{left:0,top:0,width:innerWidth,height:innerHeight};"
             + "function K(t,k){try{var e=new KeyboardEvent(t,{key:k,code:k==' '?'Space':k,bubbles:true});document.dispatchEvent(e);window.dispatchEvent(e)}catch(e){}}"
             + "function Q(t,fx,fy){var x=R.left+R.width*fx,y=R.top+R.height*fy,el=cv||document.body;try{el.dispatchEvent(new PointerEvent(t,{bubbles:true,clientX:x,clientY:y,pointerId:1,isPrimary:true,pointerType:'touch'}))}catch(e){}"
-            + "try{el.dispatchEvent(new MouseEvent(t.replace('pointer','mouse'),{bubbles:true,clientX:x,clientY:y}))}catch(e){}}"
+            + "try{el.dispatchEvent(new MouseEvent(t.replace('pointer','mouse'),{bubbles:true,clientX:x,clientY:y}))}catch(e){}"
+            + "var tt={pointerdown:'touchstart',pointermove:'touchmove',pointerup:'touchend'}[t];if(tt&&window.__TE)try{el.dispatchEvent(__TE(tt,x,y,el))}catch(e){}}"
             + "var iv=setInterval(function(){try{mx=Math.max(mx,(window.__gami&&__gami.ents)||0);var p=pl();if(p&&p0)mv=Math.max(mv,Math.hypot(p.x-x0,p.y-y0))}catch(e){}},80);"
             + "var A=[[0,function(){K('keydown','ArrowRight');K('keydown','d')}],[450,function(){K('keyup','ArrowRight');K('keyup','d');K('keydown','ArrowLeft');K('keydown','a')}],"
             + "[900,function(){K('keyup','ArrowLeft');K('keyup','a');K('keydown','ArrowUp');K('keydown',' ')}],[1100,function(){K('keyup','ArrowUp');K('keyup',' ');K('keydown','ArrowDown')}],"
@@ -1723,9 +1728,9 @@ public class MainActivity extends Activity {
                 + "if(big&&ba>innerWidth*innerHeight*0.4&&big.width&&big.height){var sc=Math.min(1,540/Math.max(big.width,big.height)),o2=document.createElement('canvas');o2.width=Math.max(1,Math.round(big.width*sc));o2.height=Math.max(1,Math.round(big.height*sc));"
                 + "var g=o2.getContext('2d');g.fillStyle=getComputedStyle(document.body).backgroundColor||'#000';g.fillRect(0,0,o2.width,o2.height);g.drawImage(big,0,0,o2.width,o2.height);snap=o2.toDataURL('image/jpeg',0.8)}}catch(e){}"
                 + "return JSON.stringify({blank:blank,canvas:cv.length,els:els,txt:txt,title:document.title,gami:gm?{frames:gm.frames,state:gm.state,t:gm.t||0,overAt:gm.overAt,ents:gm.ents,custom:gm.custom}:null,play:window.__play||null,snap:snap})})()";
-            final String poke = "(function(){function k(t,key){try{var e=new KeyboardEvent(t,{key:key,code:key==' '?'Space':key,bubbles:true});document.dispatchEvent(e);window.dispatchEvent(e)}catch(e){}}"
+            final String poke = TOUCHJS + "(function(){function k(t,key){try{var e=new KeyboardEvent(t,{key:key,code:key==' '?'Space':key,bubbles:true});document.dispatchEvent(e);window.dispatchEvent(e)}catch(e){}}"
                 + "['Enter',' ','ArrowRight','ArrowUp','ArrowLeft'].forEach(function(x){k('keydown',x);k('keyup',x)});"
-                + "var x=innerWidth/2,y=innerHeight*0.6,el=(document.elementFromPoint&&document.elementFromPoint(x,y))||document.body;['pointerdown','mousedown','touchstart','pointerup','mouseup','touchend','click'].forEach(function(t){try{var ev=t.indexOf('touch')==0?new Event(t,{bubbles:true}):new MouseEvent(t,{bubbles:true,clientX:x,clientY:y});el.dispatchEvent(ev)}catch(e){}});"
+                + "var x=innerWidth/2,y=innerHeight*0.6,el=(document.elementFromPoint&&document.elementFromPoint(x,y))||document.body;['pointerdown','mousedown','touchstart','pointerup','mouseup','touchend','click'].forEach(function(t){try{var ev=t.indexOf('touch')==0?__TE(t,x,y,el):new MouseEvent(t,{bubbles:true,clientX:x,clientY:y});el.dispatchEvent(ev)}catch(e){}});"
                 + "var bt=document.querySelector('button');if(bt)try{bt.click()}catch(e){}" + PLAYTEST + "return 1})()";
             runOnUiThread(() -> {
                 testErrors.clear();
