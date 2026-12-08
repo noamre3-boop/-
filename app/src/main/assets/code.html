@@ -795,6 +795,8 @@ function finishTask(note){
     if(!stopped&&t.plan)actionRow([['בצע את התוכנית',()=>submit('מאשר. בצע את התוכנית עכשיו, צעד אחרי צעד.'),true],['שנה את התוכנית',()=>{q.value='תשנה בתוכנית: ';autoGrow();q.focus()}]]);
     else if(!stopped&&t.cutText)actionRow([['המשך',()=>submit('המשך בדיוק מאיפה שעצרת.'),true]]);
     else if(!stopped&&t.changed&&!t.call&&!CALL.on)followUps(p,t);
+    if(!stopped&&!t.call&&!CALL.on&&sec>60&&slowMain()&&cfg.duo!==false&&!fastModel()&&!cfg.duoAsked){cfg.duoAsked=1;const c=CATALOG.find(x=>x.name==='Qwen3.5 2B');
+      if(c)actionRow([['להוריד Qwen3.5 2B (1.2GB) לשיחה מהירה במקביל',()=>{if(A.downloading&&A.downloading()){toast('יש כבר הורדה פעילה');return}try{A.downloadFiles(JSON.stringify(c.files))}catch(e){}toast('מוריד Qwen3.5 2B: אחרי ההורדה הוא יענה מיד בשיחה ובקול')},false]])}
     if(!stopped&&!t.call&&!CALL.on&&!t.fastUsed&&sec>20&&!(cfg.benched||{})[benchKey()]&&!SESSION.benchAsked){SESSION.benchAsked=1;actionRow([['כייל מהירות לטלפון הזה (דקה)',benchNow,false]])}
     if(t.changed){syncReal(p);if(view==='files')renderFiles();if(view==='prev')loadPreview()}
     vibrate(t.changed?[25,50,25]:15)}
