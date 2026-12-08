@@ -48,3 +48,8 @@ jobs:
           javac -cp jc -d jc eval/T11.java
           java -Djava.library.path=hb -cp jc T11 models/q08.gguf 2>&1 | grep -E "^(load|preserve|on around)" | tee t11.log
           grep -q "load=''" t11.log && grep -q "preserve off keeps plan: false" t11.log
+      - name: thinking kept when reports are tool responses
+        run: |
+          javac -cp jc -d jc eval/T12.java
+          java -Djava.library.path=hb -cp jc T12 models/q08.gguf 2>&1 | grep -E "^(load|plain|tool_response|wrapped)" | tee t12.log
+          grep -q "load=''" t12.log
