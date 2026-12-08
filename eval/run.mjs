@@ -73,7 +73,7 @@ await page.exposeFunction('__run', async (argsJson) => {
     if (n && imgs.length && VISION) messages.push({ role, content: [...imgs.slice(0, n).map(id => ({ type: 'image_url', image_url: { url: IMAGES.get(id) } })), { type: 'text', text }] });
     else messages.push({ role, content: text });
   }
-  const body = { messages, stream: true, max_tokens: maxTok, temperature: temp, top_k: 20, top_p: 0.95, min_p: 0.05, repeat_penalty: 1.0, cache_prompt: true, chat_template_kwargs: { enable_thinking: !!m.think }, timings_per_token: false };
+  const body = { messages, stream: true, max_tokens: maxTok, temperature: temp, top_k: 20, top_p: 0.95, min_p: 0.05, repeat_penalty: 1.0, presence_penalty: +(process.env.PRESENCE || 0), cache_prompt: true, chat_template_kwargs: { enable_thinking: !!m.think }, timings_per_token: false };
   if (stops.length) body.stop = stops;
   if (m.grammar) body.grammar = m.grammar;   // same GBNF the app passes to its own engine
   abort = new AbortController();
@@ -157,7 +157,7 @@ await page.addInitScript(([model, fmt, vision, fast, MF, MGB]) => {
 }, [MODEL, FMT, VISION, !!FAST, process.env.MODEL_FILE || 'LFM2.5-230M-Q4_0.gguf', +(process.env.MODEL_GB || 0.15)]);
 await page.goto('file://' + path.resolve('app/src/main/assets/' + APP + '.html'));
 await page.waitForTimeout(1500);
-if (APP === 'code') await page.evaluate(() => { cfg.autoTest = true; cfg.steps = 8; cfg.fixes = 3; cfg.realFiles = false; cfg.ctx = 12288; save(true); });
+if (APP === 'code') await page.evaluate((vis) => { cfg.visual = vis; cfg.autoTest = true; cfg.steps = 8; cfg.fixes = 3; cfg.realFiles = false; cfg.ctx = 12288; save(true); }, process.env.VISUAL === '1');
 else await page.evaluate(([duo, open, lean]) => { cfg.loops = 3; cfg.vloops = 2; cfg.plan = true; cfg.web = false; cfg.auto = true; cfg.duo = duo; cfg.lean = lean; if (open) { cfg.lfmOnly = false; cfg.mtAll = true; cfg.single = false; cfg.ctx = 32768; } save(); }, [!!FAST, !!process.env.OPEN, process.env.LEAN !== '0']);
 
 const summary = [];
