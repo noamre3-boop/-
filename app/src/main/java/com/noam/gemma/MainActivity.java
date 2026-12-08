@@ -192,7 +192,8 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (!busy) super.onBackPressed();
+        // the page closes its own sheets / full screen first; otherwise go to the background (the model stays loaded)
+        web.evaluateJavascript("(window.onBack&&window.onBack())?1:0", v -> { if (!"1".equals(v)) moveTaskToBack(true); });
     }
 
     private void js(String fn, Object... args) {
@@ -210,7 +211,7 @@ public class MainActivity extends Activity {
     private void keepAwake(boolean on) {
         runOnUiThread(() -> {
             if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-            else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            else if (!taskActive) getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         });
         try {
             if (on && !wake.isHeld()) wake.acquire(3 * 60 * 60 * 1000L);
@@ -609,10 +610,13 @@ public class MainActivity extends Activity {
 
     /** dedicated build (Gami Code): one model only, e.g. "qwen4" ("" = full app) */
     static final String ONLY = BuildConfig.ONLY;
-    static boolean onlyOk(String id) { return ONLY.isEmpty() || ONLY.equals(id) || ("mm_" + ONLY).equals(id) || ("mtp_" + ONLY).equals(id); }
+    static boolean onlyOk(String id) { return ONLY.isEmpty() || id.startsWith(ONLY) || id.startsWith("mm_" + ONLY) || id.startsWith("mtp_" + ONLY); }
     /** a library model the dedicated build may use */
     static boolean onlyLib(Library.Meta m) { return ONLY.isEmpty() || !(m.kind.equals("llm") || m.kind.equals("litert")) || m.arch.startsWith(ONLY); }
-    private String activeId() { return ONLY.isEmpty() ? prefs.getString("active", MODELS[0][0]) : ONLY; }
+    private String activeId() {
+        String a = prefs.getString("active", ONLY.isEmpty() ? MODELS[0][0] : "qwen4");
+        return ONLY.isEmpty() || onlyOk(a) ? a : "qwen4";
+    }
 
     // ---------- model library (path based) ----------
     private synchronized java.util.List<Library.Meta> lib(boolean force) {
@@ -631,7 +635,7 @@ public class MainActivity extends Activity {
         File legacy = fileFor(activeId());
         if (legacy.exists()) return legacy.getAbsolutePath();
         for (Library.Meta m : lib(false)) if ((m.kind.equals("llm") || m.kind.equals("litert")) && onlyLib(m)) return m.path;
-        if (!ONLY.isEmpty()) return fileFor(ONLY).getAbsolutePath();
+        if (!ONLY.isEmpty()) return fileFor(activeId()).getAbsolutePath();
         return p;
     }
     private JSONObject cfgFor(String path) {
@@ -643,6 +647,81 @@ public class MainActivity extends Activity {
     private static boolean isLitert(File f) { return f.getName().toLowerCase(java.util.Locale.ROOT).endsWith(".litertlm"); }
     private boolean turboActive() { return isLitert(modelFile); }
     private boolean gemmaActive() { Library.Meta m = metaOf(modelFile.getAbsolutePath()); return m != null ? m.arch.startsWith("gemma") : isGemma(activeId()); }
+    // ---------- voice ----------
+    private android.speech.SpeechRecognizer recognizer;
+    private android.speech.tts.TextToSpeech tts;
+    private boolean ttsReady = false;
+    private volatile boolean taskActive = false;
+    private String pendingListen = null;
+
+    private void startListening(String lang) {
+        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            pendingListen = lang;
+            requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 13);
+            return;
+        }
+        if (!android.speech.SpeechRecognizer.isRecognitionAvailable(this)) { js("onVoiceErr", "אין זיהוי דיבור בטלפון (צריך את אפליקציית Google)"); return; }
+        if (recognizer == null) {
+            recognizer = android.speech.SpeechRecognizer.createSpeechRecognizer(this);
+            recognizer.setRecognitionListener(new android.speech.RecognitionListener() {
+                long lastLevel = 0;
+                @Override public void onReadyForSpeech(Bundle p) { js("onVoiceState", "ready"); }
+                @Override public void onBeginningOfSpeech() { js("onVoiceState", "speech"); }
+                @Override public void onRmsChanged(float v) { long n = System.currentTimeMillis(); if (n - lastLevel > 120) { lastLevel = n; js("onVoiceLevel", v); } }
+                @Override public void onBufferReceived(byte[] b) { }
+                @Override public void onEndOfSpeech() { js("onVoiceState", "end"); }
+                @Override public void onError(int e) { js("onVoiceErr", e == android.speech.SpeechRecognizer.ERROR_NO_MATCH || e == android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT ? "" : "שגיאת זיהוי דיבור " + e); }
+                @Override public void onResults(Bundle r) { js("onVoiceFinal", first(r)); }
+                @Override public void onPartialResults(Bundle r) { js("onVoicePartial", first(r)); }
+                @Override public void onEvent(int t, Bundle p) { }
+                private String first(Bundle r) {
+                    java.util.ArrayList<String> l = r == null ? null : r.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION);
+                    return l == null || l.isEmpty() ? "" : l.get(0);
+                }
+            });
+        }
+        Intent i = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, lang == null || lang.isEmpty() ? "he-IL" : lang);
+        i.putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        i.putExtra(android.speech.RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L);
+        try { recognizer.startListening(i); } catch (Exception e) { js("onVoiceErr", "זיהוי הדיבור לא נפתח: " + e.getMessage()); }
+    }
+
+    private boolean say(String text, String lang) {
+        if (tts == null) {
+            final String t0 = text, l0 = lang;
+            tts = new android.speech.tts.TextToSpeech(this, st -> {
+                ttsReady = st == android.speech.tts.TextToSpeech.SUCCESS;
+                if (ttsReady) {
+                    tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+                        @Override public void onStart(String id) { js("onSpeak", "start"); }
+                        @Override public void onDone(String id) { js("onSpeak", "done"); }
+                        @Override public void onError(String id) { js("onSpeak", "done"); }
+                    });
+                    say(t0, l0);
+                } else js("onVoiceErr", "אין מנוע הקראה בטלפון");
+            });
+            return true;
+        }
+        if (!ttsReady) return false;
+        Locale loc = lang != null && lang.startsWith("en") ? Locale.US : new Locale("he", "IL");
+        int r = tts.setLanguage(loc);
+        if (r == android.speech.tts.TextToSpeech.LANG_MISSING_DATA || r == android.speech.tts.TextToSpeech.LANG_NOT_SUPPORTED) tts.setLanguage(Locale.US);
+        tts.setSpeechRate(1.08f);
+        return tts.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "g" + System.nanoTime()) == android.speech.tts.TextToSpeech.SUCCESS;
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(code, perms, res);
+        if (code == 13) {
+            boolean ok = res.length > 0 && res[0] == android.content.pm.PackageManager.PERMISSION_GRANTED;
+            if (ok && pendingListen != null) startListening(pendingListen); else if (!ok) js("onVoiceErr", "צריך הרשאת מיקרופון כדי לדבר עם המודל");
+            pendingListen = null;
+        }
+    }
+
     /** saved system-prompt state for the loaded model + context size (instant first answer after a restart) */
     private File ckptFile() {
         File m = modelFile;
@@ -1647,14 +1726,57 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public boolean hasImage(String id) { return images.containsKey(id); }
 
+        // ---------- voice: speech to text (Android recognizer) + text to speech ----------
+        @JavascriptInterface
+        public void listen(String lang) { runOnUiThread(() -> startListening(lang)); }
+
+        @JavascriptInterface
+        public void stopListening() { runOnUiThread(() -> { if (recognizer != null) recognizer.stopListening(); }); }
+
+        @JavascriptInterface
+        public boolean speak(String text, String lang) { return say(text, lang); }
+
+        @JavascriptInterface
+        public void stopSpeaking() { if (tts != null) tts.stop(); }
+
+        /** {"tempC":..,"charging":..,"level":..,"freeGB":..,"totalGB":..} for the header and the model picker */
+        @JavascriptInterface
+        public String device() {
+            try {
+                Intent b = registerReceiver(null, new android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+                android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
+                android.app.ActivityManager.MemoryInfo mi = new android.app.ActivityManager.MemoryInfo();
+                am.getMemoryInfo(mi);
+                JSONObject o = new JSONObject();
+                if (b != null) {
+                    o.put("tempC", b.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, 0) / 10.0);
+                    o.put("charging", b.getIntExtra(android.os.BatteryManager.EXTRA_PLUGGED, 0) != 0);
+                    int lv = b.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1), sc = b.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100);
+                    o.put("level", lv >= 0 ? lv * 100 / Math.max(1, sc) : -1);
+                }
+                o.put("freeGB", Math.round(mi.availMem / 1e8) / 10.0);
+                o.put("totalGB", Math.round(mi.totalMem / 1e8) / 10.0);
+                o.put("lowMem", mi.lowMemory);
+                return o.toString();
+            } catch (Exception e) { return "{}"; }
+        }
+
+        /** full-screen play: turn the screen to landscape and back */
+        @JavascriptInterface
+        public void rotate(boolean landscape) {
+            runOnUiThread(() -> setRequestedOrientation(landscape ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED));
+        }
+
         @JavascriptInterface
         public void taskBegin(String text) {
             GenService.start(MainActivity.this, text);
+            taskActive = true;
             runOnUiThread(() -> getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON));
         }
 
         @JavascriptInterface
         public void taskEnd(String summary) {
+            taskActive = false;
             runOnUiThread(() -> getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON));
             GenService.stop(MainActivity.this);
             if (!inForeground) GenService.done(MainActivity.this, summary);

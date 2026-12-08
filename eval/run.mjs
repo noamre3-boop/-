@@ -74,6 +74,7 @@ await page.exposeFunction('__run', async (argsJson) => {
   }
   const body = { messages, stream: true, max_tokens: maxTok, temperature: temp, top_k: 20, top_p: 0.95, min_p: 0.05, repeat_penalty: 1.0, cache_prompt: true, chat_template_kwargs: { enable_thinking: !!m.think }, timings_per_token: false };
   if (stops.length) body.stop = stops;
+  if (m.grammar) body.grammar = m.grammar;   // same GBNF the app passes to its own engine
   abort = new AbortController();
   const t0 = Date.now(); let raw = '', timings = null, buf = '', pending = '', lastFlush = 0;
   try {
