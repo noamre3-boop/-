@@ -465,6 +465,9 @@ function fixQuotes(path,src){let n=0;const ent={'&#39;':"'",'&#x27;':"'",'&apos;
 function autofix(path,p){const r=fixQuotes(path,p.files[path]||'');if(r.n){p.files[path]=r.out;addNote('Autofix: '+r.n+' תווים שבורים בקוד (גרשיים מעוצבים / &#39;) הוחלפו ('+path+')')}
   if(/\.html?$/i.test(path))p.files[path]=withThree(p.files[path],()=>addNote('Autofix: three.js נטען עכשיו לפני הקוד שמשתמש בו ('+path+')'));
   if(/\.html?$/i.test(path)){const t=p.files[path];const names=[...t.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)].flatMap(m=>[...m[1].matchAll(/\b(?:let|var)\s+([A-Za-z_$][\w$]*(?:\s*,\s*[A-Za-z_$][\w$]*)*)\s*;/g)].flatMap(x=>x[1].split(/\s*,\s*/)));
+    {let t2=p.files[path];const st=names.filter(n=>/^(state|gameState|mode|screen|scene|phase|status)$/.test(n)&&new RegExp('\\b'+n+'\\s*===?\\s*[\'"](start|menu|title|ready|intro)[\'"]').test(t2)&&!new RegExp('\\b(?:let|var|const)\\s+(?:[\\w$]+\\s*,\\s*)*'+n+'\\s*=').test(t2));
+      st.forEach(n=>{const lit=t2.match(new RegExp('\\b'+n+'\\s*===?\\s*([\'"](?:start|menu|title|ready|intro)[\'"])'))[1];t2=t2.replace(new RegExp('\\b(let|var)\\s+((?:[\\w$]+\\s*,\\s*)*)'+n+'(\\s*[,;])'),(x,k,pre,post)=>k+' '+pre+n+'='+lit+post)});
+      if(st.length){p.files[path]=t2;addNote('Autofix: '+st.join(', ')+' מתחיל במצב ההתחלה (בלי זה המשחק אף פעם לא התחיל)')}}
     const size={width:'innerWidth',height:'innerHeight',w:'innerWidth',h:'innerHeight',W:'innerWidth',H:'innerHeight'};const fix=names.filter(n=>size[n]);
     if(fix.length){p.files[path]=t.replace(/\b(let|var)\s+([A-Za-z_$][\w$]*(?:\s*,\s*[A-Za-z_$][\w$]*)*)\s*;/g,(m,k,l)=>{const L=l.split(/\s*,\s*/);if(!L.some(n=>fix.includes(n)))return m;return k+' '+L.map(n=>fix.includes(n)?n+'='+size[n]:n).join(', ')+';'});addNote('Autofix: '+fix.join(', ')+' מתחילים בגודל המסך (לפני כן הם היו ריקים, וכל מה שמשתמש בהם לא היה מצויר)')}}
   // a console.log line with a syntax error breaks the whole script but does nothing useful: comment it out
@@ -489,11 +492,13 @@ function autofix(path,p){const r=fixQuotes(path,p.files[path]||'');if(r.n){p.fil
       if(/Mesh(Lambert|Standard|Phong|Physical)Material/.test(t)&&!/\b(Hemisphere|Directional|Ambient|Point|Spot)Light\(/.test(t))
         t=t.replace(/((?:const|let|var)\s+([\w$]+)\s*=\s*new THREE\.Scene\(\s*\)\s*;?)/,(m,a,v)=>a+'\n'+v+'.add(new THREE.HemisphereLight(0xffffff,0x556677,1));{const s=new THREE.DirectionalLight(0xffffff,0.7);s.position.set(5,10,3);'+v+'.add(s)}')}
     // the game draws on a canvas it created but never put on the page (while an empty <canvas> is shown)
-    for(const m of [...t.matchAll(/(?:const|let|var)\s+([\w$]+)\s*=\s*document\.createElement\(\s*['"]canvas['"]\s*\)/g)]){const v=m[1],e=v.replace(/\$/g,'\\$');
+    for(const m of [...t.matchAll(/(?:(?:const|let|var)\s+)?([\w$]+)\s*=\s*document\.createElement\(\s*['"]canvas['"]\s*\)/g)]){const v=m[1],e=v.replace(/\$/g,'\\$');
       const onPage=new RegExp('(appendChild|append|prepend|insertBefore|replaceWith)\\(\\s*'+e+'\\b').test(t),helper=new RegExp('(CanvasTexture|Texture)\\(\\s*'+e+'\\b|drawImage\\(\\s*'+e+'\\b|'+e+'\\.toDataURL').test(t);
       const main=new RegExp(e+'\\.(width|height)\\s*=\\s*(window\\.)?inner(Width|Height)|'+e+'\\.addEventListener\\(').test(t);
       if(onPage||helper||!main)continue;
-      if(/<canvas\b/i.test(t.replace(/<script\b[\s\S]*?<\/script>/gi,'')))t=t.replace(m[0],m[0].replace(/document\.createElement\(\s*['"]canvas['"]\s*\)/,"document.querySelector('canvas')"));
+      if(/<canvas\b/i.test(t.replace(/<script\b[\s\S]*?<\/script>/gi,''))){t=t.replace(m[0],m[0].replace(/document\.createElement\(\s*['"]canvas['"]\s*\)/,"document.querySelector('canvas')"));
+        // declared earlier without a value: give it the canvas right away, so listeners added before init() work too
+        t=t.replace(new RegExp('\\b(let|var)\\s+((?:[\\w$]+\\s*,\\s*)*)'+e+'(\\s*[,;])'),(x,k,pre,post)=>k+' '+pre+v+"=document.querySelector('canvas')"+post)}
       else t=t.replace(m[0],m[0]+';document.body.appendChild('+v+')');addNote('Autofix: ה-canvas שהמשחק מצייר עליו הוצג על המסך ('+v+')')}
     // a script that runs before the elements it uses (getElementById → null): move it to the end of <body>
     {const ids=new Set((t.match(/\bid\s*=\s*["']([\w-]+)["']/g)||[]).map(x=>x.replace(/id\s*=\s*["']|["']/g,'')));const bodyEnd=t.search(/<\/body>/i);
