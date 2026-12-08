@@ -1107,6 +1107,7 @@ $('setBtn').onclick=()=>{const c=sheet('sSheet','הגדרות'),s=st();
    '<label class="tg"><input type="checkbox" id="sAuto"> להריץ ולבדוק אוטומטית אחרי כל שינוי</label>'+
    '<label class="tg"><input type="checkbox" id="sVis"> בדיקה חזותית: מודל עם ראייה מסתכל על התוצאה ומתקן</label>'+
    '<label class="tg"><input type="checkbox" id="sMt"> לתרגם לעברית תשובה שיצאה באנגלית</label>'+
+   '<label class="tg"><input type="checkbox" id="sSMtp"> MTP מובנה של Qwen4: מנחש 1–3 טוקנים מראש. לוקח עוד ~1GB זיכרון, ובבדיקה על מעבד לא האיץ. אחרי שמדליקים כדאי להריץ /bench</label>'+
    '<label class="tg"><input type="checkbox" id="sDuo"> שני מודלים במקביל: מודל קטן ומהיר עונה בשיחה ובקול, גם כשהמודל הראשי בונה</label>'+
    '<div class="row" id="sFastRow" style="display:flex;gap:8px;align-items:center;margin:2px 0 8px"><span style="flex:none">המודל המהיר</span><select id="sFast" class="search" style="flex:1"></select></div>'+
    '<span class="sub">קול</span>'+
@@ -1137,7 +1138,7 @@ $('setBtn').onclick=()=>{const c=sheet('sSheet','הגדרות'),s=st();
   tg('sTo','thinkOpen');tg('sSound','sound');
   {const l=$('sLight');l.checked=cfg.theme==='light';l.onchange=()=>setTheme(l.checked?'light':'dark')}
   {const t=$('sPrefs');t.value=cfg.prefs||'';t.oninput=()=>{cfg.prefs=t.value;save()}}
-  tg('sAuto','autoTest');tg('sDuo','duo');fastSel();tg('sVis','visual');tg('sMt','mt');tg('sVs','voiceSend');tg('sSp','autoSpeak');tg('sCmp','compact');tg('sEnter','enterSend');tg('sReal','realFiles');
+  tg('sAuto','autoTest');tg('sDuo','duo');fastSel();try{const ei=JSON.parse(A.engineInfo()||'{}'),el=$('sSMtp');el.parentNode.style.display=ei.selfMtpAvail?'':'none';el.checked=!!ei.selfMtp;el.onchange=()=>{try{A.setSelfMtp(el.checked)}catch(e){}toast(el.checked?'MTP יופעל בטעינה הבאה · אחר כך /bench בודק אם הוא מהיר יותר':'MTP כבוי')}}catch(e){const el=$('sSMtp');if(el)el.parentNode.style.display='none'}tg('sVis','visual');tg('sMt','mt');tg('sVs','voiceSend');tg('sSp','autoSpeak');tg('sCmp','compact');tg('sEnter','enterSend');tg('sReal','realFiles');
   $('sBench').onclick=()=>{if(busy)return;$('sBench').disabled=true;$('sBench').textContent='מודד…';try{A.benchmark(cfg.ctx|0)}catch(e){}};
   $('sDiag').onclick=()=>{$('sSheet').classList.add('hidden');runDiag()};
   $('sStats').textContent=cfg.stats.tasks+' בקשות · '+cfg.stats.tokens.toLocaleString()+' טוקנים · '+Math.round(cfg.stats.secs/60)+' דקות עבודה · '+(s.threads||'?')+'/'+(s.cores||'?')+' ליבות'};

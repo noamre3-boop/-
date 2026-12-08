@@ -319,7 +319,8 @@ public class MainActivity extends Activity {
     /** Qwen4 GSQ-RCO and similar: the MTP layer is inside the model file, no drafter to download */
     private boolean selfMtp() {
         Library.Meta m = metaOf(modelFile.getAbsolutePath());
-        return m != null && m.nextn > 0 && m.arch.startsWith("qwen4");
+        // off unless turned on: in tests it gave no speed-up on 4 CPU cores and took ~1.2 GB more RAM; the speed test can confirm it on the phone
+        return m != null && m.nextn > 0 && m.arch.startsWith("qwen4") && prefs.getBoolean("mtp_self", false);
     }
     /** the speed test's MTP choice for this model: -1 not measured, 0 off, n = draft length */
     private String mtpKey() { return "mtpbest_" + modelFile.getName() + "_" + modelFile.length(); }
@@ -1707,11 +1708,20 @@ public class MainActivity extends Activity {
                 o.put("mtpFile", mtpFile().exists());
                 o.put("mtpOn", prefs.getBoolean("mtp", true));
                 o.put("mtpN", prefs.getInt("mtpN", 3));
+                Library.Meta am = metaOf(modelFile.getAbsolutePath());
+                o.put("selfMtpAvail", am != null && am.nextn > 0 && am.arch.startsWith("qwen4"));
+                o.put("selfMtp", prefs.getBoolean("mtp_self", false));
                 o.put("note", mtpNote);
                 o.put("vision", turboActive() || visionFile().exists());
                 o.put("dl", dlRunning);
                 return o.toString();
             } catch (Exception e) { return "{}"; }
+        }
+
+        @JavascriptInterface
+        public void setSelfMtp(boolean on) {
+            prefs.edit().putBoolean("mtp_self", on).apply();
+            loadedPath = null;   // reload with (or without) the model's own MTP layer on next use
         }
 
         @JavascriptInterface
