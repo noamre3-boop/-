@@ -331,8 +331,12 @@ public class MainActivity extends Activity {
     private boolean selfMtp() {
         Library.Meta m = metaOf(modelFile.getAbsolutePath());
         // off unless turned on: in tests it gave no speed-up on 4 CPU cores and took ~1.2 GB more RAM; the speed test can confirm it on the phone
-        return m != null && m.nextn > 0 && m.arch.startsWith("qwen4") && prefs.getBoolean("mtp_self", false);
+        return selfMtpAvail(m) && prefs.getBoolean(selfKey(), m.arch.startsWith("qwen4") && prefs.getBoolean("mtp_self", false));
     }
+    /** the model carries its own MTP layer that this engine can use (Qwen4 MoE, and dense hybrid Qwen3.5 like Ornith 9B) */
+    private static boolean selfMtpAvail(Library.Meta m) { return m != null && m.nextn > 0 && (m.arch.startsWith("qwen4") || m.arch.equals("qwen35")); }
+    /** per model: the speed test turns it on only for the model it helped */
+    private String selfKey() { return "mtpself_" + modelFile.getName() + "_" + modelFile.length(); }
     /** the speed test's MTP choice for this model: -1 not measured, 0 off, n = draft length */
     private String mtpKey() { return "mtpbest_" + modelFile.getName() + "_" + modelFile.length(); }
     private boolean mtpWanted() { return prefs.getBoolean("mtp", true) && (mtpFile().exists() || selfMtp()); }
@@ -1322,15 +1326,15 @@ public class MainActivity extends Activity {
             // a model with its own MTP layer that is switched off: load it once for the test (reloading takes seconds)
             Library.Meta am = metaOf(modelFile.getAbsolutePath());
             boolean tempSelf = false;
-            if (!hasM && am != null && am.nextn > 0 && am.arch.startsWith("qwen4") && !prefs.getBoolean("mtp_self", false) && prefs.getBoolean("mtp", true)) {
+            if (!hasM && selfMtpAvail(am) && !selfMtp() && prefs.getBoolean("mtp", true)) {
                 js("onBenchStep", "טוען MTP לבדיקה…");
-                prefs.edit().putBoolean("mtp_self", true).apply();
+                prefs.edit().putBoolean(selfKey(), true).apply();
                 loadedPath = null;
                 ensureLoaded(nCtx);
                 Llama.setThreads(best, best);
                 hasM = Llama.hasMtp();
                 tempSelf = true;
-                if (!hasM) { prefs.edit().putBoolean("mtp_self", false).apply(); loadedPath = null; ensureLoaded(nCtx); tempSelf = false; }
+                if (!hasM) { prefs.edit().putBoolean(selfKey(), false).apply(); loadedPath = null; ensureLoaded(nCtx); tempSelf = false; }
             }
             if (hasM) {
                 byte[][] rr = {"user".getBytes(StandardCharsets.UTF_8)}, cc = {"Write a JavaScript function drawGrid(ctx, w, h, size) that draws grid lines on a 2D canvas, then a function drawChecker(ctx, n, size) that fills a checkerboard.".getBytes(StandardCharsets.UTF_8)};
@@ -1351,7 +1355,7 @@ public class MainActivity extends Activity {
                 Llama.mtpUse(bestN > 0, bestN);
                 prefs.edit().putInt(mtpKey(), bestN).apply();   // 0 = off for this model
                 if (tempSelf && bestN == 0) {   // it did not help: give its memory back
-                    prefs.edit().putBoolean("mtp_self", false).apply();
+                    prefs.edit().putBoolean(selfKey(), false).apply();
                     loadedPath = null;
                     ensureLoaded(nCtx);
                 }
@@ -1777,8 +1781,8 @@ public class MainActivity extends Activity {
                 o.put("mtpOn", prefs.getBoolean("mtp", true));
                 o.put("mtpN", prefs.getInt("mtpN", 3));
                 Library.Meta am = metaOf(modelFile.getAbsolutePath());
-                o.put("selfMtpAvail", am != null && am.nextn > 0 && am.arch.startsWith("qwen4"));
-                o.put("selfMtp", prefs.getBoolean("mtp_self", false));
+                o.put("selfMtpAvail", selfMtpAvail(am));
+                o.put("selfMtp", selfMtp());
                 o.put("note", mtpNote);
                 o.put("vision", turboActive() || visionFile().exists());
                 o.put("dl", dlRunning);
@@ -1788,7 +1792,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void setSelfMtp(boolean on) {
-            prefs.edit().putBoolean("mtp_self", on).apply();
+            prefs.edit().putBoolean(selfKey(), on).apply();
             loadedPath = null;   // reload with (or without) the model's own MTP layer on next use
         }
 

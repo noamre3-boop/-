@@ -242,8 +242,11 @@ window.onSpeed=v=>{if(gen&&v>0){gen.tps=v}};
 window.onStatus=t=>status(t);
 window.onLoadProgress=p=>{status('טוען מודל '+p+'%');if(!$('ov').classList.contains('hidden'))$('ovb').style.width=p+'%'};
 window.onLoaded=th=>{hideOv();status('');toast('המודל מוכן'+(th?' · '+th+' ליבות':''));updChips();setTimeout(()=>{try{autoSetup()}catch(e){}},600);
-  // the fast companion loads right after the main model, so talk and voice answer at once
-  setTimeout(()=>{try{const f=slowMain()&&fastModel();if(f&&A.fastPreload)A.fastPreload(f.path,8192)}catch(e){}},1500)};
+  // the fast companion loads right after the main model (after the first speed test), so talk and voice answer at once
+  setTimeout(()=>{if(!BENCH&&(cfg.benched||{})[benchKey()])fastWarm()},1500)};
+/** load the companion only when both fit in RAM with room for the phone: on 12 GB a 5.7 GB main model + a 2 GB helper
+ *  + the speed test at the same time got the app killed */
+function fastWarm(){try{const f=slowMain()&&fastModel();if(f&&A.fastPreload)A.fastPreload(f.path,8192)}catch(e){}}
 window.onNeedVision=()=>{const g=gen;gen=null;if(g)g.reject(new Error('למודל הזה אין קובץ ראייה — הורד אותו בבחירת המודל'))};
 function chatml(system,msgs){return '<|im_start|>system\n'+system+'<|im_end|>\n'+msgs.map(m=>'<|im_start|>'+(m.role==='model'?'assistant':'user')+'\n'+m.text+'<|im_end|>\n').join('')+'<|im_start|>assistant\n'}
 /** model settings in the settings sheet: [key, label, min (= automatic), max, step] */
@@ -283,7 +286,7 @@ function autoSetup(force){const m=activeModel();if(!m||m.kind!=='llm')return;con
   notes.push((p?'דגימה של '+p.name+' (לפי היצרן)':'דגימה אוטומטית')+(ch?' · אופסו '+ch+' שינויים ידניים':''));
   if(cfg.thinkLvl!=='auto'){cfg.thinkLvl='auto';notes.push('חשיבה אוטומטית')}
   const d=device(),tot=+d.totalGB||0;
-  if(tot){const room=tot-(+m.gb||0)-3.5,ctx=room>=4?32768:room>=1.5?16384:8192;if(cfg.ctx!==ctx){cfg.ctx=ctx;notes.push('הקשר '+(ctx/1024)+'K לפי '+tot+'GB זיכרון')}}
+  if(tot){const room=tot-((+m.gb||0)>7?4:(+m.gb||0))-3.5,ctx=cfg.lowMem?8192:room>=4?32768:room>=1.5?16384:8192;if(cfg.ctx!==ctx){cfg.ctx=ctx;notes.push('הקשר '+(ctx/1024)+'K לפי '+tot+'GB זיכרון')}}
   if((cfg.maxTok|0)<DEF.maxTok){cfg.maxTok=DEF.maxTok;notes.push('אורך תשובה '+DEF.maxTok)}
   if(cfg.autoTest===false){cfg.autoTest=true;notes.push('בדיקה אוטומטית הופעלה')}
   if((cfg.fixes|0)<DEF.fixes){cfg.fixes=DEF.fixes;notes.push('תיקונים: '+DEF.fixes)}
@@ -335,7 +338,8 @@ function generate({system,msgs,imgs,maxTok,temp,think,grammar,stops},onTok){
 // ---------------------------------------------------------------- duo: a small fast model next to the main one
 // The main model (e.g. Qwen4) builds; a small model answers talk and voice right away, also while the main one is busy.
 function fastModel(){if(cfg.duo===false)return null;const act=activeModel();if(!act||act.kind==='litert')return null;
-  const ok=m=>m.kind==='llm'&&m.path!==act.path&&!/mmproj|ngram|engram|(^|[-_.])mtp[-_.]/i.test(m.file)&&m.gb>=0.3&&m.gb<=3.2&&m.gb<=act.gb*0.5;
+  const tot=+device().totalGB||0;   // both models + 4.5 GB for Android and the page, or no helper (it got the app killed)
+  const ok=m=>m.kind==='llm'&&m.path!==act.path&&!/mmproj|ngram|engram|(^|[-_.])mtp[-_.]/i.test(m.file)&&m.gb>=0.3&&m.gb<=3.2&&m.gb<=act.gb*0.5&&(!tot||act.gb>7||tot-(+act.gb||0)-m.gb>=4.5);   // >7 GB loads lazily from flash (Qwen4), so it never filled the RAM
   if(cfg.fastPath){const f=LIB.models.find(m=>m.path===cfg.fastPath&&ok(m));if(f)return f}
   return LIB.models.filter(ok).sort((a,b)=>b.gb-a.gb)[0]||null}
 /** the main model is slow enough that a quick answer is worth a second model */
@@ -824,7 +828,8 @@ function runTest(p){return new Promise(res=>{const html=buildPage(p.files).repla
     const probs=staticProblems(html.replace(GL_SHIM,'').replace(STORE_SHIM,''));   // the checks read the model's code, not our test shims (a 2D context named g once matched the shim's g.call)if(LEGACY.test(html))probs.push('It uses the Gami library (gami.js / Gami.game), which does not exist here. Rewrite the whole file in plain JavaScript (canvas or DOM), without gami.js.');
     if(pr.blank)probs.push(pr.canvas?'The canvas stays one flat color: nothing is drawn on it (also after pressing start).'+(/THREE\./.test(html)?' In three.js: add a light (MeshStandardMaterial is black without light) or use MeshBasicMaterial, and point the camera at the objects.':''):'The screen stays empty: nothing is shown.');
     if(/\bTHREE\./.test(html)&&pr.canvas===0)probs.push('The 3D view was never created: there is no canvas on the page, so the script did not run or stopped before new THREE.WebGLRenderer. Check that the <script> is complete and closed with <\/script>.');
-    if(!pr.blank&&pr.canvas&&fill<(/THREE\./.test(html)?0.05:0.015))probs.push('Almost nothing is visible: '+Math.round(fill*1000)/10+'% of the screen is drawn, the rest is one color.'+(/THREE\./.test(html)?' In three.js: add the blocks/objects to the scene, add lights, put the camera where it sees them (camera.position.set(8,6,20); camera.lookAt(8,0,8)) and call renderer.render every frame.':' Draw the world so it fills the screen: background, ground, bigger objects in bright colors, inside canvas.width/height.'));
+    const is3=/THREE\./.test(html),moving=!is3&&pr.play&&pr.play.changed;
+    if(!pr.blank&&pr.canvas&&!moving&&fill<(is3?0.05:0.006))probs.push('Almost nothing is visible: '+Math.round(fill*1000)/10+'% of the screen is drawn, the rest is one color.'+(/THREE\./.test(html)?' In three.js: add the blocks/objects to the scene, add lights, put the camera where it sees them (camera.position.set(8,6,20); camera.lookAt(8,0,8)) and call renderer.render every frame.':' Draw the world so it fills the screen: background, ground, bigger objects in bright colors, inside canvas.width/height.'));
     if(pl.game&&pl.player&&pl.moved<4&&pl.state==='play')probs.push('Pressing arrows, tapping and dragging did not move the player.');
     {const mf=mainFile(p),n=lines(p.files[mf]||''),ask=(T&&T.askText)||'';if(n<25&&ask.split(/\s+/).length>=6&&/^(תבנה|תכין|בנה|צור|תעשה|תכתוב|build|make|create|write)/i.test(ask.trim()))probs.push(mf+' has only '+n+' lines: far too little for what was asked. Write the complete page with every part of the request.')}
     // a canvas game redraws itself: what its buttons do is on the canvas, which this DOM check cannot see
@@ -1217,7 +1222,7 @@ let BENCH=false,BENCH_NEXT='';
 function benchNow(){if(busy||BENCH)return;BENCH=true;status('מכייל מהירות…');addNote('מכייל מהירות לטלפון הזה: ליבות ו-MTP (בערך דקה)');try{A.benchmark(cfg.ctx|0)}catch(e){BENCH=false;status('')}}
 function benchKey(){const m=activeModel();return m?m.file+'|'+m.gb:''}
 window.onBenchStep=t=>{const b=$('sBench');if(b)b.textContent=t;if(BENCH)status(t)};
-window.onBench=(best,pps,th,a,b2,mtp)=>{hideOv();if(BENCH_NEXT){const t=BENCH_NEXT;BENCH_NEXT='';setTimeout(()=>submit(t),300)}(cfg.benched=cfg.benched||{})[benchKey()]=+(+best).toFixed(1);save();if(BENCH){BENCH=false;status('');addNote('כויל: '+(+best).toFixed(1)+' טוקנים/שנייה · '+th+' ליבות'+(mtp?' · '+mtp:''))}const b=$('sBench');if(b){b.disabled=false;b.textContent='נמדד: '+(+best).toFixed(1)+' טוקנים/שנייה · '+th+' ליבות'+(mtp?' · '+mtp:'')}toast('מהירות: '+(+best).toFixed(1)+' טוקנים/שנייה'+(mtp?' · '+mtp:''),4000);loadLib(true);updChips()};
+window.onBench=(best,pps,th,a,b2,mtp)=>{hideOv();setTimeout(fastWarm,2000);if(BENCH_NEXT){const t=BENCH_NEXT;BENCH_NEXT='';setTimeout(()=>submit(t),300)}(cfg.benched=cfg.benched||{})[benchKey()]=+(+best).toFixed(1);save();if(BENCH){BENCH=false;status('');addNote('כויל: '+(+best).toFixed(1)+' טוקנים/שנייה · '+th+' ליבות'+(mtp?' · '+mtp:''))}const b=$('sBench');if(b){b.disabled=false;b.textContent='נמדד: '+(+best).toFixed(1)+' טוקנים/שנייה · '+th+' ליבות'+(mtp?' · '+mtp:'')}toast('מהירות: '+(+best).toFixed(1)+' טוקנים/שנייה'+(mtp?' · '+mtp:''),4000);loadLib(true);updChips()};
 window.onMeasured=()=>{loadLib(true);updChips()};
 function look(){document.body.dataset.fs=cfg.fs||'m';document.body.classList.toggle('compact',!!cfg.compact)}
 
@@ -1330,8 +1335,11 @@ window.onBack=()=>{const open=[...document.querySelectorAll('.sheet:not(.hidden)
   openProject();
   try{const pp=A.takePlay&&A.takePlay();if(pp)setTimeout(()=>playApp(pp),300)}catch(e){}
   const s=st();
+  // closed by Android while loading or for memory: load the next time with less (8K context, no helper model) instead of dying again
+  try{const ex=A.lastExit&&A.lastExit();if(ex){addNote('האפליקציה נסגרה בפעם הקודמת: '+ex.split('\n')[0]);
+    if(/doing=(load|helper)|low-memory|killed for memory/.test(ex)&&!s.loaded){const was=cfg.ctx|0;cfg.ctx=Math.min(was||8192,8192);cfg.duo=false;cfg.lowMem=Date.now();save();
+      addNote('תיקון אוטומטי: נטען עם פחות זיכרון (הקשר '+(cfg.ctx/1024)+'K'+(was>cfg.ctx?' במקום '+(was/1024)+'K':'')+', בלי מודל עזר). אפשר להחזיר בהגדרות.')}}}catch(e){}
   if(m){try{if(!m.active)A.useModel(m.path)}catch(e){}if(!s.loaded){showOv('טוען '+modelName(m)+'…');A.preload(cfg.ctx|0)}}
-  try{const ex=A.lastExit&&A.lastExit();if(ex)addNote('האפליקציה נסגרה בפעם הקודמת: '+ex.split('\n')[0])}catch(e){}
   if(A.downloading&&A.downloading())status('ממשיך הורדה…');
   initFeatures();
 })();

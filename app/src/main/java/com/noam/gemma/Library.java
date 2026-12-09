@@ -125,7 +125,7 @@ final class Library {
                 String ck = f.getAbsolutePath() + "|" + f.length() + "|" + f.lastModified();
                 Meta m = null;
                 JSONObject c = cache.optJSONObject(ck);
-                if (c != null && !c.has("nextn") && c.optString("arch").startsWith("qwen4")) c = null;   // re-read: older entries did not note the MTP layer
+                if (c != null && !c.has("nextn") && (c.optString("arch").startsWith("qwen4") || c.optString("arch").equals("qwen35"))) c = null;   // re-read: older entries did not note the MTP layer
                 if (c != null) {
                     m = new Meta(); m.path = f.getAbsolutePath(); m.file = f.getName(); m.bytes = f.length();
                     m.arch = c.optString("arch"); m.name = c.optString("name"); m.sizeLabel = c.optString("size"); m.kind = c.optString("kind"); m.hasTemplate = c.optBoolean("tpl"); m.nextn = c.optInt("nextn");

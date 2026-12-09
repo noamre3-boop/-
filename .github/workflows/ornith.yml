@@ -1,0 +1,35 @@
+name: ornith-native
+on:
+  push:
+    branches: [gemma-app]
+    paths: ['eval/T14.java', 'app/src/main/cpp/native.cpp', '.github/workflows/ornith.yml']
+  workflow_dispatch:
+jobs:
+  ornith:
+    # Ornith 1.5 9B Q4_K_M (qwen35 + its own MTP layer) on the app's own engine at the phone's 16K context:
+    # load without crashing, memory after load, then the built-in MTP layer and its speed-up
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - name: model
+        run: |
+          sudo mkdir -p /mnt/m && sudo chown $USER /mnt/m && cd /mnt/m
+          curl -sSfL -o o.gguf "https://huggingface.co/ornith-ai/Ornith-1.5-9B-GGUF/resolve/main/Ornith-1.5-9B-Q4_K_M.gguf"
+          ls -la; free -g; nproc
+      - name: build native (host)
+        run: |
+          cmake -S app/src/main/cpp -B hb -DCMAKE_BUILD_TYPE=Release > /dev/null
+          cmake --build hb -j $(nproc) --target gemmajni 2>&1 | tail -2
+      - name: run
+        run: |
+          mkdir -p jc && javac -d jc app/src/main/java/com/noam/gemma/Llama.java eval/T14.java
+          java -Djava.library.path=hb -cp jc T14 /mnt/m/o.gguf > full.log 2>&1; echo "exit=$?" | tee -a full.log
+          grep -iE "error|fail|unknown|invalid|missing|wrong|nextn|mtp|signal|fault|abort" full.log | grep -v "^common_" | head -30
+          grep -vE "^(llama_|load_|print_info|common_|srv|graph_|sched_|llama_context|\.)" full.log | tee o.log
+          grep -q "load plain=''" o.log && grep -q "mtp off at runtime" o.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: ornith-native-log, path: '*.log' }

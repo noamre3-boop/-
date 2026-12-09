@@ -254,7 +254,10 @@ Java_com_noam_gemma_Llama_load(JNIEnv *env, jclass, jstring jpath, jint threads,
       // the model file does not fit in RAM (e.g. Qwen4 13.4 GB on a 12 GB phone): skip reading it all in at load
       const long long ram = (long long) sysconf(_SC_PHYS_PAGES) * (long long) sysconf(_SC_PAGE_SIZE);
       const long long need = (long long) st.st_size + 3LL * 1024 * 1024 * 1024;
-      if (big && ram > 0 && ram < need) setenv("LLAMA_NO_PREFETCH", "1", 1); else unsetenv("LLAMA_NO_PREFETCH"); }
+      // a mid-size model (Ornith 9B Q4_K_M 5.7 GB on a 12 GB phone) is also copied into the ARM repack buffer: reading the whole
+      // file in first doubles the RAM at load (page cache + copy) and Android kills the app, so it is read only as needed
+      const bool dbl = have && st.st_size > 2LL * 1024 * 1024 * 1024 && ram > 0 && ram < 2 * (long long) st.st_size + 4LL * 1024 * 1024 * 1024;
+      if ((big && ram > 0 && ram < need) || dbl) setenv("LLAMA_NO_PREFETCH", "1", 1); else unsetenv("LLAMA_NO_PREFETCH"); }
     mp.load_mtp = g_want_mtp && g_self_mtp;   // keep the model's own MTP layer (0.5 GB) instead of skipping it
     if (!g_shard.empty()) {
         const char *paths[2] = {p, g_shard.c_str()};
