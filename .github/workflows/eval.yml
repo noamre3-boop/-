@@ -12,15 +12,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        prompt: [site, mc, game2d]
+        prompt: [mc]
         duo: [0]
         lean: [1]
         rep: [1, 2]
         model:
-          # Qwen4 35B-A3B, full 256 experts, GSQ-RCO 2.75 bpw (ISTA-DASLab, ~96% of BF16 quality) + its n-gram table as shard 2 (memory-mapped)
-          - { id: qw4i, file: Qwen4-35B-A3B-GSQ-RCO-IQ2_S-00001-of-00002.gguf, repo: ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF, gb: "13.39", draft: "", mm: "", visual: "0", pres: "1.5", think: "auto", ple: "ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf" }
-          # Qwen3.6 35B-A3B UD-Q2_K_XL: tied first with Qwen4 in the 11-model Minecraft test (#71), one 12.3 GB file
-          - { id: q36-35b, q: "unsloth/Qwen3.6-35B-A3B-GGUF", pick: "UD-Q2_K_XL\\.gguf$", file: q36-35b, pres: "1.5", think: "auto", visual: "0" }
+          # new since the 11-model test (#71): research candidates for a 12 GB phone
+          # Ornith 1.5 9B: dense 9.4B on Qwen3.5, SWE-bench Verified 70.6 (vs 53.2 for Qwen3.5 9B); 5.7 GB fits in RAM
+          - { id: ornith9b, q: "unsloth/Ornith-1.5-9B-GGUF", pick: "Q4_K_M\\.gguf$", file: ornith9b, pres: "0", think: "auto", visual: "0" }
+          # Ornith 1.5 35B-A3B: the MoE sibling, ~3B active
+          - { id: ornith35, q: "unsloth/Ornith-1.5-35B-A3B-GGUF", pick: "UD-Q2_K_XL\\.gguf$|Q2_K\\.gguf$", file: ornith35, pres: "0", think: "auto", visual: "0" }
+          # North Mini Code 1.0 (Cohere): 30B-A3B MoE trained for agentic coding, Apache 2.0
+          - { id: northmini, q: "unsloth/North-Mini-Code-1.0-GGUF", pick: "UD-Q2_K_XL\\.gguf$|Q2_K\\.gguf$", file: northmini, pres: "0", think: "auto", visual: "0" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
