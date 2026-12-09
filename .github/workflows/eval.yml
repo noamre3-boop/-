@@ -12,23 +12,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        prompt: [mc]
+        prompt: [site, mc, game2d]
         duo: [0]
         lean: [1]
         rep: [1, 2]
         model:
-          # 10 models that fit a 12 GB phone (dense <= ~7 GB in RAM, MoE with ~1-4B active streamed from storage).
-          # q = Hugging Face search (author/name), pick = file pattern; the exact file is looked up at run time.
-          - { id: q35-9b, q: "unsloth/Qwen3.5-9B-GGUF", pick: "Qwen3.5-9B-Q4_K_M\\.gguf$", file: q35-9b, pres: "1.5", think: "auto", visual: "0" }
-          - { id: q35-4b, repo: mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF, file: Huihui-Qwen3.5-4B-abliterated.Q4_K_S.gguf, gb: "2.56", pres: "1.5", think: "auto", visual: "0" }
-          - { id: g4-12b, q: "unsloth/gemma-4-12b-it-GGUF", pick: "Q4_K_M\\.gguf$", file: g4-12b, pres: "0", think: "auto", visual: "0" }
-          - { id: g4-e4b, q: "unsloth/gemma-4-E4B-it-GGUF", pick: "Q4_K_M\\.gguf$", file: g4-e4b, pres: "0", think: "auto", visual: "0" }
-          - { id: g4-26b, q: "unsloth/gemma-4-26B-A4B-it-GGUF", pick: "UD-Q2_K_XL\\.gguf$", file: g4-26b, pres: "0", think: "auto", visual: "0" }
-          - { id: gptoss, q: "unsloth/gpt-oss-20b-GGUF", pick: "Q4_K_M\\.gguf$", file: gptoss, pres: "0", think: "auto", visual: "0" }
-          - { id: glm47f, q: "unsloth/GLM-4.7-Flash-GGUF", pick: "UD-Q2_K_XL\\.gguf$", file: glm47f, pres: "0", think: "auto", visual: "0" }
+          # Qwen4 35B-A3B, full 256 experts, GSQ-RCO 2.75 bpw (ISTA-DASLab, ~96% of BF16 quality) + its n-gram table as shard 2 (memory-mapped)
+          - { id: qw4i, file: Qwen4-35B-A3B-GSQ-RCO-IQ2_S-00001-of-00002.gguf, repo: ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF, gb: "13.39", draft: "", mm: "", visual: "0", pres: "1.5", think: "auto", ple: "ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf" }
+          # Qwen3.6 35B-A3B UD-Q2_K_XL: tied first with Qwen4 in the 11-model Minecraft test (#71), one 12.3 GB file
           - { id: q36-35b, q: "unsloth/Qwen3.6-35B-A3B-GGUF", pick: "UD-Q2_K_XL\\.gguf$", file: q36-35b, pres: "1.5", think: "auto", visual: "0" }
-          - { id: granite42, q: "granite-4.2-8b", pick: "Q4_K_M\\.gguf$", file: granite42, pres: "0", think: "auto", visual: "0" }
-          - { id: lfm8b, repo: LiquidAI/LFM2.5-8B-A1B-GGUF, file: LFM2.5-8B-A1B-Q4_0.gguf, gb: "4.84", pres: "0", think: "auto", visual: "0" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
