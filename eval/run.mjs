@@ -197,6 +197,21 @@ for (const pr of prompts) {
     if (Date.now() - t0 > 30 * 60 * 1000) { console.log('TIMEOUT'); await page.evaluate('stopTask()'); await page.waitForTimeout(3000); break; }
     await page.waitForTimeout(1000);
   }
+  // follow-up requests in the same project: the app must keep (not forget / rebuild) what it made
+  let forgot = '';
+  for (const t of (pr.then || [])) {
+    const before = await page.evaluate(() => (proj().files['index.html'] || '').split('\n').length);
+    console.log('\n### ' + pr.name + ' + ' + t);
+    const t1 = Date.now();
+    await page.evaluate(x => submit(x), t);
+    while (await page.evaluate('busy')) {
+      if (Date.now() - t1 > 20 * 60 * 1000) { console.log('TIMEOUT'); await page.evaluate('stopTask()'); await page.waitForTimeout(3000); break; }
+      await page.waitForTimeout(1000);
+    }
+    const after = await page.evaluate(() => (proj().files['index.html'] || '').split('\n').length);
+    console.log(`   lines ${before} -> ${after}`);
+    if (after < before * 0.6) forgot = `forgot the game on "${t}": ${before} -> ${after} lines`;
+  }
   const secs = (Date.now() - t0) / 1000;
   const st = APP === 'code' ? await page.evaluate(() => { const p = proj(); return { files: p.files, html: buildPage(p.files), tests: [...document.querySelectorAll('.tool')].filter(t => /^Run/.test(t.querySelector('b').textContent)).map(t => t.classList.contains('ok')), meta: [...document.querySelectorAll('#chat .note')].map(e => e.textContent).pop() || '' }; }) : await page.evaluate(() => { const p = proj(); const v = p.versions[p.versions.length - 1]; return { files: p.files, html: v ? v.html : '', tests: [...document.querySelectorAll('#chat .test')].map(e => e.classList.contains('ok')), meta: [...document.querySelectorAll('#chat .meta')].map(e => e.textContent).pop() || '' }; });
   fs.writeFileSync(path.join(OUT, pr.name + '.html'), st.html || '');
@@ -210,6 +225,7 @@ for (const pr of prompts) {
   const shown = (st.html || '').replace(/<script\b[\s\S]*?(<\/script>|$)/gi, ' ').replace(/<style\b[\s\S]*?(<\/style>|$)/gi, ' ').replace(/<[^>]+>/g, ' ');
   const codeAsText = (shown.match(/\bfunction\s+\w+\s*\(|=>|\b(const|let|var)\s+\w+\s*=|\bdocument\.\w+|\);/g) || []).length >= 3;
   if (codeAsText) fin.errors.push('code shown as text on the page');
+  if (forgot) fin.errors.push(forgot);
   { const total = Object.values(st.files || {}).join('\n').split('\n').length; if (total < 40) fin.errors.push('too small for the request: ' + total + ' lines'); }
   if (APP === 'code' && fin.probe.fill >= 0) { const fill = fin.probe.fill; const need = /THREE\./.test(st.html || '') ? 0.05 : 0.015; if (fill < need) fin.errors.push('almost nothing visible: ' + (fill * 100).toFixed(1) + '% drawn'); }
   // a page that links CSS/JS files that were never written is unstyled / dead

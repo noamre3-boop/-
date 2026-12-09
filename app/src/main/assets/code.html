@@ -236,12 +236,12 @@ function syncReal(p){if(!cfg.realFiles||!Object.keys(p.files).length)return;try{
 let busy=false,gen=null,stopped=false;
 window.onToken=t=>{if(gen&&gen.onTok)gen.onTok(t)};
 window.onRaw=(raw,js)=>{const g=gen;gen=null;if(!g)return;let o={};try{o=JSON.parse(js||'{}')}catch(e){}g.resolve({raw:raw||'',stats:o})};
-window.onError=e=>{hideOv();if(BENCH){BENCH=false;status('')}const g=gen;gen=null;if(g)g.reject(new Error(e||'שגיאה'));else if(e)toast(String(e))};
+window.onError=e=>{hideOv();if(BENCH){BENCH=false;status('');if(BENCH_NEXT){const t=BENCH_NEXT;BENCH_NEXT='';setTimeout(()=>submit(t),300)}}const g=gen;gen=null;if(g)g.reject(new Error(e||'שגיאה'));else if(e)toast(String(e))};
 window.onPrefill=(d,t)=>{if(gen)status(t>0&&d<t?'קורא הקשר '+Math.round(d/t*100)+'%':'')};
 window.onSpeed=v=>{if(gen&&v>0){gen.tps=v}};
 window.onStatus=t=>status(t);
 window.onLoadProgress=p=>{status('טוען מודל '+p+'%');if(!$('ov').classList.contains('hidden'))$('ovb').style.width=p+'%'};
-window.onLoaded=th=>{hideOv();status('');toast('המודל מוכן'+(th?' · '+th+' ליבות':''));updChips();
+window.onLoaded=th=>{hideOv();status('');toast('המודל מוכן'+(th?' · '+th+' ליבות':''));updChips();setTimeout(()=>{try{autoSetup()}catch(e){}},600);
   // the fast companion loads right after the main model, so talk and voice answer at once
   setTimeout(()=>{try{const f=slowMain()&&fastModel();if(f&&A.fastPreload)A.fastPreload(f.path,8192)}catch(e){}},1500)};
 window.onNeedVision=()=>{const g=gen;gen=null;if(g)g.reject(new Error('למודל הזה אין קובץ ראייה — הורד אותו בבחירת המודל'))};
@@ -263,11 +263,33 @@ function thinkFor(t){const l=thinkLvl();if(l!=='auto')return l;if(!t||t.call)ret
 function isQ4(){const m=activeModel();return !!m&&(/^qwen4/i.test(m.arch||'')||/qwen4/i.test(m.file||''))}
 const Q4EFFORT={low:'low',mid:'high',high:'high',max:'xhigh'};
 const Q4SAMP={on:{topK:20,topP:0.95,minP:0,presence:0,temp:1.0},off:{topK:20,topP:0.8,minP:0,presence:1.5,temp:0.7}};
-function sampFor(on){const o=Object.assign({},DEF.samp,cfg.samp||{});
-  if(isQ4()){const q=Q4SAMP[on?'on':'off'];for(const k of ['topK','topP','minP','presence'])if(!(o[k]>=0))o[k]=q[k];return o}
+/** the makers' own recommended settings (model cards), used while the user has not changed them */
+const PROFILES=[
+ {id:'qwen4',re:/qwen4/i,name:'Qwen4',on:Q4SAMP.on,off:Q4SAMP.off},
+ {id:'ornith',re:/ornith/i,name:'Ornith',on:{topK:20,topP:0.95,minP:0,presence:0,temp:0.6},off:{topK:20,topP:0.95,minP:0,presence:0,temp:0.6}},   // "precise coding"
+ {id:'qwen35',re:/qwen3\.[5-8]|qwen35/i,name:'Qwen3.5/3.6',on:{topK:20,topP:0.95,minP:0,presence:0,temp:0.6},off:{topK:20,topP:0.8,minP:0,presence:1.5,temp:0.7}},
+ {id:'gemma4',re:/gemma-?4/i,name:'Gemma 4',on:{topK:64,topP:0.95,minP:0,presence:0,temp:1.0},off:{topK:64,topP:0.95,minP:0,presence:0,temp:1.0}}];
+function profile(){const m=activeModel();if(!m)return null;const s=(m.file||'')+' '+(m.arch||'');return PROFILES.find(p=>p.re.test(s))||null}
+function sampFor(on){const o=Object.assign({},DEF.samp,cfg.samp||{}),p=profile();
+  if(p){const q=p[on?'on':'off'];for(const k of ['topK','topP','minP','presence'])if(!(o[k]>=0))o[k]=q[k];return o}
   if(on&&!(o.topP>=0))o.topP=0.95;return o}
-/** the temperature to use: the user's own, or Qwen4's recommended one while the setting is untouched */
-function tempFor(temp,on){return isQ4()&&cfg.temp===DEF.temp&&!cfg.tempSet?Q4SAMP[on?'on':'off'].temp:temp}
+/** the temperature to use: the user's own, or the maker's recommended one while the setting is untouched */
+function tempFor(temp,on){const p=profile();return p&&cfg.temp===DEF.temp&&!cfg.tempSet?p[on?'on':'off'].temp:temp}
+/** first time a model is used: every setting is set for this model and this phone, then its speed is calibrated */
+function autoSetup(force){const m=activeModel();if(!m||m.kind!=='llm')return;const key=(m.file||'')+'|'+m.gb;cfg.setup=cfg.setup||{};if(cfg.setup[key]&&!force)return;
+  const notes=[],p=profile();let ch=0;
+  const o=cfg.samp=Object.assign({},DEF.samp,cfg.samp||{});for(const k of Object.keys(DEF.samp))if(o[k]!==DEF.samp[k]){o[k]=DEF.samp[k];ch++}
+  if(cfg.temp!==DEF.temp||cfg.tempSet){cfg.temp=DEF.temp;cfg.tempSet=false;ch++}
+  notes.push((p?'דגימה של '+p.name+' (לפי היצרן)':'דגימה אוטומטית')+(ch?' · אופסו '+ch+' שינויים ידניים':''));
+  if(cfg.thinkLvl!=='auto'){cfg.thinkLvl='auto';notes.push('חשיבה אוטומטית')}
+  const d=device(),tot=+d.totalGB||0;
+  if(tot){const room=tot-(+m.gb||0)-3.5,ctx=room>=4?32768:room>=1.5?16384:8192;if(cfg.ctx!==ctx){cfg.ctx=ctx;notes.push('הקשר '+(ctx/1024)+'K לפי '+tot+'GB זיכרון')}}
+  if((cfg.maxTok|0)<DEF.maxTok){cfg.maxTok=DEF.maxTok;notes.push('אורך תשובה '+DEF.maxTok)}
+  if(cfg.autoTest===false){cfg.autoTest=true;notes.push('בדיקה אוטומטית הופעלה')}
+  if((cfg.fixes|0)<DEF.fixes){cfg.fixes=DEF.fixes;notes.push('תיקונים: '+DEF.fixes)}
+  cfg.setup[key]=Date.now();save();
+  addNote('הוגדר אוטומטית ל-'+modelName(m)+': '+notes.join(' · '));
+  if(!(cfg.benched||{})[benchKey()])setTimeout(()=>{if(!busy&&!BENCH)benchNow()},3000)}
 /** where a degenerate loop starts in an answer (-1 = none): stray closing tool tags after the file was closed,
  *  or the same line over and over outside any file (a 2-bit model once wrote "</write>" 900 times: ~10 minutes lost) */
 function loopAt(t){let d=0,lastOk=-1,stray=0;const re=/<(\/?)(write|append|edit)\b[^>]*>/g;let m;
@@ -488,7 +510,7 @@ let T=null;   // the running request
 async function submit(text){
   text=(text||'').trim();if(busy){if(text&&!text.startsWith('/')&&fastModel())sideChat(text);return}if(!text&&!pending.length)return;
   if(text.startsWith('/')&&runSlash(text))return;
-  if(BENCH){toast('מכייל מהירות, עוד רגע');return}
+  if(BENCH){if(text){BENCH_NEXT=text;q.value='';autoGrow();toast('מכייל מהירות לטלפון (כדקה): המשימה תתחיל מיד אחרי',4000)}return}
   if(!hasModel()){openModels();toast('קודם בחר או הורד מודל');return}
   q.value='';autoGrow();try{localStorage.removeItem('gcx_draft_'+cur)}catch(e){}
   stopSpeak();vibrate(10);
@@ -986,7 +1008,7 @@ let pending=[];
 window.onImage=(id,url)=>{pending.push({id,url});drawThumbs()};
 function drawThumbs(){const t=$('thumbs');t.innerHTML='';pending.forEach((x,i)=>{const im=document.createElement('img');im.src=x.url;im.onclick=()=>{pending.splice(i,1);try{A.dropImage(x.id)}catch(e){}drawThumbs()};t.appendChild(im)});t.classList.toggle('hidden',!pending.length)}
 $('att').onclick=()=>{try{A.pickImage()}catch(e){}};
-const SLASH=[['/new','פרויקט חדש'],['/model','בחירת מודל'],['/bench','כיול מהירות: ליבות ו-MTP לטלפון הזה'],['/call','שיחה קולית'],['/think','רמת חשיבה: אוטומטית / כבויה / קצרה / בינונית / עמוקה / ללא הגבלה'],['/run','הרצה ובדיקה'],['/plan','מצב תכנון: קודם תוכנית, אתה מאשר, ואז הוא בונה'],['/fix','להריץ ולתקן את כל השגיאות'],['/review','סקירת קוד: באגים ובעיות'],['/explain','הסבר איך הקוד עובד'],['/undo','ביטול השינוי האחרון בקבצים'],['/rewind','חזרה לנקודה קודמת (קבצים / שיחה)'],['/compact','סיכום השיחה כדי לפנות הקשר'],['/init','יצירת זיכרון פרויקט GAMI.md'],['/memory','עריכת זיכרון הפרויקט'],['/prefs','הוראות אישיות קבועות למודל'],['/effort','רמת חשיבה (כמו /think)'],['/temp','טמפרטורה, למשל /temp 0.4'],['/continue','המשך התשובה האחרונה'],['/retry','לנסות שוב את הבקשה האחרונה'],['/copy','העתקת התשובה האחרונה'],['/find','חיפוש בשיחה'],['/rename','שינוי שם לפרויקט'],['/cost','טוקנים, זמן ומהירות'],['/status','מודל, הגדרות ופרויקט'],['/md','ייצוא השיחה כ-Markdown'],['/theme','מצב בהיר / כהה'],['/stop','עצירה'],['/doctor','בדיקת מערכת'],['/files','קבצים'],['/clear','ניקוי שיחה (הקבצים נשארים)'],['/export','ייצוא ZIP'],['/diag','בדיקת מערכת'],['/help','עזרה']];
+const SLASH=[['/new','פרויקט חדש'],['/model','בחירת מודל'],['/setup','הגדרה אוטומטית מחדש למודל ולטלפון'],['/bench','כיול מהירות: ליבות ו-MTP לטלפון הזה'],['/call','שיחה קולית'],['/think','רמת חשיבה: אוטומטית / כבויה / קצרה / בינונית / עמוקה / ללא הגבלה'],['/run','הרצה ובדיקה'],['/plan','מצב תכנון: קודם תוכנית, אתה מאשר, ואז הוא בונה'],['/fix','להריץ ולתקן את כל השגיאות'],['/review','סקירת קוד: באגים ובעיות'],['/explain','הסבר איך הקוד עובד'],['/undo','ביטול השינוי האחרון בקבצים'],['/rewind','חזרה לנקודה קודמת (קבצים / שיחה)'],['/compact','סיכום השיחה כדי לפנות הקשר'],['/init','יצירת זיכרון פרויקט GAMI.md'],['/memory','עריכת זיכרון הפרויקט'],['/prefs','הוראות אישיות קבועות למודל'],['/effort','רמת חשיבה (כמו /think)'],['/temp','טמפרטורה, למשל /temp 0.4'],['/continue','המשך התשובה האחרונה'],['/retry','לנסות שוב את הבקשה האחרונה'],['/copy','העתקת התשובה האחרונה'],['/find','חיפוש בשיחה'],['/rename','שינוי שם לפרויקט'],['/cost','טוקנים, זמן ומהירות'],['/status','מודל, הגדרות ופרויקט'],['/md','ייצוא השיחה כ-Markdown'],['/theme','מצב בהיר / כהה'],['/stop','עצירה'],['/doctor','בדיקת מערכת'],['/files','קבצים'],['/clear','ניקוי שיחה (הקבצים נשארים)'],['/export','ייצוא ZIP'],['/diag','בדיקת מערכת'],['/help','עזרה']];
 function slashMenu(){const s=$('slash'),v=q.value;if(!/^\/\S*$/.test(v)){s.classList.add('hidden');return}
   const L=SLASH.filter(x=>x[0].startsWith(v));s.innerHTML='';L.forEach(x=>{const b=document.createElement('button');b.innerHTML='<b>'+x[0]+'</b> '+x[1];b.onclick=()=>{s.classList.add('hidden');if(/^\/(plan|find|rename|temp)$/.test(x[0])){q.value=x[0]+' ';autoGrow();q.focus();return}q.value='';runSlash(x[0])};s.appendChild(b)});s.classList.toggle('hidden',!L.length)}
 function runSlash(t){const c=t.split(/\s+/)[0],arg=t.slice(c.length).trim();q.value='';autoGrow();$('slash').classList.add('hidden');
@@ -1003,6 +1025,7 @@ function runSlash(t){const c=t.split(/\s+/)[0],arg=t.slice(c.length).trim();q.va
     case '/prefs':$('setBtn').click();setTimeout(()=>{const t=$('sPrefs');if(t){t.scrollIntoView({block:'center'});t.focus()}},200);return true;
     case '/effort':return runSlash('/think'+(arg?' '+arg:''));
     case '/bench':case '/speed':case '/כייל':{benchNow();return true}
+    case '/setup':case '/הגדר':{autoSetup(true);return true}
     case '/temp':{const v=parseFloat(arg);if(v>=0&&v<=2){cfg.temp=v;cfg.tempSet=true;save();toast('טמפרטורה '+v)}else toast('טמפרטורה עכשיו: '+cfg.temp);return true}
     case '/continue':submit('המשך בדיוק מאיפה שעצרת.');return true;case '/retry':retryLast();return true;
     case '/copy':{const l=[...chat.querySelectorAll('.msg.a')].pop();if(l)copyText(spokenText(l)||l.innerText);return true}
@@ -1050,6 +1073,7 @@ const CATALOG=[
  {name:'Qwen3.5 0.8B',desc:'הכי מהיר. שיחה ומשימות קטנות, רואה תמונות.',files:[{file:'Huihui-Qwen3.5-0.8B-abliterated.Q4_K_S.gguf',url:HFR+'mradermacher/Huihui-Qwen3.5-0.8B-abliterated-GGUF/resolve/main/Huihui-Qwen3.5-0.8B-abliterated.Q4_K_S.gguf',gb:0.5},{file:'Huihui-Qwen3.5-0.8B-abliterated.mmproj-Q8_0.gguf',url:HFR+'mradermacher/Huihui-Qwen3.5-0.8B-abliterated-GGUF/resolve/main/Huihui-Qwen3.5-0.8B-abliterated.mmproj-Q8_0.gguf',gb:0.12}]},
  {name:'Qwen3.5 2B',desc:'מומלץ: איזון של מהירות וקוד, רואה תמונות.',files:[{file:'Huihui-Qwen3.5-2B-abliterated.Q4_K_S.gguf',url:HFR+'mradermacher/Huihui-Qwen3.5-2B-abliterated-GGUF/resolve/main/Huihui-Qwen3.5-2B-abliterated.Q4_K_S.gguf',gb:1.21},{file:'Huihui-Qwen3.5-2B-abliterated.mmproj-Q8_0.gguf',url:HFR+'mradermacher/Huihui-Qwen3.5-2B-abliterated-GGUF/resolve/main/Huihui-Qwen3.5-2B-abliterated.mmproj-Q8_0.gguf',gb:0.37}]},
  {name:'Qwen3.5 4B',desc:'חכם יותר בקוד, איטי יותר. רואה תמונות.',files:[{file:'Huihui-Qwen3.5-4B-abliterated.Q4_K_S.gguf',url:HFR+'mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF/resolve/main/Huihui-Qwen3.5-4B-abliterated.Q4_K_S.gguf',gb:2.56},{file:'Huihui-Qwen3.5-4B-abliterated.mmproj-Q8_0.gguf',url:HFR+'mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF/resolve/main/Huihui-Qwen3.5-4B-abliterated.mmproj-Q8_0.gguf',gb:0.37}]},
+ {name:'Ornith 1.5 9B (קוד, נכנס לזיכרון)',desc:'מודל קוד על בסיס Qwen3.5: 70.6 ב-SWE-bench (Qwen3.5 9B: 53.2). קובץ אחד של ~5.7GB שנכנס כולו לזיכרון של טלפון 12GB. עוד לא עבר את מבחן המיינקראפט שלנו.',files:[{file:'Ornith-1.5-9B-Q4_K_M.gguf',url:HFR+'ornith-ai/Ornith-1.5-9B-GGUF/resolve/main/Ornith-1.5-9B-Q4_K_M.gguf',gb:5.7}]},
  {name:'Qwen3.6 35B-A3B (מומלץ ל-12GB)',desc:'במבחן מיינקראפט על 11 מודלים: ציון ראשון יחד עם Qwen4, עבר 2/2 תוך 10–11 דקות, והכי מהיר מבין המודלים הגדולים. קובץ אחד של 12.3GB, בלי טבלה נוספת.',files:[{file:'Qwen3.6-35B-A3B-UD-Q2_K_XL.gguf',url:HFR+'unsloth/Qwen3.6-35B-A3B-GGUF/resolve/main/Qwen3.6-35B-A3B-UD-Q2_K_XL.gguf',gb:12.29}]},
  {name:'Qwen4 35B-A3B · GSQ-RCO (איכותי)',desc:'כל 256 המומחים, ~96% מאיכות המודל המלא (ISTA-DASLab). טבלת ה-n-gram נקראת מהאחסון. צריך ~36GB אחסון. כדאי להתקין גם Qwen3.5 2B: הוא עונה מיד בשיחה ובקול בזמן ש-Qwen4 בונה.',files:[{file:'Qwen4-35B-A3B-GSQ-RCO-IQ2_S-00001-of-00002.gguf',url:HFR+'ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/main/Qwen4-35B-A3B-GSQ-RCO-IQ2_S-00001-of-00002.gguf',gb:13.39},{file:'Qwen4-35B-A3B-ngram-Q8_0.gguf',url:HFR+'ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/main/ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf',gb:21.76},{file:'mmproj-Qwen4-35B-A3B-BF16.gguf',url:HFR+'ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF/resolve/main/mmproj-Qwen4-35B-A3B-BF16.gguf',gb:0.9}]},
  {name:'Qwen4 35B-A3B · Mobile (ישן)',desc:'חתוך ל-128 מומחים ו-2 ביט: קטן, אבל כותב קוד שבור. עדיף הגרסה האיכותית.',files:[{file:'Qwen4-35B-A3B-Tarkh-Mobile-128E-Turbo-Q4Core-Q2-PV.gguf',url:HFR+'RTorney/Qwen4-35B-A3B-Tarkh-Mobile-GGUF/resolve/main/Qwen4-35B-A3B-Tarkh-Mobile-128E-Turbo-Q4Core-Q2-PV.gguf',gb:11.98},{file:'mmproj-Qwen4-35B-A3B-Q8_0.gguf',url:HFR+'RTorney/Qwen4-35B-A3B-Tarkh-Mobile-GGUF/resolve/main/mmproj-Qwen4-35B-A3B-Q8_0.gguf',gb:0.61}]}];
@@ -1188,12 +1212,12 @@ $('setBtn').onclick=()=>{const c=sheet('sSheet','הגדרות'),s=st();
   $('sBench').onclick=()=>{if(busy)return;$('sBench').disabled=true;$('sBench').textContent='מודד…';try{A.benchmark(cfg.ctx|0)}catch(e){}};
   $('sDiag').onclick=()=>{$('sSheet').classList.add('hidden');runDiag()};
   $('sStats').textContent=cfg.stats.tasks+' בקשות · '+cfg.stats.tokens.toLocaleString()+' טוקנים · '+Math.round(cfg.stats.secs/60)+' דקות עבודה · '+(s.threads||'?')+'/'+(s.cores||'?')+' ליבות'};
-let BENCH=false;
+let BENCH=false,BENCH_NEXT='';
 /** one-minute speed calibration for this phone + model: threads, and MTP on/off/1-3 (kept per model) */
 function benchNow(){if(busy||BENCH)return;BENCH=true;status('מכייל מהירות…');addNote('מכייל מהירות לטלפון הזה: ליבות ו-MTP (בערך דקה)');try{A.benchmark(cfg.ctx|0)}catch(e){BENCH=false;status('')}}
 function benchKey(){const m=activeModel();return m?m.file+'|'+m.gb:''}
 window.onBenchStep=t=>{const b=$('sBench');if(b)b.textContent=t;if(BENCH)status(t)};
-window.onBench=(best,pps,th,a,b2,mtp)=>{hideOv();(cfg.benched=cfg.benched||{})[benchKey()]=+(+best).toFixed(1);save();if(BENCH){BENCH=false;status('');addNote('כויל: '+(+best).toFixed(1)+' טוקנים/שנייה · '+th+' ליבות'+(mtp?' · '+mtp:''))}const b=$('sBench');if(b){b.disabled=false;b.textContent='נמדד: '+(+best).toFixed(1)+' טוקנים/שנייה · '+th+' ליבות'+(mtp?' · '+mtp:'')}toast('מהירות: '+(+best).toFixed(1)+' טוקנים/שנייה'+(mtp?' · '+mtp:''),4000);loadLib(true);updChips()};
+window.onBench=(best,pps,th,a,b2,mtp)=>{hideOv();if(BENCH_NEXT){const t=BENCH_NEXT;BENCH_NEXT='';setTimeout(()=>submit(t),300)}(cfg.benched=cfg.benched||{})[benchKey()]=+(+best).toFixed(1);save();if(BENCH){BENCH=false;status('');addNote('כויל: '+(+best).toFixed(1)+' טוקנים/שנייה · '+th+' ליבות'+(mtp?' · '+mtp:''))}const b=$('sBench');if(b){b.disabled=false;b.textContent='נמדד: '+(+best).toFixed(1)+' טוקנים/שנייה · '+th+' ליבות'+(mtp?' · '+mtp:'')}toast('מהירות: '+(+best).toFixed(1)+' טוקנים/שנייה'+(mtp?' · '+mtp:''),4000);loadLib(true);updChips()};
 window.onMeasured=()=>{loadLib(true);updChips()};
 function look(){document.body.dataset.fs=cfg.fs||'m';document.body.classList.toggle('compact',!!cfg.compact)}
 

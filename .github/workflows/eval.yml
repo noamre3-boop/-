@@ -12,18 +12,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        prompt: [mc]
+        prompt: [site, mc, game2d, snake_more, game2d_more, flappy, shooter, breakout]
         duo: [0]
         lean: [1]
         rep: [1, 2]
         model:
-          # new since the 11-model test (#71): research candidates for a 12 GB phone
-          # Ornith 1.5 9B: dense 9.4B on Qwen3.5, SWE-bench Verified 70.6 (vs 53.2 for Qwen3.5 9B); 5.7 GB fits in RAM
-          - { id: ornith9b, q: "unsloth/Ornith-1.5-9B-GGUF", pick: "Q4_K_M\\.gguf$", file: ornith9b, pres: "0", think: "auto", visual: "0" }
-          # Ornith 1.5 35B-A3B: the MoE sibling, ~3B active
-          - { id: ornith35, q: "unsloth/Ornith-1.5-35B-A3B-GGUF", pick: "UD-Q2_K_XL\\.gguf$|Q2_K\\.gguf$", file: ornith35, pres: "0", think: "auto", visual: "0" }
-          # North Mini Code 1.0 (Cohere): 30B-A3B MoE trained for agentic coding, Apache 2.0
-          - { id: northmini, q: "unsloth/North-Mini-Code-1.0-GGUF", pick: "UD-Q2_K_XL\\.gguf$|Q2_K\\.gguf$", file: northmini, pres: "0", think: "auto", visual: "0" }
+          # Ornith 1.5 9B Q4_K_M (official ornith-ai GGUF): the user's pick, dense, fits in a 12 GB phone's RAM
+          - { id: ornith9b, q: "ornith-ai/Ornith-1.5-9B-GGUF", pick: "Q4_K_M\\.gguf$", file: ornith9b, pres: "0", think: "auto", visual: "0" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4

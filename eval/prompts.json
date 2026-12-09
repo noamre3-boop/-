@@ -127,5 +127,24 @@
   "name": "game2d",
   "text": "תבנה משחק פלטפורמה דו-ממדי: דמות שרצה וקופצת על פלטפורמות, אוספת מטבעות ונמנעת מאויבים, עם שליטה במגע",
   "en": "Build a 2D platformer game: a character that runs and jumps on platforms, collects coins and avoids enemies, with touch controls"
+ },
+ {
+  "name": "snake_more",
+  "text": "תבנה משחק סנייק",
+  "then": [
+   "תוסיף ניקוד ושיא שנשמר",
+   "תעשה שהנחש יהיה ירוק ושהאוכל יהיה תפוח אדום",
+   "תוסיף מכשולים שמופיעים כל 10 נקודות"
+  ],
+  "en": "Build a snake game, then: add score + saved high score; green snake, red apple; obstacles every 10 points"
+ },
+ {
+  "name": "game2d_more",
+  "text": "תבנה משחק פלטפורמה דו-ממדי: דמות שרצה וקופצת על פלטפורמות, אוספת מטבעות ונמנעת מאויבים, עם שליטה במגע",
+  "then": [
+   "תוסיף שלב שני עם אויבים מהירים יותר",
+   "תוסיף מסך פתיחה עם כפתור התחל ומסך ניצחון"
+  ],
+  "en": "2D platformer, then: a second level with faster enemies; a start screen and a win screen"
  }
 ]
