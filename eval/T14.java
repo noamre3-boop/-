@@ -10,6 +10,7 @@ public class T14{
     Llama.setShard(a.length>1?a[1]:""); Llama.wantMtp(false,3); Llama.selfMtp(false);
     long t=System.currentTimeMillis();
     System.out.println("load plain='"+Llama.load(a[0],4,4,16384,null)+"' secs="+(System.currentTimeMillis()-t)/1000);
+    System.out.println("rss after load: "+rss());
     String p=tpl("You are a careful JavaScript programmer.",ask);
     System.out.println("tpl tail: "+p.substring(Math.max(0,p.length()-80)).replace("\n","\\n"));
     StringBuilder s0=new StringBuilder(),s1=new StringBuilder();

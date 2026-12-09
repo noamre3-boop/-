@@ -1,6 +1,7 @@
 #include <jni.h>
 #include <string>
 #include <sys/stat.h>
+#include <sys/mman.h>
 #include <unistd.h>
 #include <vector>
 #include <atomic>
@@ -224,6 +225,28 @@ Java_com_noam_gemma_Llama_loadCkpts(JNIEnv *env, jclass, jstring jpath) {
     return (jint) g_ckpts.size();
 }
 
+
+/** After loading, the model file's pages stay mapped in this process even where the weights were copied into the
+ *  ARM repack buffer (Ornith 9B: 3.6 GB copy + 5.5 GB mapped file = 9.1 GB, Android kills the app on 12 GB).
+ *  Drop them from this process: the copy is used from now on, the few tensors read straight from the file come back
+ *  from the page cache on first use. The file mapping is read-only and shared, so nothing is lost. */
+static long long drop_mapped(ino_t ino) {
+    if (!ino) return 0;
+    FILE *f = fopen("/proc/self/maps", "r");
+    if (!f) return 0;
+    char line[1024]; long long n = 0;
+    while (fgets(line, sizeof line, f)) {
+        unsigned long a = 0, b = 0, off = 0, in = 0; char perm[8] = {0}; unsigned dmaj = 0, dmin = 0;
+        if (sscanf(line, "%lx-%lx %7s %lx %x:%x %lu", &a, &b, perm, &off, &dmaj, &dmin, &in) != 7) continue;
+        if ((ino_t) in != ino || perm[1] == 'w') continue;
+        if (madvise((void *) a, b - a, MADV_DONTNEED) == 0) n += (long long) (b - a);
+    }
+    fclose(f);
+    return n;
+}
+static ino_t ino_of(const char *path) { struct stat st{}; return stat(path, &st) == 0 ? st.st_ino : 0; }
+static long long g_dropped = 0;
+
 /** extra GGUF file loaded together with the next model (Qwen4 engram / PLE table kept in its own file); "" = none */
 extern "C" JNIEXPORT void JNICALL
 Java_com_noam_gemma_Llama_setShard(JNIEnv *env, jclass, jstring jpath) {
@@ -266,6 +289,7 @@ Java_com_noam_gemma_Llama_load(JNIEnv *env, jclass, jstring jpath, jint threads,
         g_model = llama_model_load_from_file(p, mp);
     }
     unsetenv("LLAMA_NO_PREFETCH");   // only for this (main) model, never for the small companion
+    struct stat mst{}; const ino_t main_ino = g_shard.empty() && stat(p, &mst) == 0 && mst.st_size <= 7LL * 1024 * 1024 * 1024 ? mst.st_ino : 0;   // lazy big models read from their mapping on demand: leave them
     env->ReleaseStringUTFChars(jpath, p);
     if (!g_model) return env->NewStringUTF("טעינת המודל נכשלה (קובץ פגום או אין מספיק זיכרון)");
 
@@ -298,6 +322,7 @@ Java_com_noam_gemma_Llama_load(JNIEnv *env, jclass, jstring jpath, jint threads,
     build_lang_ban(llama_model_get_vocab(g_model));
     if (g_smpl) { llama_sampler_free(g_smpl); g_smpl = nullptr; } g_temp = -1.f;
     try { g_tmpls = common_chat_templates_init(g_model, ""); } catch (...) { g_tmpls.reset(); }
+    g_dropped = drop_mapped(main_ino);
     return env->NewStringUTF("");
 }
 
@@ -944,6 +969,7 @@ Java_com_noam_gemma_Llama_fastLoad(JNIEnv *env, jclass, jstring jpath, jint thre
     mp.n_gpu_layers = 0;
     mp.use_extra_bufts = true;
     g_fast.model = llama_model_load_from_file(p, mp);
+    const ino_t fino = ino_of(p);
     env->ReleaseStringUTFChars(jpath, p);
     if (!g_fast.model) return env->NewStringUTF("fast model failed to load");
     llama_context_params cp = llama_context_default_params();
@@ -961,6 +987,7 @@ Java_com_noam_gemma_Llama_fastLoad(JNIEnv *env, jclass, jstring jpath, jint thre
     g_fast.nctx = (int) llama_n_ctx(g_fast.ctx);
     g_fast.rollback = common_context_can_seq_rm(g_fast.ctx) == COMMON_CONTEXT_SEQ_RM_TYPE_PART;
     try { g_fast.tmpls = common_chat_templates_init(g_fast.model, ""); } catch (...) { g_fast.tmpls.reset(); }
+    drop_mapped(fino);
     return env->NewStringUTF("");
 }
 
