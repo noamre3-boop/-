@@ -53,6 +53,7 @@ export function createCube3D(host) {
   const cubeG = new THREE.Group(); spin.add(cubeG);
   const pivot = new THREE.Group(); cubeG.add(pivot);
   const defaultRot = new THREE.Euler(0.5, -0.72, 0);
+  let viewRot = defaultRot;
   root.rotation.copy(defaultRot);
 
   // ---- geometry ----
@@ -227,7 +228,7 @@ export function createCube3D(host) {
   host.addEventListener('pointermove', e => { if (!drag) return; root.rotation.y = drag.ry + (e.clientX - drag.x) * 0.01; root.rotation.x = Math.max(-1.4, Math.min(1.4, drag.rx + (e.clientY - drag.y) * 0.01)); });
   host.addEventListener('pointerup', () => drag = null);
   host.addEventListener('pointercancel', () => drag = null);
-  host.addEventListener('dblclick', () => { if (onDbl) onDbl(); else root.rotation.copy(defaultRot); });
+  host.addEventListener('dblclick', () => { if (onDbl) onDbl(); else root.rotation.copy(viewRot); });
   let running = true, last = performance.now();
   (function loop(now) {
     requestAnimationFrame(loop);
@@ -254,11 +255,12 @@ export function createCube3D(host) {
     idle() { return !anim && !queue.length; },
     setHighlight(set) { highlight = set; recolor(); },
     setSpeed(s) { speed = s; },
-    resetView() { root.rotation.copy(defaultRot); spin.rotation.set(0, 0, 0); },
+    resetView() { root.rotation.copy(viewRot); spin.rotation.set(0, 0, 0); },
+    setView(v) { viewRot = v === 'bottom' ? new THREE.Euler(-0.62, -0.72, 0) : defaultRot; if (!gyroTarget) { root.rotation.copy(viewRot); spin.rotation.set(0, 0, 0); } },
     setAutoSpin(on) { autoSpin = on; if (!on) spin.rotation.set(0, 0, 0); },
     setZoom(z) { zoom = z; resize(); },
-    setQuaternion(q) { if (q) root.quaternion.copy(q); else root.rotation.copy(defaultRot); },
-    setGyroTarget(q) { if (q) { if (!gyroTarget) gyroTarget = q.clone(); else gyroTarget.copy(q); } else { gyroTarget = null; root.rotation.copy(defaultRot); } },
+    setQuaternion(q) { if (q) root.quaternion.copy(q); else root.rotation.copy(viewRot); },
+    setGyroTarget(q) { if (q) { if (!gyroTarget) gyroTarget = q.clone(); else gyroTarget.copy(q); } else { gyroTarget = null; root.rotation.copy(viewRot); } },
     gyroActive() { return !!gyroTarget; },
     defaultQuat() { return new THREE.Quaternion().setFromEuler(defaultRot); },
     onDoubleTap(fn) { onDbl = fn; },

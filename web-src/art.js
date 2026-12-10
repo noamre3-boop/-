@@ -1,5 +1,5 @@
 // SVG illustrations and case diagrams
-import {toFacelets} from './core.js';
+import {toFacelets, CF, EF} from './core.js';
 
 export const HEX = {U: '#ffd21f', D: '#f6f7fa', F: '#12b85c', B: '#1f6fe8', R: '#ff6a1a', L: '#e2263c', X: '#c9d1de'};
 
@@ -72,4 +72,27 @@ export function llDiagram(state, kind) {
   left.forEach((i, k) => { if (kind === 'oll' && f[i] !== 'U') return; s += `<rect x="4" y="${21 + k * 27.3}" width="8" height="23" rx="3" fill="${col(i)}"/>`; });
   right.forEach((i, k) => { if (kind === 'oll' && f[i] !== 'U') return; s += `<rect x="108" y="${21 + k * 27.3}" width="8" height="23" rx="3" fill="${col(i)}"/>`; });
   return s + '</svg>';
+}
+
+// F2L case: iso view of U, F, R; only the front-right pair (and centres) in colour
+const FAC_PIECE = (() => { const m = {}; CF.forEach((fs, p) => fs.forEach(i => m[i] = ['c', p])); EF.forEach((fs, p) => fs.forEach(i => m[i] = ['e', p])); return m; })();
+export function f2lDiagram(state) {
+  const f = toFacelets(state);
+  const col = i => {
+    if (i % 9 === 4) return HEX[f[i]];
+    const pc = FAC_PIECE[i]; if (!pc) return HEX.X;
+    const cub = pc[0] === 'c' ? state.cp[pc[1]] : state.ep[pc[1]];
+    if ((pc[0] === 'c' && cub === 4) || (pc[0] === 'e' && cub === 8)) return HEX[f[i]];
+    return (i < 9) ? '#d5dbe6' : '#aeb7c7';
+  };
+  const face = base => Array.from({length: 9}, (_, k) => col(base + k));
+  return `<svg viewBox="0 0 120 120"><ellipse cx="60" cy="112" rx="36" ry="5" fill="#0f1a2e" opacity=".12"/>${isoCube(60, 58, 50, face(0), face(18), face(9))}</svg>`;
+}
+export function caseDiagram(state, kind) { return kind === 'f2l' ? f2lDiagram(state) : llDiagram(state, kind); }
+export function artCross() {
+  const W2 = '#f6f7fa', Gx = '#3a4252';
+  const bottom = [Gx, W2, Gx, W2, W2, W2, Gx, W2, Gx];
+  return `<svg viewBox="0 0 150 120"><ellipse cx="75" cy="106" rx="44" ry="7" fill="#fff" opacity=".25"/>
+    <g transform="translate(75 60) scale(1 -1) translate(-75 -60)">${isoCube(75, 58, 36, bottom, [Gx, Gx, Gx, Gx, Gx, Gx, Gx, '#12b85c', Gx], [Gx, Gx, Gx, Gx, Gx, Gx, Gx, '#ff6a1a', Gx])}</g>
+    <path d="M30 30 C 18 52, 22 76, 40 92" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".85"/><path d="M35 92 L41 93 L41 86" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/></svg>`;
 }

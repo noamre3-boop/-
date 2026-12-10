@@ -1,12 +1,13 @@
 // Alg sets and Academy lessons
 import {OLL, PLL} from './core.js';
+import {F2L} from './f2l.js';
 
 const OLL_NAMES = {21:'H',22:'Pi',23:'Headlights',24:'Chameleon',25:'Bowtie',26:'Antisune',27:'Sune',33:'T',37:'Fish',43:'P',44:'P',45:'T-Edge',57:'H-Edge'};
 
 export const SETS = {
   oll2: { title: 'OLL בשני שלבים', sub: '10 אלגוריתמים · מתחילים', kind: 'oll', cases: [
-    {id:'e-dot', name:'נקודה', en:'Dot', alg:"F R U R' U' F' f R U R' U' f'", step:'קצוות'},
-    {id:'e-l', name:'צורת L', en:'L-shape', alg:"f R U R' U' f'", step:'קצוות'},
+    {id:'e-dot', name:'נקודה', en:'Dot', alg:"F R U R' U' F' U2 F U R U' R' F'", step:'קצוות'},
+    {id:'e-l', name:'צורת L', en:'L-shape', alg:"F U R U' R' F'", step:'קצוות'},
     {id:'e-line', name:'קו', en:'Line', alg:"F R U R' U' F'", step:'קצוות'},
     {id:'c-sune', name:'סון', en:'Sune', alg:"R U R' U R U2 R'", step:'פינות'},
     {id:'c-anti', name:'אנטי-סון', en:'Antisune', alg:"R U2 R' U' R U' R'", step:'פינות'},
@@ -19,15 +20,17 @@ export const SETS = {
   pll2: { title: 'PLL בשני שלבים', sub: '6 אלגוריתמים · מתחילים', kind: 'pll', cases: [
     {id:'p-t', name:'T-Perm', en:'פנסים בצד', alg:"R U R' U' R' F R2 U' R' U' R U R' F'", step:'פינות'},
     {id:'p-y', name:'Y-Perm', en:'אלכסון', alg:"F R U' R' U' R U R' F' R U R' U' R' F R F'", step:'פינות'},
-    {id:'p-ua', name:'Ua-Perm', en:'3 קצוות', alg:"M2 U M U2 M' U M2", step:'קצוות'},
-    {id:'p-ub', name:'Ub-Perm', en:'3 קצוות', alg:"M2 U' M U2 M' U' M2", step:'קצוות'},
-    {id:'p-h', name:'H-Perm', en:'הצלבה', alg:"M2 U M2 U2 M2 U M2", step:'קצוות'},
-    {id:'p-z', name:'Z-Perm', en:'שכנים', alg:"M' U M2 U M2 U M' U2 M2", step:'קצוות'},
+    {id:'p-ua', name:'Ua-Perm', en:'3 קצוות', alg:"R U' R U R U R U' R' U' R2", step:'קצוות'},
+    {id:'p-ub', name:'Ub-Perm', en:'3 קצוות', alg:"R2 U R U R' U' R' U' R' U R'", step:'קצוות'},
+    {id:'p-h', name:'H-Perm', en:'הצלבה', alg:"R2 U2 R U2 R2 U2 R2 U2 R U2 R2", step:'קצוות'},
+    {id:'p-z', name:'Z-Perm', en:'שכנים', alg:"R' U' R U' R U R U' R' U R U R2 U' R'", step:'קצוות'},
   ]},
+  f2l: { title: 'F2L', sub: '41 מקרים · הזוג הימני-קדמי', kind: 'f2l', cases: F2L },
   pll: { title: 'PLL מלא', sub: '21 אלגוריתמים · מתקדם', kind: 'pll', cases: PLL.map(([n, a]) => ({id: 'pll-' + n, name: n + '-Perm', en: '', alg: a})) },
   oll: { title: 'OLL מלא', sub: '57 אלגוריתמים · מתקדם', kind: 'oll', cases: OLL.map((a, i) => ({id: 'oll-' + (i + 1), name: 'OLL ' + (i + 1), en: OLL_NAMES[i + 1] || '', alg: a})) },
 };
-export const SET_ORDER = ['oll2', 'pll2', 'pll', 'oll'];
+export const SET_ORDER = ['f2l', 'oll2', 'pll2', 'oll', 'pll'];
+export const SET_SHORT = {f2l: 'F2L', oll2: 'OLL קל', pll2: 'PLL קל', oll: 'OLL מלא', pll: 'PLL מלא'};
 
 // Lesson blocks: p = paragraph, moves = tappable single moves, demo = animated alg (setup = inverse of alg), tip, go = button to a screen
 export const LESSONS = [
@@ -45,28 +48,39 @@ export const LESSONS = [
     {t:'demo', label:'נסה רצף: R U R\' U\'', alg:"R U R' U'", plain:true},
     {t:'tip', x:'הרצף R U R\' U\' נקרא "סקסי מוב". 6 פעמים ברצף מחזירים את הקובייה לאיך שהתחילה.'},
   ]},
-  { id:'cross', title:'הצלב', mins:4, blocks:[
-    {t:'p', x:'השלב הראשון: 4 הקצוות הלבנים למטה, כשכל קצה מתאים גם למרכז שלידו. המטרה – צלב ב-8 מהלכים או פחות.'},
+  { id:'cross', title:'הצלב', mins:5, blocks:[
+    {t:'p', x:'השלב הראשון: ארבעת הקצוות הלבנים בשכבה התחתונה, וכל קצה מתאים גם למרכז שלידו. ככה נראה צלב גמור:'},
     {t:'hl', label:'הראה את חלקי הצלב', set:'cross'},
-    {t:'p', x:'טיפים: תכנן את כל הצלב לפני שאתה מתחיל לסובב. בנה אותו ישר למטה ולא למעלה ואז להפוך. אל תסדר קצה אחד אחרי השני – חפש מהלך שמסדר שניים יחד.'},
-    {t:'go', label:'תרגל צלב עכשיו', to:'guided'},
-    {t:'tip', x:'באימון המודרך תמיד תראה את הצלב הכי קצר שקיים. אחרי כל ניסיון שלך, השווה כמה מהלכים לקח לך.'},
+    {t:'p', x:'בונים את הצלב ישר למטה, בלי לבנות למעלה ולהפוך. כל צלב אפשרי ב-8 מהלכים או פחות, ובממוצע בערך 6.'},
+    {t:'p', x:'שלושה מצבים שחוזרים כל הזמן. בכל הדגמה הקובייה מתחילה עם הקצה הירוק-לבן במקום אחר, ורואים איך מכניסים אותו:'},
+    {t:'demo', label:'הקצה למעלה, הלבן למעלה: F2', alg:'F2'},
+    {t:'demo', label:'הקצה בשכבה האמצעית: F', alg:'F'},
+    {t:'demo', label:'הקצה למעלה והפוך: U\' R\' F R', alg:"U' R' F R"},
+    {t:'tip', x:'תכנן את כל הצלב לפני הסיבוב הראשון. במאמן הצלב תראה אחרי כל סיבוב כמה מהלכים נשארו: ירוק אם התקרבת, אדום אם התרחקת.'},
+    {t:'go', label:'למאמן הצלב', to:'cross'},
   ]},
-  { id:'f2l', title:'F2L – זוגות', mins:5, blocks:[
-    {t:'p', x:'F2L = שתי השכבות הראשונות. בכל פעם מחברים פינה לבנה לקצה המתאים, ומכניסים את הזוג לחריץ שלו. יש 4 חריצים, אז 4 זוגות.'},
-    {t:'p', x:'המקרה הבסיסי: הזוג כבר מחובר למעלה – מכניסים אותו בשלושה מהלכים.'},
-    {t:'demo', label:'הכנסה: R U R\'', alg:"R U R'"},
-    {t:'demo', label:'הכנסה הפוכה: F\' U\' F', alg:"F' U' F"},
-    {t:'p', x:'כשהזוג מפורק, קודם מחברים אותו עם U ואז מכניסים:'},
+  { id:'f2l', title:'F2L – זוגות', mins:6, blocks:[
+    {t:'p', x:'שתי השכבות הראשונות (F2L): בכל פעם מחברים פינה לבנה לקצה המתאים לה, ומכניסים את הזוג לחריץ שלו. יש 4 חריצים, אז 4 זוגות.'},
+    {t:'p', x:'המקרה הבסיסי: הזוג כבר מחובר למעלה, ומכניסים אותו ב-3 מהלכים.'},
+    {t:'demo', label:'הכנסה ימינה: R U R\'', alg:"R U R'"},
+    {t:'demo', label:'הכנסה שמאלה: F\' U\' F', alg:"F' U' F"},
+    {t:'p', x:'כשהפינה והקצה למעלה אבל לא מחוברים, קודם מזיזים עם U ורק אז מכניסים:'},
     {t:'demo', label:'חיבור והכנסה: U R U\' R\'', alg:"U R U' R'"},
-    {t:'demo', label:'מקרה נפוץ: R U\' R\' U R U R\'', alg:"R U' R' U R U R'"},
-    {t:'tip', x:'הסוד של F2L מהיר: בזמן שאתה מכניס זוג, כבר תחפש את הזוג הבא (look-ahead).'},
-    {t:'go', label:'תרגל F2L באימון מודרך', to:'guided'},
+    {t:'demo', label:'פירוק וחיבור: U\' R U R\' U2 R U\' R\'', alg:"U' R U R' U2 R U' R'"},
+    {t:'tip', x:'שלושה רעיונות פותרים כמעט הכול: להפריד את הפינה מהקצה, לחבר אותם לזוג, ולהכניס. במאמן F2L יש את כל 41 המקרים עם הדגמה חיה.'},
+    {t:'go', label:'למד את 41 המקרים', to:'trainer:f2l'},
+    {t:'go', label:'תרגל F2L על ערבוב אמיתי', to:'guided'},
+  ]},
+  { id:'live', title:'איך לומדים אלגוריתם', mins:2, blocks:[
+    {t:'p', x:'במאמן האלגוריתמים יש מצב "למד חי". מתחילים מקובייה פתורה, והאפליקציה מראה צעד אחרי צעד איך להגיע למקרה, ואז איך לפתור אותו בחזרה.'},
+    {t:'p', x:'כל מקרה עובר 3 סבבים: מודרך (חצים על הקובייה), רמזים (רואים רק את הרשימה), ומהזיכרון (בלי כלום, עם זמן). אחרי סבב מהזיכרון בלי טעויות המקרה מסומן כ"יודע".'},
+    {t:'tip', x:'5 מקרים חדשים ביום זה קצב מצוין. עדיף לחזור כל יום על מה שכבר למדת מאשר ללמוד 20 בבת אחת.'},
+    {t:'go', label:'התחל עם OLL קל', to:'trainer:oll2'},
   ]},
   { id:'oll2', title:'OLL בשני שלבים', mins:5, blocks:[
     {t:'p', x:'OLL = כיוון השכבה העליונה – שכל הצהוב יהיה למעלה. בשיטת שני שלבים: קודם מסדרים צלב צהוב (3 אלגוריתמים), ואז את הפינות (7 אלגוריתמים).'},
     {t:'demo', label:'צלב צהוב מקו: F R U R\' U\' F\'', alg:"F R U R' U' F'"},
-    {t:'demo', label:'צלב צהוב מ-L: f R U R\' U\' f\'', alg:"f R U R' U' f'"},
+    {t:'demo', label:'צלב צהוב מ-L: F U R U\' R\' F\'', alg:"F U R U' R' F'"},
     {t:'demo', label:'פינות – Sune', alg:"R U R' U R U2 R'"},
     {t:'demo', label:'פינות – Antisune', alg:"R U2 R' U' R U' R'"},
     {t:'tip', x:'Sune ו-Antisune הכי נפוצים. תתחיל מהם.'},
@@ -76,7 +90,7 @@ export const LESSONS = [
     {t:'p', x:'PLL = סידור החלקים בשכבה העליונה. קודם מסדרים את הפינות: אם יש "פנסים" (שתי פינות באותו צבע בצד אחד) – T-Perm. אם אין – Y-Perm.'},
     {t:'demo', label:'T-Perm', alg:"R U R' U' R' F R2 U' R' U' R U R' F'"},
     {t:'p', x:'אחר כך הקצוות: Ua/Ub מסובבים 3 קצוות, H ו-Z מחליפים זוגות.'},
-    {t:'demo', label:'Ua-Perm', alg:"M2 U M U2 M' U M2"},
+    {t:'demo', label:'Ua-Perm', alg:"R U' R U R U R U' R' U' R2"},
     {t:'go', label:'פתח מאמן PLL בשני שלבים', to:'trainer:pll2'},
   ]},
   { id:'speed', title:'להיות מהיר', mins:3, blocks:[

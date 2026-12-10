@@ -1,13 +1,15 @@
 import * as C from './core.js';
 import {createCube3D, SKINS} from './cube3d.js';
 import {Smart, isNative, Diag} from './ble.js';
-import {SETS, SET_ORDER, LESSONS} from './data.js';
-import {artAcademy, artGuided, artAlgs, artTimer, llDiagram} from './art.js';
+import {SETS, SET_ORDER, SET_SHORT, LESSONS} from './data.js';
+import {artAcademy, artGuided, artAlgs, artTimer, artCross, llDiagram, caseDiagram} from './art.js';
 import workerSrc from './gen/worker.wjs';
 
 // ---------- helpers ----------
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+// bidi-safe text: Latin runs (moves, names, numbers) isolated as LTR inside Hebrew
+const bd = t => String(t).split(/([A-Za-z0-9](?:[A-Za-z0-9'’+\-=/×]|\.(?=[0-9]))*(?:[ ]+[A-Za-z0-9](?:[A-Za-z0-9'’+\-=/×]|\.(?=[0-9]))*)*)/).map((x, i) => i % 2 ? `<bdi dir="ltr">${esc(x)}</bdi>` : esc(x)).join('');
 const svg = id => `<svg class="i"><use href="#${id}"/></svg>`;
 const store = {
   get(k, d) { try { const v = localStorage.getItem('ct.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
@@ -62,15 +64,19 @@ async function genScramble() {
 function makeTracker(start, moves) {
   const states = [start]; for (const m of moves) states.push(C.mult(states[states.length - 1], C.MOVES[m]));
   const idx = new Map(); states.forEach((s, i) => { const k = C.stateKey(s); if (!idx.has(k)) idx.set(k, i); });
-  const half = new Map();
+  const half = new Map(), swp = new Map();
   moves.forEach((m, i) => { if (m % 3 === 1) { for (const q of [m - 1, m + 1]) { const k = C.stateKey(C.mult(states[i], C.MOVES[q])); if (!half.has(k)) half.set(k, i); } } });
+  // opposite faces commute (R L' = L' R): accept the second one first
+  moves.forEach((m, i) => { const n = moves[i + 1]; if (n == null) return; const f = (m / 3) | 0, g = (n / 3) | 0; if (f !== g && f % 3 === g % 3) { const k = C.stateKey(C.mult(states[i], C.MOVES[n])); if (!idx.has(k) && !swp.has(k)) swp.set(k, i); } });
   const t = {
-    states, moves, i: 0, half: -1, off: [], get done() { return t.i === moves.length && !t.off.length && t.half < 0; },
+    states, moves, i: 0, half: -1, sw: -1, off: [], get done() { return t.i === moves.length && !t.off.length && t.half < 0 && t.sw < 0; },
     status: '',
+    next() { return t.off.length ? t.fix()[0] : t.i < moves.length ? moves[t.i] : null; },
     step(m, s) {
       const k = C.stateKey(s), bi = t.i, bh = t.half, bo = t.off.length;
-      if (idx.has(k)) { t.i = idx.get(k); t.half = -1; t.off = []; }
-      else if (half.has(k)) { t.i = half.get(k); t.half = t.i; t.off = []; }
+      if (idx.has(k)) { t.i = idx.get(k); t.half = -1; t.sw = -1; t.off = []; }
+      else if (half.has(k)) { t.i = half.get(k); t.half = t.i; t.sw = -1; t.off = []; }
+      else if (swp.has(k)) { t.i = swp.get(k); t.sw = t.i; t.half = -1; t.off = []; if (!bo) { t.status = 'ok'; return t; } }
       else t.off = C.simplify(t.off.concat([m]));
       if (t.off.length > bo || (t.off.length && t.off.length >= bo && bo)) t.status = 'bad';
       else if (bo && !t.off.length) t.status = 'fixed';
@@ -393,7 +399,7 @@ $('helpBtn').onclick = openNotation;
 $('gyroBtn').onclick = calibrateGyro;
 
 // ---------- chrome: top bar, nav, readout ----------
-const TITLES = {academy: 'אקדמיה', guided: 'אימון מודרך', trainer: 'מאמן אלגוריתמים', timer: 'טיימר', progress: 'התקדמות', settings: 'הגדרות', skins: 'מראה הקובייה', replay: 'שחזור פתרון'};
+const TITLES = {academy: 'אקדמיה', guided: 'אימון מודרך', trainer: 'מאמן אלגוריתמים', cross: 'מאמן צלב', timer: 'טיימר', progress: 'התקדמות', settings: 'הגדרות', skins: 'מראה הקובייה', replay: 'שחזור פתרון'};
 function renderTop() {
   const home = screen.name === 'home', list = solves(), best = list.length ? Math.min(...list.map(s => s.t)) : null;
   $('top').innerHTML = (home
@@ -440,14 +446,15 @@ const Screens = {};
 Screens.home = () => ({
   enter(p) {
     const list = solves(), a5 = aoN(list, 5), best = list.length ? Math.min(...list.map(s => s.t)) : null;
-    const done = store.get('lessons', []).length;
-    p.innerHTML = `<div class="hello"><b>שלום, ${esc(settings.name)}</b><span>${Smart.status === 'on' ? 'הקובייה מחוברת – בוא נתאמן' : 'חבר את הקובייה או התחל בלי'}</span></div>
+    const done = store.get('lessons', []).length, st = store.get('algs', {}), known = Object.values(st).filter(x => x.known).length, xs = store.get('cross', []);
+    p.innerHTML = `<div class="hello"><div><b>שלום, ${esc(settings.name)}</b><span>${Smart.status === 'on' ? 'הקובייה מחוברת – בוא נתאמן' : 'חבר את הקובייה החכמה, או התחל בלי'}</span></div>
+        <button class="hstats" data-go="progress"><span><i>שיא</i><b class="mono">${fmtT(best)}</b></span><span><i>ao5</i><b class="mono">${fmtT(a5)}</b></span><span><i>רצף</i><b class="mono">${streak()}</b></span></button></div>
       <div class="cards">
         <button class="card g-acad" data-go="academy"><div class="art">${artAcademy()}</div><b>אקדמיה</b><small>${done}/${LESSONS.length} שיעורים</small></button>
         <button class="card big g-guide" data-go="guided"><div class="art">${artGuided()}</div><b>אימון מודרך</b><small>הפתרון הכי קצר, שלב אחרי שלב</small></button>
         <button class="card g-timer" data-go="timer"><div class="art">${artTimer()}</div><b>טיימר</b><small>עם ניתוח לכל פתרון</small></button>
-        <button class="card g-alg" data-go="trainer"><div class="art">${artAlgs()}</div><b>אלגוריתמים</b><small>OLL · PLL</small></button>
-        <button class="stat" data-go="progress"><span class="k">שיא אישי</span><span class="v">${fmtT(best)}</span><div class="row"><span class="k">ao5</span><span class="mono" style="font-weight:700">${fmtT(a5)}</span></div><div class="row"><span class="k">רצף ימים</span><span class="mono streak" style="font-weight:800">${streak()}</span></div><div class="row"><span class="k">הישגים</span><span class="mono" style="font-weight:700">${store.get('ach', []).length}/${ACH.length}</span></div></button>
+        <button class="card g-alg" data-go="trainer"><div class="art">${artAlgs()}</div><b>אלגוריתמים</b><small>${known ? known + ' מקרים למדת' : '<bdi>F2L · OLL · PLL</bdi>'}</small></button>
+        <button class="card g-cross" data-go="cross"><div class="art">${artCross()}</div><b>מאמן צלב</b><small>${xs.length ? xs.length + ' ניסיונות' : 'הצלב הכי קצר, צעד אחרי צעד'}</small></button>
       </div>`;
     p.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
     if (live) cube.snap(live); else { cube.snap(C.solved()); cube.setAutoSpin(true); }
@@ -525,10 +532,10 @@ Screens.guided = (arg) => {
     const short = s => s.key === 'cross' ? 'צלב' : s.key.startsWith('f2l') ? 'זוג ' + s.key.slice(3) : s.key === 'oll' ? 'OLL' : s.key === 'pll' ? 'PLL' : s.title;
     sts.innerHTML = plan.stages.map((s, i) => `<button class="st ${i === si ? 'act' : i < si ? 'done' : ''}" data-i="${i}"><span class="n">${i < si ? svg('i-chk') : i + 1}</span><span><b>${short(s)}</b><small>${s.moves.length} מהלכים</small></span></button>`).join('');
     sts.querySelectorAll('.st').forEach(b => b.onclick = () => goStage(+b.dataset.i));
-    const a = sts.querySelector('.act'); if (a) a.scrollIntoView({inline: 'center', block: 'nearest'});
+    const a = sts.querySelector('.act'); if (a) sts.scrollBy({left: a.getBoundingClientRect().left - sts.getBoundingClientRect().left - (sts.clientWidth - a.offsetWidth) / 2});
     const tag = st.key === 'oll' || st.key === 'pll' ? st.title.split(' · ')[1] : st.slot !== undefined ? 'F2L · ' + C.SLOTS[st.slot].name : st.key === 'cross' ? 'Cross' : 'Kociemba';
     const info = st.alg ? (st.key === 'oll' ? 'מכוונים את כל השכבה העליונה לצהוב, בלי לשבור את שתי השכבות התחתונות.' : 'מסדרים את חלקי השכבה העליונה במקומם – השלב האחרון.') : (st.info || '');
-    box.innerHTML = `<div class="hd"><h2>${esc(st.title.split(' · ')[0])}</h2><span class="tag">${esc(tag)}</span></div><p>${esc(info)}</p>` +
+    box.innerHTML = `<div class="hd"><h2>${bd(st.title.split(' · ')[0])}</h2><span class="tag">${bd(tag)}</span></div><p>${bd(info)}</p>` +
       (st.alg ? `<div class="alg"><small>אלגוריתם סטנדרטי לשינון</small>${esc(st.alg)}</div>` : '') +
       `<div class="mvs">${st.moves.length ? st.moves.map((m, i) => (settings.test && i >= rel && start + i !== revealed) ? `<button class="mvc hid ${i === rel ? 'cur' : ''}" data-i="${i}">?</button>` : chip(m, i < rel ? 'past' : i === rel ? 'cur' : '', i)).join('') : '<span class="empty">אין מהלכים בשלב הזה – הוא כבר מוכן.</span>'}</div>` +
       `<div style="margin-top:8px;font-size:11.5px;color:var(--mu)">סה״כ פתרון: <b class="mono">${plan.flat.length}</b> מהלכים · שלב ${si + 1}/${plan.stages.length}</div>`;
@@ -774,11 +781,15 @@ Screens.progress = () => ({
 
 // ----- Algorithm trainer -----
 Screens.trainer = (arg) => {
-  let setId = (arg && SETS[arg]) ? arg : store.get('lastSet', 'oll2'), view = 'list', cur = null, auf = [], track = null, phase = '', t0 = 0, reveal = false, P, player = null;
+  let setId = (arg && SETS[arg]) ? arg : store.get('lastSet', 'oll2'), view = 'list', cur = null, auf = [], track = null, phase = '', t0 = 0, reveal = false, P, player = null, L = null, raf = 0;
+  const LV = ['מודרך', 'רמזים', 'מהזיכרון'];
   const killPlayer = () => { if (player) { player.destroy(); player = null; } };
   const stats = () => store.get('algs', {});
+  const smartOn = () => !!(live && Smart.status === 'on');
   const caseState = (c, a) => C.applyMoves(C.solved(), C.invertMoves(C.parseAlg(c.alg)).concat(a || []));
   const setupMoves = (c, a) => C.simplify(C.invertMoves(C.parseAlg(c.alg)).concat(a || []));
+  const nextToLearn = () => SETS[setId].cases.find(c => !(stats()[c.id] || {}).known) || null;
+  const pips = lv => `<span class="pips">${[0, 1, 2].map(i => `<i class="${i < (lv || 0) ? 'on' : ''}"></i>`).join('')}</span>`;
   function pickRandom() {
     const cs = SETS[setId].cases, st = stats();
     const w = cs.map(c => { const s = st[c.id]; return s && s.known ? 1 : 3; });
@@ -786,95 +797,203 @@ Screens.trainer = (arg) => {
     for (let i = 0; i < cs.length; i++) { r -= w[i]; if (r <= 0) return cs[i]; }
     return cs[0];
   }
-  function record(c, ms) {
-    const st = stats(); const s = st[c.id] || {n: 0}; s.n++; if (ms) { s.last = ms; s.best = s.best ? Math.min(s.best, ms) : ms; }
-    st[c.id] = s; store.set('algs', st);
-  }
-  function setKnown(c, k) { const st = stats(); const s = st[c.id] || {n: 0}; s.known = k; st[c.id] = s; store.set('algs', st); }
-  function animateAlg(c, a) {
-    const st = caseState(c, a); cube.snap(st);
-    const ms = C.parseAlg(c.alg); let i = 0;
-    const tick = () => {
-      if (!screen || screen.name !== 'trainer') return;
-      if (i < ms.length) { const m = ms[i++]; setReadout(C.moveName(m), moveText(m) + '  ·  ' + i + '/' + ms.length, false, m); setTimeout(() => cube.move(m), 220 / settings.speed); setTimeout(tick, 620 / settings.speed); }
-      else setReadout(null);
-    };
-    setTimeout(tick, 450);
-  }
+  function upd(c, f) { const st = stats(); const s = st[c.id] || {n: 0}; f(s); st[c.id] = s; store.set('algs', st); }
+  function record(c, ms) { upd(c, s => { s.n++; if (ms) { s.last = ms; s.best = s.best ? Math.min(s.best, ms) : ms; } }); }
+  function setKnown(c, k) { upd(c, s => { s.known = k; if (k) s.lv = 3; }); }
   function header() {
-    return `<div class="bar"><div class="seg">${SET_ORDER.map(k => `<button data-set="${k}" class="${k === setId ? 'act' : ''}">${SETS[k].title}</button>`).join('')}</div><span class="sp"></span>${view === 'list' ? `<button class="btn pri" id="drill">${svg('i-bolt')}תרגל</button>` : `<button class="btn" id="toList">${svg('i-grid')}כל המקרים</button>`}</div>`;
+    return `<div class="bar"><div class="seg scrollx" id="tSets">${SET_ORDER.map(k => `<button data-set="${k}" class="${k === setId ? 'act' : ''}">${bd(SET_SHORT[k])}</button>`).join('')}</div><span class="sp"></span>${view !== 'list' ? `<button class="btn" id="toList">${svg('i-grid')}הכול</button>` : ''}</div>`;
   }
   function wire() {
-    P.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { setId = b.dataset.set; store.set('lastSet', setId); view = 'list'; draw(); });
-    const d = P.querySelector('#drill'); if (d) d.onclick = startDrill;
-    const tl = P.querySelector('#toList'); if (tl) tl.onclick = () => { view = 'list'; track = null; phase = ''; setReadout(null); draw(); };
+    P.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { setId = b.dataset.set; store.set('lastSet', setId); toList(); });
+    const tl = P.querySelector('#toList'); if (tl) tl.onclick = toList;
+    const ts = P.querySelector('#tSets .act'); if (ts) { const box = P.querySelector('#tSets'); box.scrollBy({left: ts.getBoundingClientRect().left - box.getBoundingClientRect().left - (box.clientWidth - ts.offsetWidth) / 2}); }
   }
+  function toList() { view = 'list'; track = null; phase = ''; L = null; cancelAnimationFrame(raf); setReadout(null); draw(); }
   function draw() {
     killPlayer();
-    const set = SETS[setId], st = stats();
-    if (view === 'list') {
-      P.innerHTML = header() + `<div class="scroll" style="flex:1;min-height:0"><p style="margin:0 2px 8px;color:var(--mu);font-size:12.5px">${set.sub}. לחץ על מקרה כדי ללמוד אותו, או "תרגל" לתרגול אקראי. מסגרת ירוקה = אתה כבר יודע.</p><div class="tiles">${set.cases.map((c, i) => { const s = st[c.id]; return `<button class="tile ${s && s.known ? 'known' : ''}" data-i="${i}">${llDiagram(caseState(c), set.kind)}<b>${esc(c.name)}</b><small>${s && s.best ? fmtT(s.best) : (c.en ? esc(c.en) : '')}</small></button>`; }).join('')}</div></div>`;
-      P.querySelectorAll('.tile').forEach(b => b.onclick = () => { cur = set.cases[+b.dataset.i]; auf = []; view = 'case'; draw(); });
-      wire(); viewLiveOrSolved(); return;
+    if (view === 'list') drawList(); else if (view === 'case') drawCase(); else if (view === 'learn') drawLearn(); else drawDrill();
+  }
+  // ---- list ----
+  function drawList() {
+    const set = SETS[setId], st = stats(), known = set.cases.filter(c => (st[c.id] || {}).known).length, nx = nextToLearn();
+    let groups = [], g = null;
+    set.cases.forEach((c, i) => { const k = c.step || ''; if (!g || g.k !== k) { g = {k, items: []}; groups.push(g); } g.items.push([c, i]); });
+    P.innerHTML = header() + `<div class="scroll fill">
+      <div class="lp gl"><div class="lpt"><b>${bd(set.title)}</b><small>${bd(set.sub)}</small></div><div class="prog"><i style="width:${Math.round(known / set.cases.length * 100)}%"></i></div><span class="mono lpn">${known}/${set.cases.length}</span></div>
+      <div class="acts">${nx ? `<button class="btn pri" id="lNext">${svg('i-play')}למד את הבא · ${bd(nx.name)}</button>` : `<span class="okmsg">${svg('i-chk')}למדת את כל הסט</span>`}<button class="btn" id="drill">${svg('i-bolt')}תרגול אקראי</button></div>
+      ${groups.map(gr => (gr.k && groups.length > 1 ? `<div class="gh">${bd(gr.k)}</div>` : '') + `<div class="tiles">${gr.items.map(([c, i]) => { const s = st[c.id] || {}; return `<button class="tile ${s.known ? 'known' : ''}" data-i="${i}">${caseDiagram(caseState(c), set.kind)}<b>${bd(c.name)}</b>${pips(s.lv)}</button>`; }).join('')}</div>`).join('')}
+    </div>`;
+    P.querySelectorAll('.tile').forEach(b => b.onclick = () => { cur = set.cases[+b.dataset.i]; auf = []; view = 'case'; draw(); });
+    const ln = P.querySelector('#lNext'); if (ln) ln.onclick = () => learnStart(nx);
+    P.querySelector('#drill').onclick = () => { view = 'drill'; nextCase(); };
+    wire(); viewLiveOrSolved();
+  }
+  // ---- case ----
+  function drawCase() {
+    const c = cur, s = stats()[c.id] || {}, set = SETS[setId];
+    P.innerHTML = header() + `<div class="scroll fill"><div class="case">
+      <div class="dg gl">${caseDiagram(caseState(c), set.kind)}</div>
+      <div class="cinfo"><div class="chd"><h2>${bd(c.name)}</h2>${c.en ? `<span class="tag">${bd(c.en)}</span>` : ''}${pips(s.lv)}</div>
+        <div class="alg"><small>${c.step ? bd(c.step) + ' · ' : ''}${C.parseAlg(c.alg).length} מהלכים${s.best ? ' · שיא ' + fmtT(s.best) : ''}</small>${algHTML(c.alg)}</div>
+        <div class="acts"><button class="btn pri" id="cLearn">${svg('i-play')}למד חי מקובייה פתורה</button><button class="btn" id="cPr">${svg('i-bolt')}תרגל</button><button class="btn ${s.known ? 'ok' : ''}" id="cKn">${svg('i-chk')}${s.known ? 'יודע' : 'אני יודע'}</button></div>
+      </div></div><div id="player"></div></div>`;
+    wire();
+    P.querySelector('#cLearn').onclick = () => learnStart(c);
+    P.querySelector('#cPr').onclick = () => { view = 'drill'; nextCase(c); };
+    P.querySelector('#cKn').onclick = () => { setKnown(c, !s.known); checkAch(); draw(); };
+    player = algPlayer(P.querySelector('#player'), {start: caseState(c), moves: C.parseAlg(c.alg)});
+  }
+  // ---- live learning: solved -> case (setup) -> solved (algorithm), 3 levels ----
+  function learnStart(c, lv) {
+    cur = c; view = 'learn';
+    const s = stats()[c.id] || {};
+    L = {c, lv: lv != null ? lv : Math.min(2, s.lv || 0), alg: C.parseAlg(c.alg), phase: '', track: null, hints: 0, bad: 0, t0: 0, peek: false, res: null};
+    L.setup = C.simplify(C.invertMoves(L.alg));
+    learnBegin();
+  }
+  function learnBegin() {
+    Object.assign(L, {hints: 0, bad: 0, t0: 0, peek: false, track: null}); cancelAnimationFrame(raf);
+    if (!smartOn()) { L.phase = 'virtual'; cube.snap(C.solved()); }
+    else { cube.snap(live); if (!C.solvedUpToAUF(live)) L.phase = 'need'; else { L.phase = 'setup'; L.track = makeTracker(live, L.setup); } }
+    drawLearn();
+  }
+  function chipsSeq(ms, active, finished, hidden) {
+    const t = L.track;
+    return ms.map((m, i) => {
+      const st = finished ? 'past' : !active ? '' : (i < t.i || (t.sw === i - 1 && t.sw >= 0)) ? 'past' : i === t.i ? (t.half === i ? 'cur half' : 'cur') : '';
+      const show = !hidden || st === 'past' || (L.peek && active && i === t.i);
+      return show ? `<span class="mvc sm f-${C.FACES[(m / 3) | 0]} ${st}">${C.moveName(m)}</span>` : `<span class="mvc sm hid ${st}">?</span>`;
+    }).join('');
+  }
+  function phasesHTML() {
+    const inSetup = L.phase === 'setup', inAlg = L.phase === 'alg', t = L.track;
+    return `<div class="phs ${inSetup ? 'act' : 'done'}"><div class="ph"><span class="n">${inSetup ? '1' : svg('i-chk')}</span><b>מפתור למקרה</b><small>${inSetup ? t.i + '/' + L.setup.length : 'בוצע'}</small></div><div class="mvs sm">${chipsSeq(L.setup, inSetup, !inSetup, false)}</div></div>
+      <div class="phs ${inAlg ? 'act' : L.phase === 'win' ? 'done' : ''}"><div class="ph"><span class="n">${L.phase === 'win' ? svg('i-chk') : '2'}</span><b>האלגוריתם – בחזרה לפתור</b><small>${inAlg ? t.i + '/' + L.alg.length : L.phase === 'win' ? 'נפתר' : 'אחר כך'}</small>${L.lv === 2 && (inAlg || L.phase === 'win') ? `<span class="mono tmr" id="lT">${L.res ? fmtT(L.res.ms) : '0.00'}</span>` : ''}</div><div class="mvs sm">${chipsSeq(L.alg, inAlg, L.phase === 'win', L.lv === 2)}</div></div>`;
+  }
+  function drawLearn() {
+    killPlayer();
+    const c = L.c, set = SETS[setId], s = stats()[c.id] || {};
+    const lvls = LV.map((t, i) => `<span class="lvp ${L.phase !== 'virtual' && i === L.lv ? 'act' : ''} ${i < (s.lv || 0) ? 'done' : ''}"><i>${i < (s.lv || 0) ? svg('i-chk') : i + 1}</i>${t}</span>`).join('');
+    let body = '';
+    if (L.phase === 'virtual') body = `<div class="callout"><b>אין קובייה חכמה מחוברת</b><span>עקוב עם הקובייה שלך אחרי ההדגמה: קודם מקובייה פתורה אל המקרה, ואז האלגוריתם שמחזיר אותה לפתורה. אפשר לעצור, להאט ולחזור אחורה.</span></div><div id="player"></div>`;
+    else if (L.phase === 'need') body = `<div class="callout warn"><b>מתחילים מקובייה פתורה</b><span>פתור את הקובייה. אם היא כבר פתורה והמסך לא מראה את זה – לחץ "הקובייה פתורה".</span><div class="acts"><button class="btn pri" id="lSync">${svg('i-sync')}הקובייה פתורה</button><button class="btn" id="lGuide">${svg('i-cube')}פתור איתי</button></div></div>`;
+    else if (L.phase === 'done') body = `<div class="callout ok"><b>למדת את ${bd(c.name)}!</b><span>סבב מהזיכרון בלי טעויות${L.res && L.res.ms ? ' · ' + fmtT(L.res.ms) : ''}. המקרה סומן כ"יודע".</span><div class="acts">${nextToLearn() ? `<button class="btn pri" id="lNx">${svg('i-skip')}המקרה הבא · ${bd(nextToLearn().name)}</button>` : ''}<button class="btn" id="lAg">${svg('i-rep')}עוד סבב מהזיכרון</button></div></div>`;
+    else body = `<div id="lPh">${phasesHTML()}</div><div class="acts" id="lActs"></div>`;
+    P.innerHTML = header() + `<div class="scroll fill"><div class="lhd"><div class="dg sm gl">${caseDiagram(caseState(c), set.kind)}</div><div class="lht"><h2>${bd(c.name)}</h2><div class="lvs">${lvls}</div></div></div>${body}</div>`;
+    wire();
+    const q = id => P.querySelector(id);
+    if (q('#lSync')) q('#lSync').onclick = () => { Smart.markSolved(); live = C.solved(); learnBegin(); };
+    if (q('#lGuide')) q('#lGuide').onclick = () => go('guided');
+    if (q('#lNx')) q('#lNx').onclick = () => learnStart(nextToLearn());
+    if (q('#lAg')) q('#lAg').onclick = () => { L.lv = 2; learnBegin(); };
+    if (L.phase === 'virtual') player = algPlayer(q('#player'), {start: C.solved(), moves: L.setup.concat(L.alg), labels: {0: 'מפתור למקרה', [L.setup.length]: 'האלגוריתם'}});
+    learnActs(); learnReadout();
+  }
+  function learnActs() {
+    const a = P.querySelector('#lActs'); if (!a) return;
+    a.innerHTML = (L.phase === 'alg' && L.lv > 0 ? `<button class="btn" id="lHint">${svg('i-eye')}רמז</button>` : '') + `<button class="btn" id="lRe">${svg('i-rep')}מההתחלה</button>` + (L.lv > 0 ? `<button class="btn" id="lEasy">חזור למודרך</button>` : '');
+    const h = a.querySelector('#lHint'); if (h) h.onclick = () => { if (!L.peek) { L.peek = true; L.hints++; } learnUpd(); };
+    a.querySelector('#lRe').onclick = () => { if (live && smartOn() && !C.solvedUpToAUF(live) && L.track && L.phase !== 'need') { const back = C.simplify(C.invertMoves(L.phase === 'alg' ? L.setup.concat(L.alg.slice(0, L.track.i)) : L.setup.slice(0, L.track.i))); toast('קודם החזר לפתור: ' + C.fmt(back), 3500); } learnBegin(); };
+    const e = a.querySelector('#lEasy'); if (e) e.onclick = () => { L.lv = 0; learnBegin(); };
+  }
+  function learnUpd() { const ph = P.querySelector('#lPh'); if (ph) ph.innerHTML = phasesHTML(); learnActs(); learnReadout(); }
+  function learnReadout() {
+    if (!L || view !== 'learn') return;
+    const t = L.track;
+    if ((L.phase === 'setup' || L.phase === 'alg') && t) {
+      if (t.off.length) { const f = t.fix()[0]; setReadout(C.moveName(f), 'טעות – חזור אחורה · ' + moveText(f), false, f, RED); return; }
+      const m = t.next(); if (m == null) { setReadout(null); return; }
+      if (L.phase === 'setup' || L.lv === 0 || L.peek) setReadout(C.moveName(m), (L.phase === 'setup' ? 'מפתור למקרה · ' : 'האלגוריתם · ') + moveText(m), false, m);
+      else setReadout(L.lv === 1 ? 'לפי הרשימה' : 'מהזיכרון', L.lv === 1 ? 'עשה את המהלך הבא מהרשימה. תקוע? לחץ רמז' : 'בלי עזרה. תקוע? לחץ רמז', true);
+    } else if (L.phase === 'need') setReadout('קובייה פתורה', 'מתחילים מקובייה פתורה', true);
+    else if (L.phase === 'win') setReadout('נכון!', L.lv < 2 ? 'עוד סבב, הפעם עם פחות עזרה' : 'עוד סבב', true);
+    else if (L.phase === 'done') setReadout('למדת!', 'המקרה סומן כ"יודע"', true);
+    else setReadout(null);
+  }
+  function learnTick() { const e = P.querySelector('#lT'); if (L && L.phase === 'alg' && L.t0) { if (e) e.textContent = fmtT(performance.now() - L.t0); raf = requestAnimationFrame(learnTick); } }
+  function learnWin() {
+    cancelAnimationFrame(raf);
+    const ms = L.t0 ? Math.round(performance.now() - L.t0) : 0, clean = !L.hints && !L.bad, passed = L.lv < 2 || clean;
+    record(L.c, L.lv === 2 ? ms : 0);
+    if (passed) upd(L.c, s => { s.lv = Math.max(s.lv || 0, L.lv + 1); });
+    L.res = {ms}; L.phase = 'win'; vibrate(30); SND.stage(); markDay();
+    if (L.lv === 2 && clean) { setKnown(L.c, true); confetti(70); checkAch(); }
+    learnUpd();
+    const lv = L.lv, ses = L;
+    setTimeout(() => {
+      if (L !== ses || view !== 'learn') return;
+      if (lv === 2 && clean) { L.phase = 'done'; drawLearn(); }
+      else { if (passed && L.lv < 2) L.lv++; learnBegin(); }
+    }, 1500);
+  }
+  function learnMove(m) {
+    let col = null;
+    if ((L.phase === 'setup' || L.phase === 'alg') && L.track) {
+      const before = L.track.i; L.track.step(m, live); col = feedbackColor(L.track.status);
+      if (L.track.status === 'bad' && L.phase === 'alg') L.bad++;
+      if (L.track.i > before) L.peek = false;
     }
-    const c = cur, s = st[c.id] || {};
-    const showName = view === 'case' || reveal;
-    let body = `<div class="case"><div class="dg gl">${llDiagram(caseState(c, auf), set.kind)}</div><div>
-      <div class="hd" style="display:flex;justify-content:space-between;align-items:baseline"><h2 style="margin:0;font-size:19px;font-weight:800">${showName ? esc(c.name) : 'איזה מקרה זה?'}</h2><span class="tag">${s.best ? 'שיא ' + fmtT(s.best) : (s.n ? s.n + ' ניסיונות' : 'חדש')}</span></div>
-      ${showName ? `<div class="alg"><small>${c.step ? 'שלב ' + c.step + ' · ' : ''}אלגוריתם · החלקים הצבעוניים הם רצפים מוכרים</small>${algHTML(c.alg)}</div><div id="player"></div>` : '<p style="color:var(--mu);font-size:13px;margin:6px 0">זהה את המקרה לפי התמונה ובצע את האלגוריתם.</p>'}
-      <div class="acts" style="margin-top:8px" id="cActs"></div></div></div>`;
-    P.innerHTML = header() + `<div class="scroll" style="flex:1;min-height:0">${body}</div>`;
+    cube.move(m, true, col);
+    if (L.phase === 'need') { if (C.solvedUpToAUF(live)) learnBegin(); return; }
+    if (L.phase === 'setup' && L.track.done) { L.phase = 'alg'; L.track = makeTracker(live, L.alg); vibrate(25); learnUpd(); return; }
+    if (L.phase === 'alg') {
+      if (!L.t0) { L.t0 = performance.now(); if (L.lv === 2) raf = requestAnimationFrame(learnTick); }
+      if (C.solvedUpToAUF(live)) { learnWin(); return; }
+    }
+    if (L.phase === 'win' || L.phase === 'done') return;
+    learnUpd();
+  }
+  // ---- random drill (from solved: guided setup, then timed algorithm) ----
+  function drawDrill() {
+    const c = cur, s = stats()[c.id] || {}, set = SETS[setId];
+    const smart = smartOn();
+    P.innerHTML = header() + `<div class="scroll fill"><div class="case"><div class="dg gl">${caseDiagram(caseState(c, auf), set.kind)}</div><div class="cinfo">
+      <div class="chd"><h2>${reveal ? bd(c.name) : 'איזה מקרה זה?'}</h2><span class="tag">${s.best ? 'שיא ' + fmtT(s.best) : (s.n ? s.n + ' ניסיונות' : 'חדש')}</span></div>
+      ${reveal ? `<div class="alg"><small>אלגוריתם</small>${algHTML(c.alg)}</div>` : `<p class="note">זהה את המקרה לפי התמונה ובצע את האלגוריתם.</p>`}
+      <div class="acts" id="cActs"></div></div></div><div id="player"></div></div>`;
     wire();
     const acts = P.querySelector('#cActs');
-    if (view === 'case') {
-      acts.innerHTML = `<button class="btn pri" id="cPr">${svg('i-bolt')}תרגל את זה</button><button class="btn ${s.known ? 'ok' : ''}" id="cKn">${svg('i-chk')}${s.known ? 'יודע' : 'סמן שאני יודע'}</button>`;
-      acts.querySelector('#cPr').onclick = () => { view = 'drill'; reveal = false; nextCase(c); };
-      acts.querySelector('#cKn').onclick = () => { setKnown(c, !s.known); checkAch(); draw(); };
-      player = algPlayer(P.querySelector('#player'), {start: caseState(c, auf), moves: C.parseAlg(c.alg)});
+    if (smart) {
+      if (phase === 'need') acts.innerHTML = `<span class="warnmsg">קודם פתור את הקובייה</span><button class="btn" id="cSync">${svg('i-sync')}היא פתורה</button>`;
+      else if (phase === 'setup') acts.innerHTML = `<span class="note">הכן את המקרה – עקוב אחרי החצים</span>`;
+      else if (phase === 'go') acts.innerHTML = `<span class="gomsg">בצע את האלגוריתם! הזמן מתחיל בסיבוב הראשון</span>`;
+      else if (phase === 'run') acts.innerHTML = `<span class="mono big" id="aT">0.00</span>`;
+      else if (phase === 'done') acts.innerHTML = `<span class="mono big">${fmtT(s.last)}</span><button class="btn pri" id="cNext">${svg('i-skip')}הבא</button>`;
+      acts.innerHTML += `<button class="btn" id="cRev">${svg('i-eye')}${reveal ? 'הסתר' : 'הראה פתרון'}</button>`;
+      const cs = acts.querySelector('#cSync'); if (cs) cs.onclick = () => { Smart.markSolved(); live = C.solved(); nextCase(cur); };
+      if (reveal) P.querySelector('#player').innerHTML = `<div class="mvs">${C.parseAlg(c.alg).map(m => chip(m)).join('')}</div>`;
     } else {
-      const smart = live && Smart.status === 'on';
-      if (smart) {
-        if (phase === 'need') acts.innerHTML = `<span style="color:var(--warn);font-weight:700;font-size:13px">קודם פתור את הקובייה החכמה</span><button class="btn" id="cSolve">${svg('i-cube')}לאימון מודרך</button>`;
-        else if (phase === 'setup') acts.innerHTML = `<span style="font-size:13px;font-weight:600;color:var(--mu)">הכן את המקרה – בצע את הרצף שמופיע מעל הקובייה</span>`;
-        else if (phase === 'go') acts.innerHTML = `<span style="font-size:14px;font-weight:800;color:var(--ok)">בצע את האלגוריתם! הזמן מתחיל בסיבוב הראשון</span>`;
-        else if (phase === 'run') acts.innerHTML = `<span class="mono" style="font-size:22px;font-weight:800" id="aT">0.00</span>`;
-        else if (phase === 'done') acts.innerHTML = `<span class="mono" style="font-size:22px;font-weight:800">${fmtT(s.last)}</span><button class="btn pri" id="cNext">${svg('i-skip')}הבא</button>`;
-        acts.innerHTML += `<button class="btn" id="cRev">${svg('i-eye')}${reveal ? 'הסתר' : 'הראה פתרון'}</button>`;
-        const cs = acts.querySelector('#cSolve'); if (cs) cs.onclick = () => go('guided');
-        const pd = P.querySelector('#player'); if (pd) pd.innerHTML = `<div class="mvs">${C.parseAlg(c.alg).map(m => chip(m)).join('')}</div>`;
-      } else {
-        acts.innerHTML = reveal
-          ? `<button class="btn ok" id="cYes">${svg('i-chk')}ידעתי</button><button class="btn" id="cNo">עוד לא</button><button class="btn" id="cAgain">${svg('i-play')}הראה שוב</button>`
-          : `<button class="btn pri" id="cRev">${svg('i-eye')}הראה פתרון</button>`;
-        const y = acts.querySelector('#cYes'); if (y) y.onclick = () => { record(c); setKnown(c, true); markDay(); checkAch(); nextCase(); };
-        const n = acts.querySelector('#cNo'); if (n) n.onclick = () => { record(c); setKnown(c, false); nextCase(); };
-        const ag = acts.querySelector('#cAgain'); if (ag) ag.onclick = () => { killPlayer(); player = algPlayer(P.querySelector('#player'), {start: caseState(c, auf), moves: C.parseAlg(c.alg), autoplay: true}); };
-        if (reveal && P.querySelector('#player')) player = algPlayer(P.querySelector('#player'), {start: caseState(c, auf), moves: C.parseAlg(c.alg), autoplay: true});
-      }
-      const rv = acts.querySelector('#cRev'); if (rv) rv.onclick = () => { reveal = !reveal; draw(); };
-      const nx = acts.querySelector('#cNext'); if (nx) nx.onclick = () => nextCase();
+      acts.innerHTML = reveal
+        ? `<button class="btn ok" id="cYes">${svg('i-chk')}ידעתי</button><button class="btn" id="cNo">עוד לא</button><button class="btn" id="cAgain">${svg('i-play')}הראה שוב</button>`
+        : `<button class="btn pri" id="cRev">${svg('i-eye')}הראה פתרון</button>`;
+      const y = acts.querySelector('#cYes'); if (y) y.onclick = () => { record(c); setKnown(c, true); markDay(); checkAch(); nextCase(); };
+      const n = acts.querySelector('#cNo'); if (n) n.onclick = () => { record(c); setKnown(c, false); nextCase(); };
+      const ag = acts.querySelector('#cAgain'); if (ag) ag.onclick = () => { killPlayer(); player = algPlayer(P.querySelector('#player'), {start: caseState(c, auf), moves: C.parseAlg(c.alg), autoplay: true}); };
+      if (reveal) player = algPlayer(P.querySelector('#player'), {start: caseState(c, auf), moves: C.parseAlg(c.alg), autoplay: true});
     }
+    const rv = acts.querySelector('#cRev'); if (rv) rv.onclick = () => { reveal = !reveal; draw(); };
+    const nx = acts.querySelector('#cNext'); if (nx) nx.onclick = () => nextCase();
   }
-  function startDrill() { view = 'drill'; nextCase(); }
   function nextCase(force) {
-    cur = force || pickRandom(); auf = [[], [0], [1], [2]][(Math.random() * 4) | 0]; reveal = false;
-    if (live && Smart.status === 'on') {
+    cur = force || pickRandom(); auf = set2look() ? [] : [[], [0], [1], [2]][(Math.random() * 4) | 0]; reveal = false;
+    if (smartOn()) {
       if (!C.solvedUpToAUF(live)) { phase = 'need'; track = null; setReadout(null); cube.snap(live); }
       else { phase = 'setup'; track = makeTracker(live, setupMoves(cur, auf)); cube.snap(live); showTrack(); }
     } else { phase = 'manual'; track = null; setReadout(null); cube.snap(caseState(cur, auf)); }
-    draw();
+    draw(); if (phase === 'setup') showTrack();
   }
+  const set2look = () => SETS[setId].kind === 'f2l';
   function showTrack() {
     if (!track) return;
-    const nm = track.off.length ? track.fix()[0] : track.moves[track.i];
+    const nm = track.next();
     setReadout(nm != null ? C.moveName(nm) : '', (track.off.length ? 'חזור אחורה · ' : 'הכנה ' + (track.i + 1) + '/' + track.moves.length + ' · ') + (nm != null ? moveText(nm) : ''), false, nm, track.off.length ? RED : null);
   }
-  let raf = 0;
   function tick() { const e = P.querySelector('#aT'); if (phase !== 'run') return; if (e) e.textContent = fmtT(performance.now() - t0); raf = requestAnimationFrame(tick); }
   return {
-    enter(p) { P = p; draw(); },
+    enter(p) { P = p; if (arg && typeof arg === 'object' && arg.learn) { setId = arg.set; const c = SETS[setId].cases.find(x => x.id === arg.learn); if (c) { learnStart(c); return; } } draw(); },
     onMove(m, prev) {
       if (cube.idle() && !C.sameState(cube.state, prev)) cube.snap(prev);
+      if (view === 'learn' && L) { learnMove(m); return true; }
       let col = null;
       if (view === 'drill' && phase === 'setup' && track) { track.step(m, live); col = feedbackColor(track.status); }
       cube.move(m, true, col);
@@ -882,14 +1001,113 @@ Screens.trainer = (arg) => {
       if (phase === 'need' && C.solvedUpToAUF(live)) { nextCase(cur); return true; }
       if (phase === 'setup' && track) { showTrack(); if (track.done) { phase = 'go'; track = null; setReadout('GO', 'בצע את האלגוריתם', true); vibrate(40); draw(); } return true; }
       if (phase === 'go') { phase = 'run'; t0 = performance.now(); setReadout(null); draw(); raf = requestAnimationFrame(tick); }
-      if (phase === 'run' && C.solvedUpToAUF(live)) { cancelAnimationFrame(raf); const ms = Math.round(performance.now() - t0); record(cur, ms); phase = 'done'; vibrate(30); SND.stage(); confetti(40); markDay(); draw(); setTimeout(() => { if (screen && screen.name === 'trainer' && phase === 'done') nextCase(); }, 1400); }
+      if (phase === 'run' && C.solvedUpToAUF(live)) { cancelAnimationFrame(raf); const ms = Math.round(performance.now() - t0); record(cur, ms); phase = 'done'; vibrate(30); SND.stage(); confetti(40); markDay(); draw(); setTimeout(() => { if (screen && screen.name === 'trainer' && view === 'drill' && phase === 'done') nextCase(); }, 1400); }
       return true;
     },
-    onSync() { cube.snap(live); if (view === 'drill') nextCase(cur); },
-    refresh() { if (live) cube.snap(live); else if (cur) cube.snap(caseState(cur, auf)); if (track) showTrack(); },
-    onStatus() { if (view === 'drill') nextCase(cur); },
-    back() { if (view !== 'list') { view = 'list'; track = null; phase = ''; setReadout(null); draw(); return true; } return false; },
+    onSync() { if (view === 'learn' && L) { if (L.phase === 'need' || L.phase === 'virtual') learnBegin(); else cube.snap(live); return; } cube.snap(live); if (view === 'drill') nextCase(cur); },
+    refresh() { if (live) cube.snap(live); else if (cur) cube.snap(caseState(cur, auf)); if (track) showTrack(); learnReadout(); },
+    onStatus() { if (view === 'drill') nextCase(cur); if (view === 'learn' && L) learnBegin(); },
+    back() { if (view !== 'list') { toList(); return true; } return false; },
     leave() { cancelAnimationFrame(raf); killPlayer(); },
+  };
+};
+
+// ----- Cross trainer: try alone with live distance feedback, or follow the optimal cross -----
+Screens.cross = () => {
+  let P, phase = 'idle', track = null, S0 = null, opt = [], user = [], dist = 0, hints = 0, peek = -1, t0 = 0, res = null, player = null, scrTxt = '';
+  let mode = store.get('crossMode', 'try');
+  const HLX = new Set(['e4', 'e5', 'e6', 'e7', 'center']);
+  const smartOn = () => !!(live && Smart.status === 'on');
+  const hist = () => store.get('cross', []);
+  const killPlayer = () => { if (player) { player.destroy(); player = null; } };
+  const chipsOf = (t) => t.moves.map((m, i) => `<span class="mvc sm f-${C.FACES[(m / 3) | 0]} ${i < t.i ? 'past' : i === t.i ? 'cur' : ''}">${C.moveName(m)}</span>`).join('');
+  async function newScramble() {
+    killPlayer(); res = null; user = []; hints = 0; peek = -1; phase = 'idle'; upd();
+    const scr = await genScramble(); scrTxt = C.fmt(scr);
+    if (smartOn()) { phase = 'scr'; track = makeTracker(live, scr); cube.snap(live); }
+    else { S0 = C.applyMoves(C.solved(), scr); opt = C.solveCross(S0); phase = 'virtual'; cube.snap(S0); }
+    draw();
+  }
+  function begin() {
+    S0 = live; opt = C.solveCross(S0); user = []; hints = 0; peek = -1; dist = opt.length; t0 = 0; res = null;
+    if (mode === 'show' || !opt.length) { phase = 'show'; track = makeTracker(live, opt); } else { phase = 'try'; track = null; }
+    upd(); readout();
+  }
+  function readout() {
+    if ((phase === 'scr' || phase === 'show' || phase === 'back') && track) {
+      const t = track, nm = t.next(); if (nm == null) { setReadout(null); return; }
+      const lbl = t.off.length ? 'טעות – חזור אחורה · ' : phase === 'scr' ? 'ערבוב ' + (t.i + 1) + '/' + t.moves.length + ' · ' : phase === 'back' ? 'חוזרים לערבוב · ' : 'צלב ' + (t.i + 1) + '/' + t.moves.length + ' · ';
+      setReadout(C.moveName(nm), lbl + moveText(nm), false, nm, t.off.length ? RED : null);
+    } else if (phase === 'try') {
+      if (peek >= 0) setReadout(C.moveName(peek), 'רמז · ' + moveText(peek), false, peek);
+      else setReadout(String(dist), 'מהלכים שנשארו לצלב (בדרך הכי קצרה)', false);
+    } else if (phase === 'res' && res) setReadout(res.great ? 'מושלם!' : 'הצלב מוכן', res.wasTry ? res.n + ' מהלכים · הכי קצר: ' + res.o : 'עכשיו נסה לבד', true);
+    else setReadout(null);
+  }
+  function finish() {
+    const wasTry = phase === 'try', n = C.simplify(user).length, ms = t0 ? Math.round(performance.now() - t0) : 0;
+    if (wasTry) { const h = hist(); h.push({n, o: opt.length, h: hints, t: ms, d: Date.now()}); store.set('cross', h.slice(-300)); markDay(); }
+    res = {wasTry, n, o: opt.length, ms, great: wasTry && n <= opt.length && !hints};
+    phase = 'res'; SND.stage(); vibrate(30); if (res.great) confetti(60);
+    draw();
+  }
+  function draw() {
+    killPlayer();
+    const h = hist(), last = h.slice(-20), ex = last.length ? last.reduce((a, r) => a + Math.max(0, r.n - r.o), 0) / last.length : null, perfect = h.filter(r => r.n <= r.o && !r.h).length;
+    P.innerHTML = `<div class="bar"><div class="seg"><button data-m="try" class="${mode === 'try' ? 'act' : ''}">נסה לבד</button><button data-m="show" class="${mode === 'show' ? 'act' : ''}">הראה לי</button></div><span class="sp"></span><button class="btn" id="xNew">${svg('i-shuf')}ערבוב חדש</button></div>
+      <div class="scroll fill"><div class="box gl" id="xBox"></div>
+      <div class="mini3"><div><span class="k">ניסיונות</span><b class="mono">${h.length}</b></div><div><span class="k">מושלמים</span><b class="mono">${perfect}</b></div><div><span class="k">מעל הקצר (ממוצע)</span><b class="mono">${ex == null ? '—' : '+' + ex.toFixed(1)}</b></div></div></div>`;
+    P.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { mode = b.dataset.m; store.set('crossMode', mode); P.querySelectorAll('[data-m]').forEach(x => x.classList.toggle('act', x === b));
+      if (phase === 'try' && mode === 'show') showOpt(); else if (phase === 'show' && mode === 'try' && !track.i) { phase = 'try'; track = null; upd(); readout(); } });
+    P.querySelector('#xNew').onclick = newScramble;
+    upd();
+  }
+  function showOpt() { if (user.length) { phase = 'back'; track = makeTracker(live, C.simplify(C.invertMoves(user))); } else { phase = 'show'; track = makeTracker(live, opt); } user = []; upd(); readout(); }
+  function upd() {
+    const box = P && P.querySelector('#xBox'); if (!box) return;
+    let x = '';
+    if (phase === 'idle') x = `<span class="busy">מכין ערבוב</span>`;
+    else if (phase === 'scr') x = `<div class="hd"><h2>ערבב את הקובייה</h2><span class="tag">${track.i}/${track.moves.length}</span></div><p>צהוב למעלה, ירוק מקדימה. עקוב אחרי החצים; אם טעית יופיע איך לתקן.</p><div class="mvs sm">${chipsOf(track)}</div>`;
+    else if (phase === 'try') x = `<div class="hd"><h2>בנה את הצלב הלבן</h2><span class="tag">הכי קצר: ${opt.length}</span></div><p>הצלב נבנה למטה, בפאה הלבנה. אחרי כל סיבוב המספר מתחת לקובייה מראה כמה נשאר: ירוק = התקרבת, אדום = התרחקת.</p>
+      <div class="kv"><div><span>עשית</span><b class="mono">${C.simplify(user).length}</b></div><div><span>נשארו</span><b class="mono">${dist}</b></div><div><span>רמזים</span><b class="mono">${hints}</b></div></div>
+      <div class="acts"><button class="btn" id="xHint">${svg('i-eye')}רמז</button><button class="btn" id="xShow">${svg('i-play')}הראה לי את הקצר</button></div>`;
+    else if (phase === 'back') x = `<div class="hd"><h2>חוזרים לערבוב</h2><span class="tag">${track.i}/${track.moves.length}</span></div><p>קודם מחזירים את המהלכים שעשית, ואז רואים את הצלב הכי קצר.</p><div class="mvs sm">${chipsOf(track)}</div>`;
+    else if (phase === 'show') x = `<div class="hd"><h2>הצלב הכי קצר</h2><span class="tag">${opt.length} מהלכים</span></div><p>עקוב אחרי החצים. שים לב איך כל מהלך מקרב קצה לבן למקום שלו.</p><div class="mvs sm">${chipsOf(track)}</div>`;
+    else if (phase === 'res' && res) x = `<div class="hd"><h2>${res.great ? 'מושלם – הדרך הכי קצרה!' : res.wasTry ? 'הצלב מוכן' : 'זה הצלב הכי קצר'}</h2>${res.ms ? `<span class="tag mono">${fmtT(res.ms)}</span>` : ''}</div>
+      ${res.wasTry ? `<div class="kv"><div><span>אתה</span><b class="mono">${res.n}</b></div><div><span>הכי קצר</span><b class="mono">${res.o}</b></div><div><span>הפרש</span><b class="mono">${res.n - res.o > 0 ? '+' + (res.n - res.o) : '0'}</b></div></div>` : `<p>עכשיו ערבוב חדש – והפעם נסה לבד.</p>`}
+      <div class="acts"><button class="btn pri" id="xNext">${svg('i-shuf')}ערבוב חדש</button>${res.wasTry && res.n > res.o ? `<button class="btn" id="xBack">${svg('i-eye')}איך עושים ב-${res.o}?</button>` : ''}</div>`;
+    else if (phase === 'virtual') x = `<div class="hd"><h2>תרגול צלב</h2><span class="tag">הכי קצר: ${opt.length}</span></div><p>ערבב את הקובייה שלך לפי הרצף, נסה לבנות את הצלב הלבן למטה, ואז השווה להדגמה.</p><div class="alg"><small>ערבוב</small>${esc(scrTxt)}</div><div id="xPl"></div>`;
+    box.innerHTML = x;
+    const q = id => box.querySelector(id);
+    if (q('#xHint')) q('#xHint').onclick = () => { const s = C.solveCross(live); if (s.length) { peek = s[0]; hints++; upd(); readout(); } };
+    if (q('#xShow')) q('#xShow').onclick = showOpt;
+    if (q('#xNext')) q('#xNext').onclick = newScramble;
+    if (q('#xBack')) q('#xBack').onclick = () => { phase = 'back'; track = makeTracker(live, C.simplify(C.invertMoves(user))); user = []; res = null; upd(); readout(); };
+    if (phase === 'virtual' && q('#xPl')) player = algPlayer(q('#xPl'), {start: S0, moves: opt});
+    readout();
+  }
+  return {
+    enter(p) { P = p; cube.setView('bottom'); if (settings.hl) cube.setHighlight(HLX); draw(); newScramble(); },
+    onMove(m, prev) {
+      if (cube.idle() && !C.sameState(cube.state, prev)) cube.snap(prev);
+      let col = null;
+      if ((phase === 'scr' || phase === 'show' || phase === 'back') && track) col = feedbackColor(track.step(m, live).status);
+      else if (phase === 'try') {
+        if (!t0) t0 = performance.now();
+        user.push(m); const nd = C.solveCross(live).length;
+        col = nd < dist ? GREEN : nd > dist ? RED : null; if (nd < dist) SND.good(); else if (nd > dist) { SND.bad(); vibrate(40); }
+        dist = nd; peek = -1;
+      }
+      cube.move(m, true, col);
+      if (phase === 'scr' && track.done) { begin(); return true; }
+      if (phase === 'back' && track.done) { phase = 'show'; track = makeTracker(live, opt); upd(); return true; }
+      if ((phase === 'try' || phase === 'show') && C.crossDone(live)) { finish(); return true; }
+      upd(); return true;
+    },
+    onSync() { cube.snap(live); },
+    onStatus() { newScramble(); },
+    refresh() { readout(); },
+    leave() { killPlayer(); cube.setView('default'); },
   };
 };
 
@@ -942,14 +1160,14 @@ Screens.academy = (arg) => {
   }
   function draw() {
     const done = store.get('lessons', []);
-    P.innerHTML = `<div class="two"><div class="list scroll">${LESSONS.map((l, i) => `<button class="li ${l.id === cur.id ? 'act' : ''} ${done.includes(l.id) ? 'done' : ''}" data-id="${l.id}"><span class="n">${done.includes(l.id) ? svg('i-chk') : i + 1}</span><span><b>${esc(l.title)}</b><small>${l.mins} דקות</small></span></button>`).join('')}</div>
-      <article class="lesson gl scroll"><h1>${esc(cur.title)}</h1>${cur.blocks.map((b, i) => {
-        if (b.t === 'p') return `<p>${esc(b.x)}</p>`;
-        if (b.t === 'tip') return `<div class="tip">${esc(b.x)}</div>`;
+    P.innerHTML = `<div class="two"><div class="list scroll">${LESSONS.map((l, i) => `<button class="li ${l.id === cur.id ? 'act' : ''} ${done.includes(l.id) ? 'done' : ''}" data-id="${l.id}"><span class="n">${done.includes(l.id) ? svg('i-chk') : i + 1}</span><span><b>${bd(l.title)}</b><small>${l.mins} דקות</small></span></button>`).join('')}</div>
+      <article class="lesson gl scroll"><h1>${bd(cur.title)}</h1>${cur.blocks.map((b, i) => {
+        if (b.t === 'p') return `<p>${bd(b.x)}</p>`;
+        if (b.t === 'tip') return `<div class="tip">${bd(b.x)}</div>`;
         if (b.t === 'moves') return `<div class="acts mono">${b.list.map(m => `<button class="mvc f-${esc(m.charAt(0))}" data-mv="${esc(m)}">${esc(m)}</button>`).join('')}</div>`;
-        if (b.t === 'demo') return `<div class="acts"><button class="btn" data-demo="${i}">${svg('i-play')}${esc(b.label)}</button></div>`;
-        if (b.t === 'hl') return `<button class="btn" data-hl="${b.set}" style="margin:2px 0 2px 6px">${svg('i-eye')}${esc(b.label)}</button>`;
-        if (b.t === 'go') return `<div class="acts"><button class="btn pri" data-to="${b.to}">${svg('i-bolt')}${esc(b.label)}</button></div>`;
+        if (b.t === 'demo') return `<div class="acts"><button class="btn" data-demo="${i}">${svg('i-play')}${bd(b.label)}</button></div>`;
+        if (b.t === 'hl') return `<button class="btn" data-hl="${b.set}" style="margin:2px 0 2px 6px">${svg('i-eye')}${bd(b.label)}</button>`;
+        if (b.t === 'go') return `<div class="acts"><button class="btn pri" data-to="${b.to}">${svg('i-bolt')}${bd(b.label)}</button></div>`;
         return '';
       }).join('')}<div class="acts" style="margin-top:12px"><button class="btn ${done.includes(cur.id) ? 'ok' : 'dark'}" id="lDone">${svg('i-chk')}${done.includes(cur.id) ? 'הושלם' : 'סיימתי את השיעור'}</button></div></article></div>`;
     P.querySelectorAll('.li').forEach(b => b.onclick = () => { cur = LESSONS.find(l => l.id === b.dataset.id); clearT(); cube.setHighlight(null); cube.snap(C.solved()); draw(); });
@@ -1017,4 +1235,4 @@ document.body.dataset.skin = settings.skin;
 renderDev();
 go('home');
 setTimeout(autoReconnect, 800);
-window.__app = {go, cube, C, Smart, get live() { return live; }, set live(v) { live = v; }};
+window.__app = {go, cube, C, Smart, makeTracker, get live() { return live; }, set live(v) { live = v; }};
