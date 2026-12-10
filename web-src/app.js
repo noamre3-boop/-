@@ -750,7 +750,10 @@ Screens.progress = () => ({
       <div class="box gl"><div class="hd"><h2>הזמנים שלך</h2><span class="tag">${list.length} פתרונות</span></div><div class="chart" id="chart"></div></div>
       <div class="stats"><div class="sv gl"><div class="k">שיא</div><div class="v">${fmtT(best)}</div></div><div class="sv gl"><div class="k">ממוצע</div><div class="v">${fmtT(mean)}</div></div><div class="sv gl"><div class="k">ao5</div><div class="v">${fmtT(aoN(list, 5))}</div></div><div class="sv gl"><div class="k">ao12</div><div class="v">${fmtT(aoN(list, 12))}</div></div><div class="sv gl"><div class="k">ao50</div><div class="v">${fmtT(aoN(list, 50))}</div></div><div class="sv gl"><div class="k">ao100</div><div class="v">${fmtT(aoN(list, 100))}</div></div></div>
       <div class="box gl"><div class="hd"><h2>הישגים</h2><span class="tag">${store.get('ach', []).length}/${ACH.length} · רצף ${streak()} ימים</span></div><div class="badges">${ACH.map(([id, t, d]) => `<div class="badge ${store.get('ach', []).includes(id) ? 'got' : ''}"><span class="medal">${svg('i-star')}</span><b>${t}</b><small>${d}</small></div>`).join('')}</div></div>
+      <div class="box gl"><div class="hd"><h2>למידה</h2><span class="tag">${Object.values(store.get('algs', {})).filter(x => x.known).length} מקרים</span></div>${SET_ORDER.map(k => { const set = SETS[k], st = store.get('algs', {}), kn = set.cases.filter(c => (st[c.id] || {}).known).length; return `<button class="lrow" data-set="${k}"><b>${bd(SET_SHORT[k])}</b><div class="prog"><i style="width:${Math.round(kn / set.cases.length * 100)}%"></i></div><span class="mono">${kn}/${set.cases.length}</span></button>`; }).join('')}<button class="lrow" data-x="1"><b>צלב</b><small>${store.get('cross', []).length} ניסיונות · ${store.get('cross', []).filter(r => r.n <= r.o && !r.h).length} בדרך הכי קצרה</small></button></div>
       </div><div class="scroll"><div class="hist" id="hist"></div></div></div>`;
+    P.querySelectorAll('.lrow[data-set]').forEach(b => b.onclick = () => go('trainer', b.dataset.set));
+    const lx = P.querySelector('.lrow[data-x]'); if (lx) lx.onclick = () => go('cross');
     const ch = P.querySelector('#chart');
     const draw = () => {
       const W = ch.clientWidth, H = ch.clientHeight, pts = list.slice(-60);
@@ -799,7 +802,7 @@ Screens.trainer = (arg) => {
   }
   function upd(c, f) { const st = stats(); const s = st[c.id] || {n: 0}; f(s); st[c.id] = s; store.set('algs', st); }
   function record(c, ms) { upd(c, s => { s.n++; if (ms) { s.last = ms; s.best = s.best ? Math.min(s.best, ms) : ms; } }); }
-  function setKnown(c, k) { upd(c, s => { s.known = k; if (k) s.lv = 3; }); }
+  function setKnown(c, k) { upd(c, s => { s.known = k; s.lv = k ? 3 : Math.min(s.lv || 0, 2); }); }
   function header() {
     return `<div class="bar"><div class="seg scrollx" id="tSets">${SET_ORDER.map(k => `<button data-set="${k}" class="${k === setId ? 'act' : ''}">${bd(SET_SHORT[k])}</button>`).join('')}</div><span class="sp"></span>${view !== 'list' ? `<button class="btn" id="toList">${svg('i-grid')}הכול</button>` : ''}</div>`;
   }

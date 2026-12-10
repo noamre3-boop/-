@@ -418,3 +418,5 @@ bdi{unicode-bidi:isolate}
 .tile svg{width:64px;height:64px}
 .card:not(.big) .art{bottom:50px}
 @media (max-height:380px){.card:not(.big) .art{bottom:46px;top:2px}}
+.lrow{display:flex;align-items:center;gap:10px;width:100%;padding:7px 4px;border-bottom:1px solid var(--line);text-align:right}
+.lrow:last-child{border-bottom:0}.lrow b{font-size:13px;font-weight:800;width:64px;flex:none}.lrow small{font-size:12px;color:var(--mu)}.lrow .mono{font-size:12px;font-weight:700;color:var(--mu);width:42px;text-align:left}

@@ -49,6 +49,11 @@ export function createCube3D(host) {
   const rim = new THREE.DirectionalLight(0xffc6ea, 0.6); rim.position.set(-6, -2, -4); scene.add(rim);
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
   const root = new THREE.Group(); scene.add(root);
+  // soft contact shadow under the floating cube
+  const shC = document.createElement('canvas'); shC.width = shC.height = 128;
+  { const g = shC.getContext('2d'), rg = g.createRadialGradient(64, 64, 0, 64, 64, 64); rg.addColorStop(0, 'rgba(24,34,70,.42)'); rg.addColorStop(.55, 'rgba(24,34,70,.14)'); rg.addColorStop(1, 'rgba(24,34,70,0)'); g.fillStyle = rg; g.fillRect(0, 0, 128, 128); }
+  const shadow = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 4.4), new THREE.MeshBasicMaterial({map: new THREE.CanvasTexture(shC), transparent: true, depthWrite: false}));
+  shadow.rotation.x = -Math.PI / 2 + 0.32; shadow.position.y = -2.35; shadow.renderOrder = -1; scene.add(shadow);
   const spin = new THREE.Group(); root.add(spin);
   const cubeG = new THREE.Group(); spin.add(cubeG);
   const pivot = new THREE.Group(); cubeG.add(pivot);
