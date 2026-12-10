@@ -1,5 +1,26 @@
 // Smart cube connection: native Android BLE bridge (shimmed as Web Bluetooth) or browser Web Bluetooth
-import {connectGanCube} from 'gan-web-bluetooth';
+import {connectGanCube} from './gan/gan-smart-cube.ts';
+import {GanGen2CubeEncrypter, GanGen3CubeEncrypter, GanGen4CubeEncrypter} from './gan/gan-cube-encrypter.ts';
+import * as GDEF from './gan/gan-cube-definitions.ts';
+
+// ---- diagnostics: protocol, decrypted message types, gyro reception ----
+const GEN_BY_SERVICE = {[GDEF.GAN_GEN2_SERVICE]: 'gen2', [GDEF.GAN_GEN3_SERVICE]: 'gen3', [GDEF.GAN_GEN4_SERVICE]: 'gen4'};
+const KNOWN = {gen2: [1, 2, 4, 5, 9, 13], gen3: [1, 2, 6, 7, 16, 17], gen4: [0x01, 0xd1, 0xed, 0xec, 0xef, 0xea, 0xfa, 0xfb, 0xfc, 0xfd, 0xfe]};
+export const Diag = {gen: '', msgs: 0, types: {}, unknown: {}, gyro: 0, moves: 0, hw: null, t0: 0, reset(gen) { Object.assign(this, {gen: gen || '', msgs: 0, types: {}, unknown: {}, gyro: 0, moves: 0, hw: null, t0: Date.now()}); }};
+const hexOf = u => Array.from(u, x => x.toString(16).padStart(2, '0')).join('');
+globalThis.__ganTap = (msg) => {
+  Diag.msgs++;
+  const g = Diag.gen; let t;
+  if (g === 'gen2') t = msg[0] >> 4; else if (g === 'gen3') t = msg[0] === 0x55 ? msg[1] : -1; else t = msg[0];
+  Diag.types[t] = (Diag.types[t] || 0) + 1;
+  if (g && KNOWN[g] && !KNOWN[g].includes(t)) Diag.unknown[t] = hexOf(msg);
+};
+// test hook: build the same encrypter the library uses (for simulated cubes)
+window.__ganTest = {encrypter(gen, mac) {
+  const salt = new Uint8Array(mac.split(/[:-\s]+/).map(c => parseInt(c, 16)).reverse()), k = GDEF.GAN_ENCRYPTION_KEYS[0];
+  const E = gen === 'gen2' ? GanGen2CubeEncrypter : gen === 'gen3' ? GanGen3CubeEncrypter : GanGen4CubeEncrypter;
+  return new E(new Uint8Array(k.key), new Uint8Array(k.iv), salt);
+}, hex: hexOf};
 
 const N = window.CubeNative || null;
 export const isNative = !!(N && N.isNative && N.isNative());
@@ -33,6 +54,7 @@ function makeNativeDevice(dev) {
         const to = setTimeout(() => { hub.connected = null; rej(new Error('תם הזמן לחיבור')); }, 15000);
         hub.connected = (addr, services) => {
           clearTimeout(to); hub.connected = null; device.gatt.connected = true;
+          device.services = services.map(x => x.uuid.toLowerCase());
           hub.disconnected = () => { device.gatt.connected = false; for (const fn of devListeners) fn({target: device}); };
           const server = {
             connected: true, device,
@@ -101,9 +123,11 @@ export const Smart = {
         const dev = makeNativeDevice(device);
         const saved = navigator.bluetooth; // keep
         navigator.__shim = {requestDevice: async () => dev};
+        Diag.reset('');
         conn = await connectWithShim(() => connectGanCube(async () => dev.mac));
         void saved;
         this.mac = dev.mac; this.name = device.name;
+        Diag.gen = (dev.services || []).map(u => GEN_BY_SERVICE[u]).find(Boolean) || '?';
       } else {
         if (!navigator.bluetooth) throw new Error('אין בלוטות׳ בדפדפן הזה');
         conn = await connectGanCube(async (dev, fallback) => {
@@ -113,18 +137,21 @@ export const Smart = {
           return v;
         });
         this.name = conn.deviceName || 'GAN';
+        Diag.reset('web');
       }
       this.conn = conn;
       conn.events$.subscribe(ev => {
-        if (ev.type === 'MOVE') this.emit('move', ev);
+        if (ev.type === 'MOVE') { Diag.moves++; this.emit('move', ev); }
+        else if (ev.type === 'HARDWARE') { Diag.hw = ev; this.emit('status', this.status); }
         else if (ev.type === 'FACELETS') this.emit('facelets', ev);
         else if (ev.type === 'BATTERY') { this.battery = ev.batteryLevel; this.emit('status', this.status); }
-        else if (ev.type === 'GYRO') this.emit('gyro', ev);
+        else if (ev.type === 'GYRO') { Diag.gyro++; this.emit('gyro', ev); }
         else if (ev.type === 'DISCONNECT') { this.conn = null; this.setStatus('off'); }
       });
       this.setStatus('on');
       await conn.sendCubeCommand({type: 'REQUEST_FACELETS'});
       setTimeout(() => { if (this.conn) this.conn.sendCubeCommand({type: 'REQUEST_BATTERY'}).catch(() => {}); }, 600);
+      setTimeout(() => { if (this.conn) this.conn.sendCubeCommand({type: 'REQUEST_HARDWARE'}).catch(() => {}); }, 1200);
       return conn;
     } catch (e) { this.conn = null; this.setStatus('off'); throw e; }
   },

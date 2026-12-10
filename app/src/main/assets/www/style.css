@@ -325,3 +325,4 @@ button:active:not(:disabled){transform:scale(.95);filter:brightness(.97)}
 body[data-skin=neon] .stage::before{background:radial-gradient(closest-side,rgba(140,110,255,.55),rgba(80,40,255,.15) 65%,transparent)}
 body[data-skin=gold] .stage::after{background:conic-gradient(from var(--r,0deg),#fff3c4,#e2b04a,#fff1b8,#b7811f,#fff3c4)}
 body[data-skin=chrome] .stage::after{background:conic-gradient(from var(--r,0deg),#fff,#9aa6b8,#fff,#6c7890,#fff)}
+.diag{white-space:pre-wrap;direction:ltr;text-align:left;font-size:11px;line-height:1.5;background:#0f1a2e;color:#cfe3ff;border-radius:12px;padding:9px 11px;margin-top:8px;max-height:150px;overflow:auto;-webkit-user-select:text;user-select:text}

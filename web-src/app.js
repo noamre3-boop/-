@@ -1,6 +1,6 @@
 import * as C from './core.js';
 import {createCube3D, SKINS} from './cube3d.js';
-import {Smart, isNative} from './ble.js';
+import {Smart, isNative, Diag} from './ble.js';
 import {SETS, SET_ORDER, LESSONS} from './data.js';
 import {artAcademy, artGuided, artAlgs, artTimer, llDiagram} from './art.js';
 import workerSrc from './gen/worker.wjs';
@@ -261,7 +261,7 @@ Smart.on('gyro', ev => {
   cube.setGyroTarget(GY.out);
   if (firstSeen) renderGyroBtn();
 });
-setInterval(() => { if (GY.last && performance.now() - GY.last > 2500) { GY.last = 0; GY.prev = null; cube.setGyroTarget(null); renderGyroBtn(); } }, 1000);
+setInterval(() => { if (GY.last && performance.now() - GY.last > 1500) GY.prev = null; }, 1000);
 function renderGyroBtn() { const b = $('gyroBtn'); if (b) b.style.display = GY.last && settings.gyroOn ? '' : 'none'; }
 cube.onDoubleTap(() => { if (cube.gyroActive()) calibrateGyro(); else cube.resetView(); });
 function renderDev() {
@@ -299,7 +299,13 @@ function openDevice() {
     sheet(`<h3>${esc(Smart.name || 'קובייה חכמה')}</h3><p>מחוברת${Smart.battery != null ? ' · סוללה ' + Smart.battery + '%' : ''}${Smart.mac ? ' · <span class="mono">' + esc(Smart.mac) + '</span>' : ''}</p>
       <div class="rowx"><div><b>הקובייה פתורה אבל באפליקציה לא?</b><small>פתור אותה ביד ולחץ כאן כדי לאפס את המעקב</small></div><button class="btn" id="dReset">${svg('i-sync')}אפס לפתור</button></div>
       <div class="rowx"><div><b>סנכרון מצב</b><small>קורא מחדש את מצב הקובייה</small></div><button class="btn" id="dSync">${svg('i-sync')}סנכרן</button></div>
-      <div class="acts2"><button class="btn dark" id="dOff">נתק</button><button class="btn" data-close>סגור</button></div>`, b => {
+      <div class="rowx"><div><b>ג׳יירו</b><small id="dGyro"></small></div><button class="btn" id="dCal">${svg('i-target')}כייל</button></div>
+      <div class="diag mono" id="dDiag"></div>
+      <div class="acts2"><button class="btn" id="dCopy">העתק אבחון</button><button class="btn dark" id="dOff">נתק</button><button class="btn" data-close>סגור</button></div>`, b => {
+      const upd = () => { const g = b.querySelector('#dGyro'); if (!g) return; g.textContent = gyroStatus(); b.querySelector('#dDiag').textContent = diagText(); };
+      upd(); const iv = setInterval(upd, 500); sheetCleanup = () => clearInterval(iv);
+      b.querySelector('#dCal').onclick = () => { calibrateGyro(); };
+      b.querySelector('#dCopy').onclick = () => copyText(diagText());
       b.querySelector('#dReset').onclick = async () => { await Smart.markSolved(); toast('המעקב אופס למצב פתור'); closeSheet(); };
       b.querySelector('#dSync').onclick = () => { Smart.requestFacelets(); toast('מסנכרן'); closeSheet(); };
       b.querySelector('#dOff').onclick = async () => { await Smart.disconnect(); closeSheet(); };
@@ -345,6 +351,25 @@ function autoReconnect() {
   const saved = store.get('dev', null); if (!isNative || !saved || Smart.status !== 'off') return;
   let stop = null; const to = setTimeout(() => stop && stop(), 12000);
   stop = Smart.scan(d => { if (d.id === saved.id) { clearTimeout(to); stop(); Smart.connect(d).then(() => toast('מחובר ל-' + d.name)).catch(() => {}); } }, () => {}, () => {});
+}
+
+// ---------- diagnostics ----------
+function gyroStatus() {
+  if (!settings.gyroOn) return 'כבוי בהגדרות';
+  if (Diag.gyro > 0) return 'עובד · ' + Diag.gyro + ' עדכונים התקבלו';
+  if (Diag.hw && Diag.hw.gyroSupported === false && Diag.gen === 'gen4') return 'לא התקבלו נתונים – הקובייה מדווחת שהיא לא שולחת ג׳יירו';
+  if (Diag.gen === 'gen3') return 'הקובייה מחוברת בפרוטוקול gen3 שלא כולל ג׳יירו – צריך את האבחון כדי להוסיף תמיכה';
+  return 'עוד לא התקבלו נתוני ג׳יירו – סובב את כל הקובייה ביד';
+}
+function diagText() {
+  const types = Object.entries(Diag.types).map(([t, n]) => (+t).toString(16).padStart(2, '0') + ':' + n).join(' ');
+  const unk = Object.entries(Diag.unknown).map(([t, h]) => '  ' + (+t).toString(16).padStart(2, '0') + ' → ' + h).join('\n');
+  const hw = Diag.hw ? `${Diag.hw.hardwareName || '?'} hw ${Diag.hw.hardwareVersion || '?'} sw ${Diag.hw.softwareVersion || '?'} gyro=${Diag.hw.gyroSupported}` : 'none';
+  return `protocol: ${Diag.gen || '?'} | name: ${Smart.name || '?'}\nhardware: ${hw}\nmsgs: ${Diag.msgs} | moves: ${Diag.moves} | gyro: ${Diag.gyro}\ntypes: ${types || '-'}\nunknown:\n${unk || '  -'}`;
+}
+function copyText(t) {
+  try { if (window.CubeNative && window.CubeNative.copyText) { window.CubeNative.copyText(t); toast('הועתק – הדבק לי בצ׳אט'); return; } } catch (e) {}
+  if (navigator.clipboard) navigator.clipboard.writeText(t).then(() => toast('הועתק'), () => toast('ההעתקה נכשלה'));
 }
 
 // ---------- notation guide (side sheet, cube stays visible) ----------
@@ -960,7 +985,7 @@ Screens.settings = () => ({
       <div class="rowx"><div><b>אותיות על המרכזים</b><small>U D R L F B על הקובייה, כדי ללמוד את השמות</small></div>${sw('sLet', settings.letters)}</div>
       <div class="rowx"><div><b>טיפ אצבעות</b><small>איזו אצבע עושה כל מהלך</small></div>${sw('sFing', settings.fingers)}</div>
       <div class="rowx"><div><b>צלילים</b><small>צליל קטן כשהסיבוב נכון, באזר כשטעית</small></div>${sw('sSnd', settings.sound)}</div>
-      <div class="rowx"><div><b>ג׳יירו – הקובייה במסך זזה עם היד</b><small>לכיול: החזק צהוב למעלה וירוק מקדימה ולחץ "כייל" (או לחיצה כפולה על הקובייה)</small></div>${sw('sGyro', settings.gyroOn)}</div>
+      <div class="rowx"><div><b>ג׳יירו – הקובייה במסך זזה עם היד</b><small>${Smart.status === 'on' ? esc(gyroStatus()) : 'לכיול: החזק צהוב למעלה וירוק מקדימה ולחץ "כייל"'}</small></div>${sw('sGyro', settings.gyroOn)}</div>
       <div class="rowx"><div><b>כיול ג׳יירו</b><small>אם הקובייה במסך לא באותו כיוון כמו ביד</small></div><button class="btn" id="sCal">${svg('i-target')}כייל</button></div>
       <div class="rowx"><div><b>איפוס זווית מבט</b><small>או לחיצה כפולה על הקובייה</small></div><button class="btn" id="sView">${svg('i-sync')}אפס</button></div>
       <div class="rowx"><div><b>קובייה שמורה</b><small>${esc((store.get('dev', null) || {}).name || 'אין')}</small></div><button class="btn" id="sForget">שכח</button></div>

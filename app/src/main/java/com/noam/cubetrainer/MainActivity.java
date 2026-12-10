@@ -425,6 +425,14 @@ public class MainActivity extends Activity {
                 } catch (Exception ignored) { }
             });
         }
+        @JavascriptInterface public void copyText(String text) {
+            ui.post(() -> {
+                try {
+                    android.content.ClipboardManager cm = (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("cube", text));
+                } catch (Exception ignored) { }
+            });
+        }
         @JavascriptInterface public void keepAwake(boolean on) {
             ui.post(() -> {
                 if (on) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
