@@ -1,0 +1,22 @@
+plugins {
+    id "com.android.application"
+}
+def run = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
+android {
+    namespace "com.noam.cubetrainer"
+    compileSdk 34
+    defaultConfig {
+        applicationId "com.noam.cubetrainer"
+        minSdk 26
+        targetSdk 34
+        versionCode run
+        versionName "1." + run
+    }
+    signingConfigs {
+        fixed { storeFile file("cube.keystore"); storePassword "cubetrainer"; keyAlias "cube"; keyPassword "cubetrainer" }
+    }
+    buildTypes {
+        debug { signingConfig signingConfigs.fixed }
+    }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
