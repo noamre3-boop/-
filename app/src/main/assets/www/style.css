@@ -226,3 +226,15 @@ input[type=range]{width:150px;accent-color:#5b4fe0}
 .hr{display:grid;grid-template-columns:28px 1fr auto auto;gap:10px;align-items:center;padding:7px 10px;border-radius:12px;background:rgba(255,255,255,.55);font-size:12.5px;text-align:right}
 .hr .t{font:800 14px JB,monospace;direction:ltr}
 .hr small{color:var(--mu)}
+
+.sbtns{position:absolute;top:22px;left:4px;z-index:4;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+.sbtn{display:flex;align-items:center;gap:5px;height:30px;padding:0 10px 0 8px;border-radius:99px;background:rgba(255,255,255,.82);border:1px solid #fff;box-shadow:0 4px 12px rgba(50,80,140,.14);font-size:12px;font-weight:700;color:#33415c}
+.sbtn svg{width:16px;height:16px}
+dialog.side{margin:auto calc(8px + var(--sr)) auto auto;width:min(430px,54vw)}
+dialog.side::backdrop{background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none}
+.nrow{display:grid;grid-template-columns:34px 1fr auto;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--line)}
+.nrow b{font-size:20px;font-weight:800;color:#5b4fe0;text-align:center}
+.nrow span{font-weight:600;font-size:13.5px}
+.nrow div{display:flex;gap:5px;direction:ltr}
+.nrow .mvc{min-width:44px;height:34px}
+.readout .cap{font-size:13px;color:#33415c}

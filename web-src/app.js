@@ -13,7 +13,8 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('ct.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('ct.' + k, JSON.stringify(v)); } catch (e) {} },
 };
-const settings = Object.assign({name: 'נועם', speed: 1, hl: true, gyro: false, insp: false}, store.get('settings', {}));
+const settings = Object.assign({name: 'נועם', speed: 1, hl: true, gyroOn: true, arrows: true, insp: false}, store.get('settings', {}));
+delete settings.gyro;
 const saveSettings = () => store.set('settings', settings);
 function toast(t, ms) { const e = $('toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('show'), ms || 2400); }
 function vibrate(ms) { try { if (window.CubeNative && window.CubeNative.vibrate) window.CubeNative.vibrate(ms); else if (navigator.vibrate) navigator.vibrate(ms); } catch (e) {} }
@@ -83,7 +84,6 @@ function trackerHTML(t, label) {
 
 // ---------- live smart-cube state ----------
 let live = null, screen = null;
-let gyroRef = null;
 Smart.on('move', ev => {
   const ms = C.wcaToOurs(C.parseAlg(ev.move)); if (!ms.length || !live) return;
   const prev = live; live = C.mult(live, C.MOVES[ms[0]]);
@@ -95,14 +95,37 @@ Smart.on('facelets', ev => {
   const first = !live; live = st;
   if (screen && screen.onSync) screen.onSync(first); else cube.snap(live);
 });
-Smart.on('status', s => { if (s === 'off') { live = null; gyroRef = null; } renderDev(); if (screen && screen.onStatus) screen.onStatus(s); });
+Smart.on('status', s => { if (s === 'off') { live = null; stopGyro(); } renderDev(); if (screen && screen.onStatus) screen.onStatus(s); });
+// Gyro: map GAN frame (+X red, +Y blue, +Z white) to the view, calibrate to "yellow up, green front",
+// smooth in the render loop and lead the motion slightly to hide Bluetooth latency.
+const GY = {ref: null, prev: null, prevT: 0, last: 0, flip: null, tmp: null, out: null};
+function stopGyro() { GY.ref = null; GY.prev = null; GY.last = 0; cube.setGyroTarget(null); renderGyroBtn(); }
+function calibrateGyro() { GY.ref = null; toast('כויל – החזק צהוב למעלה וירוק מקדימה'); vibrate(20); }
 Smart.on('gyro', ev => {
-  if (!settings.gyro || !ev.quaternion) return;
-  const T = cube.THREE, q = ev.quaternion;
-  const A = new T.Quaternion(q.x, q.z, -q.y, q.w).multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), Math.PI));
-  if (!gyroRef) gyroRef = A.clone().invert();
-  cube.setQuaternion(cube.defaultQuat().multiply(gyroRef.clone().multiply(A)));
+  if (!settings.gyroOn || !ev.quaternion) return;
+  const T = cube.THREE, q = ev.quaternion, now = performance.now();
+  if (!GY.flip) { GY.flip = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), Math.PI); GY.tmp = new T.Quaternion(); GY.out = new T.Quaternion(); }
+  const A = new T.Quaternion(q.x, q.z, -q.y, q.w).normalize().multiply(GY.flip);
+  const firstSeen = !GY.last; GY.last = now;
+  if (!GY.ref) GY.ref = A.clone().invert();
+  let P = A;
+  if (GY.prev) {
+    const dtE = now - GY.prevT;
+    if (dtE > 4 && dtE < 160) {
+      const lead = Math.min(1.6, 45 / dtE);
+      const d = A.clone().multiply(GY.prev.clone().invert());
+      if (d.w < 0) { d.x = -d.x; d.y = -d.y; d.z = -d.z; d.w = -d.w; }
+      P = new T.Quaternion().slerp(d, lead).multiply(A);
+    }
+  }
+  GY.prev = A; GY.prevT = now;
+  GY.out.copy(cube.defaultQuat()).multiply(GY.tmp.copy(GY.ref).multiply(P));
+  cube.setGyroTarget(GY.out);
+  if (firstSeen) renderGyroBtn();
 });
+setInterval(() => { if (GY.last && performance.now() - GY.last > 2500) { GY.last = 0; GY.prev = null; cube.setGyroTarget(null); renderGyroBtn(); } }, 1000);
+function renderGyroBtn() { const b = $('gyroBtn'); if (b) b.style.display = GY.last && settings.gyroOn ? '' : 'none'; }
+cube.onDoubleTap(() => { if (cube.gyroActive()) calibrateGyro(); else cube.resetView(); });
 function renderDev() {
   const d = $('dev'), on = Smart.status === 'on';
   d.classList.toggle('on', on);
@@ -186,6 +209,26 @@ function autoReconnect() {
   stop = Smart.scan(d => { if (d.id === saved.id) { clearTimeout(to); stop(); Smart.connect(d).then(() => toast('מחובר ל-' + d.name)).catch(() => {}); } }, () => {}, () => {});
 }
 
+// ---------- notation guide (side sheet, cube stays visible) ----------
+function openNotation() {
+  const saved = cube.state; let tm = [];
+  const rows = [['R', 'ימין'], ['L', 'שמאל'], ['U', 'למעלה'], ['D', 'למטה'], ['F', 'קדימה'], ['B', 'אחורה']];
+  dlg.classList.add('side');
+  sheet(`<h3>מדריך מהלכים</h3><p>כל אות היא פאה. בלי סימן = עם כיוון השעון כשמסתכלים ישר על הפאה, ' = נגד, 2 = חצי סיבוב. לחץ כדי לראות על הקובייה.</p>
+    ${rows.map(([f, he]) => `<div class="nrow"><b class="mono">${f}</b><span>${he}</span><div class="mono">${[f, f + "'", f + '2'].map(m => `<button class="mvc" data-n="${m}">${m}</button>`).join('')}</div></div>`).join('')}
+    <div class="acts2"><button class="btn" data-close>סגור</button></div>`, b => {
+    b.querySelectorAll('[data-n]').forEach(el => el.onclick = () => {
+      tm.forEach(clearTimeout); tm = [];
+      const m = C.moveFromName(el.dataset.n); cube.setHighlight(null); cube.snap(C.solved());
+      setReadout(el.dataset.n, moveText(m), false, m);
+      tm.push(setTimeout(() => cube.move(m), 450), setTimeout(() => cube.snap(C.solved()), 1700), setTimeout(() => cube.move(m), 2000));
+    });
+  });
+  sheetCleanup = () => { tm.forEach(clearTimeout); dlg.classList.remove('side'); setReadout(null); cube.snap(saved); if (screen && screen.refresh) screen.refresh(); };
+}
+$('helpBtn').onclick = openNotation;
+$('gyroBtn').onclick = calibrateGyro;
+
 // ---------- chrome: top bar, nav, readout ----------
 const TITLES = {academy: 'אקדמיה', guided: 'אימון מודרך', trainer: 'מאמן אלגוריתמים', timer: 'טיימר', progress: 'התקדמות', settings: 'הגדרות'};
 function renderTop() {
@@ -200,8 +243,9 @@ function renderTop() {
 $('nav').innerHTML = [['academy', 'i-book', 'אקדמיה', 'linear-gradient(145deg,#5fe3c3,#1592a8)'], ['trainer', 'i-grid', 'אלגוריתמים', 'linear-gradient(145deg,#a796ff,#4a53e4)'], ['progress', 'i-chart', 'התקדמות', 'linear-gradient(145deg,#ffb36b,#f2556f)'], ['settings', 'i-set', 'הגדרות', 'linear-gradient(145deg,#8fa3c4,#4d5f80)']]
   .map(([k, ic, t, g]) => `<button data-go="${k}" style="--g:${g}">${svg(ic)}${t}</button>`).join('');
 $('nav').querySelectorAll('button').forEach(b => b.onclick = () => go(b.dataset.go));
-function setReadout(big, cap, isText) {
+function setReadout(big, cap, isText, m) {
   const r = $('readout');
+  cube.showArrow(settings.arrows && m != null && m >= 0 ? m : null);
   if (big == null) { r.classList.remove('show'); return; }
   r.classList.add('show'); $('rmv').textContent = big; $('rmv').classList.toggle('txt', !!isText); $('rcap').textContent = cap || '';
 }
@@ -306,7 +350,7 @@ Screens.guided = (arg) => {
     if (track) {
       sts.innerHTML = ''; box.innerHTML = `<div class="hd"><h2>ערבב את הקובייה</h2><span class="tag">${track.i}/${track.moves.length}</span></div><p>עשה את מהלכי הערבוב שלמעלה כשהצהוב למעלה והירוק מקדימה. אם טעית, יופיע מה לעשות כדי לתקן.</p>`;
       const nm = track.off.length ? track.fix()[0] : track.moves[track.i];
-      setReadout(nm != null ? C.moveName(nm) : '', nm != null ? (track.off.length ? 'תיקון · ' : 'ערבוב · ') + moveText(nm) : '');
+      setReadout(nm != null ? C.moveName(nm) : '', nm != null ? (track.off.length ? 'תיקון · ' : 'ערבוב · ') + moveText(nm) : '', false, nm);
       P.querySelector('.ctrl').style.visibility = 'hidden'; return;
     }
     P.querySelector('.ctrl').style.visibility = '';
@@ -325,7 +369,7 @@ Screens.guided = (arg) => {
       `<div style="margin-top:8px;font-size:11.5px;color:var(--mu)">סה״כ פתרון: <b class="mono">${plan.flat.length}</b> מהלכים · שלב ${si + 1}/${plan.stages.length}</div>`;
     box.querySelectorAll('.mvc').forEach(b => b.onclick = () => { playing = false; jump(start + +b.dataset.i); });
     const next = st.moves[rel];
-    if (next !== undefined) setReadout(C.moveName(next), moveText(next) + '  ·  ' + (rel + 1) + '/' + st.moves.length);
+    if (next !== undefined) setReadout(C.moveName(next), moveText(next) + '  ·  ' + (rel + 1) + '/' + st.moves.length, false, next);
     else setReadout(last ? 'הקובייה פתורה' : 'השלב הושלם', last ? 'כל הכבוד' : 'חזור על השלב או המשך הלאה', true);
     P.querySelector('#gPrev').disabled = rel <= 0;
     P.querySelector('#gNext').disabled = P.querySelector('#gPlay').disabled = done;
@@ -396,6 +440,7 @@ Screens.guided = (arg) => {
       return true;
     },
     onSync(first) { if (first && !plan && !track) { if (!C.isSolved(live)) setStart(live, ''); else newScramble(); } else cube.snap(live); },
+    refresh() { if (track || (ptrack && live)) cube.snap(live); else if (plan) cube.snap(plan.states[pos]); render(); },
     onStatus() { if (plan && S0) ptrack = live && Smart.status === 'on' ? makeTracker(S0, plan.flat) : null; render(); },
     leave() { playing = false; },
   };
@@ -417,8 +462,11 @@ Screens.timer = () => {
     const scr = P.querySelector('#tScr');
     if (track && phase === 'scramble') scr.innerHTML = trackerHTML(track, 'ערבב:');
     else scr.innerHTML = `<span class="lbl">ערבוב:</span><span class="s">${C.fmt(seq)}</span>`;
-    if (phase === 'scramble') { sub('ערבב את הקובייה החכמה לפי הרצף. אחר כך הטיימר יתחיל לבד בסיבוב הראשון.'); const nm = track.off.length ? track.fix()[0] : track.moves[track.i]; setReadout(nm != null ? C.moveName(nm) : '', nm != null ? moveText(nm) : ''); }
-    else if (phase === 'ready') { sub(settings.insp ? 'זמן בדיקה – הטיימר יתחיל בסיבוב הראשון' : 'מוכן! הטיימר יתחיל בסיבוב הראשון'); setReadout(null); }
+    if (phase === 'scramble') { sub('ערבב את הקובייה החכמה לפי הרצף. אחר כך הטיימר יתחיל לבד בסיבוב הראשון.'); const nm = track.off.length ? track.fix()[0] : track.moves[track.i]; setReadout(nm != null ? C.moveName(nm) : '', nm != null ? (track.off.length ? 'תיקון · ' : '') + moveText(nm) : '', false, nm); }
+    else if (phase === 'ready') {
+      sub(settings.insp ? 'זמן בדיקה – 15 שניות להסתכל. הטיימר יתחיל בסיבוב הראשון' : 'מוכן! הטיימר יתחיל בסיבוב הראשון'); setReadout(null);
+      if (settings.insp) { const st = performance.now(); clearInterval(inspT); inspT = setInterval(() => { if (phase !== 'ready') { clearInterval(inspT); return; } const left = 15 - (performance.now() - st) / 1000; tEl().textContent = left > 0 ? Math.ceil(left) : '+2'; tEl().className = 't' + (left < 3 ? ' hold' : left < 8 ? ' arm' : ''); }, 100); }
+    }
     else if (phase === 'idle') { sub(Smart.status === 'on' ? '' : 'בלי קובייה חכמה: החזק את המסך עד שהזמן ירוק, ושחרר כדי להתחיל. לחיצה עוצרת.'); setReadout(null); }
     else if (phase === 'solving') { sub(''); setReadout(null); }
     drawSide();
@@ -432,7 +480,7 @@ Screens.timer = () => {
     const lb = side.querySelector('#learn'); if (lb) lb.onclick = () => { const st = C.fromFacelets(last.st); if (st) go('guided', {state: st, text: last.sc}); };
   }
   function tick() { if (phase !== 'solving') return; tEl().textContent = fmtT(performance.now() - t0); raf = requestAnimationFrame(tick); }
-  function startSolve() { phase = 'solving'; t0 = performance.now(); log = []; startState = live ? live : null; tEl().className = 't'; draw(); raf = requestAnimationFrame(tick); try { window.CubeNative && window.CubeNative.keepAwake(true); } catch (e) {} }
+  function startSolve() { clearInterval(inspT); phase = 'solving'; t0 = performance.now(); log = []; startState = live ? live : null; tEl().className = 't'; draw(); raf = requestAnimationFrame(tick); try { window.CubeNative && window.CubeNative.keepAwake(true); } catch (e) {} }
   function stopSolve() {
     tEnd = performance.now(); cancelAnimationFrame(raf); phase = 'done'; const t = tEnd - t0; tEl().textContent = fmtT(t);
     const rec = {t: Math.round(t), d: Date.now(), sc: C.fmt(seq)};
@@ -468,8 +516,9 @@ Screens.timer = () => {
       return true;
     },
     onSync(first) { cube.snap(live); if (first) prepare(); },
+    refresh() { if (live) cube.snap(live); draw(); },
     onStatus() { prepare(); },
-    leave() { cancelAnimationFrame(raf); removeEventListener('keydown', key); removeEventListener('keyup', key); try { window.CubeNative && window.CubeNative.keepAwake(false); } catch (e) {} },
+    leave() { cancelAnimationFrame(raf); clearInterval(inspT); removeEventListener('keydown', key); removeEventListener('keyup', key); try { window.CubeNative && window.CubeNative.keepAwake(false); } catch (e) {} },
   };
 };
 function analyze(start, log) {
@@ -558,7 +607,11 @@ Screens.trainer = (arg) => {
   function animateAlg(c, a) {
     const st = caseState(c, a); cube.snap(st);
     const ms = C.parseAlg(c.alg); let i = 0;
-    const tick = () => { if (!screen || screen.name !== 'trainer') return; if (i < ms.length) { cube.move(ms[i++]); setTimeout(tick, 300 / settings.speed); } };
+    const tick = () => {
+      if (!screen || screen.name !== 'trainer') return;
+      if (i < ms.length) { const m = ms[i++]; setReadout(C.moveName(m), moveText(m) + '  ·  ' + i + '/' + ms.length, false, m); setTimeout(() => cube.move(m), 220 / settings.speed); setTimeout(tick, 620 / settings.speed); }
+      else setReadout(null);
+    };
     setTimeout(tick, 450);
   }
   function header() {
@@ -625,7 +678,7 @@ Screens.trainer = (arg) => {
   function showTrack() {
     if (!track) return;
     const nm = track.off.length ? track.fix()[0] : track.moves[track.i];
-    setReadout(nm != null ? C.moveName(nm) : '', (track.off.length ? 'תיקון · ' : 'הכנה ' + (track.i + 1) + '/' + track.moves.length + ' · ') + (nm != null ? moveText(nm) : ''));
+    setReadout(nm != null ? C.moveName(nm) : '', (track.off.length ? 'תיקון · ' : 'הכנה ' + (track.i + 1) + '/' + track.moves.length + ' · ') + (nm != null ? moveText(nm) : ''), false, nm);
   }
   let raf = 0;
   function tick() { const e = P.querySelector('#aT'); if (phase !== 'run') return; if (e) e.textContent = fmtT(performance.now() - t0); raf = requestAnimationFrame(tick); }
@@ -642,6 +695,7 @@ Screens.trainer = (arg) => {
       return true;
     },
     onSync() { cube.snap(live); if (view === 'drill') nextCase(cur); },
+    refresh() { if (live) cube.snap(live); else if (cur) cube.snap(caseState(cur, auf)); if (track) showTrack(); },
     onStatus() { if (view === 'drill') nextCase(cur); },
     back() { if (view !== 'list') { view = 'list'; track = null; phase = ''; setReadout(null); draw(); return true; } return false; },
     leave() { cancelAnimationFrame(raf); },
@@ -656,9 +710,13 @@ Screens.academy = (arg) => {
   function clearT() { timers.forEach(clearTimeout); timers = []; }
   function demo(alg, plain) {
     clearT(); cube.setHighlight(null);
-    const ms = C.parseAlg(alg);
+    const ms = C.parseAlg(alg), step = 720 / settings.speed;
     cube.snap(plain ? C.solved() : C.applyMoves(C.solved(), C.invertMoves(ms)));
-    ms.forEach((m, i) => timers.push(setTimeout(() => cube.move(m), 450 + i * 330 / settings.speed)));
+    ms.forEach((m, i) => {
+      timers.push(setTimeout(() => { cube.showArrow(settings.arrows ? m : null); setReadout(C.moveName(m), moveText(m) + '  ·  ' + (i + 1) + '/' + ms.length, false, m); }, 400 + i * step));
+      timers.push(setTimeout(() => cube.move(m), 400 + i * step + 300 / settings.speed));
+    });
+    timers.push(setTimeout(() => setReadout(null), 400 + ms.length * step + 200));
   }
   function draw() {
     const done = store.get('lessons', []);
@@ -673,7 +731,7 @@ Screens.academy = (arg) => {
         return '';
       }).join('')}<div class="acts" style="margin-top:12px"><button class="btn ${done.includes(cur.id) ? 'ok' : 'dark'}" id="lDone">${svg('i-chk')}${done.includes(cur.id) ? 'הושלם' : 'סיימתי את השיעור'}</button></div></article></div>`;
     P.querySelectorAll('.li').forEach(b => b.onclick = () => { cur = LESSONS.find(l => l.id === b.dataset.id); clearT(); cube.setHighlight(null); cube.snap(C.solved()); draw(); });
-    P.querySelectorAll('[data-mv]').forEach(b => b.onclick = () => { cube.setHighlight(null); const m = C.moveFromName(b.dataset.mv); if (m >= 0) cube.move(m); });
+    P.querySelectorAll('[data-mv]').forEach(b => b.onclick = () => { cube.setHighlight(null); const m = C.moveFromName(b.dataset.mv); if (m >= 0) { clearT(); cube.snap(C.solved()); setReadout(b.dataset.mv, moveText(m), false, m); timers.push(setTimeout(() => cube.move(m), 450)); timers.push(setTimeout(() => cube.snap(C.solved()), 1500)); timers.push(setTimeout(() => cube.move(m), 1800)); } });
     P.querySelectorAll('[data-demo]').forEach(b => b.onclick = () => { const bl = cur.blocks[+b.dataset.demo]; demo(bl.alg, bl.plain); });
     P.querySelectorAll('[data-hl]').forEach(b => b.onclick = () => { clearT(); cube.snap(C.solved()); cube.setHighlight(new Set(HL[b.dataset.hl])); });
     P.querySelectorAll('[data-to]').forEach(b => b.onclick = () => { const [s, a] = b.dataset.to.split(':'); go(s, a); });
@@ -686,7 +744,7 @@ Screens.academy = (arg) => {
     enter(p) { P = p; cube.snap(C.solved()); draw(); },
     onMove(m, prev) { return false; },
     onSync() {},
-    leave() { clearT(); },
+    leave() { clearT(); setReadout(null); },
   };
 };
 
@@ -699,7 +757,9 @@ Screens.settings = () => ({
       <div class="rowx"><div><b>מהירות אנימציה</b><small>בהדגמות ובאימון המודרך</small></div><input type="range" id="sSpd" min="0.4" max="3" step="0.1" value="${settings.speed}"></div>
       <div class="rowx"><div><b>הדגשת חלקי השלב</b><small>מעמעם את כל מה שלא קשור לשלב הנוכחי</small></div>${sw('sHl', settings.hl)}</div>
       <div class="rowx"><div><b>זמן בדיקה בטיימר</b><small>מציג תזכורת לפני שמתחילים</small></div>${sw('sInsp', settings.insp)}</div>
-      <div class="rowx"><div><b>סיבוב לפי הג׳יירו (ניסיוני)</b><small>הקובייה במסך מסתובבת כמו הקובייה ביד. החזק צהוב למעלה וירוק מקדימה כשמפעילים</small></div>${sw('sGyro', settings.gyro)}</div>
+      <div class="rowx"><div><b>חיצים על הקובייה</b><small>מראה איזו פאה לסובב ולאיזה כיוון</small></div>${sw('sArr', settings.arrows)}</div>
+      <div class="rowx"><div><b>ג׳יירו – הקובייה במסך זזה עם היד</b><small>לכיול: החזק צהוב למעלה וירוק מקדימה ולחץ "כייל" (או לחיצה כפולה על הקובייה)</small></div>${sw('sGyro', settings.gyroOn)}</div>
+      <div class="rowx"><div><b>כיול ג׳יירו</b><small>אם הקובייה במסך לא באותו כיוון כמו ביד</small></div><button class="btn" id="sCal">${svg('i-target')}כייל</button></div>
       <div class="rowx"><div><b>איפוס זווית מבט</b><small>או לחיצה כפולה על הקובייה</small></div><button class="btn" id="sView">${svg('i-sync')}אפס</button></div>
       <div class="rowx"><div><b>קובייה שמורה</b><small>${esc((store.get('dev', null) || {}).name || 'אין')}</small></div><button class="btn" id="sForget">שכח</button></div>
       <div class="rowx"><div><b>מחיקת היסטוריה</b><small>${solves().length} פתרונות שמורים</small></div><button class="btn" id="sClear">${svg('i-trash')}מחק</button></div>
@@ -708,8 +768,10 @@ Screens.settings = () => ({
     P.querySelector('#sSpd').oninput = e => { settings.speed = +e.target.value; cube.setSpeed(settings.speed); saveSettings(); };
     P.querySelector('#sHl').onchange = e => { settings.hl = e.target.checked; saveSettings(); };
     P.querySelector('#sInsp').onchange = e => { settings.insp = e.target.checked; saveSettings(); };
-    P.querySelector('#sGyro').onchange = e => { settings.gyro = e.target.checked; gyroRef = null; if (!settings.gyro) cube.setQuaternion(null); saveSettings(); };
-    P.querySelector('#sView').onclick = () => { gyroRef = null; cube.resetView(); toast('הזווית אופסה'); };
+    P.querySelector('#sGyro').onchange = e => { settings.gyroOn = e.target.checked; saveSettings(); if (!settings.gyroOn) stopGyro(); else GY.ref = null; };
+    P.querySelector('#sArr').onchange = e => { settings.arrows = e.target.checked; saveSettings(); if (!settings.arrows) cube.showArrow(null); };
+    P.querySelector('#sCal').onclick = () => calibrateGyro();
+    P.querySelector('#sView').onclick = () => { GY.ref = null; cube.resetView(); toast('הזווית אופסה'); };
     P.querySelector('#sForget').onclick = () => { store.set('dev', null); toast('הקובייה נשכחה'); go('settings'); };
     P.querySelector('#sClear').onclick = async () => { if (await confirmSheet('למחוק את כל הפתרונות?', 'אי אפשר לשחזר את זה.', 'מחק הכל')) { store.set('solves', []); toast('נמחק'); go('settings'); } };
     viewLiveOrSolved();
