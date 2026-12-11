@@ -106,6 +106,7 @@ const SND = {
     o.connect(a); a.connect(c.destination); o.start(t); o.stop(t + d + 0.02);
   },
   good() { this.tone(1320, 0.07, 'sine', 0.035); },
+  tick(accent) { this.tone(accent ? 1760 : 1180, 0.035, 'triangle', accent ? 0.09 : 0.06); },
   bad() { this.tone(180, 0.16, 'square', 0.05); this.tone(150, 0.16, 'square', 0.04, 0.08); },
   stage() { this.tone(880, 0.12, 'sine', 0.07); this.tone(1320, 0.18, 'sine', 0.06, 0.09); },
   win() { [660, 880, 1100, 1320].forEach((f, i) => this.tone(f, 0.22, 'triangle', 0.07, i * 0.09)); },
@@ -194,6 +195,29 @@ function algPlayer(el, opt) {
 
 // ---------- streak & achievements ----------
 const today = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+function dayInc(k, n) { const t = today(); let d = store.get('today', {}); if (d.d !== t) d = {d: t}; d[k] = (d[k] || 0) + (n || 1); store.set('today', d); }
+function dayGet(k) { const d = store.get('today', {}); return d.d === today() ? (d[k] || 0) : 0; }
+const SRS_DAYS = [0, 1, 2, 4, 7, 15, 30];
+function srsGrade(id, ok) { const st = store.get('algs', {}); const s = st[id] || {n: 0}; s.box = ok ? Math.min((s.box || 0) + 1, 6) : 1; s.due = Date.now() + SRS_DAYS[s.box] * 86400000 - 3600000; if (!ok) s.miss = (s.miss || 0) + 1; st[id] = s; store.set('algs', st); }
+function dueList() { const st = store.get('algs', {}), now = Date.now(), out = []; for (const k of SET_ORDER) for (const c of SETS[k].cases) { const s = st[c.id]; if (s && s.box && s.due <= now) out.push({set: k, c}); } return out; }
+function recommendSet() { const st = store.get('algs', {}); return ['oll2', 'pll2', 'f2l', 'pll', 'oll'].find(k => SETS[k].cases.some(c => !(st[c.id] || {}).known)) || 'pll'; }
+// coach: where does time go in the last solves?
+function insights(list) {
+  const rs = (list || solves()).filter(r => r.sp && r.rc).slice(-12); if (rs.length < 3) return [];
+  const av = f => rs.reduce((a, r) => a + f(r), 0) / rs.length, out = [];
+  const crossX = av(r => r.op ? Math.max(0, r.mv[0] - r.op[0]) : 0), crossT = av(r => r.sp[0]);
+  if (crossX >= 1.5) out.push({k: 'cross', loss: crossX * crossT / Math.max(1, av(r => r.mv[0])), t: 'צלב ארוך מדי', x: 'הצלב שלך ארוך בממוצע ב-' + crossX.toFixed(1) + ' מהלכים מהקצר. תרגל במאמן הצלב: תכנן לפני הסיבוב הראשון.', go: 'cross'});
+  const f2lP = av(r => r.pz[1]), f2lT = av(r => r.sp[1]);
+  if (f2lP > 0.18 * f2lT) out.push({k: 'look', loss: f2lP - 0.12 * f2lT, t: 'עצירות ב-F2L', x: 'בממוצע ' + (f2lP / 1000).toFixed(1) + ' שניות של עצירות ב-F2L. פתרונות איטיים עם מטרונום מלמדים להסתכל קדימה בלי לעצור.', go: 'slow'});
+  const oR = av(r => r.rc[2]), pR = av(r => r.rc[3]);
+  if (oR > 900) out.push({k: 'ollr', loss: oR - 600, t: 'זיהוי OLL איטי', x: 'לוקח לך ' + (oR / 1000).toFixed(1) + ' שניות לזהות את ה-OLL. תרגל זיהוי מהיר במאמן האלגוריתמים.', go: 'recog:' + (SETS.oll.cases.some(c => (store.get('algs', {})[c.id] || {}).known) ? 'oll' : 'oll2')});
+  if (pR > 900) out.push({k: 'pllr', loss: pR - 600, t: 'זיהוי PLL איטי', x: 'לוקח לך ' + (pR / 1000).toFixed(1) + ' שניות לזהות את ה-PLL. תרגל זיהוי מהיר במאמן האלגוריתמים.', go: 'recog:' + (SETS.pll.cases.some(c => (store.get('algs', {})[c.id] || {}).known) ? 'pll' : 'pll2')});
+  const ollMv = av(r => r.mv[2]), pllMv = av(r => r.mv[3]);
+  if (ollMv > 16) out.push({k: 'oll', loss: (ollMv - 10) * 120, t: 'OLL בשני שלבים', x: 'ה-OLL שלך לוקח ' + ollMv.toFixed(0) + ' מהלכים. כל OLL מלא שתלמד חוסך מהלכים וזמן זיהוי.', go: 'trainer:oll'});
+  if (pllMv > 17) out.push({k: 'pll', loss: (pllMv - 12) * 120, t: 'PLL בשני שלבים', x: 'ה-PLL שלך לוקח ' + pllMv.toFixed(0) + ' מהלכים. ה-PLL המלא (21) הוא הצעד הבא הכי משתלם.', go: 'trainer:pll'});
+  return out.sort((a, b) => b.loss - a.loss);
+}
+function goTarget(g) { if (g === 'review') go('trainer', {review: true}); else if (g === 'slow') go('timer', {slow: true}); else if (g.startsWith('recog:')) go('trainer', {set: g.slice(6), recog: true}); else if (g.startsWith('trainer:')) go('trainer', g.slice(8)); else go(g); }
 function markDay() { const d = store.get('days', []); const t = today(); if (!d.includes(t)) { d.push(t); store.set('days', d.slice(-400)); checkAch(); } }
 function streak() {
   const set = new Set(store.get('days', [])); let n = 0; const d = new Date();
@@ -239,7 +263,8 @@ Smart.on('facelets', ev => {
   const first = !live; live = st;
   if (screen && screen.onSync) screen.onSync(first); else cube.snap(live);
 });
-Smart.on('status', s => { if (s === 'off') { live = null; stopGyro(); } renderDev(); if (screen && screen.onStatus) screen.onStatus(s); });
+let userOff = false, reconT = [], lastSt = 'off';
+Smart.on('status', s => { const was = lastSt; lastSt = s; if (s === 'off') { live = null; stopGyro(); if (!userOff && was === 'on' && store.get('dev', null)) { toast('החיבור לקובייה נותק – מתחבר מחדש'); reconT.forEach(clearTimeout); reconT = [1500, 6000, 15000, 30000].map(ms => setTimeout(autoReconnect, ms)); } } else if (s === 'on') { reconT.forEach(clearTimeout); reconT = []; userOff = false; } renderDev(); if (screen && screen.onStatus) screen.onStatus(s); });
 // Gyro: map GAN frame (+X red, +Y blue, +Z white) to the view, calibrate to "yellow up, green front",
 // smooth in the render loop and lead the motion slightly to hide Bluetooth latency.
 const GY = {ref: null, prev: null, prevT: 0, last: 0, flip: null, tmp: null, out: null};
@@ -314,7 +339,7 @@ function openDevice() {
       b.querySelector('#dCopy').onclick = () => copyText(diagText());
       b.querySelector('#dReset').onclick = async () => { await Smart.markSolved(); toast('המעקב אופס למצב פתור'); closeSheet(); };
       b.querySelector('#dSync').onclick = () => { Smart.requestFacelets(); toast('מסנכרן'); closeSheet(); };
-      b.querySelector('#dOff').onclick = async () => { await Smart.disconnect(); closeSheet(); };
+      b.querySelector('#dOff').onclick = async () => { userOff = true; await Smart.disconnect(); closeSheet(); };
     });
     return;
   }
@@ -449,6 +474,7 @@ Screens.home = () => ({
     const done = store.get('lessons', []).length, st = store.get('algs', {}), known = Object.values(st).filter(x => x.known).length, xs = store.get('cross', []);
     p.innerHTML = `<div class="hello"><div><b>שלום, ${esc(settings.name)}</b><span>${Smart.status === 'on' ? 'הקובייה מחוברת – בוא נתאמן' : 'חבר את הקובייה החכמה, או התחל בלי'}</span></div>
         <button class="hstats" data-go="progress"><span><i>שיא</i><b class="mono">${fmtT(best)}</b></span><span><i>ao5</i><b class="mono">${fmtT(a5)}</b></span><span><i>רצף</i><b class="mono">${streak()}</b></span></button></div>
+      <div class="plan" id="plan">${planHTML()}</div>
       <div class="cards">
         <button class="card g-acad" data-go="academy"><div class="art">${artAcademy()}</div><b>אקדמיה</b><small>${done}/${LESSONS.length} שיעורים</small></button>
         <button class="card big g-guide" data-go="guided"><div class="art">${artGuided()}</div><b>אימון מודרך</b><small>הפתרון הכי קצר, שלב אחרי שלב</small></button>
@@ -457,11 +483,25 @@ Screens.home = () => ({
         <button class="card g-cross" data-go="cross"><div class="art">${artCross()}</div><b>מאמן צלב</b><small>${xs.length ? xs.length + ' ניסיונות' : 'הצלב הכי קצר, צעד אחרי צעד'}</small></button>
       </div>`;
     p.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
+    p.querySelectorAll('[data-pg]').forEach(b => b.onclick = () => goTarget(b.dataset.pg));
     if (live) cube.snap(live); else { cube.snap(C.solved()); cube.setAutoSpin(true); }
   },
   onSync() { cube.setAutoSpin(false); cube.snap(live); },
   onStatus(s) { if (s === 'on') { cube.setAutoSpin(false); } go('home'); },
 });
+
+// today's plan: short focused blocks, chosen from due reviews, the learning path and the weakest stage
+function planHTML() {
+  const due = dueList().length, ins = insights(), focus = ins[0], rs = recommendSet(), items = [];
+  if (due) items.push({g: 'review', t: 'חזרה', v: dayGet('rev'), of: due + dayGet('rev')});
+  items.push({g: 'trainer:' + rs, t: 'למד חדשים', v: dayGet('learn'), of: 3});
+  if (focus && focus.go === 'slow') items.push({g: 'slow', t: 'רצף איטי', v: dayGet('slow'), of: 3});
+  else if (focus && focus.go.startsWith('recog')) items.push({g: focus.go, t: 'זיהוי', v: dayGet('recog'), of: 20});
+  else items.push({g: 'cross', t: 'צלב', v: dayGet('cross'), of: 5});
+  if (!focus || focus.go !== 'slow') items.push({g: 'slow', t: 'רצף איטי', v: dayGet('slow'), of: 2});
+  items.push({g: 'timer', t: 'פתרונות', v: dayGet('solves'), of: 5});
+  return `<span class="pl-t">האימון של היום</span>` + items.slice(0, 4).map(x => { const d = x.v >= x.of; return `<button class="pchip ${d ? 'done' : ''}" data-pg="${x.g}"><b>${x.t}</b><span class="mono">${Math.min(x.v, x.of)}/${x.of}</span><i style="width:${Math.min(100, Math.round(x.v / x.of * 100))}%"></i></button>`; }).join('');
+}
 
 // ----- Guided solve -----
 Screens.guided = (arg) => {
@@ -631,9 +671,15 @@ Screens.guided = (arg) => {
 };
 
 // ----- Timer -----
-Screens.timer = () => {
+Screens.timer = (arg) => {
   let phase = 'idle', seq = [], track = null, t0 = 0, tEnd = 0, raf = 0, log = [], startState = null, armT = 0, armed = false, inspT = 0, last = null;
-  let P;
+  let P, met = arg && arg.slow ? store.get('metBpm', 90) : 0, beatT = 0, beatN = 0, lastMv = 0, flagged = false, pauses = 0, lastSlow = null;
+  const BPMS = [0, 60, 90, 120, 150];
+  function metLabel() { const b = P.querySelector('#tMet'); if (b) { b.innerHTML = svg('i-bolt') + (met ? met + ' BPM' : 'מטרונום'); b.classList.toggle('pri', !!met); } }
+  function beat() {
+    beatN++; SND.tick(beatN % 4 === 1); const c = P.querySelector('#tClock'); if (c) { c.classList.remove('pulse'); void c.offsetWidth; c.classList.add('pulse'); }
+    if (phase === 'solving' && Smart.status === 'on' && performance.now() - lastMv > 2 * 60000 / met && !flagged) { flagged = true; pauses++; vibrate(60); $('stage').classList.add('fb-bad'); setTimeout(() => $('stage').classList.remove('fb-bad'), 320); sub('<b class="bad">עצירה!</b> המשך לסובב בקצב · עצירות: <span class="mono">' + pauses + '</span>'); }
+  }
   const tEl = () => P.querySelector('#tT');
   function sub(t) { P.querySelector('#tSub').innerHTML = t; }
   async function prepare() {
@@ -647,6 +693,7 @@ Screens.timer = () => {
     if (track && phase === 'scramble') scr.innerHTML = trackerHTML(track, 'ערבב:');
     else scr.innerHTML = `<span class="lbl">ערבוב:</span><span class="s">${C.fmt(seq)}</span>`;
     if (phase === 'scramble') { sub('ערבב את הקובייה החכמה לפי הרצף. אחר כך הטיימר יתחיל לבד בסיבוב הראשון.'); const nm = track.off.length ? track.fix()[0] : track.moves[track.i]; setReadout(nm != null ? C.moveName(nm) : '', nm != null ? (track.off.length ? 'חזור אחורה · ' : '') + moveText(nm) : '', false, nm, track.off.length ? RED : null); }
+    else if (phase === 'ready' && met) { sub('פתרון איטי בקצב ' + met + ' BPM: מהלך על כל ביט, ואסור לעצור. תסתכל על הזוג הבא בזמן שאתה מסובב. הטיימר מתחיל בסיבוב הראשון.'); setReadout(null); }
     else if (phase === 'ready') {
       sub(settings.insp ? 'זמן בדיקה – 15 שניות להסתכל. הטיימר יתחיל בסיבוב הראשון' : 'מוכן! הטיימר יתחיל בסיבוב הראשון'); setReadout(null);
       if (settings.insp) { const st = performance.now(); clearInterval(inspT); inspT = setInterval(() => { if (phase !== 'ready') { clearInterval(inspT); return; } const left = 15 - (performance.now() - st) / 1000; tEl().textContent = left > 0 ? Math.ceil(left) : '+2'; tEl().className = 't' + (left < 3 ? ' hold' : left < 8 ? ' arm' : ''); }, 100); }
@@ -659,21 +706,39 @@ Screens.timer = () => {
     const side = P.querySelector('#tSide'), list = solves();
     const best = list.length ? Math.min(...list.map(s => s.t)) : null;
     let h = `<div class="stats"><div class="sv gl"><div class="k">ao5</div><div class="v">${fmtT(aoN(list, 5))}</div></div><div class="sv gl"><div class="k">ao12</div><div class="v">${fmtT(aoN(list, 12))}</div></div><div class="sv gl"><div class="k">שיא</div><div class="v">${fmtT(best)}</div></div><div class="sv gl"><div class="k">פתרונות</div><div class="v">${list.length}</div></div></div>`;
-    if (last && last.mv) h = analysisHTML(last) + h;
+    if (met) {
+      const sl = store.get('slow', []), l5 = sl.slice(-5), clean = sl.slice(-3).filter(r => !r.pz && r.bpm >= met).length;
+      h = `<div class="box gl"><div class="hd"><h2>פתרונות רצף</h2><span class="tag">${sl.length} פתרונות</span></div>
+        <p>${lastSlow ? (lastSlow.pz ? `<b>${lastSlow.pz} עצירות</b> בפתרון האחרון. נסה לסובב לאט יותר ולהסתכל על החלק הבא.` : '<b class="okc">אפס עצירות – מצוין!</b>') : 'מסובבים לאט בקצב קבוע ולא עוצרים אף פעם. זו הדרך הכי יעילה לשפר את ההסתכלות קדימה (lookahead).'}</p>
+        ${clean >= 3 ? `<div class="callout ok"><b>3 פתרונות בלי עצירות</b><span>הגיע הזמן להעלות קצב.</span></div>` : ''}
+        <div class="mini3">${l5.map(r => `<div><span class="k">${r.bpm} BPM · ${fmtT(r.t)}</span><b class="mono ${r.pz ? 'badc' : 'okc'}">${r.pz}</b></div>`).join('') || '<div><span class="k">עוד אין</span><b>—</b></div>'}</div></div>`;
+    } else {
+      if (last && last.mv) h = analysisHTML(last) + h;
+      const ins = insights();
+      if (ins.length) h += `<div class="box gl coach"><div class="hd"><h2>איפה הזמן הולך</h2><span class="tag">12 אחרונים</span></div>${ins.slice(0, 2).map((x, i) => `<button class="ins" data-g="${x.go}"><b>${bd(x.t)}</b><small>${bd(x.x)}</small><span class="mono">~${(x.loss / 1000).toFixed(1)}s</span></button>`).join('')}</div>`;
+    }
     side.innerHTML = h;
+    side.querySelectorAll('.ins').forEach(b => b.onclick = () => goTarget(b.dataset.g));
     const lb = side.querySelector('#learn'); if (lb) lb.onclick = () => { const st = C.fromFacelets(last.st); if (st) go('guided', {state: st, text: last.sc}); };
     const rb = side.querySelector('#replay'); if (rb) rb.onclick = () => go('replay', last);
   }
   function tick() { if (phase !== 'solving') return; const el = performance.now() - t0; tEl().textContent = fmtT(el); if (log.length > 1 && Smart.status === 'on') sub('<span class="mono">' + log.length + '</span> מהלכים · <span class="mono">' + (log.length / (el / 1000)).toFixed(1) + '</span> TPS'); raf = requestAnimationFrame(tick); }
-  function startSolve() { clearInterval(inspT); phase = 'solving'; t0 = performance.now(); log = []; startState = live ? live : null; tEl().className = 't'; draw(); raf = requestAnimationFrame(tick); try { window.CubeNative && window.CubeNative.keepAwake(true); } catch (e) {} }
+  function startSolve() { clearInterval(inspT); phase = 'solving'; t0 = performance.now(); log = []; lastMv = t0; flagged = false; pauses = 0; startState = live ? live : null; tEl().className = 't'; draw(); raf = requestAnimationFrame(tick); try { window.CubeNative && window.CubeNative.keepAwake(true); } catch (e) {} }
   function stopSolve() {
     tEnd = performance.now(); cancelAnimationFrame(raf); phase = 'done'; const t = tEnd - t0; tEl().textContent = fmtT(t);
+    if (met) {
+      const r = {t: Math.round(t), d: Date.now(), pz: pauses, bpm: met, n: log.length};
+      const sl = store.get('slow', []); sl.push(r); store.set('slow', sl.slice(-300)); lastSlow = r; dayInc('slow'); markDay();
+      if (!pauses) { SND.win(); confetti(60); } else SND.stage();
+      sub(`<span class="mono">${log.length}</span> מהלכים · <b class="${pauses ? 'bad' : 'okc'}">${pauses} עצירות</b>`); drawSide();
+      setTimeout(() => { if (screen && screen.name === 'timer' && phase === 'done') prepare(); }, 2200); return;
+    }
     const rec = {t: Math.round(t), d: Date.now(), sc: C.fmt(seq)};
     if (startState && log.length) Object.assign(rec, analyze(startState, log), {n: log.length, st: C.toFacelets(startState), ms: log.map(e => String.fromCharCode(97 + e.m)).join('')});
     const list = solves(); list.push(rec); if (list.length > 1000) list.splice(0, list.length - 1000); store.set('solves', list);
     const best = Math.min(...list.map(s => s.t));
     if (rec.t === best && list.length > 1) { toast('שיא אישי חדש!'); vibrate(80); SND.win(); confetti(140); $('stage').classList.add('pb'); setTimeout(() => $('stage').classList.remove('pb'), 2600); } else { vibrate(30); SND.stage(); }
-    markDay(); checkAch();
+    markDay(); checkAch(); dayInc('solves');
     last = rec; renderTop(); sub(rec.n ? rec.n + ' מהלכים · ' + (rec.n / (t / 1000)).toFixed(2) + ' TPS' : 'לחץ על "ערבוב" לפתרון הבא');
     drawSide(); setTimeout(() => { if (screen && screen.name === 'timer' && phase === 'done') prepare(); }, Smart.status === 'on' ? 1500 : 0);
   }
@@ -687,9 +752,11 @@ Screens.timer = () => {
   return {
     enter(p) {
       P = p;
-      P.innerHTML = `<div class="bar"><div class="scr gl" id="tScr" style="flex:1;margin:0"></div><button class="btn pri" id="tNew">${svg('i-shuf')}ערבוב</button></div>
+      P.innerHTML = `<div class="bar"><div class="scr gl" id="tScr" style="flex:1;margin:0"></div><button class="btn" id="tMet"></button><button class="btn pri" id="tNew">${svg('i-shuf')}ערבוב</button></div>
         <div class="tbox"><div class="clock gl" id="tClock"><div class="t mono" id="tT">0.00</div><div class="sub" id="tSub"></div></div><div class="scroll" id="tSide"></div></div>`;
-      P.querySelector('#tNew').onclick = prepare;
+      P.querySelector('#tNew').onclick = prepare; metLabel();
+      P.querySelector('#tMet').onclick = () => { met = BPMS[(BPMS.indexOf(met) + 1) % BPMS.length]; if (met) store.set('metBpm', met); metLabel(); clearInterval(beatT); if (met) { beatN = 0; beatT = setInterval(beat, 60000 / met); } if (phase === 'ready') draw(); else drawSide(); };
+      if (met) beatT = setInterval(beat, 60000 / met);
       const cl = P.querySelector('#tClock'); cl.addEventListener('pointerdown', onDown); cl.addEventListener('pointerup', onUp); cl.addEventListener('pointercancel', onUp);
       addEventListener('keydown', key); addEventListener('keyup', key);
       prepare();
@@ -701,13 +768,13 @@ Screens.timer = () => {
       cube.move(m, true, col);
       if (phase === 'scramble' && track) { if (track.done) { phase = 'ready'; vibrate(40); SND.stage(); } draw(); }
       else if (phase === 'ready' || phase === 'done' || phase === 'idle') { if (phase === 'ready') { startSolve(); startState = prev; log.push({m, t: 0}); } }
-      else if (phase === 'solving') { log.push({m, t: performance.now() - t0}); if (C.isSolved(live)) stopSolve(); }
+      else if (phase === 'solving') { lastMv = performance.now(); flagged = false; log.push({m, t: lastMv - t0}); if (C.isSolved(live)) stopSolve(); }
       return true;
     },
     onSync(first) { cube.snap(live); if (first) prepare(); },
     refresh() { if (live) cube.snap(live); draw(); },
     onStatus() { prepare(); },
-    leave() { cancelAnimationFrame(raf); clearInterval(inspT); removeEventListener('keydown', key); removeEventListener('keyup', key); try { window.CubeNative && window.CubeNative.keepAwake(false); } catch (e) {} },
+    leave() { cancelAnimationFrame(raf); clearInterval(inspT); clearInterval(beatT); removeEventListener('keydown', key); removeEventListener('keyup', key); try { window.CubeNative && window.CubeNative.keepAwake(false); } catch (e) {} },
   };
 };
 function analyze(start, log) {
@@ -729,15 +796,22 @@ function analyze(start, log) {
     const ollApp = C.solveOLL(states[mk.f2l]).moves.length, pllApp = C.solvePLL(states[mk.oll]).moves.length;
     op = [crossOpt, f2lApp, ollApp, pllApp];
   } catch (e) {}
-  return {mv, sp: sp.map(Math.round), op, mk: [mk.cross, mk.f2l, mk.oll]};
+  const bnd = [0, mk.cross + 1, mk.f2l + 1, mk.oll + 1, n], rc = [], pz = [];
+  for (let k = 0; k < 4; k++) {
+    const a = bnd[k], b = bnd[k + 1] - 1;
+    rc.push(k === 0 || a > b ? 0 : Math.round(log[a].t - log[a - 1].t));
+    let p = 0; for (let j = a + 1; j <= b; j++) { const g = log[j].t - log[j - 1].t; if (g > 450) p += g; }
+    pz.push(Math.round(p));
+  }
+  return {mv, sp: sp.map(Math.round), op, mk: [mk.cross, mk.f2l, mk.oll], rc, pz};
 }
 function analysisHTML(r) {
   const names = ['צלב', 'F2L', 'OLL', 'PLL'];
   const tot = r.sp.reduce((a, b) => a + b, 0) || 1, cols = ['#2cc3ae', '#5b6cff', '#ffb020', '#f2556f'];
   return `<div class="box gl" style="margin-bottom:8px"><div class="hd"><h2>ניתוח הפתרון</h2><span class="tag mono">${fmtT(r.t)}</span></div>
     <div class="split">${r.sp.map((v, i) => `<i style="flex:${Math.max(v, 1)};background:${cols[i]}"><b>${names[i]}</b></i>`).join('')}</div>
-    <table class="an"><tr><th>שלב</th><th>זמן</th><th>מהלכים</th><th>האפליקציה</th></tr>
-    ${names.map((n, i) => `<tr><td>${n}</td><td class="num">${(r.sp[i] / 1000).toFixed(2)}</td><td class="num ${r.op && r.mv[i] <= r.op[i] + 2 ? 'good' : 'meh'}">${r.mv[i]}</td><td class="num">${r.op ? r.op[i] : '—'}</td></tr>`).join('')}
+    <table class="an"><tr><th>שלב</th><th>זמן</th><th>זיהוי</th><th>עצירות</th><th>מהלכים</th><th>הכי קצר</th></tr>
+    ${names.map((n, i) => `<tr><td>${n}</td><td class="num">${(r.sp[i] / 1000).toFixed(2)}</td><td class="num ${r.rc ? (r.rc[i] > 900 ? 'meh' : 'good') : ''}">${r.rc && i ? (r.rc[i] / 1000).toFixed(2) : '—'}</td><td class="num ${r.pz ? (r.pz[i] > 0.2 * r.sp[i] ? 'meh' : 'good') : ''}">${r.pz ? (r.pz[i] / 1000).toFixed(1) : '—'}</td><td class="num ${r.op && r.mv[i] <= r.op[i] + 2 ? 'good' : 'meh'}">${r.mv[i]}</td><td class="num">${r.op ? r.op[i] : '—'}</td></tr>`).join('')}
     </table><div class="acts" style="margin-top:8px">${r.st ? `<button class="btn" id="learn">${svg('i-eye')}הפתרון המיטבי</button>` : ''}${r.ms ? `<button class="btn" id="replay">${svg('i-play')}שחזור הפתרון שלך</button>` : ''}</div></div>`;
 }
 
@@ -784,7 +858,7 @@ Screens.progress = () => ({
 
 // ----- Algorithm trainer -----
 Screens.trainer = (arg) => {
-  let setId = (arg && SETS[arg]) ? arg : store.get('lastSet', 'oll2'), view = 'list', cur = null, auf = [], track = null, phase = '', t0 = 0, reveal = false, P, player = null, L = null, raf = 0;
+  let setId = (arg && SETS[arg]) ? arg : (arg && arg.set && SETS[arg.set]) ? arg.set : store.get('lastSet', 'oll2'), view = 'list', cur = null, auf = [], track = null, phase = '', t0 = 0, reveal = false, P, player = null, L = null, raf = 0, revQ = null, runN = 0, R = null, rMode = store.get('recMode', 'top');
   const LV = ['מודרך', 'רמזים', 'מהזיכרון'];
   const killPlayer = () => { if (player) { player.destroy(); player = null; } };
   const stats = () => store.get('algs', {});
@@ -811,10 +885,10 @@ Screens.trainer = (arg) => {
     const tl = P.querySelector('#toList'); if (tl) tl.onclick = toList;
     const ts = P.querySelector('#tSets .act'); if (ts) { const box = P.querySelector('#tSets'); box.scrollBy({left: ts.getBoundingClientRect().left - box.getBoundingClientRect().left - (box.clientWidth - ts.offsetWidth) / 2}); }
   }
-  function toList() { view = 'list'; track = null; phase = ''; L = null; cancelAnimationFrame(raf); setReadout(null); draw(); }
+  function toList() { view = 'list'; track = null; phase = ''; L = null; R = null; revQ = null; cancelAnimationFrame(raf); setReadout(null); draw(); }
   function draw() {
     killPlayer();
-    if (view === 'list') drawList(); else if (view === 'case') drawCase(); else if (view === 'learn') drawLearn(); else drawDrill();
+    if (view === 'list') drawList(); else if (view === 'case') drawCase(); else if (view === 'learn') drawLearn(); else if (view === 'recog') drawRecog(); else drawDrill();
   }
   // ---- list ----
   function drawList() {
@@ -823,12 +897,14 @@ Screens.trainer = (arg) => {
     set.cases.forEach((c, i) => { const k = c.step || ''; if (!g || g.k !== k) { g = {k, items: []}; groups.push(g); } g.items.push([c, i]); });
     P.innerHTML = header() + `<div class="scroll fill">
       <div class="lp gl"><div class="lpt"><b>${bd(set.title)}</b><small>${bd(set.sub)}</small></div><div class="prog"><i style="width:${Math.round(known / set.cases.length * 100)}%"></i></div><span class="mono lpn">${known}/${set.cases.length}</span></div>
-      <div class="acts">${nx ? `<button class="btn pri" id="lNext">${svg('i-play')}למד את הבא · ${bd(nx.name)}</button>` : `<span class="okmsg">${svg('i-chk')}למדת את כל הסט</span>`}<button class="btn" id="drill">${svg('i-bolt')}תרגול אקראי</button></div>
+      <div class="acts">${nx ? `<button class="btn pri" id="lNext">${svg('i-play')}למד את הבא · ${bd(nx.name)}</button>` : `<span class="okmsg">${svg('i-chk')}למדת את כל הסט</span>`}${dueList().length ? `<button class="btn hot" id="lRev">${svg('i-rep')}חזרה · ${dueList().length}</button>` : ''}${set.kind !== 'f2l' ? `<button class="btn" id="lRec">${svg('i-eye')}זיהוי מהיר</button>` : ''}<button class="btn" id="drill">${svg('i-bolt')}תרגול אקראי</button></div>
       ${groups.map(gr => (gr.k && groups.length > 1 ? `<div class="gh">${bd(gr.k)}</div>` : '') + `<div class="tiles">${gr.items.map(([c, i]) => { const s = st[c.id] || {}; return `<button class="tile ${s.known ? 'known' : ''}" data-i="${i}">${caseDiagram(caseState(c), set.kind)}<b>${bd(c.name)}</b>${pips(s.lv)}</button>`; }).join('')}</div>`).join('')}
     </div>`;
     P.querySelectorAll('.tile').forEach(b => b.onclick = () => { cur = set.cases[+b.dataset.i]; auf = []; view = 'case'; draw(); });
     const ln = P.querySelector('#lNext'); if (ln) ln.onclick = () => learnStart(nx);
-    P.querySelector('#drill').onclick = () => { view = 'drill'; nextCase(); };
+    P.querySelector('#drill').onclick = () => { revQ = null; view = 'drill'; nextCase(); };
+    const lr = P.querySelector('#lRev'); if (lr) lr.onclick = startReview;
+    const lc = P.querySelector('#lRec'); if (lc) lc.onclick = recogStart;
     wire(); viewLiveOrSolved();
   }
   // ---- case ----
@@ -920,7 +996,7 @@ Screens.trainer = (arg) => {
     record(L.c, L.lv === 2 ? ms : 0);
     if (passed) upd(L.c, s => { s.lv = Math.max(s.lv || 0, L.lv + 1); });
     L.res = {ms}; L.phase = 'win'; vibrate(30); SND.stage(); markDay();
-    if (L.lv === 2 && clean) { setKnown(L.c, true); confetti(70); checkAch(); }
+    if (L.lv === 2 && clean) { setKnown(L.c, true); srsGrade(L.c.id, true); dayInc('learn'); confetti(70); checkAch(); }
     learnUpd();
     const lv = L.lv, ses = L;
     setTimeout(() => {
@@ -951,7 +1027,7 @@ Screens.trainer = (arg) => {
     const c = cur, s = stats()[c.id] || {}, set = SETS[setId];
     const smart = smartOn();
     P.innerHTML = header() + `<div class="scroll fill"><div class="case"><div class="dg gl">${caseDiagram(caseState(c, auf), set.kind)}</div><div class="cinfo">
-      <div class="chd"><h2>${reveal ? bd(c.name) : 'איזה מקרה זה?'}</h2><span class="tag">${s.best ? 'שיא ' + fmtT(s.best) : (s.n ? s.n + ' ניסיונות' : 'חדש')}</span></div>
+      <div class="chd">${revQ ? `<span class="tag hot">חזרה · נשארו ${revQ.length}</span>` : ''}<h2>${reveal ? bd(c.name) : 'איזה מקרה זה?'}</h2><span class="tag">${s.best ? 'שיא ' + fmtT(s.best) : (s.n ? s.n + ' ניסיונות' : 'חדש')}</span></div>
       ${reveal ? `<div class="alg"><small>אלגוריתם</small>${algHTML(c.alg)}</div>` : `<p class="note">זהה את המקרה לפי התמונה ובצע את האלגוריתם.</p>`}
       <div class="acts" id="cActs"></div></div></div><div id="player"></div></div>`;
     wire();
@@ -959,25 +1035,28 @@ Screens.trainer = (arg) => {
     if (smart) {
       if (phase === 'need') acts.innerHTML = `<span class="warnmsg">קודם פתור את הקובייה</span><button class="btn" id="cSync">${svg('i-sync')}היא פתורה</button>`;
       else if (phase === 'setup') acts.innerHTML = `<span class="note">הכן את המקרה – עקוב אחרי החצים</span>`;
-      else if (phase === 'go') acts.innerHTML = `<span class="gomsg">בצע את האלגוריתם! הזמן מתחיל בסיבוב הראשון</span>`;
+      else if (phase === 'go') acts.innerHTML = `<span class="gomsg">בצע את האלגוריתם! הזמן מתחיל בסיבוב הראשון</span>` + (revQ ? `<button class="btn" id="cForgot">שכחתי</button>` : '');
       else if (phase === 'run') acts.innerHTML = `<span class="mono big" id="aT">0.00</span>`;
       else if (phase === 'done') acts.innerHTML = `<span class="mono big">${fmtT(s.last)}</span><button class="btn pri" id="cNext">${svg('i-skip')}הבא</button>`;
       acts.innerHTML += `<button class="btn" id="cRev">${svg('i-eye')}${reveal ? 'הסתר' : 'הראה פתרון'}</button>`;
       const cs = acts.querySelector('#cSync'); if (cs) cs.onclick = () => { Smart.markSolved(); live = C.solved(); nextCase(cur); };
+      const fg = acts.querySelector('#cForgot'); if (fg) fg.onclick = () => { srsGrade(c.id, false); dayInc('rev'); revQ.push({set: setId, c}); reveal = true; phase = 'learnit'; draw(); toast('נחזור עליו בסוף החזרה'); setTimeout(() => { if (view === 'drill') learnStart(c, 0); }, 900); };
       if (reveal) P.querySelector('#player').innerHTML = `<div class="mvs">${C.parseAlg(c.alg).map(m => chip(m)).join('')}</div>`;
     } else {
       acts.innerHTML = reveal
         ? `<button class="btn ok" id="cYes">${svg('i-chk')}ידעתי</button><button class="btn" id="cNo">עוד לא</button><button class="btn" id="cAgain">${svg('i-play')}הראה שוב</button>`
         : `<button class="btn pri" id="cRev">${svg('i-eye')}הראה פתרון</button>`;
-      const y = acts.querySelector('#cYes'); if (y) y.onclick = () => { record(c); setKnown(c, true); markDay(); checkAch(); nextCase(); };
-      const n = acts.querySelector('#cNo'); if (n) n.onclick = () => { record(c); setKnown(c, false); nextCase(); };
+      const y = acts.querySelector('#cYes'); if (y) y.onclick = () => { record(c); if (revQ) { srsGrade(c.id, true); dayInc('rev'); } else setKnown(c, true); markDay(); checkAch(); nextCase(); };
+      const n = acts.querySelector('#cNo'); if (n) n.onclick = () => { record(c); if (revQ) { srsGrade(c.id, false); dayInc('rev'); revQ.push({set: setId, c}); } else setKnown(c, false); nextCase(); };
       const ag = acts.querySelector('#cAgain'); if (ag) ag.onclick = () => { killPlayer(); player = algPlayer(P.querySelector('#player'), {start: caseState(c, auf), moves: C.parseAlg(c.alg), autoplay: true}); };
       if (reveal) player = algPlayer(P.querySelector('#player'), {start: caseState(c, auf), moves: C.parseAlg(c.alg), autoplay: true});
     }
     const rv = acts.querySelector('#cRev'); if (rv) rv.onclick = () => { reveal = !reveal; draw(); };
     const nx = acts.querySelector('#cNext'); if (nx) nx.onclick = () => nextCase();
   }
+  function startReview() { revQ = dueList(); if (!revQ.length) { revQ = null; toast('אין מקרים לחזרה היום'); return; } view = 'drill'; nextCase(); }
   function nextCase(force) {
+    if (revQ && !force) { if (!revQ.length) { revQ = null; toast('סיימת את החזרה להיום!'); confetti(60); SND.win(); toList(); return; } const it = revQ.shift(); setId = it.set; force = it.c; }
     cur = force || pickRandom(); auf = set2look() ? [] : [[], [0], [1], [2]][(Math.random() * 4) | 0]; reveal = false;
     if (smartOn()) {
       if (!C.solvedUpToAUF(live)) { phase = 'need'; track = null; setReadout(null); cube.snap(live); }
@@ -992,19 +1071,53 @@ Screens.trainer = (arg) => {
     setReadout(nm != null ? C.moveName(nm) : '', (track.off.length ? 'חזור אחורה · ' : 'הכנה ' + (track.i + 1) + '/' + track.moves.length + ' · ') + (nm != null ? moveText(nm) : ''), false, nm, track.off.length ? RED : null);
   }
   function tick() { const e = P.querySelector('#aT'); if (phase !== 'run') return; if (e) e.textContent = fmtT(performance.now() - t0); raf = requestAnimationFrame(tick); }
+  // ---- recognition drill: name the case as fast as possible ----
+  function recogStart() { if (SETS[setId].kind === 'f2l') setId = 'pll'; view = 'recog'; R = {n: 0, ok: 0, sum: 0, last: 0}; recogNext(); }
+  function recogNext() {
+    const cs = SETS[setId].cases, st = stats();
+    const w = cs.map(c => { const x = st[c.id] || {}; return 1 + (x.rt ? Math.min(4, x.rt / 1000) : 2) + Math.min(3, x.rmiss || 0); });
+    let r = Math.random() * w.reduce((a, b) => a + b, 0), q = cs[0];
+    for (let i = 0; i < cs.length; i++) { r -= w[i]; if (r <= 0) { q = cs[i]; break; } }
+    if (R.q === q && cs.length > 1) q = cs[(cs.indexOf(q) + 1) % cs.length];
+    const same = cs.filter(c => c !== q && c.step === q.step), rest = cs.filter(c => c !== q && c.step !== q.step);
+    const pick = a => a.sort(() => Math.random() - 0.5);
+    R.opts = pick([q].concat(pick(same).concat(pick(rest)).slice(0, 3))); R.q = q; R.ans = null;
+    R.auf = [[], [0], [1], [2]][(Math.random() * 4) | 0];
+    cube.snap(caseState(q, R.auf)); drawRecog(); R.t0 = performance.now();
+  }
+  function drawRecog() {
+    const kind = SETS[setId].kind;
+    P.innerHTML = header() + `<div class="scroll fill"><div class="bar sub"><div class="seg"><button data-rm="top" class="${rMode === 'top' ? 'act' : ''}">תמונה מלמעלה</button><button data-rm="3d" class="${rMode === '3d' ? 'act' : ''}">מהקובייה (דו-צדדי)</button></div></div>
+      <div class="rq">${rMode === 'top' ? `<div class="dg big gl">${caseDiagram(caseState(R.q, R.auf), kind)}</div>` : `<div class="dg big gl hint3d">${svg('i-cube')}<span>זהה לפי שני הצדדים של הקובייה</span></div>`}
+      <div class="ropts">${R.opts.map((c, i) => `<button class="ro ${R.ans ? (c === R.q ? 'ok' : c === R.ans ? 'bad' : 'dim') : ''}" data-i="${i}">${bd(c.name)}</button>`).join('')}</div></div>
+      <div class="mini3"><div><span class="k">נכונות</span><b class="mono">${R.ok}/${R.n}</b></div><div><span class="k">ממוצע</span><b class="mono">${R.ok ? (R.sum / R.ok / 1000).toFixed(2) : '—'}</b></div><div><span class="k">אחרון</span><b class="mono">${R.last ? (R.last / 1000).toFixed(2) : '—'}</b></div></div></div>`;
+    wire();
+    P.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { rMode = b.dataset.rm; store.set('recMode', rMode); drawRecog(); });
+    P.querySelectorAll('.ro').forEach(b => b.onclick = () => recogAnswer(R.opts[+b.dataset.i]));
+    setReadout(null);
+  }
+  function recogAnswer(c) {
+    if (R.ans) return; const ms = performance.now() - R.t0, ok = c === R.q; R.ans = c; R.n++;
+    upd(R.q, x => { if (ok) x.rt = x.rt ? Math.round(x.rt * 0.6 + ms * 0.4) : Math.round(ms); else x.rmiss = (x.rmiss || 0) + 1; });
+    if (ok) { R.ok++; R.sum += ms; R.last = ms; SND.good(); } else { SND.bad(); vibrate(50); }
+    dayInc('recog'); drawRecog();
+    setTimeout(() => { if (view === 'recog' && R) recogNext(); }, ok ? 600 : 1700);
+  }
   return {
-    enter(p) { P = p; if (arg && typeof arg === 'object' && arg.learn) { setId = arg.set; const c = SETS[setId].cases.find(x => x.id === arg.learn); if (c) { learnStart(c); return; } } draw(); },
+    enter(p) { P = p; if (arg && arg.review) { startReview(); if (view !== 'drill') draw(); return; } if (arg && arg.recog) { recogStart(); return; } if (arg && typeof arg === 'object' && arg.learn) { setId = arg.set; const c = SETS[setId].cases.find(x => x.id === arg.learn); if (c) { learnStart(c); return; } } draw(); },
     onMove(m, prev) {
       if (cube.idle() && !C.sameState(cube.state, prev)) cube.snap(prev);
       if (view === 'learn' && L) { learnMove(m); return true; }
+      if (view === 'recog') return true;
       let col = null;
       if (view === 'drill' && phase === 'setup' && track) { track.step(m, live); col = feedbackColor(track.status); }
       cube.move(m, true, col);
       if (view !== 'drill') return true;
       if (phase === 'need' && C.solvedUpToAUF(live)) { nextCase(cur); return true; }
       if (phase === 'setup' && track) { showTrack(); if (track.done) { phase = 'go'; track = null; setReadout('GO', 'בצע את האלגוריתם', true); vibrate(40); draw(); } return true; }
-      if (phase === 'go') { phase = 'run'; t0 = performance.now(); setReadout(null); draw(); raf = requestAnimationFrame(tick); }
-      if (phase === 'run' && C.solvedUpToAUF(live)) { cancelAnimationFrame(raf); const ms = Math.round(performance.now() - t0); record(cur, ms); phase = 'done'; vibrate(30); SND.stage(); confetti(40); markDay(); draw(); setTimeout(() => { if (screen && screen.name === 'trainer' && view === 'drill' && phase === 'done') nextCase(); }, 1400); }
+      if (phase === 'go') { phase = 'run'; runN = 0; t0 = performance.now(); setReadout(null); draw(); raf = requestAnimationFrame(tick); }
+      if (phase === 'run') runN++;
+      if (phase === 'run' && C.solvedUpToAUF(live)) { cancelAnimationFrame(raf); const ms = Math.round(performance.now() - t0), pb = (stats()[cur.id] || {}).best; record(cur, ms); if (revQ) { const ok = ms < Math.max(9000, (pb || 0) * 2.5) && runN <= C.parseAlg(cur.alg).length + 6; srsGrade(cur.id, ok); dayInc('rev'); if (!ok) { revQ.push({set: setId, c: cur}); toast('לקח יותר מדי – נחזור עליו שוב'); } } phase = 'done'; vibrate(30); SND.stage(); confetti(40); markDay(); draw(); setTimeout(() => { if (screen && screen.name === 'trainer' && view === 'drill' && phase === 'done') nextCase(); }, 1400); }
       return true;
     },
     onSync() { if (view === 'learn' && L) { if (L.phase === 'need' || L.phase === 'virtual') learnBegin(); else cube.snap(live); return; } cube.snap(live); if (view === 'drill') nextCase(cur); },
@@ -1049,7 +1162,7 @@ Screens.cross = () => {
   }
   function finish() {
     const wasTry = phase === 'try', n = C.simplify(user).length, ms = t0 ? Math.round(performance.now() - t0) : 0;
-    if (wasTry) { const h = hist(); h.push({n, o: opt.length, h: hints, t: ms, d: Date.now()}); store.set('cross', h.slice(-300)); markDay(); }
+    if (wasTry) { const h = hist(); h.push({n, o: opt.length, h: hints, t: ms, d: Date.now()}); store.set('cross', h.slice(-300)); markDay(); dayInc('cross'); }
     res = {wasTry, n, o: opt.length, ms, great: wasTry && n <= opt.length && !hints};
     phase = 'res'; SND.stage(); vibrate(30); if (res.great) confetti(60);
     draw();
