@@ -485,3 +485,22 @@ body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 .crow .cn2 svg{width:17px;height:17px}.crow b{display:block;font-size:13px;font-weight:800}.crow small{display:block;font-size:11px;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.crow .mono{font-weight:800;font-size:12.5px;color:var(--mu)}
 .tbox.tmr2{grid-template-columns:minmax(0,.78fr) minmax(0,1.22fr)}
 .tbox.tmr2 .clock .t{font-size:clamp(40px,9vh,68px)}
+/* ===== v7: 60 fps + real materials ===== */
+/* no backdrop blur (it re-blurs every frame behind the live 3D cube); solid frosted glass instead */
+.gl,.chip{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.gl{background:linear-gradient(180deg,rgba(255,255,255,.9),rgba(246,249,253,.84)) padding-box,linear-gradient(160deg,#ffffff,#c9d2df 30%,#f7f9fc 50%,#aeb9ca 75%,#eef2f7) border-box!important;border:1.5px solid transparent!important}
+.chip{background:linear-gradient(180deg,#fdfdfe,#e8ecf2)!important}
+/* repaint-every-frame effects become static (transform-only animations stay) */
+.stage::after,.card::before{animation:none!important}
+.readout .mv{animation:none!important;background-position:50% 0}
+.btn.pri,.st.act .n,.mvc.cur,.cb.play,.lvp.act i,.phs.act .n,.citem .cn,.crow .cn2{animation:none!important;background-position:30% 0}
+.sky::before{will-change:transform}
+/* brushed aluminium controls */
+:root{--brush:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='60'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9 0.012' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .52 0 0 0 0 .56 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='240' height='60' filter='url(%23n)'/%3E%3C/svg%3E")}
+.btn:not(.pri):not(.ok):not(.hot),.seg,.cb:not(.play),.sbtn,.ib,.back,.chip,.dev{background-image:var(--brush),linear-gradient(180deg,#fbfcfd 0%,#eceff4 46%,#dde2ea 54%,#f3f5f8 100%)!important;background-size:240px 60px,100% 100%!important;background-blend-mode:soft-light,normal}
+.btn:not(.pri):not(.ok):not(.hot),.cb:not(.play),.sbtn{border:1px solid #c3ccd8!important;box-shadow:0 1px 0 #fff inset,0 -1px 0 rgba(0,0,0,.08) inset,0 1px 0 rgba(255,255,255,.7),0 5px 12px -5px rgba(20,35,70,.35)!important;color:#1a2436}
+.seg{border:1px solid #c3ccd8!important;box-shadow:0 2px 4px rgba(20,35,70,.12) inset,0 1px 0 #fff!important}
+.seg button.act{background:linear-gradient(180deg,#fff,#eef1f6)!important;box-shadow:0 1px 0 #fff inset,0 3px 8px -2px rgba(20,35,70,.35)!important}
+.mvc{background-image:linear-gradient(180deg,#ffffff,#eef1f5)}
+.hd h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card small{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}

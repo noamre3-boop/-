@@ -15,7 +15,7 @@ const store = {
   get(k, d) { try { const v = localStorage.getItem('ct.' + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem('ct.' + k, JSON.stringify(v)); } catch (e) {} },
 };
-const settings = Object.assign({name: 'נועם', speed: 1, hl: true, gyroOn: true, arrows: true, insp: false, skin: 'classic', ghost: true, letters: true, sound: true, fingers: true, test: false}, store.get('settings', {}));
+const settings = Object.assign({name: 'נועם', speed: 1, hl: true, gyroOn: true, arrows: true, insp: false, skin: 'real', ghost: true, letters: true, sound: true, fingers: true, test: false}, store.get('settings', {}));
 delete settings.gyro;
 const saveSettings = () => store.set('settings', settings);
 function toast(t, ms) { const e = $('toast'); e.textContent = t; e.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('show'), ms || 2400); }

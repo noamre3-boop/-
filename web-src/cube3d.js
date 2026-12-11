@@ -27,6 +27,7 @@ function letterTexture(ch) {
 }
 
 export const SKINS = [
+  {id: 'real', name: 'אמיתי', sub: 'פלסטיק מט כמו קובייה חכמה'},
   {id: 'classic', name: 'קלאסי', sub: 'גוף שחור מבריק'},
   {id: 'stickerless', name: 'ללא מדבקות', sub: 'פלסטיק צבעוני'},
   {id: 'chrome', name: 'כרום', sub: 'מתכת מראה'},
@@ -38,7 +39,7 @@ export const SKINS = [
 
 export function createCube3D(host) {
   const renderer = new THREE.WebGLRenderer({antialias: true, alpha: true, powerPreference: 'high-performance'});
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.5));
+  let dpr = Math.min(window.devicePixelRatio || 1, 2.25); renderer.setPixelRatio(dpr);
   renderer.toneMapping = THREE.NoToneMapping;
   host.appendChild(renderer.domElement);
   const scene = new THREE.Scene();
@@ -118,12 +119,17 @@ export function createCube3D(host) {
       if (!m.userData.flash) m.emissive.copy(m.userData.baseEmissive);
     }
   }
+  // frosted micro-texture: tiny roughness variation like real moulded plastic
+  const frost = (() => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), d = g.createImageData(128, 128);
+    for (let i = 0; i < d.data.length; i += 4) { const v = 205 + Math.random() * 50; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; }
+    g.putImageData(d, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; })();
   function applySkin(id) {
     skin = SKINS.some(s => s.id === id) ? id : 'classic';
     const setBody = o => { bodyMat.setValues(Object.assign({color: 0x14171e, metalness: 0.25, roughness: 0.38, clearcoat: 0.6, clearcoatRoughness: 0.25, iridescence: 0, map: null, emissive: 0x000000}, o)); bodyMat.needsUpdate = true; };
-    let st = {metalness: 0.02, roughness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.12, iridescence: 0, envMapIntensity: 0.45};
+    let st = {metalness: 0.02, roughness: 0.3, clearcoat: 0.8, clearcoatRoughness: 0.12, iridescence: 0, envMapIntensity: 0.45, roughnessMap: frost};
     palette = {...BASE}; let geo = geoSticker;
     if (skin === 'classic') setBody({});
+    if (skin === 'real') { setBody({color: 0x1d2027, metalness: 0, roughness: 0.72, clearcoat: 0}); geo = geoStickerless; palette = {U: 0xffd400, D: 0xf6f6f1, F: 0x12c457, B: 0x1660e8, R: 0xff690a, L: 0xe51d3a}; st = {...st, roughness: 0.48, clearcoat: 0.15, clearcoatRoughness: 0.5, envMapIntensity: 0.35}; }
     if (skin === 'stickerless') { setBody({color: 0x2a2d35, roughness: 0.5, clearcoat: 0.2}); geo = geoStickerless; palette = {U: 0xffe100, D: 0xffffff, F: 0x00d26a, B: 0x1a7bff, R: 0xff7a00, L: 0xff2a4a}; st = {...st, roughness: 0.32, clearcoat: 0.5}; }
     if (skin === 'chrome') { setBody({color: 0xdfe5ee, metalness: 1, roughness: 0.12, clearcoat: 1}); st = {...st, metalness: 0.55, roughness: 0.16}; }
     if (skin === 'gold') { setBody({color: 0xd9a948, metalness: 1, roughness: 0.22, clearcoat: 1}); st = {...st, metalness: 0.35, roughness: 0.2, iridescence: 0.4}; }
@@ -234,11 +240,13 @@ export function createCube3D(host) {
   host.addEventListener('pointerup', () => drag = null);
   host.addEventListener('pointercancel', () => drag = null);
   host.addEventListener('dblclick', () => { if (onDbl) onDbl(); else root.rotation.copy(viewRot); });
-  let running = true, last = performance.now(), floatK = 0, popT = 0;
+  let running = true, last = performance.now(), floatK = 0, popT = 0, fAcc = 0, fN = 0;
   (function loop(now) {
     requestAnimationFrame(loop);
     if (!running) return;
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    // keep 60 fps: lower the render resolution if frames are slow, raise it back when there is headroom
+    fAcc += dt; fN++; if (fN === 90) { const avg = fAcc / fN; fAcc = 0; fN = 0; const nd = avg > 0.021 ? Math.max(1.25, dpr - 0.25) : dpr; if (nd !== dpr) { dpr = nd; renderer.setPixelRatio(dpr); resize(); } }
     if (!anim && queue.length) { const it = queue.shift(); if (queue.length > 6) { while (queue.length) { shown = mult(shown, MOVES[it.m]); const n = queue.shift(); it.m = n.m; it.fb = n.fb; } } start(it); }
     if (anim) {
       const t = Math.min(1, (performance.now() - anim.t0) / anim.dur), e = 1 - Math.pow(1 - t, 3);
