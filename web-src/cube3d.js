@@ -240,7 +240,8 @@ export function createCube3D(host) {
   host.addEventListener('pointerup', () => drag = null);
   host.addEventListener('pointercancel', () => drag = null);
   host.addEventListener('dblclick', () => { if (onDbl) onDbl(); else root.rotation.copy(viewRot); });
-  let running = true, last = performance.now(), floatK = 0, popT = 0, fAcc = 0, fN = 0;
+  let running = true, last = performance.now(), floatK = 0, popT = 0, fAcc = 0, fN = 0, gyroRate = 0, gyroT = 0;
+  const gyroAxis = new THREE.Vector3(0, 1, 0), gPred = new THREE.Quaternion(), gTmpQ = new THREE.Quaternion();
   (function loop(now) {
     requestAnimationFrame(loop);
     if (!running) return;
@@ -261,7 +262,7 @@ export function createCube3D(host) {
     root.position.y = floatK * Math.sin(now / 950) * 0.07; spin.rotation.x = floatK * Math.sin(now / 1400) * 0.035; spin.rotation.z = floatK * Math.sin(now / 1700) * 0.02;
     shadow.scale.setScalar(1 - root.position.y * 0.6); shadow.material.opacity = 1 - root.position.y * 2;
     if (popT) { const k = (now - popT) / 1000; if (k > 1.2) { popT = 0; root.scale.setScalar(1); } else root.scale.setScalar(1 + 0.07 * Math.exp(-k * 5) * Math.sin(k * 18)); }
-    if (gyroTarget) root.quaternion.slerp(gyroTarget, 1 - Math.exp(-dt * 32));
+    if (gyroTarget) { const age = Math.min(70, performance.now() - gyroT); gPred.copy(gyroTarget); if (gyroRate > 0) gPred.premultiply(gTmpQ.setFromAxisAngle(gyroAxis, gyroRate * age)); root.quaternion.slerp(gPred, 1 - Math.exp(-dt * 38)); }
     renderer.render(scene, camera);
   })(performance.now());
   applySkin('classic');
@@ -279,7 +280,7 @@ export function createCube3D(host) {
     setAutoSpin(on) { autoSpin = on; if (!on) spin.rotation.set(0, 0, 0); },
     setZoom(z) { zoom = z; resize(); },
     setQuaternion(q) { if (q) root.quaternion.copy(q); else root.rotation.copy(viewRot); },
-    setGyroTarget(q) { if (q) { if (!gyroTarget) gyroTarget = q.clone(); else gyroTarget.copy(q); } else { gyroTarget = null; root.rotation.copy(viewRot); } },
+    setGyroTarget(q, axis, rate) { if (q) { if (!gyroTarget) gyroTarget = q.clone(); else gyroTarget.copy(q); gyroRate = axis ? rate || 0 : 0; if (axis) gyroAxis.copy(axis); gyroT = performance.now(); } else { gyroTarget = null; gyroRate = 0; root.rotation.copy(viewRot); } },
     gyroActive() { return !!gyroTarget; },
     defaultQuat() { return new THREE.Quaternion().setFromEuler(defaultRot); },
     onDoubleTap(fn) { onDbl = fn; },

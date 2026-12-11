@@ -314,8 +314,8 @@ Smart.on('status', s => { const was = lastSt; lastSt = s; if (s === 'off') { liv
 // Gyro: map GAN frame (+X red, +Y blue, +Z white) to the view, calibrate to "yellow up, green front",
 // smooth in the render loop and lead the motion slightly to hide Bluetooth latency.
 const GY = {ref: null, prev: null, prevT: 0, last: 0, flip: null, tmp: null, out: null};
-function stopGyro() { GY.ref = null; GY.prev = null; GY.last = 0; cube.setGyroTarget(null); renderGyroBtn(); }
-function calibrateGyro() { GY.ref = null; toast('כויל – החזק צהוב למעלה וירוק מקדימה'); vibrate(20); }
+function stopGyro() { GY.ref = null; GY.prev = null; GY.prevOut = null; GY.last = 0; cube.setGyroTarget(null); renderGyroBtn(); }
+function calibrateGyro() { GY.prevOut = null; GY.ref = null; toast('כויל – החזק צהוב למעלה וירוק מקדימה'); vibrate(20); }
 Smart.on('gyro', ev => {
   if (!settings.gyroOn || !ev.quaternion) return;
   const T = cube.THREE, q = ev.quaternion, now = performance.now();
@@ -323,22 +323,23 @@ Smart.on('gyro', ev => {
   const A = new T.Quaternion(q.x, q.z, -q.y, q.w).normalize().multiply(GY.flip);
   const firstSeen = !GY.last; GY.last = now;
   if (!GY.ref) GY.ref = A.clone().invert();
-  let P = A;
-  if (GY.prev) {
+  // orientation now + angular velocity: the 3D cube extrapolates every frame (60 fps) between the cube's ~25 Hz samples
+  GY.out.copy(cube.defaultQuat()).multiply(GY.tmp.copy(GY.ref).multiply(A));
+  let axis = null, rate = 0;
+  if (GY.prevOut) {
     const dtE = now - GY.prevT;
     if (dtE > 4 && dtE < 160) {
-      const lead = Math.min(1.6, 45 / dtE);
-      const d = A.clone().multiply(GY.prev.clone().invert());
+      const d = GY.out.clone().multiply(GY.prevOut.clone().invert());
       if (d.w < 0) { d.x = -d.x; d.y = -d.y; d.z = -d.z; d.w = -d.w; }
-      P = new T.Quaternion().slerp(d, lead).multiply(A);
+      const ang = 2 * Math.acos(Math.min(1, d.w)), sn = Math.sqrt(Math.max(0, 1 - d.w * d.w));
+      if (ang > 1e-4 && sn > 1e-6) { axis = new T.Vector3(d.x / sn, d.y / sn, d.z / sn); rate = Math.min(0.03, ang / dtE); }
     }
   }
-  GY.prev = A; GY.prevT = now;
-  GY.out.copy(cube.defaultQuat()).multiply(GY.tmp.copy(GY.ref).multiply(P));
-  cube.setGyroTarget(GY.out);
+  GY.prev = A; GY.prevT = now; GY.prevOut = (GY.prevOut || new T.Quaternion()).copy(GY.out);
+  cube.setGyroTarget(GY.out, axis, rate);
   if (firstSeen) renderGyroBtn();
 });
-setInterval(() => { if (GY.last && performance.now() - GY.last > 1500) GY.prev = null; }, 1000);
+setInterval(() => { if (GY.last && performance.now() - GY.last > 1500) { GY.prev = null; GY.prevOut = null; } }, 1000);
 function renderGyroBtn() { const b = $('gyroBtn'); if (b) b.style.display = GY.last && settings.gyroOn ? '' : 'none'; }
 cube.onDoubleTap(() => { if (cube.gyroActive()) calibrateGyro(); else cube.resetView(); });
 function renderDev() {
