@@ -195,7 +195,8 @@ function algPlayer(el, opt) {
 
 // ---------- streak & achievements ----------
 const today = () => { const d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
-function dayInc(k, n) { const t = today(); let d = store.get('today', {}); if (d.d !== t) d = {d: t}; d[k] = (d[k] || 0) + (n || 1); store.set('today', d); }
+function cntGet(k) { return (store.get('cnt', {})[k]) || 0; }
+function dayInc(k, n) { const c = store.get('cnt', {}); c[k] = (c[k] || 0) + (n || 1); store.set('cnt', c); const t = today(); let d = store.get('today', {}); if (d.d !== t) d = {d: t}; d[k] = (d[k] || 0) + (n || 1); store.set('today', d); }
 function dayGet(k) { const d = store.get('today', {}); return d.d === today() ? (d[k] || 0) : 0; }
 const SRS_DAYS = [0, 1, 2, 4, 7, 15, 30];
 function srsGrade(id, ok) { const st = store.get('algs', {}); const s = st[id] || {n: 0}; s.box = ok ? Math.min((s.box || 0) + 1, 6) : 1; s.due = Date.now() + SRS_DAYS[s.box] * 86400000 - 3600000; if (!ok) s.miss = (s.miss || 0) + 1; st[id] = s; store.set('algs', st); }
@@ -217,7 +218,52 @@ function insights(list) {
   if (pllMv > 17) out.push({k: 'pll', loss: (pllMv - 12) * 120, t: 'PLL בשני שלבים', x: 'ה-PLL שלך לוקח ' + pllMv.toFixed(0) + ' מהלכים. ה-PLL המלא (21) הוא הצעד הבא הכי משתלם.', go: 'trainer:pll'});
   return out.sort((a, b) => b.loss - a.loss);
 }
-function goTarget(g) { if (g === 'review') go('trainer', {review: true}); else if (g === 'slow') go('timer', {slow: true}); else if (g.startsWith('recog:')) go('trainer', {set: g.slice(6), recog: true}); else if (g.startsWith('trainer:')) go('trainer', g.slice(8)); else go(g); }
+// personal course: built from a real solve, targets what went worst, then the next course follows
+function buildCourse(rec) {
+  const ins = insights(), items = [], st = store.get('algs', {});
+  const add = it => { if (items.length < 4 && !items.some(x => x.k === it.k)) items.push(it); };
+  try {
+    if (rec.op && rec.mv[0] > rec.op[0] + 1 && rec.st) add({k: 'guided', t: 'הצלב הקצר של הפתרון שלך', x: 'עשית ' + rec.mv[0] + ' מהלכים, אפשר היה ' + rec.op[0] + '. תראה איך.', n: 1, go: 'guided:' + rec.st});
+    const S0 = C.fromFacelets(rec.st), seq = [...(rec.ms || '')].map(ch => ch.charCodeAt(0) - 97);
+    if (S0 && rec.mk) {
+      const sF = C.applyMoves(S0, seq.slice(0, rec.mk[1] + 1)), sO = C.applyMoves(S0, seq.slice(0, rec.mk[2] + 1));
+      const o = C.solveOLL(sF), q = C.solvePLL(sO);
+      const oid = o && o.name.startsWith('OLL ') ? 'oll-' + o.name.slice(4) : null, pid = q && q.name.startsWith('PLL ') ? 'pll-' + q.name.slice(4) : null;
+      if (oid && !(st[oid] || {}).known && rec.mv[2] > (rec.op ? rec.op[2] : 10) + 3) add({k: 'learn', id: oid, set: 'oll', t: 'למד את ה-OLL שהיה לך', x: o.name + ' – עם אלגוריתם אחד במקום שניים.', n: 1});
+      if (pid && !(st[pid] || {}).known && rec.mv[3] > (rec.op ? rec.op[3] : 12) + 3) add({k: 'learn', id: pid, set: 'pll', t: 'למד את ה-PLL שהיה לך', x: q.name + '-Perm – אלגוריתם אחד במקום שניים.', n: 1});
+    }
+  } catch (e) {}
+  for (const x of ins) {
+    if (x.go === 'cross') add({k: 'cross', t: '5 צלבים במאמן הצלב', x: x.x, n: 5});
+    else if (x.go === 'slow') add({k: 'slow', t: '3 פתרונות רצף איטיים', x: x.x, n: 3});
+    else if (x.go.startsWith('recog')) add({k: 'recog', set: x.go.slice(6), t: '20 זיהויים מהירים', x: x.x, n: 20});
+  }
+  if (items.length < 2) add({k: 'slow', t: '2 פתרונות רצף איטיים', x: 'מסובבים לאט בלי לעצור – משפר את ההסתכלות קדימה.', n: 2});
+  if (items.length < 3 && dueList().length) add({k: 'rev', t: 'חזרה על אלגוריתמים', x: 'כדי שלא תשכח את מה שלמדת.', n: Math.min(5, dueList().length)});
+  items.push({k: 'solves', t: '5 פתרונות לבדיקה', x: 'נראה אם השתפרת, ואז אבנה את הקורס הבא.', n: 5});
+  items.forEach(it => it.base = cntGet(it.k));
+  const avg = solves().filter(r => r.sp).slice(-5);
+  const c = {id: Date.now(), items, before: avg.length ? Math.round(avg.reduce((a, r) => a + r.t, 0) / avg.length) : null, num: (store.get('course', null) || {num: 0}).num + 1};
+  store.set('course', c); return c;
+}
+function itemDone(it) { if (it.k === 'learn') return !!(store.get('algs', {})[it.id] || {}).known; if (it.k === 'guided') return !!it.done; return cntGet(it.k) - it.base >= it.n; }
+function itemProg(it) { return it.k === 'learn' || it.k === 'guided' ? (itemDone(it) ? 1 : 0) : Math.min(it.n, cntGet(it.k) - it.base); }
+function courseState() { const c = store.get('course', null); if (!c) return null; const d = c.items.filter(itemDone).length; return {c, d, all: d === c.items.length}; }
+function courseHTML(cs) {
+  const {c, d, all} = cs, after = all ? solves().filter(r => r.d > c.id).slice(-5) : [], av = after.length ? after.reduce((a, r) => a + r.t, 0) / after.length : null;
+  return `<div class="course"><div class="hd"><h2>הקורס האישי שלך · ${c.num}</h2><span class="tag ${all ? 'okt' : ''}">${d}/${c.items.length}</span></div>
+    ${all ? `<div class="callout ok"><b>הקורס הושלם!</b><span>${c.before && av ? 'ממוצע לפני: ' + fmtT(c.before) + ' · אחרי: ' + fmtT(av) + (av < c.before ? ' – השתפרת!' : ' – ממשיכים.') : ''} הפתרון הבא בטיימר יבנה קורס חדש.</span></div>` : ''}
+    ${c.items.map((it, i) => { const dn = itemDone(it); return `<button class="citem ${dn ? 'done' : ''}" data-ci="${i}"><span class="cn">${dn ? svg('i-chk') : i + 1}</span><div><b>${bd(it.t)}</b><small>${bd(it.x)}</small></div><span class="mono">${it.k === 'learn' || it.k === 'guided' ? '' : itemProg(it) + '/' + it.n}</span></button>`; }).join('')}</div>`;
+}
+function courseGo(i) {
+  const cs = courseState(); if (!cs) return; const it = cs.c.items[i]; closeSheet();
+  if (it.k === 'guided') { it.done = true; store.set('course', cs.c); const st = C.fromFacelets(it.go.slice(7)); if (st) go('guided', {state: st, text: 'הצלב הקצר של הפתרון שלך'}); }
+  else if (it.k === 'learn') go('trainer', {set: it.set, learn: it.id});
+  else if (it.k === 'cross') go('cross'); else if (it.k === 'slow') go('timer', {slow: true});
+  else if (it.k === 'recog') go('trainer', {set: it.set, recog: true}); else if (it.k === 'rev') go('trainer', {review: true}); else go('timer');
+}
+function openCourse() { const cs = courseState(); if (!cs) { toast('פתור פתרון אחד בטיימר עם הקובייה החכמה, ואבנה לך קורס'); return; } sheet(courseHTML(cs) + `<div class="acts2"><button class="btn" data-close>סגור</button></div>`, b => b.querySelectorAll('.citem').forEach(x => x.onclick = () => courseGo(+x.dataset.ci))); }
+function goTarget(g) { if (g === 'course') { openCourse(); return; } if (g === 'review') go('trainer', {review: true}); else if (g === 'slow') go('timer', {slow: true}); else if (g.startsWith('recog:')) go('trainer', {set: g.slice(6), recog: true}); else if (g.startsWith('trainer:')) go('trainer', g.slice(8)); else go(g); }
 function markDay() { const d = store.get('days', []); const t = today(); if (!d.includes(t)) { d.push(t); store.set('days', d.slice(-400)); checkAch(); } }
 function streak() {
   const set = new Set(store.get('days', [])); let n = 0; const d = new Date();
@@ -455,7 +501,7 @@ function go(name, arg) {
   $('hint').style.display = '';
   screen = Screens[name](arg) || {}; screen.name = name;
   renderTop(); $('nav').classList.toggle('show', name === 'home');
-  const p = $('panel'); p.innerHTML = ''; screen.enter(p);
+  const p = $('panel'); p.innerHTML = ''; p.classList.remove('swap'); void p.offsetWidth; p.classList.add('swap'); screen.enter(p); cube.pop();
 }
 window.__back = () => {
   if (dlg.open) { closeSheet(); return true; }
@@ -480,7 +526,7 @@ Screens.home = () => ({
         <button class="card big g-guide" data-go="guided"><div class="art">${artGuided()}</div><b>אימון מודרך</b><small>הפתרון הכי קצר, שלב אחרי שלב</small></button>
         <button class="card g-timer" data-go="timer"><div class="art">${artTimer()}</div><b>טיימר</b><small>עם ניתוח לכל פתרון</small></button>
         <button class="card g-alg" data-go="trainer"><div class="art">${artAlgs()}</div><b>אלגוריתמים</b><small>${known ? known + ' מקרים למדת' : '<bdi>F2L · OLL · PLL</bdi>'}</small></button>
-        <button class="card g-cross" data-go="cross"><div class="art">${artCross()}</div><b>מאמן צלב</b><small>${xs.length ? xs.length + ' ניסיונות' : 'הצלב הכי קצר, צעד אחרי צעד'}</small></button>
+        <button class="card g-cross" data-go="cross"><div class="art">${artCross()}</div><b>מאמן צלב</b><small>${xs.length ? xs.length + ' ניסיונות' : 'צעד אחרי צעד'}</small></button>
       </div>`;
     p.querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
     p.querySelectorAll('[data-pg]').forEach(b => b.onclick = () => goTarget(b.dataset.pg));
@@ -492,7 +538,8 @@ Screens.home = () => ({
 
 // today's plan: short focused blocks, chosen from due reviews, the learning path and the weakest stage
 function planHTML() {
-  const due = dueList().length, ins = insights(), focus = ins[0], rs = recommendSet(), items = [];
+  const due = dueList().length, ins = insights(), focus = ins[0], rs = recommendSet(), items = [], cs = courseState();
+  if (cs) items.push({g: 'course', t: 'הקורס שלך', v: cs.d, of: cs.c.items.length});
   if (due) items.push({g: 'review', t: 'חזרה', v: dayGet('rev'), of: due + dayGet('rev')});
   items.push({g: 'trainer:' + rs, t: 'למד חדשים', v: dayGet('learn'), of: 3});
   if (focus && focus.go === 'slow') items.push({g: 'slow', t: 'רצף איטי', v: dayGet('slow'), of: 3});
@@ -500,7 +547,7 @@ function planHTML() {
   else items.push({g: 'cross', t: 'צלב', v: dayGet('cross'), of: 5});
   if (!focus || focus.go !== 'slow') items.push({g: 'slow', t: 'רצף איטי', v: dayGet('slow'), of: 2});
   items.push({g: 'timer', t: 'פתרונות', v: dayGet('solves'), of: 5});
-  return `<span class="pl-t">האימון של היום</span>` + items.slice(0, 4).map(x => { const d = x.v >= x.of; return `<button class="pchip ${d ? 'done' : ''}" data-pg="${x.g}"><b>${x.t}</b><span class="mono">${Math.min(x.v, x.of)}/${x.of}</span><i style="width:${Math.min(100, Math.round(x.v / x.of * 100))}%"></i></button>`; }).join('');
+  return `<span class="pl-t">האימון של היום</span>` + items.slice(0, 5).map(x => { const d = x.v >= x.of; return `<button class="pchip ${d ? 'done' : ''}" data-pg="${x.g}"><b>${x.t}</b><span class="mono">${Math.min(x.v, x.of)}/${x.of}</span><i style="width:${Math.min(100, Math.round(x.v / x.of * 100))}%"></i></button>`; }).join('');
 }
 
 // ----- Guided solve -----
@@ -678,8 +725,8 @@ Screens.timer = (arg) => {
   function metLabel() { const b = P.querySelector('#tMet'); if (b) { b.innerHTML = svg('i-bolt') + (met ? met + ' BPM' : 'מטרונום'); b.classList.toggle('pri', !!met); } }
   function beat() {
     beatN++; SND.tick(beatN % 4 === 1); const c = P.querySelector('#tClock'); if (c) { c.classList.remove('pulse'); void c.offsetWidth; c.classList.add('pulse'); }
-    if (phase === 'solving' && Smart.status === 'on' && performance.now() - lastMv > 2 * 60000 / met && !flagged) { flagged = true; pauses++; vibrate(60); $('stage').classList.add('fb-bad'); setTimeout(() => $('stage').classList.remove('fb-bad'), 320); sub('<b class="bad">עצירה!</b> המשך לסובב בקצב · עצירות: <span class="mono">' + pauses + '</span>'); }
   }
+  function pauseCheck() { if (met && phase === 'solving' && Smart.status === 'on' && performance.now() - lastMv > 1.75 * 60000 / met && !flagged) { flagged = true; pauses++; vibrate(60); $('stage').classList.add('fb-bad'); setTimeout(() => $('stage').classList.remove('fb-bad'), 320); sub('<b class="bad">עצירה!</b> המשך לסובב בקצב · עצירות: <span class="mono">' + pauses + '</span>'); } }
   const tEl = () => P.querySelector('#tT');
   function sub(t) { P.querySelector('#tSub').innerHTML = t; }
   async function prepare() {
@@ -714,15 +761,17 @@ Screens.timer = (arg) => {
         <div class="mini3">${l5.map(r => `<div><span class="k">${r.bpm} BPM · ${fmtT(r.t)}</span><b class="mono ${r.pz ? 'badc' : 'okc'}">${r.pz}</b></div>`).join('') || '<div><span class="k">עוד אין</span><b>—</b></div>'}</div></div>`;
     } else {
       if (last && last.mv) h = analysisHTML(last) + h;
+      const cst = courseState(); if (cst) h = `<button class="crow gl" id="tCourse"><span class="cn2">${svg('i-target')}</span><div><b>הקורס האישי שלך · ${cst.c.num}</b><small>${cst.all ? 'הושלם! הפתרון הבא יבנה קורס חדש' : 'הבא: ' + esc((cst.c.items.find(x => !itemDone(x)) || {}).t || '')}</small></div><span class="mono">${cst.d}/${cst.c.items.length}</span></button>` + h;
       const ins = insights();
       if (ins.length) h += `<div class="box gl coach"><div class="hd"><h2>איפה הזמן הולך</h2><span class="tag">12 אחרונים</span></div>${ins.slice(0, 2).map((x, i) => `<button class="ins" data-g="${x.go}"><b>${bd(x.t)}</b><small>${bd(x.x)}</small><span class="mono">~${(x.loss / 1000).toFixed(1)}s</span></button>`).join('')}</div>`;
     }
     side.innerHTML = h;
     side.querySelectorAll('.ins').forEach(b => b.onclick = () => goTarget(b.dataset.g));
+    const tc = side.querySelector('#tCourse'); if (tc) tc.onclick = openCourse;
     const lb = side.querySelector('#learn'); if (lb) lb.onclick = () => { const st = C.fromFacelets(last.st); if (st) go('guided', {state: st, text: last.sc}); };
     const rb = side.querySelector('#replay'); if (rb) rb.onclick = () => go('replay', last);
   }
-  function tick() { if (phase !== 'solving') return; const el = performance.now() - t0; tEl().textContent = fmtT(el); if (log.length > 1 && Smart.status === 'on') sub('<span class="mono">' + log.length + '</span> מהלכים · <span class="mono">' + (log.length / (el / 1000)).toFixed(1) + '</span> TPS'); raf = requestAnimationFrame(tick); }
+  function tick() { if (phase !== 'solving') return; pauseCheck(); const el = performance.now() - t0; tEl().textContent = fmtT(el); if (log.length > 1 && Smart.status === 'on' && !flagged) sub('<span class="mono">' + log.length + '</span> מהלכים · <span class="mono">' + (log.length / (el / 1000)).toFixed(1) + '</span> TPS'); raf = requestAnimationFrame(tick); }
   function startSolve() { clearInterval(inspT); phase = 'solving'; t0 = performance.now(); log = []; lastMv = t0; flagged = false; pauses = 0; startState = live ? live : null; tEl().className = 't'; draw(); raf = requestAnimationFrame(tick); try { window.CubeNative && window.CubeNative.keepAwake(true); } catch (e) {} }
   function stopSolve() {
     tEnd = performance.now(); cancelAnimationFrame(raf); phase = 'done'; const t = tEnd - t0; tEl().textContent = fmtT(t);
@@ -739,6 +788,7 @@ Screens.timer = (arg) => {
     const best = Math.min(...list.map(s => s.t));
     if (rec.t === best && list.length > 1) { toast('שיא אישי חדש!'); vibrate(80); SND.win(); confetti(140); $('stage').classList.add('pb'); setTimeout(() => $('stage').classList.remove('pb'), 2600); } else { vibrate(30); SND.stage(); }
     markDay(); checkAch(); dayInc('solves');
+    if (rec.mv && rec.st) { const cs = courseState(); if (!cs || cs.all) { buildCourse(rec); toast('בניתי לך קורס אישי לפי הפתרון'); } }
     last = rec; renderTop(); sub(rec.n ? rec.n + ' מהלכים · ' + (rec.n / (t / 1000)).toFixed(2) + ' TPS' : 'לחץ על "ערבוב" לפתרון הבא');
     drawSide(); setTimeout(() => { if (screen && screen.name === 'timer' && phase === 'done') prepare(); }, Smart.status === 'on' ? 1500 : 0);
   }
@@ -753,7 +803,7 @@ Screens.timer = (arg) => {
     enter(p) {
       P = p;
       P.innerHTML = `<div class="bar"><div class="scr gl" id="tScr" style="flex:1;margin:0"></div><button class="btn" id="tMet"></button><button class="btn pri" id="tNew">${svg('i-shuf')}ערבוב</button></div>
-        <div class="tbox"><div class="clock gl" id="tClock"><div class="t mono" id="tT">0.00</div><div class="sub" id="tSub"></div></div><div class="scroll" id="tSide"></div></div>`;
+        <div class="tbox tmr2"><div class="clock gl" id="tClock"><div class="t mono" id="tT">0.00</div><div class="sub" id="tSub"></div></div><div class="scroll" id="tSide"></div></div>`;
       P.querySelector('#tNew').onclick = prepare; metLabel();
       P.querySelector('#tMet').onclick = () => { met = BPMS[(BPMS.indexOf(met) + 1) % BPMS.length]; if (met) store.set('metBpm', met); metLabel(); clearInterval(beatT); if (met) { beatN = 0; beatT = setInterval(beat, 60000 / met); } if (phase === 'ready') draw(); else drawSide(); };
       if (met) beatT = setInterval(beat, 60000 / met);
@@ -796,6 +846,8 @@ function analyze(start, log) {
     const ollApp = C.solveOLL(states[mk.f2l]).moves.length, pllApp = C.solvePLL(states[mk.oll]).moves.length;
     op = [crossOpt, f2lApp, ollApp, pllApp];
   } catch (e) {}
+  const pr = []; let pd = 0;
+  states.forEach((st, i) => { if (i > mk.cross && i <= mk.f2l) { const k = C.pairsDone(st); if (k > pd) { for (let j = pd; j < k; j++) pr.push(Math.round(log[i].t)); pd = k; } } });
   const bnd = [0, mk.cross + 1, mk.f2l + 1, mk.oll + 1, n], rc = [], pz = [];
   for (let k = 0; k < 4; k++) {
     const a = bnd[k], b = bnd[k + 1] - 1;
@@ -803,16 +855,30 @@ function analyze(start, log) {
     let p = 0; for (let j = a + 1; j <= b; j++) { const g = log[j].t - log[j - 1].t; if (g > 450) p += g; }
     pz.push(Math.round(p));
   }
-  return {mv, sp: sp.map(Math.round), op, mk: [mk.cross, mk.f2l, mk.oll], rc, pz};
+  return {mv, sp: sp.map(Math.round), op, mk: [mk.cross, mk.f2l, mk.oll], rc, pz, pr, tm: log.map(e => Math.round(e.t / 10).toString(36)).join(',')};
+}
+function tpsGraph(r) {
+  if (!r.tm) return '';
+  const ts = r.tm.split(',').map(x => parseInt(x, 36) * 10), T = ts[ts.length - 1] || 1, B = Math.max(8, Math.min(40, Math.round(T / 400))), bw = T / B, h = new Array(B).fill(0);
+  ts.forEach(t => h[Math.min(B - 1, Math.floor(t / bw))]++);
+  const tps = h.map(c => c / (bw / 1000)), mx = Math.max(4, ...tps), W = 300, H = 64, cols = ['#2cc3ae', '#5b6cff', '#ffb020', '#f2556f'];
+  const stageAt = t => t <= r.sp[0] ? 0 : t <= r.sp[0] + r.sp[1] ? 1 : t <= r.sp[0] + r.sp[1] + r.sp[2] ? 2 : 3;
+  const bars = tps.map((v, i) => { const x = i * W / B, bh = v / mx * (H - 12); return `<rect x="${(W - x - W / B + 1).toFixed(1)}" y="${(H - bh).toFixed(1)}" width="${(W / B - 2).toFixed(1)}" height="${bh.toFixed(1)}" rx="2" fill="${cols[stageAt((i + 0.5) * bw)]}" opacity="${v ? 0.9 : 0.15}"/>`; }).join('');
+  const avg = ts.length / (T / 1000);
+  return `<div class="tpsg"><div class="tpsh"><span>TPS לאורך הפתרון</span><b>ממוצע <bdi class="mono">${avg.toFixed(2)}</bdi> · שיא <bdi class="mono">${Math.max(...tps).toFixed(1)}</bdi></b></div><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><line x1="0" x2="${W}" y1="${(H - avg / mx * (H - 12)).toFixed(1)}" y2="${(H - avg / mx * (H - 12)).toFixed(1)}" stroke="#7c6dff" stroke-dasharray="4 4" stroke-width="1"/>${bars}</svg></div>`;
 }
 function analysisHTML(r) {
   const names = ['צלב', 'F2L', 'OLL', 'PLL'];
   const tot = r.sp.reduce((a, b) => a + b, 0) || 1, cols = ['#2cc3ae', '#5b6cff', '#ffb020', '#f2556f'];
   return `<div class="box gl" style="margin-bottom:8px"><div class="hd"><h2>ניתוח הפתרון</h2><span class="tag mono">${fmtT(r.t)}</span></div>
     <div class="split">${r.sp.map((v, i) => `<i style="flex:${Math.max(v, 1)};background:${cols[i]}"><b>${names[i]}</b></i>`).join('')}</div>
-    <table class="an"><tr><th>שלב</th><th>זמן</th><th>זיהוי</th><th>עצירות</th><th>מהלכים</th><th>הכי קצר</th></tr>
-    ${names.map((n, i) => `<tr><td>${n}</td><td class="num">${(r.sp[i] / 1000).toFixed(2)}</td><td class="num ${r.rc ? (r.rc[i] > 900 ? 'meh' : 'good') : ''}">${r.rc && i ? (r.rc[i] / 1000).toFixed(2) : '—'}</td><td class="num ${r.pz ? (r.pz[i] > 0.2 * r.sp[i] ? 'meh' : 'good') : ''}">${r.pz ? (r.pz[i] / 1000).toFixed(1) : '—'}</td><td class="num ${r.op && r.mv[i] <= r.op[i] + 2 ? 'good' : 'meh'}">${r.mv[i]}</td><td class="num">${r.op ? r.op[i] : '—'}</td></tr>`).join('')}
-    </table><div class="acts" style="margin-top:8px">${r.st ? `<button class="btn" id="learn">${svg('i-eye')}הפתרון המיטבי</button>` : ''}${r.ms ? `<button class="btn" id="replay">${svg('i-play')}שחזור הפתרון שלך</button>` : ''}</div></div>`;
+    <table class="an t2"><tr><th></th>${names.map(n => `<th>${n}</th>`).join('')}</tr>
+    <tr><td>זמן</td>${names.map((n, i) => `<td class="num">${(r.sp[i] / 1000).toFixed(2)}</td>`).join('')}</tr>
+    <tr><td>זיהוי</td>${names.map((n, i) => `<td class="num ${r.rc && i ? (r.rc[i] > 900 ? 'meh' : 'good') : ''}">${r.rc && i ? (r.rc[i] / 1000).toFixed(2) : '—'}</td>`).join('')}</tr>
+    <tr><td>עצירות</td>${names.map((n, i) => `<td class="num ${r.pz ? (r.pz[i] > 0.2 * r.sp[i] ? 'meh' : 'good') : ''}">${r.pz ? (r.pz[i] / 1000).toFixed(1) : '—'}</td>`).join('')}</tr>
+    <tr><td>מהלכים</td>${names.map((n, i) => `<td class="num ${r.op && r.mv[i] <= r.op[i] + 2 ? 'good' : 'meh'}">${r.mv[i]}${r.op ? `<small>/${r.op[i]}</small>` : ''}</td>`).join('')}</tr>
+    <tr><td>TPS</td>${names.map((n, i) => { const ex = Math.max(100, r.sp[i] - (r.rc ? r.rc[i] : 0)); return `<td class="num">${r.mv[i] ? (r.mv[i] / ex * 1000).toFixed(1) : '—'}</td>`; }).join('')}</tr>
+    </table>${tpsGraph(r)}${r.pr && r.pr.length === 4 ? `<div class="pairs"><span>זוגות F2L</span>${r.pr.map((t, i) => `<i><b class="mono">${((t - (i ? r.pr[i - 1] : r.sp[0])) / 1000).toFixed(2)}</b><small>זוג ${i + 1}</small></i>`).join('')}</div>` : ''}<div class="acts" style="margin-top:8px">${r.st ? `<button class="btn" id="learn">${svg('i-eye')}הפתרון המיטבי</button>` : ''}${r.ms ? `<button class="btn" id="replay">${svg('i-play')}שחזור הפתרון שלך</button>` : ''}</div></div>`;
 }
 
 // ----- Progress -----

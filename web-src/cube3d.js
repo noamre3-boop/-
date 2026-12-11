@@ -38,7 +38,7 @@ export const SKINS = [
 
 export function createCube3D(host) {
   const renderer = new THREE.WebGLRenderer({antialias: true, alpha: true, powerPreference: 'high-performance'});
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.5));
   renderer.toneMapping = THREE.NoToneMapping;
   host.appendChild(renderer.domElement);
   const scene = new THREE.Scene();
@@ -234,7 +234,7 @@ export function createCube3D(host) {
   host.addEventListener('pointerup', () => drag = null);
   host.addEventListener('pointercancel', () => drag = null);
   host.addEventListener('dblclick', () => { if (onDbl) onDbl(); else root.rotation.copy(viewRot); });
-  let running = true, last = performance.now();
+  let running = true, last = performance.now(), floatK = 0, popT = 0;
   (function loop(now) {
     requestAnimationFrame(loop);
     if (!running) return;
@@ -248,6 +248,11 @@ export function createCube3D(host) {
     updateArrow(now); updateFlashes(now);
     if (arrow) ringMat.opacity = 0.3 + 0.12 * Math.sin(now / 180);
     if (autoSpin && !drag) spin.rotation.y += dt * 0.35;
+    // alive: gentle float + sway when nobody is holding it, and a springy pop on screen change
+    const fl = !gyroTarget && !drag ? 1 : 0; floatK += (fl - floatK) * Math.min(1, dt * 3);
+    root.position.y = floatK * Math.sin(now / 950) * 0.07; spin.rotation.x = floatK * Math.sin(now / 1400) * 0.035; spin.rotation.z = floatK * Math.sin(now / 1700) * 0.02;
+    shadow.scale.setScalar(1 - root.position.y * 0.6); shadow.material.opacity = 1 - root.position.y * 2;
+    if (popT) { const k = (now - popT) / 1000; if (k > 1.2) { popT = 0; root.scale.setScalar(1); } else root.scale.setScalar(1 + 0.07 * Math.exp(-k * 5) * Math.sin(k * 18)); }
     if (gyroTarget) root.quaternion.slerp(gyroTarget, 1 - Math.exp(-dt * 32));
     renderer.render(scene, camera);
   })(performance.now());
@@ -255,6 +260,7 @@ export function createCube3D(host) {
 
   return {
     get state() { return shown; },
+    pop() { popT = performance.now(); },
     move(m, fast, fb, dur) { queue.push({m, fast, fb, dur}); },
     snap(state) { queue.length = 0; if (anim) finish(false); ghostDetach(); shown = state; recolor(); },
     idle() { return !anim && !queue.length; },
