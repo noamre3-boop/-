@@ -504,3 +504,22 @@ body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 .mvc{background-image:linear-gradient(180deg,#ffffff,#eef1f5)}
 .hd h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card small{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+/* ===== v8: smoothness + text fixes ===== */
+/* static background: no huge blurred rotating layer */
+.sky::before{animation:none!important;filter:none!important;inset:0!important;opacity:.55!important;background:radial-gradient(60% 55% at 12% 18%,rgba(255,201,230,.55),transparent 70%),radial-gradient(55% 60% at 88% 12%,rgba(184,228,255,.6),transparent 70%),radial-gradient(60% 60% at 70% 95%,rgba(191,249,230,.5),transparent 70%),radial-gradient(50% 50% at 25% 90%,rgba(217,200,255,.5),transparent 70%)!important}
+.card::after,.card .art svg,.btn.pri::after,.cb.play::after,.mvc.cur::after,.beam{animation:none!important}
+.beam{filter:none!important;opacity:.35!important}
+.panel.swap>*{animation-name:swapIn2}
+@keyframes swapIn2{from{opacity:0;transform:translateX(-16px)}to{opacity:1;transform:none}}
+/* buttons never cut their text; bars scroll instead of clipping */
+.btn{min-width:max-content;flex-shrink:0}
+.bar{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;padding-bottom:2px}
+.bar::-webkit-scrollbar{display:none}
+.bar .scr{min-width:140px}
+.acts{flex-wrap:wrap}
+.lpt{gap:3px}.lpt b{line-height:1.3}.lpt small{line-height:1.35}
+.toast{top:calc(56px + env(safe-area-inset-top))!important;bottom:auto!important}
+.btn.pri::after,.cb.play::after,.mvc.cur::after{display:none!important}
+.lesson .btn{min-width:0;max-width:100%;white-space:normal;height:auto;min-height:36px;padding:7px 12px;text-align:right;line-height:1.35}
+.lesson .btn svg{flex:none}
+.toast{left:calc(var(--sl) + 20%)!important;max-width:36vw!important}
