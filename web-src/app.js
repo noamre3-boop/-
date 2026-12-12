@@ -298,7 +298,9 @@ function checkAch() {
 
 // ---------- live smart-cube state ----------
 let live = null, screen = null;
+let lastMoveT = 0, gyroKickT = 0;
 Smart.on('move', ev => {
+  lastMoveT = performance.now();
   const ms = C.wcaToOurs(C.parseAlg(ev.move)); if (!ms.length || !live) return;
   const prev = live; live = C.mult(live, C.MOVES[ms[0]]);
   const handled = screen && screen.onMove && screen.onMove(ms[0], prev);
@@ -321,7 +323,7 @@ Smart.on('gyro', ev => {
   const T = cube.THREE, q = ev.quaternion, now = performance.now();
   if (!GY.flip) { GY.flip = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 0, 1), Math.PI); GY.tmp = new T.Quaternion(); GY.out = new T.Quaternion(); }
   const A = new T.Quaternion(q.x, q.z, -q.y, q.w).normalize().multiply(GY.flip);
-  const firstSeen = !GY.last; GY.last = now;
+  const firstSeen = !GY.last; GY.last = now; GY.everOn = true;
   if (!GY.ref) GY.ref = A.clone().invert();
   // orientation now + angular velocity: the 3D cube extrapolates every frame (60 fps) between the cube's ~25 Hz samples
   GY.out.copy(cube.defaultQuat()).multiply(GY.tmp.copy(GY.ref).multiply(A));
@@ -339,7 +341,12 @@ Smart.on('gyro', ev => {
   cube.setGyroTarget(GY.out, axis, rate);
   if (firstSeen) renderGyroBtn();
 });
-setInterval(() => { if (GY.last && performance.now() - GY.last > 1500) { GY.prev = null; GY.prevOut = null; } }, 1000);
+setInterval(() => {
+  const now = performance.now();
+  if (GY.last && now - GY.last > 1500) { GY.prev = null; GY.prevOut = null; }
+  if (Smart.status === 'on' && settings.gyroOn && GY.everOn && now - GY.last > 4000 && lastMoveT > GY.last + 2500 && now - gyroKickT > 60000) restartGyro(true);
+}, 1000);
+async function restartGyro(auto) { gyroKickT = performance.now(); toast(auto ? 'הג׳יירו נעצר – מחבר מחדש את הקובייה' : 'מפעיל מחדש את הג׳יירו'); userOff = false; GY.last = 0; try { await Smart.disconnect(); } catch (e) {} }
 function renderGyroBtn() { const b = $('gyroBtn'); if (b) b.style.display = GY.last && settings.gyroOn ? '' : 'none'; }
 cube.onDoubleTap(() => { if (cube.gyroActive()) calibrateGyro(); else cube.resetView(); });
 function renderDev() {
@@ -377,12 +384,13 @@ function openDevice() {
     sheet(`<h3>${esc(Smart.name || 'קובייה חכמה')}</h3><p>מחוברת${Smart.battery != null ? ' · סוללה ' + Smart.battery + '%' : ''}${Smart.mac ? ' · <span class="mono">' + esc(Smart.mac) + '</span>' : ''}</p>
       <div class="rowx"><div><b>הקובייה פתורה אבל באפליקציה לא?</b><small>פתור אותה ביד ולחץ כאן כדי לאפס את המעקב</small></div><button class="btn" id="dReset">${svg('i-sync')}אפס לפתור</button></div>
       <div class="rowx"><div><b>סנכרון מצב</b><small>קורא מחדש את מצב הקובייה</small></div><button class="btn" id="dSync">${svg('i-sync')}סנכרן</button></div>
-      <div class="rowx"><div><b>ג׳יירו</b><small id="dGyro"></small></div><button class="btn" id="dCal">${svg('i-target')}כייל</button></div>
+      <div class="rowx"><div><b>ג׳יירו</b><small id="dGyro"></small></div><button class="btn" id="dCal">${svg('i-target')}כייל</button><button class="btn" id="dGyR">${svg('i-rep')}הפעל מחדש</button></div>
       <div class="diag mono" id="dDiag"></div>
       <div class="acts2"><button class="btn" id="dCopy">העתק אבחון</button><button class="btn dark" id="dOff">נתק</button><button class="btn" data-close>סגור</button></div>`, b => {
       const upd = () => { const g = b.querySelector('#dGyro'); if (!g) return; g.textContent = gyroStatus(); b.querySelector('#dDiag').textContent = diagText(); };
       upd(); const iv = setInterval(upd, 500); sheetCleanup = () => clearInterval(iv);
       b.querySelector('#dCal').onclick = () => { calibrateGyro(); };
+      b.querySelector('#dGyR').onclick = () => { closeSheet(); restartGyro(false); };
       b.querySelector('#dCopy').onclick = () => copyText(diagText());
       b.querySelector('#dReset').onclick = async () => { await Smart.markSolved(); toast('המעקב אופס למצב פתור'); closeSheet(); };
       b.querySelector('#dSync').onclick = () => { Smart.requestFacelets(); toast('מסנכרן'); closeSheet(); };
