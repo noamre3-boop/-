@@ -523,3 +523,7 @@ body{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 .lesson .btn{min-width:0;max-width:100%;white-space:normal;height:auto;min-height:36px;padding:7px 12px;text-align:right;line-height:1.35}
 .lesson .btn svg{flex:none}
 .toast{left:calc(var(--sl) + 20%)!important;max-width:36vw!important}
+/* desktop: scale the whole phone-tuned UI up on big screens */
+@media (min-width:1180px) and (min-height:680px){html{zoom:1.22}}
+@media (min-width:1500px) and (min-height:860px){html{zoom:1.45}}
+@media (min-width:2200px) and (min-height:1200px){html{zoom:1.9}}
