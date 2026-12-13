@@ -378,6 +378,25 @@ function askMac(saved) {
     });
   });
 }
+// browser (desktop) connection: explain exactly what went wrong and how to fix it
+const inFrame = (() => { try { return window.self !== window.top; } catch (e) { return true; } })();
+function btTrouble(e) {
+  const m = String((e && (e.message || e)) || ''), n = (e && e.name) || '';
+  if (!navigator.bluetooth) return {t: 'הדפדפן הזה לא תומך ב-Bluetooth', x: inFrame ? 'הדף פתוח בתוך חלון אחר (כמו התצוגה באפליקציית Claude), ושם אין גישה ל-Bluetooth. פתח את הקובץ CubeTrainer.html ישירות ב-Chrome או ב-Edge.' : 'פתח את הקובץ ב-Chrome או ב-Edge במחשב. Firefox ו-Safari לא תומכים ב-Bluetooth מדפדפן.', open: inFrame};
+  if (n === 'SecurityError' || /permissions policy|disallowed|not allowed/i.test(m)) return {t: 'החלון הזה חוסם Bluetooth', x: 'פתח את הקובץ CubeTrainer.html ישירות ב-Chrome או ב-Edge, לא בתוך תצוגה מקדימה.', open: inFrame};
+  if (n === 'NotFoundError' && /cancel/i.test(m)) return {t: 'לא נבחרה קובייה', x: 'בחלון שנפתח צריך ללחוץ על שם הקובייה (GANi4_...) ואז "התאם/Pair".'};
+  if (n === 'NotFoundError' || /no devices|not found/i.test(m)) return {t: 'הקובייה לא נמצאה', x: '1. הקובייה מחוברת רק למכשיר אחד: סגור את האפליקציה בטלפון ואת CubeStation (גם מהרקע).\n2. סובב את הקובייה כדי להעיר אותה.\n3. ודא שה-Bluetooth במחשב דלוק.'};
+  if (n === 'TimeoutError') return {t: 'החיבור לקח יותר מדי זמן', x: 'סגור את האפליקציה בטלפון ואת CubeStation, סובב את הקובייה ונסה שוב.'};
+  if (/GATT|network|disconnected|connection/i.test(m + n)) return {t: 'הקובייה נמצאה אבל החיבור נפל', x: 'כנראה היא עדיין מחוברת לטלפון. סגור שם את האפליקציה, ונסה שוב. אם זה חוזר – כבה והדלק את ה-Bluetooth במחשב.'};
+  return {t: 'החיבור נכשל', x: m || n};
+}
+function btTroubleSheet(e) {
+  const r = btTrouble(e);
+  sheet(`<h3>${esc(r.t)}</h3><p style="white-space:pre-line">${esc(r.x)}</p><div class="acts2">${r.open ? `<button class="btn pri" id="bWin">${svg('i-play')}פתח בחלון נפרד</button>` : `<button class="btn pri" id="bAgain">${svg('i-bt')}נסה שוב</button>`}<button class="btn" data-close>סגור</button></div>`, b => {
+    const w = b.querySelector('#bWin'); if (w) w.onclick = () => { try { window.open(location.href, '_blank'); } catch (x) {} };
+    const a = b.querySelector('#bAgain'); if (a) a.onclick = () => { closeSheet(); setTimeout(openDevice, 50); };
+  });
+}
 const ERR = {perm: 'צריך לאשר הרשאת בלוטות׳ כדי לחבר את הקובייה.', off: 'הבלוטות׳ כבוי. הדלק אותו ונסה שוב.', nobt: 'אין בלוטות׳ במכשיר הזה.'};
 function openDevice() {
   if (Smart.status === 'on') {
@@ -399,10 +418,11 @@ function openDevice() {
     return;
   }
   if (!isNative) {
-    sheet(`<h3>חיבור קובייה חכמה</h3><p>מדליקים את הקובייה, לוחצים "חפש" ובוחרים אותה מהרשימה.</p><div class="acts2"><button class="btn pri" id="bGo">${svg('i-bt')}חפש קובייה</button><button class="btn" data-close>ביטול</button></div>`, b => {
+    sheet(`<h3>חיבור קובייה חכמה</h3><p>1. סגור את האפליקציה בטלפון ואת CubeStation – הקובייה מתחברת רק למכשיר אחד.<br>2. סובב את הקובייה, לחץ "חפש" ובחר אותה מהרשימה.</p>${!navigator.bluetooth ? `<p class="warnmsg">${esc(btTrouble(null).x)}</p>` : ''}<div class="acts2"><button class="btn pri" id="bGo">${svg('i-bt')}חפש קובייה</button><button class="btn" data-close>ביטול</button></div>`, b => {
       b.querySelector('#bGo').onclick = async () => {
-        try { await Smart.connect(null, askMac); closeSheet(); toast('מחובר'); }
-        catch (e) { sheet(`<h3>החיבור נכשל</h3><p>${esc(e.message || e)}</p><div class="acts2"><button class="btn" data-close>סגור</button></div>`); }
+        if (!navigator.bluetooth) { btTroubleSheet(null); return; }
+        try { await Smart.connect(null, askMac); closeSheet(); toast('מחובר'); vibrate(30); }
+        catch (e) { btTroubleSheet(e); }
       };
     });
     return;

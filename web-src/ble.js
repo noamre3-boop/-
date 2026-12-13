@@ -130,12 +130,14 @@ export const Smart = {
         Diag.gen = (dev.services || []).map(u => GEN_BY_SERVICE[u]).find(Boolean) || '?';
       } else {
         if (!navigator.bluetooth) throw new Error('אין בלוטות׳ בדפדפן הזה');
-        conn = await connectGanCube(async (dev, fallback) => {
+        const t = new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error('timeout'), {name: 'TimeoutError'})), 25000));
+        conn = await Promise.race([t, connectGanCube(async (dev, fallback) => {
           let saved = ''; try { saved = localStorage.getItem('ct.mac') || ''; } catch (e) {}
+          if (!saved && /GANi4_5554/.test((dev && dev.name) || '')) saved = '9C:7F:64:8A:55:54';
           if (!fallback) return saved || null;
           const v = await askMac(saved); if (v) try { localStorage.setItem('ct.mac', v); } catch (e) {}
           return v;
-        });
+        })]);
         this.name = conn.deviceName || 'GAN';
         Diag.reset('web');
       }
