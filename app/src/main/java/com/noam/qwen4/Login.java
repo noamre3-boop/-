@@ -110,7 +110,9 @@ public class Login {
             while (code == null) {
                 try (Socket k = s.accept()) {
                     k.setSoTimeout(5000);
-                    String line = new BufferedReader(new InputStreamReader(k.getInputStream(), StandardCharsets.US_ASCII)).readLine();
+                    String line;
+                    try { line = new BufferedReader(new InputStreamReader(k.getInputStream(), StandardCharsets.US_ASCII)).readLine(); }
+                    catch (IOException idle) { continue; } // browsers open spare connections and leave them empty
                     Map<String, String> q = new HashMap<>();
                     if (line != null && line.startsWith("GET /callback?")) for (String p : line.split(" ")[1].substring(10).split("&")) {
                         int e = p.indexOf('=');
@@ -126,9 +128,7 @@ public class Login {
                     if (!mine) continue;
                     code = q.get("code");
                     if (code == null) throw new IOException("הכניסה בוטלה");
-                } catch (SocketTimeoutException e) {
-                    if (!s.isClosed() && e.getMessage() != null && e.getMessage().contains("Accept")) throw new IOException("עברו 5 דקות בלי כניסה. נסה שוב.");
-                    throw new IOException("הכניסה לא הושלמה. נסה שוב.");
+                } catch (SocketTimeoutException e) { throw new IOException("עברו 5 דקות בלי כניסה. נסה שוב.");
                 } catch (SocketException e) { throw new IOException("הכניסה בוטלה"); }
             }
             JSONObject t = post(tokenUrl, form("grant_type", "authorization_code", "code", code, "redirect_uri", back, "client_id", id, "client_secret", secret, "code_verifier", verifier, "resource", resource), "application/x-www-form-urlencoded");
