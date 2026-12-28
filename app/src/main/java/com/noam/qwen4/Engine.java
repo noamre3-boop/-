@@ -43,8 +43,9 @@ public class Engine {
         }
         if (state == S.ON && proc != null && proc.isAlive()) return;
         String tier = Core.pref("tier", "M");
-        if (!Core.models.ready(tier)) throw new IOException("המודל עוד לא ירד לטלפון. ההורדה נמצאת במסך ההגדרות.");
+        if (!Core.models.ready(tier)) throw new IOException(tier.equals("local") ? "קובץ המודל לא נמצא בטלפון. בחר מודל אחר בהגדרות." : "המודל עוד לא ירד לטלפון. ההורדה נמצאת בהגדרות.");
         boolean gpu = Core.flag("gpu", true);
+        if (Models.gguf(tier)) { start(tier, false, true); return; }
         try { start(tier, gpu, true); }
         catch (InterruptedIOException e) { throw e; }
         catch (Exception first) { // some phones reject the graphics path or the fastest CPU build: step down once each
@@ -79,9 +80,15 @@ public class Engine {
             "--ple-file", Core.models.file(Models.PLE).getPath(),
             "--dflash2", Core.models.file(Models.DRAFT).getPath(), "--moe-spec-budget", "0", "--spec-k", "7", "--draft-conf", "0.35",
             "--mmproj", Core.models.file(Models.EYES).getPath()));
+        if (Models.gguf(tier)) {
+            a = new ArrayList<>(Arrays.asList(new File(lib, "libllama_server.so").getPath(), "--host", "127.0.0.1", "--port", "" + port, "-m", Core.models.weights(tier).getPath(), "--alias", "qwen4",
+                "-c", "" + ctx, "-t", "" + threads(Integer.parseInt(Core.pref("threads", "0"))), "-np", "1", "--jinja", "-fa", "on"));
+            if (Core.models.eyes(tier).canRead()) a.addAll(Arrays.asList("--mmproj", Core.models.eyes(tier).getPath()));
+        } else {
         if (!Core.pref("mode", "fast").equals("best")) a.addAll(Arrays.asList("--moe-eq4", "--k", "6"));
         if (ctx >= 32768) a.addAll(Arrays.asList("--kv-mflash", "--kv-spill-dir", spill.getPath()));
         if (!gpu) a.addAll(Arrays.asList("--compute-mode", "cpu"));
+        }
         ProcessBuilder b = new ProcessBuilder(a).directory(work).redirectErrorStream(true);
         b.environment().put("TMPDIR", work.getPath());
         b.environment().put("LLAMA_API_KEY", key);

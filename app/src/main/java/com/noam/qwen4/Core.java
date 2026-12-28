@@ -354,7 +354,7 @@ public class Core {
                 if (models.stop) break;
             }
             changed();
-            if (!busy && models.ready(pref("tier", "M"))) { alert("Qwen4 ירד ומוכן", "אפשר להתחיל לדבר עם קיו."); warm(); }
+            if (!busy && models.ready(pref("tier", "M"))) { alert(Models.title(pref("tier", "M")) + " ירד ומוכן", "אפשר להתחיל לדבר עם קיו."); warm(); }
             else if (!busy) CoreService.stop(c);
         }).start();
     }

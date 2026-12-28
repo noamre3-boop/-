@@ -183,6 +183,7 @@ public class MainActivity extends Activity implements Core.Ui {
     }
 
     @Override protected void onActivityResult(int r, int code, Intent d) {
+        if (r == 8 && code == RESULT_OK && d != null && d.getData() != null) { copyModel(d.getData()); return; }
         if (r != 7 || code != RESULT_OK || d == null || d.getData() == null) return;
         Uri u = d.getData();
         new Thread(() -> {
@@ -197,6 +198,33 @@ public class MainActivity extends Activity implements Core.Ui {
         }).start();
     }
 
+    /** A single picked file is copied into the app, because the engine needs a real path. */
+    void copyModel(Uri u) {
+        js("Q.toast('מעתיק את המודל')");
+        new Thread(() -> {
+            File dir = new File(getFilesDir(), "local"), t = new File(dir, "copy.part");
+            try {
+                dir.mkdirs();
+                String n = "model.gguf";
+                try (android.database.Cursor c = getContentResolver().query(u, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) { if (c != null && c.moveToFirst() && c.getString(0) != null) n = c.getString(0).replaceAll("[^\\w.\\-]", "_"); }
+                if (!n.toLowerCase().endsWith(".gguf")) throw new IOException("צריך קובץ שמסתיים ב-gguf");
+                try (InputStream in = getContentResolver().openInputStream(u); OutputStream o = new FileOutputStream(t)) { byte[] b = new byte[1 << 20]; int q; while ((q = in.read(b)) > 0) o.write(b, 0, q); }
+                Library.Meta m = Library.read(t);
+                if (m == null) throw new IOException("זה לא קובץ מודל תקין");
+                File f = new File(dir, n);
+                if (!t.renameTo(f)) throw new IOException("ההעתקה נכשלה");
+                List<Library.Meta> all = Library.scan(dir);
+                for (Library.Meta x : all) if (x.path.equals(f.getPath()) && x.kind.equals("llm")) {
+                    Library.Meta e = Library.pair(x, all, "mmproj");
+                    new Bridge().useLocal(x.path, e == null ? "" : e.path, x.name);
+                    js("Q.toast(" + JSONObject.quote(x.name + " מוכן") + ")");
+                    return;
+                }
+                js("Q.toast('קובץ הראייה נשמר. עכשיו בחר את המודל עצמו')");
+            } catch (Exception e) { t.delete(); js("Q.toast(" + JSONObject.quote(e.getMessage() == null ? "ההעתקה נכשלה" : e.getMessage()) + ")"); }
+        }).start();
+    }
+
     class Bridge {
         @JavascriptInterface public String state() {
             try {
@@ -204,7 +232,7 @@ public class MainActivity extends Activity implements Core.Ui {
                 Models m = Core.models;
                 ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
                 getSystemService(ActivityManager.class).getMemoryInfo(mi);
-                return new JSONObject().put("ready", m.ready(tier) || !Core.pref("engineUrl", "").isEmpty()).put("tier", tier).put("ram", Math.round(mi.totalMem / 1e9))
+                return new JSONObject().put("ready", m.ready(tier) || !Core.pref("engineUrl", "").isEmpty()).put("tier", tier).put("model", Models.title(tier)).put("have", haveTiers()).put("ram", Math.round(mi.totalMem / 1e9))
                     .put("dl", new JSONObject().put("on", m.running).put("phase", m.phase).put("done", m.running ? m.done.get() : m.have(tier)).put("total", m.running ? m.total : m.need(tier)).put("speed", m.speed).put("error", m.error))
                     .put("free", m.dir.getUsableSpace()).put("engine", Core.engine.state.name()).put("engineError", Core.engine.error).put("busy", Core.busy).put("status", Core.status)
                     .put("runChat", Core.running == null ? "" : Core.running.optString("id")).put("tps", Core.tps).put("used", Core.ctxUsed)
@@ -214,6 +242,7 @@ public class MainActivity extends Activity implements Core.Ui {
                     .put("pending", Core.pending == null ? JSONObject.NULL : Core.pending).toString();
             } catch (JSONException e) { return "{}"; }
         }
+        JSONArray haveTiers() { JSONArray a = new JSONArray(); for (String t : new String[]{"S2", "S4", "M", "L"}) if (Core.models.ready(t)) a.put(t); return a; }
         JSONArray mcpSafe() throws JSONException { // the page never needs the keys
             JSONArray a = Core.list("mcp");
             for (int i = 0; i < a.length(); i++) { a.getJSONObject(i).put("hasKey", !a.getJSONObject(i).optString("token").isEmpty()); for (String k : new String[]{"token", "session", "refresh", "clientSecret", "clientId", "tokenUrl"}) a.getJSONObject(i).remove(k); }
@@ -239,9 +268,33 @@ public class MainActivity extends Activity implements Core.Ui {
         @JavascriptInterface public void grant(String id) { runOnUiThread(() -> MainActivity.this.grant(id)); }
         @JavascriptInterface public void download() { if (!Core.models.running) Core.download(); }
         @JavascriptInterface public void pause() { Core.models.stop = true; }
+        /** Looks for model files on the phone and pairs each with its vision file. */
+        @JavascriptInterface public void scan() {
+            if (!Environment.isExternalStorageManager()) { js("Q.found(null)"); return; }
+            new Thread(() -> {
+                JSONArray o = new JSONArray();
+                try {
+                    List<Library.Meta> all = Library.scan(new File(getFilesDir(), "local"));
+                    for (Library.Meta m : all) if (m.kind.equals("llm")) {
+                        Library.Meta e = Library.pair(m, all, "mmproj");
+                        o.put(new JSONObject().put("path", m.path).put("name", m.name).put("file", m.file).put("gb", m.bytes / 1e9).put("eyes", e == null ? "" : e.path));
+                    }
+                } catch (Exception ignored) {}
+                js("Q.found(" + o + ")");
+            }).start();
+        }
+        @JavascriptInterface public void useLocal(String path, String eyes, String name) {
+            if (Core.models.running || Core.busy) return;
+            Library.Meta m = Library.read(new File(path));
+            if (m == null || !m.kind.equals("llm")) { js("Q.toast('זה לא קובץ מודל תקין')"); return; }
+            Core.prefs.edit().putString("localPath", path).putString("localEyes", eyes.isEmpty() ? "/none" : eyes).putString("localName", name).putString("tier", "local").apply();
+            new Thread(() -> { Core.engine.kill(); Core.changed(); Core.warm(); }).start();
+        }
+        @JavascriptInterface public void pickModel() { runOnUiThread(() -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE), 8)); }
         @JavascriptInterface public void wipe() { if (!Core.models.running && !Core.busy) new Thread(() -> { Core.engine.kill(); Core.models.delete(Core.pref("tier", "M")); Core.changed(); }).start(); }
         @JavascriptInterface public void set(String k, String v) {
             if (!k.matches("tier|mode|ctx|threads|idle|engineUrl") || (k.matches("ctx|threads|idle") && !v.matches("\\d{1,6}"))) return;
+            if (k.equals("tier") && (!v.matches("M|L|S2|S4") || Core.models.running || Core.busy)) return;
             Core.setPref(k, v);
             if (!k.equals("idle") && !Core.busy) new Thread(() -> { Core.engine.kill(); Core.changed(); }).start(); // takes effect on the next load
             Core.changed();

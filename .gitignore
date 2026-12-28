@@ -4,3 +4,4 @@ local.properties
 *.log
 node_modules
 app/src/main/jniLibs
+small/

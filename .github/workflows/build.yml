@@ -28,6 +28,19 @@ jobs:
           (one libquanta_core.so armv8.2-a+dotprod+fp16) 2>&1 | tail -20 | tee -a build.log
           (one libquanta_core_i8mm.so armv8.2-a+dotprod+i8mm+fp16) 2>&1 | tail -20 | tee -a build.log
           ls -la $O; test -s $O/libquanta_core.so && test -s $O/libquanta_core_i8mm.so
+      - uses: actions/cache@v4
+        id: small
+        with: { path: small, key: llama-server-v1.2.0-a }
+      - name: Engine for small models
+        if: steps.small.outputs.cache-hit != 'true'
+        run: |
+          set -o pipefail
+          git clone --depth 1 -b v1.2.0 https://github.com/ggml-org/llama.cpp /tmp/lc
+          cmake -S /tmp/lc -B /tmp/lb -DCMAKE_TOOLCHAIN_FILE=$ANDROID_HOME/ndk/28.2.13676358/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-30 -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_OPENMP=OFF -DGGML_NATIVE=OFF -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+i8mm+fp16 -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_UI=OFF -DLLAMA_BUILD_WEBUI=OFF -DCMAKE_EXE_LINKER_FLAGS=-Wl,-z,max-page-size=16384 2>&1 | tail -15 | tee -a build.log
+          cmake --build /tmp/lb -j $(nproc) --target llama-server 2>&1 | tail -25 | tee -a build.log
+          mkdir -p small; cp $(find /tmp/lb -name llama-server -type f | head -1) small/libllama_server.so
+          $ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-all small/libllama_server.so
+      - run: cp small/libllama_server.so app/src/main/jniLibs/arm64-v8a/; ls -la app/src/main/jniLibs/arm64-v8a; file small/libllama_server.so
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.9" }
       - name: Build

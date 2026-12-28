@@ -30,7 +30,7 @@ let TRY=['תזכיר לי כל בוקר ב-7:30 מה יש לי ביומן','תפ
 function drawChat(){
   if(S.lite)TRY[1]='מה החדשות הכי חשובות היום? עם מקורות';
   const g=$('#log');
-  if(!view.length&&!live){g.innerHTML=S.ready?`<div class="hello"><h1>מה לעשות בשבילך?</h1><p class="dim">Qwen4 רץ כאן בטלפון. לכתוב, לדבר או לבחור:</p><div>${TRY.map(t=>`<button class="try">${t}</button>`).join('')}</div></div>`:setupHtml();bindSetup();
+  if(!view.length&&!live){g.innerHTML=S.ready?`<div class="hello"><h1>מה לעשות בשבילך?</h1><p class="dim">${esc(S.model||'Qwen4 35B')} רץ כאן בטלפון. לכתוב, לדבר או לבחור:</p><div>${TRY.map(t=>`<button class="try">${t}</button>`).join('')}</div></div>`:setupHtml();bindSetup();
     g.querySelectorAll('.try').forEach(b=>b.onclick=()=>{$('#t').value=b.textContent;grow();$('#t').focus()});return}
   let h='';view.forEach((v,i)=>{h+=item(v,i)});
   {const t=view[view.length-1],o=live&&t&&/^(tool|say)$/.test(t.k);g.innerHTML=h+(o?'<div id="live"></div></div>':'<div id="live"></div>')};drawLive();g.scrollTop=g.scrollHeight}
@@ -60,14 +60,24 @@ function goBtn(){const b=$('#go');b.className='ic'+(S.busy?' halt':'');b.innerHT
 function grow(){const t=$('#t');t.style.height='auto';t.style.height=Math.min(150,t.scrollHeight)+'px'}
 function drawPics(){$('#pics').innerHTML=pics.map((p,i)=>`<button data-p="${i}" aria-label="הסר תמונה"><img src="${p}" alt=""></button>`).join('');$('#pics').hidden=!pics.length}
 
+/* ---------- choosing a model ---------- */
+const MOD=[['S2','Qwen3.5 2B','הכי קטן. לשיחה ולפעולות פשוטות','1.9'],['S4','Qwen3.5 4B','קטן ומהיר, עם ראייה','3.4'],['M','Qwen4 35B','הכי חכם. צריך 12 ג׳יגה זיכרון','14.8']];
+let found;
+const modList=()=>`${MOD.map(m=>`<button class="item pick ${S.tier==m[0]?'on':''}" data-md="${m[0]}"><i></i><div><b>${m[1]}</b><span class="dim sm">${m[2]}</span></div><span class="dim sm">${(S.have||[]).includes(m[0])?'מותקן':`<span class="num">${m[3]}</span> ג׳יגה`}</span></button>`).join('')}<button class="item pick ${S.tier=='local'?'on':''}" data-md="local"><i></i><div><b>${S.tier=='local'?esc(S.model):'מודל מהטלפון'}</b><span class="dim sm">קובץ GGUF שכבר ירד, בזיהוי אוטומטי</span></div></button>`;
+function bindMod(){document.querySelectorAll('[data-md]').forEach(b=>b.onclick=()=>{const m=b.dataset.md;if(m=='local'){localSheet();return}if(S.dl&&S.dl.on)return toast('קודם להשהות את ההורדה');if(S.busy)return toast('קיו באמצע משימה');N.set('tier',m);pull();if(tab=='set')drawSet();else drawChat()})}
+function localSheet(){found=undefined;sheet('<h1>מודל מהטלפון</h1><p>מחפש קובצי מודל.</p>');N.scan()}
+function drawFound(l){if(l===null){sheet(`<h1>מודל מהטלפון</h1><p>כדי למצוא מודלים לבד, קיו צריך גישה לקבצים. אפשר גם לבחור קובץ אחד, והוא יועתק לאפליקציה.</p><button class="btn" id="lG">תן גישה וחפש</button><button class="btn q" id="lP">בחר קובץ</button>`);$('#lG').onclick=()=>{N.grant('files');close();toast('אחרי האישור, לחץ שוב על "מודל מהטלפון"')}}
+  else{sheet(`<h1>מודל מהטלפון</h1>${l.map((m,i)=>`<button class="item" data-lf="${i}"><div><b>${esc(m.name)}</b><span class="dim sm">${esc(m.file)}</span><span class="dim sm">${m.eyes?'כולל ראייה':'בלי ראייה'}</span></div><span class="num dim">${m.gb.toFixed(1)} GB</span></button>`).join('')||'<p>לא נמצאו קובצי GGUF בטלפון.</p>'}<button class="btn q" id="lP">בחר קובץ בעצמי</button>`);document.querySelectorAll('[data-lf]').forEach(b=>b.onclick=()=>{const m=l[b.dataset.lf];N.useLocal(m.path,m.eyes,m.name);close();toast(m.name+' נבחר');setTimeout(()=>{pull();if(tab=='set')drawSet();else drawChat()},300)})}
+  $('#lP').onclick=()=>{close();N.pickModel()}}
+
 /* ---------- first run ---------- */
 function setupHtml(){const d=S.dl||{},p=d.total?d.done/d.total*100:0,room=S.free-(d.total-d.done)>2e9;
-  return `<div class="hello"><h1>Qwen4 בתוך הטלפון שלך</h1><p>מורידים את המודל פעם אחת. אחר כך הוא עובד בלי ענן ובלי תשלום, גם במצב טיסה.</p>
-  <div class="dl"><div class="row" style="align-items:flex-end;margin-bottom:12px"><span class="big num">${p.toFixed(p&&p<10?1:0)}%</span><span class="sp"></span><span class="dim sm"><span class="num">${gb(d.done||0)}</span> מתוך <span class="num">${gb(d.total||0)}</span> ג׳יגה${d.on&&d.speed>1e5?`<br><span class="num">${(d.speed/1e6).toFixed(0)}</span> מגה בשנייה, עוד ${left(d)}`:''}</span></div><div class="track"><i style="width:${p}%"></i></div></div>
+  return `<div class="hello">${d.on||d.done>0?`<h1>${esc(S.model)} בתוך הטלפון שלך</h1>`:`<h1>איזה מודל לשים בטלפון?</h1>`}${d.on?'':modList()}
+  <div class="dl" ${d.on||d.done>0?'':'hidden'}><div class="row" style="align-items:flex-end;margin-bottom:12px"><span class="big num">${p.toFixed(p&&p<10?1:0)}%</span><span class="sp"></span><span class="dim sm"><span class="num">${gb(d.done||0)}</span> מתוך <span class="num">${gb(d.total||0)}</span> ג׳יגה${d.on&&d.speed>1e5?`<br><span class="num">${(d.speed/1e6).toFixed(0)}</span> מגה בשנייה, עוד ${left(d)}`:''}</span></div><div class="track"><i style="width:${p}%"></i></div></div>
   ${d.error?`<div class="err">${esc(d.error)}</div>`:''}${!room&&!d.on?`<div class="err">פנוי בטלפון ${gb(S.free)} ג׳יגה. צריך לפנות עוד מקום לפני ההורדה.</div>`:''}
-  ${d.on?`<p class="dim sm">${d.phase=='verify'?'בודק שהקובץ ירד שלם.':'אפשר לצאת מהאפליקציה. ההורדה ממשיכה ברקע.'}</p><button class="btn q" id="dlP">השהה</button>`:`<p class="dim sm">כדאי להתחבר ל-Wi-Fi ולמטען. אם החיבור נופל, ההורדה ממשיכה מאותה נקודה.</p><button class="btn" id="dlG">${d.done>0?'המשך הורדה':'הורד את Qwen4'}</button>`}</div>`}
+  ${d.on?`<p class="dim sm">${d.phase=='verify'?'בודק שהקובץ ירד שלם.':'אפשר לצאת מהאפליקציה. ההורדה ממשיכה ברקע.'}</p><button class="btn q" id="dlP">השהה</button>`:`<p class="dim sm">כדאי להתחבר ל-Wi-Fi ולמטען. אם החיבור נופל, ההורדה ממשיכה מאותה נקודה.</p><button class="btn" id="dlG">${d.done>0?'המשך הורדה':'הורד את '+esc(S.model)}</button>`}</div>`}
 const left=d=>{const m=Math.ceil((d.total-d.done)/d.speed/60);return m>90?(m/60).toFixed(1)+' שעות':m+' דקות'};
-function bindSetup(){const a=$('#dlG'),b=$('#dlP');if(a)a.onclick=()=>{if(S.perms&&!S.perms.find(p=>p.id=='post').on)N.grant('post');N.download();setTimeout(pull,400)};if(b)b.onclick=()=>{N.pause();setTimeout(pull,600)}}
+function bindSetup(){bindMod();const a=$('#dlG'),b=$('#dlP');if(a)a.onclick=()=>{if(S.perms&&!S.perms.find(p=>p.id=='post').on)N.grant('post');N.download();setTimeout(pull,400)};if(b)b.onclick=()=>{N.pause();setTimeout(pull,600)}}
 
 /* ---------- automations ---------- */
 const DAYS=['א','ב','ג','ד','ה','ו','ש'],WH={once:'פעם אחת',daily:'כל יום',weekly:'בימים קבועים',every:'כל כמה זמן',notification:'כשמגיעה התראה'};
@@ -124,11 +134,12 @@ function other(){sheet(`<h1>שירות אחר</h1><div class="f"><label>כתוב
 const seg=(k,v,o)=>`<div class="seg">${o.map(([a,b])=>`<button data-k="${k}" data-v="${a}" class="${v==a?'on':''}">${b}</button>`).join('')}</div>`,sw=(k,t,d,v)=>`<button class="item" data-f="${k}"><div><b>${t}</b><span class="dim sm">${d}</span></div><span class="sw ${v?'on':''}"></span></button>`;
 function drawSet(){const d=S.dl||{};$('#pSet').innerHTML=`<h1>הגדרות</h1>${S.lite?'<p class="dim">זו הגרסה הקלה, בלי שליטה במסך ובלי התראות. מתקינים מעליה את המלאה והמודל נשאר.</p>':''}<h2>הרשאות</h2><p class="dim sm">מדליקים רק מה שרוצים שקיו יוכל לעשות.</p>${(S.perms||[]).map(p=>`<button class="item" data-g="${p.id}"><div><b>${p.name}</b><span class="dim sm">${p.why}</span></div><span class="sw ${p.on?'on':''}"></span></button>`).join('')}
   <h2>איך קיו פועל</h2>${sw('auto','בלי לשאול על שליחה','הודעות ושיחות יוצאות מיד. תשלום ומחיקה תמיד מחכים לאישור.',S.auto)}${sw('speak','להקריא תשובות','אחרי שמדברים אליו, הוא עונה בקול.',S.speak)}
-  <h2>המודל</h2><p class="dim sm">Qwen4 35B, ${S.ready?'מותקן':'עוד לא ירד'}${S.tps>0?`. מהירות אחרונה: <span class="num">${S.tps.toFixed(0)} tok/s</span>`:''}</p>
-  ${S.ram>=15?seg('tier',S.tier,[['M','רגיל, 14.8 ג׳יגה'],['L','מדויק יותר, 18.4 ג׳יגה']]):''}<div class="f"><label>איזון</label>${seg('mode',S.mode,[['fast','מהיר'],['best','איכות מלאה']])}</div><div class="f"><label>זיכרון שיחה</label>${seg('ctx',S.ctx,[['16384','16K'],['32768','32K'],['65536','64K']])}</div><div class="f"><label>ליבות מעבד</label>${seg('threads',S.threads,[['0','אוטומטי'],['4','4'],['6','6'],['8','8']])}</div><div class="f"><label>לסגור את המודל אחרי</label>${seg('idle',S.idle,[['3','3 דק׳'],['10','10 דק׳'],['60','שעה']])}</div>
+  <h2>המודל</h2>${modList()}<p class="dim sm" style="margin-top:12px">${esc(S.model)}, ${S.ready?'מותקן':'עוד לא ירד'}${S.tps>0?`. מהירות אחרונה: <span class="num">${S.tps.toFixed(0)} tok/s</span>`:''}</p>
+  ${!S.ready&&S.tier!='local'?'<button class="btn" id="sD">'+(d.on?'להורדה':'הורד')+'</button>':''}${S.ram>=15&&/^[ML]$/.test(S.tier)?seg('tier',S.tier,[['M','רגיל, 14.8 ג׳יגה'],['L','מדויק יותר, 18.4 ג׳יגה']]):''}<div class="f"><label>איזון</label>${seg('mode',S.mode,[['fast','מהיר'],['best','איכות מלאה']])}</div><div class="f"><label>זיכרון שיחה</label>${seg('ctx',S.ctx,[['16384','16K'],['32768','32K'],['65536','64K']])}</div><div class="f"><label>ליבות מעבד</label>${seg('threads',S.threads,[['0','אוטומטי'],['4','4'],['6','6'],['8','8']])}</div><div class="f"><label>לסגור את המודל אחרי</label>${seg('idle',S.idle,[['3','3 דק׳'],['10','10 דק׳'],['60','שעה']])}</div>
   ${sw('gpu','האצה גרפית','אם יש קריסות, לכבות.',S.gpu)}
   <h2>מה קיו זוכר</h2>${(S.memory||[]).map((m,i)=>`<div class="item"><div>${esc(m)}</div><button class="ic" data-r="${i}" aria-label="שכח">${ic('x')}</button></div>`).join('')||'<p class="dim sm">עדיין כלום. אפשר להגיד לו "תזכור ש...".</p>'}
-  <h2>תקלות</h2><button class="btn q" id="sL">העתק יומן מנוע</button><button class="btn bad" id="sW">מחק את המודל מהטלפון</button><p class="dim sm">קיו <span class="num">${esc(S.version)}</span>. מנוע: Tarkh מאת Ruben Torney, רישיון AGPL-3.0. מודל: Qwen4, Apache-2.0.</p>`;
+  <h2>תקלות</h2><button class="btn q" id="sL">העתק יומן מנוע</button><button class="btn bad" id="sW">מחק את המודל מהטלפון</button><p class="dim sm">קיו <span class="num">${esc(S.version)}</span>. מנוע: Tarkh מאת Ruben Torney, רישיון AGPL-3.0. מודלים קטנים: llama.cpp, רישיון MIT. מודלים: Qwen, Apache-2.0.</p>`;
+  bindMod();if($('#sD'))$('#sD').onclick=()=>{if(!d.on)N.download();if(view.length){N.fresh();Q.reload()}go('chat');setTimeout(()=>{pull();drawChat()},400)};
   document.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{const id=b.dataset.g;if((id=='eye'||id=='notifs')&&!$('.sw',b).classList.contains('on'))guide(id);else N.grant(id)});
   document.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{N.flag(b.dataset.f,!$('.sw',b).classList.contains('on'));pull()});document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{N.set(b.dataset.k,b.dataset.v);pull()});
   document.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{N.forget(+b.dataset.r);pull()});$('#sL').onclick=()=>{N.copy(N.log()||'ריק');toast('הועתק')};
@@ -148,6 +159,7 @@ function hist(){const l=JSON.parse(N.chats());sheet(`<h1>שיחות</h1>${l.map(
   document.querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>{N.open(b.dataset.h);close();Q.reload()});document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{N.drop(b.dataset.q);hist();if(b.dataset.q==cid)Q.reload()})}
 
 window.Q={
+  found(l){drawFound(l)},
   reload(){const c=JSON.parse(N.chat());cid=c.id;view=c.view||[];openTool.clear();S=JSON.parse(N.state());live=S.busy&&S.runChat==cid?{text:'',th:''}:null;go('chat');drawChat();pull()},
   back(){if(!$('#sheet').hidden){close();return true}if(tab!='chat'){go('chat');return true}return false},
   fill(t){go('chat');$('#t').value=t;grow()},talk(){go('chat');mic()},toast,image(u){pics.push(u);if(pics.length>3)pics.shift();drawPics()},

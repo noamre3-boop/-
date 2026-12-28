@@ -14,6 +14,7 @@ public class Models {
     static final String V2 = "https://huggingface.co/RTorney/Qwen4-35B-A3B-Tarkh-Mobile-v2/resolve/main/", V1 = "https://huggingface.co/RTorney/Qwen4-35B-A3B-Tarkh-Mobile-GGUF/resolve/main/";
     static final String M = "Qwen4-35B-A3B-Tarkh-v2-M.tarkh", L = "Qwen4-35B-A3B-Tarkh-v2-L.tarkh";
     static final String PLE = "qwen4_ple.tarkh", DRAFT = "qwen4-35b-dflash2-prexon-v9-tarkh-sel-q4.pack", EYES = "mmproj-Qwen4-35B-A3B-Q8_0.gguf";
+    static final String S4 = "Qwen3.5-4B-Q4_K_M.gguf", S4E = "Qwen3.5-4B-mmproj-F16.gguf", S2 = "Qwen3.5-2B-Q4_K_M.gguf", S2E = "Qwen3.5-2B-mmproj-F16.gguf";
     static final int CHUNK = 16 << 20, LANES = 5;
 
     final File dir;
@@ -25,16 +26,26 @@ public class Models {
 
     Models(Context c) { dir = new File(c.getFilesDir(), "model"); dir.mkdirs(); }
 
-    static String main(String tier) { return tier.equals("L") ? L : M; }
+    static String main(String tier) { switch (tier) { case "L": return L; case "S4": return S4; case "S2": return S2; default: return M; } }
+    /** Qwen4 runs on its own engine, every .gguf file runs on llama.cpp. */
+    static boolean gguf(String tier) { return tier.startsWith("S") || tier.equals("local"); }
+    static String title(String tier) { switch (tier) { case "S4": return "Qwen3.5 4B"; case "S2": return "Qwen3.5 2B"; case "local": return Core.pref("localName", "מודל מהטלפון"); default: return "Qwen4 35B"; } }
+    File weights(String tier) { return tier.equals("local") ? new File(Core.pref("localPath", "/none")) : file(main(tier)); }
+    File eyes(String tier) { return tier.equals("local") ? new File(Core.pref("localEyes", "/none")) : file(tier.equals("S4") ? S4E : tier.equals("S2") ? S2E : EYES); }
     static long size(String f) { // to show progress before the server is asked; the real size comes from the server
         switch (f) {
-            case M: return 8544550912L; case L: return 12160714432L; case PLE: return 5443871211L; case DRAFT: return 222718361L; default: return 614151782L;
+            case M: return 8544550912L; case L: return 12160714432L; case PLE: return 5443871211L; case DRAFT: return 222718361L; case S4: return 2740000000L; case S4E: return 672000000L; case S2: return 1280000000L; case S2E: return 668000000L; default: return 614151782L;
         }
     }
-    static List<String> files(String tier) { return Arrays.asList(DRAFT, main(tier), PLE, EYES); }
-    static String url(String f) { return (f.equals(EYES) ? V1 : V2) + f; }
+    static List<String> files(String tier) {
+        switch (tier) { case "local": return Collections.emptyList(); case "S4": return Arrays.asList(S4, S4E); case "S2": return Arrays.asList(S2, S2E); default: return Arrays.asList(DRAFT, main(tier), PLE, EYES); }
+    }
+    static String url(String f) {
+        if (f.startsWith("Qwen3.5-")) return "https://huggingface.co/unsloth/Qwen3.5-" + f.substring(8, 10) + "-GGUF/resolve/main/" + (f.contains("mmproj") ? "mmproj-F16.gguf" : f);
+        return (f.equals(EYES) ? V1 : V2) + f;
+    }
     File file(String f) { return new File(dir, f); }
-    boolean ready(String tier) { for (String f : files(tier)) if (!file(f).isFile()) return false; return true; }
+    boolean ready(String tier) { if (tier.equals("local")) return weights(tier).canRead(); for (String f : files(tier)) if (!file(f).isFile()) return false; return true; }
     long have(String tier) {
         long n = 0;
         for (String f : files(tier)) n += file(f).isFile() ? file(f).length() : partial(f);

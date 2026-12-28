@@ -32,6 +32,7 @@ public class Llm {
         JSONObject req = new JSONObject();
         req.put("model", "qwen4").put("messages", messages).put("stream", true).put("max_tokens", maxTokens)
            .put("temperature", temperature).put("top_p", 0.9).put("reasoning_effort", effort)
+           .put("chat_template_kwargs", new JSONObject().put("enable_thinking", !effort.equals("none")))
            .put("stream_options", new JSONObject().put("include_usage", true));
         if (tools != null && tools.length() > 0) req.put("tools", tools);
         HttpURLConnection c = (HttpURLConnection) new URL(base + "/v1/chat/completions").openConnection();
