@@ -1,0 +1,139 @@
+package com.noam.qwen4;
+
+import android.app.ActivityManager;
+import android.content.Context;
+import org.json.JSONObject;
+import java.io.*;
+import java.net.*;
+import java.util.*;
+
+/** Starts and watches the native engine process. */
+public class Engine {
+    enum S { OFF, STARTING, ON, FAILED }
+    final Context c;
+    final Llm llm;
+    volatile S state = S.OFF;
+    volatile String error = "";
+    private Process proc;
+    final ArrayDeque<String> log = new ArrayDeque<>();
+    volatile long loadedAt;
+
+    Engine(Context c, Llm l) { this.c = c; llm = l; }
+
+    static int threads(int asked) {
+        if (asked > 0) return asked;
+        int n = 0;
+        long max = 0;
+        List<Long> f = new ArrayList<>();
+        for (int i = 0; i < Runtime.getRuntime().availableProcessors(); i++) try {
+            long v = Long.parseLong(Core.slurp(new File("/sys/devices/system/cpu/cpu" + i + "/cpufreq/cpuinfo_max_freq")).trim());
+            f.add(v); max = Math.max(max, v);
+        } catch (Exception ignored) {}
+        for (long v : f) if (v * 10 >= max * 6) n++; // skip only the slow efficiency cores
+        return Math.max(4, Math.min(6, n == 0 ? 6 : n));
+    }
+
+    synchronized void ensure() throws Exception {
+        String remote = Core.pref("engineUrl", "");
+        if (!remote.isEmpty()) { // developer option: an engine on another machine
+            llm.base = remote; llm.key = "";
+            if (!healthy()) throw new IOException("אין תשובה מ-" + remote);
+            state = S.ON;
+            return;
+        }
+        if (state == S.ON && proc != null && proc.isAlive()) return;
+        String tier = Core.pref("tier", "M");
+        if (!Core.models.ready(tier)) throw new IOException("המודל עוד לא ירד לטלפון. ההורדה נמצאת במסך ההגדרות.");
+        boolean gpu = Core.flag("gpu", true);
+        try { start(tier, gpu, true); }
+        catch (InterruptedIOException e) { throw e; }
+        catch (Exception first) { // some phones reject the graphics path or the fastest CPU build: step down once each
+            if (Core.stopping) throw first;
+            try { start(tier, false, true); Core.setFlag("gpu", false); }
+            catch (Exception second) { if (Core.stopping) throw second; start(tier, false, false); }
+        }
+    }
+
+    private void start(String tier, boolean gpu, boolean fast) throws Exception {
+        kill();
+        state = S.STARTING; error = "";
+        Core.changed();
+        File lib = new File(c.getApplicationInfo().nativeLibraryDir);
+        String feat = Core.slurp(new File("/proc/cpuinfo"));
+        File bin = new File(lib, fast && (feat.contains(" i8mm")) ? "libquanta_core_i8mm.so" : "libquanta_core.so");
+        int port;
+        try (ServerSocket s = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) { port = s.getLocalPort(); }
+        String key = UUID.randomUUID().toString();
+        File work = new File(c.getFilesDir(), "engine"), kv = new File(work, "kv"), spill = new File(work, "spill"), slots = new File(work, "slots");
+        kv.mkdirs(); spill.mkdirs(); slots.mkdirs();
+        ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
+        c.getSystemService(ActivityManager.class).getMemoryInfo(mi);
+        int mib = (int) (mi.totalMem >> 20);
+        int ctx = Integer.parseInt(Core.pref("ctx", "32768"));
+        Core.agent.ctx = ctx;
+        List<String> a = new ArrayList<>(Arrays.asList(bin.getPath(), "--server", "--host", "127.0.0.1", "--port", "" + port,
+            "--model", Core.models.file(Models.main(tier)).getPath(), "--alias", "qwen4", "--ctx-size", "" + ctx,
+            "--threads", "" + threads(Integer.parseInt(Core.pref("threads", "0"))), "--slot-save-path", slots.getPath(), "--log-progress",
+            "--ram-reserve-mib", "" + Math.max(1024, Math.min(6656, mib * 68 / 100 - 1600)),
+            "--kv-cache-dir", kv.getPath(), "--kv-k4v4", "--kv-binkv-q4", "--kv-binkv-adaptive",
+            "--ple-file", Core.models.file(Models.PLE).getPath(),
+            "--dflash2", Core.models.file(Models.DRAFT).getPath(), "--moe-spec-budget", "0", "--spec-k", "7", "--draft-conf", "0.35",
+            "--mmproj", Core.models.file(Models.EYES).getPath()));
+        if (!Core.pref("mode", "fast").equals("best")) a.addAll(Arrays.asList("--moe-eq4", "--k", "6"));
+        if (ctx >= 32768) a.addAll(Arrays.asList("--kv-mflash", "--kv-spill-dir", spill.getPath()));
+        if (!gpu) a.addAll(Arrays.asList("--compute-mode", "cpu"));
+        ProcessBuilder b = new ProcessBuilder(a).directory(work).redirectErrorStream(true);
+        b.environment().put("TMPDIR", work.getPath());
+        b.environment().put("LLAMA_API_KEY", key);
+        b.environment().put("QUANTA_GPU_CAP_PCT", gpu ? "100" : "0");
+        b.environment().put("QUANTA_SPEC_ADAPTIVE", "1");
+        b.environment().put("QUANTA_THERMAL_ADAPTIVE", "1");
+        Process p = b.start();
+        proc = p;
+        Thread t = new Thread(() -> {
+            try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
+                String l;
+                while ((l = r.readLine()) != null) synchronized (log) { if (log.size() > 300) log.removeFirst(); log.add(Web.cut(l, 300)); }
+            } catch (IOException ignored) {}
+            if (proc == p && state == S.ON) { state = S.OFF; Core.changed(); } // Android closed it to free memory
+        });
+        t.setDaemon(true);
+        t.start();
+        llm.base = "http://127.0.0.1:" + port;
+        llm.key = key;
+        long t0 = System.currentTimeMillis();
+        while (System.currentTimeMillis() - t0 < 150000) {
+            Thread.sleep(200);
+            if (Core.stopping) { kill(); throw new InterruptedIOException("cancelled"); }
+            if (!p.isAlive()) break;
+            if (healthy()) { state = S.ON; loadedAt = System.currentTimeMillis(); Core.changed(); return; }
+        }
+        kill();
+        state = S.FAILED;
+        error = tail(4);
+        Core.changed();
+        throw new IOException("המנוע לא עלה. " + error);
+    }
+
+    String tail(int n) {
+        synchronized (log) {
+            List<String> l = new ArrayList<>(log);
+            return String.join("\n", l.subList(Math.max(0, l.size() - n), l.size()));
+        }
+    }
+    boolean healthy() {
+        try {
+            HttpURLConnection h = (HttpURLConnection) new URL(llm.base + "/health").openConnection();
+            h.setConnectTimeout(700); h.setReadTimeout(2500);
+            boolean ok = h.getResponseCode() == 200;
+            h.disconnect();
+            return ok;
+        } catch (Exception e) { return false; }
+    }
+    synchronized void kill() {
+        Process p = proc;
+        proc = null;
+        if (p != null) { p.destroy(); try { if (!p.waitFor(1500, java.util.concurrent.TimeUnit.MILLISECONDS)) p.destroyForcibly(); } catch (InterruptedException ignored) {} }
+        if (state != S.OFF) { state = S.OFF; Core.changed(); }
+    }
+}

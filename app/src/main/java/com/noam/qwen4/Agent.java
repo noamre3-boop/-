@@ -1,0 +1,190 @@
+package com.noam.qwen4;
+
+import org.json.*;
+import java.io.InterruptedIOException;
+import java.util.*;
+
+/** The loop: model, tool, result, until the task is done. Plain Java, tested off-device with the real model. */
+public class Agent {
+    public static class Result {
+        public final String text; public final String image; // image: data URL or null
+        public Result(String t) { this(t, null); }
+        public Result(String t, String i) { text = t; image = i; }
+    }
+    public interface Tools {
+        Result run(String name, JSONObject args) throws Exception;
+        /** What the action touches (a button's label), for the approval rule. */
+        String target(String name, JSONObject args);
+        /** Everything that changes between sessions: memory, connectors, phone. */
+        String dynamicContext();
+        boolean hasConnectors();
+    }
+    public interface Host {
+        void event(String type, JSONObject data);
+        /** Blocks until the user answers. */
+        boolean approve(String tool, JSONObject args, String target, boolean hard);
+        String ask(String question);
+        boolean autoMode();
+        String now();
+    }
+
+    static final int MAX_STEPS = 45, TOOL_CHARS = 6000;
+    final Llm llm; final Tools tools; final Host host;
+    public volatile int ctx = 32768;
+    private volatile boolean stop;
+
+    public Agent(Llm l, Tools t, Host h) { llm = l; tools = t; host = h; }
+
+    public void stop() { stop = true; llm.cancel(); }
+    public boolean stopped() { return stop; }
+
+    /** history is the chat's message list; it grows in place so that it can be saved at any moment. */
+    public String run(JSONArray history, String userText, List<String> images, String effort) throws Exception {
+        stop = false;
+        llm.arm();
+        String stamped = "[" + host.now() + "]\n" + userText;
+        JSONObject um = new JSONObject().put("role", "user");
+        if (images != null && !images.isEmpty()) {
+            JSONArray parts = new JSONArray();
+            for (String i : images) parts.put(img(i));
+            parts.put(new JSONObject().put("type", "text").put("text", stamped));
+            um.put("content", parts);
+        } else um.put("content", stamped);
+        history.put(um);
+
+        JSONArray specs = Specs.tools(tools.hasConnectors());
+        // the engine puts the tool list before "<cwd>", so everything above stays cached between sessions
+        String system = Specs.SYSTEM + "\n<cwd>phone</cwd>\n" + tools.dynamicContext();
+        String lastSig = ""; int same = 0, empty = 0;
+
+        for (int step = 0; step < MAX_STEPS; step++) {
+            check();
+            fit(history, system, specs);
+            JSONArray msgs = new JSONArray().put(new JSONObject().put("role", "system").put("content", system));
+            for (int i = 0; i < history.length(); i++) msgs.put(history.get(i));
+            host.event("thinking", new JSONObject().put("step", step));
+            Llm.Out o = llm.chat(msgs, specs, effort, effort.equals("none") ? 2048 : 6144, step == 0 ? 0.6 : 0.4,
+                (s, th) -> { try { host.event("token", new JSONObject().put("t", s).put("th", th)); } catch (JSONException ignored) {} });
+            check();
+            host.event("speed", new JSONObject().put("tps", o.tps).put("pps", o.pps).put("ctx", o.promptTokens + o.outTokens).put("max", ctx));
+
+            JSONObject am = new JSONObject().put("role", "assistant").put("content", o.text);
+            if (!o.think.isEmpty()) am.put("reasoning_content", o.think);
+            if (o.calls.length() > 0) am.put("tool_calls", o.calls);
+
+            if (o.calls.length() == 0) {
+                if (o.text.trim().isEmpty() && empty++ < 2) { // nothing usable: ask once more without keeping the empty turn
+                    if (!o.think.isEmpty()) effort = "none";
+                    continue;
+                }
+                history.put(am);
+                host.event("answer", new JSONObject().put("text", o.text));
+                return o.text;
+            }
+            history.put(am);
+            host.event("say", new JSONObject().put("text", o.text));
+
+            for (int i = 0; i < o.calls.length(); i++) {
+                JSONObject call = o.calls.getJSONObject(i), fn = call.getJSONObject("function");
+                String name = fn.optString("name"), raw = fn.optString("arguments", "{}");
+                Result r;
+                JSONObject args = null;
+                try { args = new JSONObject(raw.trim().isEmpty() ? "{}" : raw); } catch (JSONException e) { fn.put("arguments", "{}"); }
+                JSONObject ev = new JSONObject().put("id", call.optString("id")).put("tool", name).put("args", args == null ? new JSONObject() : args);
+                if (stop) {
+                    r = new Result("Stopped by the user before this ran.");
+                } else if (args == null) {
+                    r = new Result("Error: the arguments were not valid JSON. Call the tool again.");
+                } else if (!Specs.known(name)) {
+                    r = new Result("Error: there is no tool named " + name + ".");
+                } else {
+                    String target = "";
+                    try { target = tools.target(name, args); } catch (Exception ignored) {}
+                    ev.put("target", target);
+                    host.event("tool", ev);
+                    int lv = Policy.level(name, args, target);
+                    boolean go = !Policy.needsApproval(lv, host.autoMode()) || host.approve(name, args, target, lv == Policy.ALWAYS_ASK);
+                    if (stop) r = new Result("Stopped by the user before this ran.");
+                    else if (!go) r = new Result("The user refused this step. It was not done. Do not try it again another way.");
+                    else if (name.equals("ask_user")) r = new Result("The user answered: " + host.ask(args.optString("question")));
+                    else {
+                        try { r = tools.run(name, args); }
+                        catch (InterruptedException e) { stop = true; r = new Result("Stopped by the user."); }
+                        catch (Exception e) { r = new Result("Error: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage())); }
+                    }
+                }
+                String text = Web.cut(r.text, TOOL_CHARS);
+                String sig = name + raw + text.hashCode();
+                if (sig.equals(lastSig)) { if (++same >= 2) text += "\n(You repeated the same step and nothing changed. Try a different way, or tell the user what blocks you.)"; }
+                else same = 0;
+                lastSig = sig;
+                JSONObject tm = new JSONObject().put("role", "tool").put("tool_call_id", call.optString("id"));
+                if (r.image != null) tm.put("content", new JSONArray().put(img(r.image)).put(new JSONObject().put("type", "text").put("text", text)));
+                else tm.put("content", text);
+                history.put(tm);
+                host.event("result", new JSONObject().put("id", call.optString("id")).put("tool", name).put("ok", !text.startsWith("Error") && !text.startsWith("The user refused"))
+                    .put("text", Web.cut(text, 1500)));
+            }
+        }
+        String t = "עצרתי אחרי " + MAX_STEPS + " צעדים בלי לסיים. אפשר לכתוב \"תמשיך\".";
+        history.put(new JSONObject().put("role", "assistant").put("content", t));
+        host.event("answer", new JSONObject().put("text", t));
+        return t;
+    }
+
+    void check() throws InterruptedIOException { if (stop) throw new InterruptedIOException("cancelled"); }
+
+    static JSONObject img(String url) throws JSONException {
+        return new JSONObject().put("type", "image_url").put("image_url", new JSONObject().put("url", url));
+    }
+
+    static int tokens(Object content) {
+        if (content instanceof JSONArray) {
+            int n = 0;
+            JSONArray a = (JSONArray) content;
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject p = a.optJSONObject(i);
+                n += "text".equals(p.optString("type")) ? tokens(p.optString("text")) : 600;
+            }
+            return n;
+        }
+        String s = String.valueOf(content);
+        int heb = 0;
+        for (int i = 0; i < s.length(); i++) if (s.charAt(i) > 0x24f) heb++;
+        return (int) (heb / 2.2 + (s.length() - heb) / 3.3) + 6;
+    }
+    static int tokens(JSONObject m) {
+        return tokens(m.opt("content")) + (m.has("reasoning_content") ? tokens(m.optString("reasoning_content")) : 0)
+            + (m.has("tool_calls") ? tokens(m.optJSONArray("tool_calls").toString()) : 0);
+    }
+
+    /** History normally only grows, which keeps the engine's cache valid. When it gets too long, cut a lot at once. */
+    void fit(JSONArray h, String system, JSONArray specs) throws JSONException {
+        int fixed = tokens(system) + tokens(specs.toString()), total = fixed;
+        for (int i = 0; i < h.length(); i++) total += tokens(h.getJSONObject(i));
+        int limit = ctx - 5000;
+        if (total <= limit) return;
+        int goal = limit / 2;
+        for (int i = 0; i < h.length() - 6 && total > goal; i++) { // old tool results and thinking first
+            JSONObject m = h.getJSONObject(i);
+            int was = tokens(m);
+            m.remove("reasoning_content");
+            if ("tool".equals(m.optString("role")) && was > 60) m.put("content", Web.cut(plain(m.opt("content")), 120) + " (old result, shortened)");
+            else if (m.opt("content") instanceof JSONArray) m.put("content", plain(m.opt("content")) + " (picture removed)");
+            total += tokens(m) - was;
+        }
+        while (total > goal && h.length() > 8) { // then whole old turns, up to the next user message
+            do { total -= tokens(h.getJSONObject(0)); h.remove(0); }
+            while (h.length() > 1 && !"user".equals(h.getJSONObject(0).optString("role")));
+        }
+        host.event("trimmed", new JSONObject());
+    }
+
+    static String plain(Object c) {
+        if (!(c instanceof JSONArray)) return String.valueOf(c);
+        StringBuilder b = new StringBuilder();
+        JSONArray a = (JSONArray) c;
+        for (int i = 0; i < a.length(); i++) b.append(a.optJSONObject(i).optString("text", ""));
+        return b.toString();
+    }
+}

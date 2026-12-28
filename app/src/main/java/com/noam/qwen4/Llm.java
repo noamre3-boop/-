@@ -1,0 +1,150 @@
+package com.noam.qwen4;
+
+import org.json.*;
+import java.io.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
+import java.util.*;
+
+/** Streaming client for the local engine's chat API. Plain Java, so it is also tested off-device. */
+public class Llm {
+    public interface Sink { void token(String text, boolean thinking); }
+
+    public static class Out {
+        public String text = "", think = "", finish = "";
+        public JSONArray calls = new JSONArray();
+        public int promptTokens, outTokens;
+        public double tps, pps;
+    }
+
+    public volatile String base = "http://127.0.0.1:8391", key = "";
+    private volatile HttpURLConnection live;
+    private volatile boolean cancelled;
+
+    public void cancel() {
+        cancelled = true;
+        HttpURLConnection c = live;
+        if (c != null) new Thread(() -> { try { c.disconnect(); } catch (Exception ignored) {} }).start();
+    }
+    public void arm() { cancelled = false; }
+
+    public Out chat(JSONArray messages, JSONArray tools, String effort, int maxTokens, double temperature, Sink sink) throws Exception {
+        JSONObject req = new JSONObject();
+        req.put("model", "qwen4").put("messages", messages).put("stream", true).put("max_tokens", maxTokens)
+           .put("temperature", temperature).put("top_p", 0.9).put("reasoning_effort", effort)
+           .put("stream_options", new JSONObject().put("include_usage", true));
+        if (tools != null && tools.length() > 0) req.put("tools", tools);
+        HttpURLConnection c = (HttpURLConnection) new URL(base + "/v1/chat/completions").openConnection();
+        live = c;
+        try {
+            c.setRequestMethod("POST");
+            c.setDoOutput(true);
+            c.setConnectTimeout(5000);
+            c.setReadTimeout(900000); // a cold prompt on a phone can take a while before the first byte
+            c.setRequestProperty("Content-Type", "application/json");
+            if (!key.isEmpty()) c.setRequestProperty("Authorization", "Bearer " + key);
+            byte[] body = req.toString().getBytes(StandardCharsets.UTF_8);
+            c.setFixedLengthStreamingMode(body.length);
+            try (OutputStream o = c.getOutputStream()) { o.write(body); }
+            int code = c.getResponseCode();
+            if (code != 200) {
+                InputStream es = c.getErrorStream();
+                throw new IOException("engine " + code + ": " + (es == null ? "" : Web.readAll(es, 4000)));
+            }
+            Out out = new Out();
+            StringBuilder text = new StringBuilder(), think = new StringBuilder();
+            TreeMap<Integer, JSONObject> calls = new TreeMap<>();
+            try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = r.readLine()) != null) {
+                    if (cancelled) throw new InterruptedIOException("cancelled");
+                    if (!line.startsWith("data:")) continue;
+                    String d = line.substring(5).trim();
+                    if (d.equals("[DONE]")) break;
+                    if (d.isEmpty()) continue;
+                    JSONObject j = new JSONObject(d);
+                    if (j.has("error")) throw new IOException("engine: " + j.opt("error"));
+                    JSONObject u = j.optJSONObject("usage");
+                    if (u != null) { out.promptTokens = u.optInt("prompt_tokens"); out.outTokens = u.optInt("completion_tokens"); }
+                    JSONObject t = j.optJSONObject("timings");
+                    if (t != null) { out.tps = t.optDouble("predicted_per_second", 0); out.pps = t.optDouble("prompt_per_second", 0); }
+                    JSONArray ch = j.optJSONArray("choices");
+                    if (ch == null || ch.length() == 0) continue;
+                    JSONObject c0 = ch.getJSONObject(0);
+                    if (!c0.isNull("finish_reason")) out.finish = c0.optString("finish_reason", "");
+                    JSONObject delta = c0.optJSONObject("delta");
+                    if (delta == null) continue;
+                    if (!delta.isNull("reasoning_content")) {
+                        String s = delta.optString("reasoning_content", "");
+                        if (!s.isEmpty()) { think.append(s); if (sink != null) sink.token(s, true); }
+                    }
+                    if (!delta.isNull("content")) {
+                        String s = delta.optString("content", "");
+                        if (!s.isEmpty()) { text.append(s); if (sink != null) sink.token(s, false); }
+                    }
+                    JSONArray tc = delta.optJSONArray("tool_calls");
+                    if (tc != null) for (int i = 0; i < tc.length(); i++) {
+                        JSONObject d1 = tc.getJSONObject(i);
+                        int idx = d1.optInt("index", 0);
+                        JSONObject cur = calls.get(idx);
+                        if (cur == null) {
+                            cur = new JSONObject().put("id", "").put("type", "function")
+                                .put("function", new JSONObject().put("name", "").put("arguments", ""));
+                            calls.put(idx, cur);
+                        }
+                        if (!d1.isNull("id") && !d1.optString("id").isEmpty()) cur.put("id", d1.optString("id"));
+                        JSONObject f = d1.optJSONObject("function");
+                        if (f != null) {
+                            JSONObject cf = cur.getJSONObject("function");
+                            if (!f.isNull("name") && !f.optString("name").isEmpty()) cf.put("name", f.optString("name"));
+                            if (!f.isNull("arguments")) {
+                                Object a = f.opt("arguments");
+                                cf.put("arguments", cf.getString("arguments") + (a == null ? "" : a.toString()));
+                            }
+                        }
+                    }
+                }
+            }
+            if (cancelled) throw new InterruptedIOException("cancelled");
+            out.text = text.toString();
+            out.think = think.toString();
+            int n = 0;
+            for (JSONObject o : calls.values()) {
+                if (o.getString("id").isEmpty()) o.put("id", "c" + System.nanoTime() + "_" + n);
+                n++;
+                out.calls.put(o);
+            }
+            if (out.calls.length() == 0) salvage(out);
+            return out;
+        } catch (IOException e) {
+            if (cancelled) throw new InterruptedIOException("cancelled");
+            throw e;
+        } finally {
+            live = null;
+            c.disconnect();
+        }
+    }
+
+    /** A call the engine left inside the text (broken tag or JSON) is still picked up. */
+    static void salvage(Out out) throws JSONException {
+        int from = 0;
+        String t = out.text;
+        int first = t.indexOf("<tool_call>");
+        if (first < 0) return;
+        while (true) {
+            int a = t.indexOf("<tool_call>", from);
+            if (a < 0) break;
+            int s = t.indexOf('{', a);
+            if (s < 0) break;
+            int e = t.indexOf("</tool_call>", s);
+            String raw = t.substring(s, e < 0 ? t.length() : e).trim();
+            from = e < 0 ? t.length() : e;
+            JSONObject o;
+            try { o = new JSONObject(raw); } catch (JSONException bad) { continue; }
+            Object args = o.opt("arguments");
+            out.calls.put(new JSONObject().put("id", "s" + System.nanoTime()).put("type", "function")
+                .put("function", new JSONObject().put("name", o.optString("name")).put("arguments", args == null ? "{}" : args.toString())));
+        }
+        if (out.calls.length() > 0) out.text = t.substring(0, first).trim();
+    }
+}

@@ -1,0 +1,187 @@
+package com.noam.qwen4;
+
+import android.content.Context;
+import org.json.*;
+import java.io.*;
+import java.net.*;
+import java.security.MessageDigest;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.*;
+
+/** The model's files: what is needed, a resumable parallel download, and a hash check at the end. */
+public class Models {
+    static final String V2 = "https://huggingface.co/RTorney/Qwen4-35B-A3B-Tarkh-Mobile-v2/resolve/main/", V1 = "https://huggingface.co/RTorney/Qwen4-35B-A3B-Tarkh-Mobile-GGUF/resolve/main/";
+    static final String M = "Qwen4-35B-A3B-Tarkh-v2-M.tarkh", L = "Qwen4-35B-A3B-Tarkh-v2-L.tarkh";
+    static final String PLE = "qwen4_ple.tarkh", DRAFT = "qwen4-35b-dflash2-prexon-v9-tarkh-sel-q4.pack", EYES = "mmproj-Qwen4-35B-A3B-Q8_0.gguf";
+    static final int CHUNK = 16 << 20, LANES = 5;
+
+    final File dir;
+    volatile boolean running, stop;
+    volatile String error = "", phase = "";
+    final AtomicLong done = new AtomicLong();
+    volatile long total;
+    volatile double speed;
+
+    Models(Context c) { dir = new File(c.getFilesDir(), "model"); dir.mkdirs(); }
+
+    static String main(String tier) { return tier.equals("L") ? L : M; }
+    static long size(String f) { // to show progress before the server is asked; the real size comes from the server
+        switch (f) {
+            case M: return 8544550912L; case L: return 12160714432L; case PLE: return 5443871211L; case DRAFT: return 222718361L; default: return 614151782L;
+        }
+    }
+    static List<String> files(String tier) { return Arrays.asList(DRAFT, main(tier), PLE, EYES); }
+    static String url(String f) { return (f.equals(EYES) ? V1 : V2) + f; }
+    File file(String f) { return new File(dir, f); }
+    boolean ready(String tier) { for (String f : files(tier)) if (!file(f).isFile()) return false; return true; }
+    long have(String tier) {
+        long n = 0;
+        for (String f : files(tier)) n += file(f).isFile() ? file(f).length() : partial(f);
+        return n;
+    }
+    long need(String tier) { long n = 0; for (String f : files(tier)) n += file(f).isFile() ? file(f).length() : size(f); return n; }
+    long partial(String f) {
+        try { return new JSONObject(Core.slurp(new File(dir, f + ".json"))).getJSONArray("ok").length() * (long) CHUNK; } catch (Exception e) { return 0; }
+    }
+    void delete(String tier) { for (String f : files(tier)) wipe(f); }
+    void wipe(String f) { file(f).delete(); new File(dir, f + ".part").delete(); new File(dir, f + ".json").delete(); }
+
+    /** Runs on the caller's thread until everything is here. */
+    void download(String tier, Runnable tick) {
+        if (running) return;
+        running = true; stop = false; error = ""; phase = "download";
+        total = need(tier);
+        done.set(have(tier));
+        Thread meter = new Thread(() -> {
+            long last = done.get();
+            while (running) {
+                try { Thread.sleep(1000); } catch (InterruptedException e) { return; }
+                long n = done.get();
+                speed = speed * .7 + Math.max(0, n - last) * .3;
+                last = n;
+                tick.run();
+            }
+        });
+        meter.start();
+        try {
+            if (dir.getUsableSpace() < total - done.get() + 2_000_000_000L) throw new IOException("אין מספיק מקום פנוי. צריך עוד " + ((total - done.get() + 2_000_000_000L - dir.getUsableSpace()) / 1_000_000_000L + 1) + " ג'יגה.");
+            for (String f : files(tier)) if (!file(f).isFile()) fetch(f, tier);
+        } catch (Exception e) {
+            if (!stop) error = e instanceof UnknownHostException || e instanceof SocketException || e instanceof SocketTimeoutException ? "החיבור לאינטרנט נפל. ההורדה תמשיך מאותה נקודה." : String.valueOf(e.getMessage());
+        } finally {
+            running = false; phase = ""; speed = 0;
+            tick.run();
+        }
+    }
+
+    void fetch(String f, String tier) throws Exception {
+        // the redirect answer carries the real size and SHA-256
+        HttpURLConnection h = (HttpURLConnection) new URL(url(f)).openConnection();
+        h.setRequestMethod("HEAD");
+        h.setInstanceFollowRedirects(false);
+        h.setConnectTimeout(15000); h.setReadTimeout(20000);
+        h.setRequestProperty("Accept-Encoding", "identity");
+        int code = h.getResponseCode();
+        if (code >= 400) throw new IOException("השרת של המודל ענה " + code + ". נסה שוב מאוחר יותר.");
+        String ls = h.getHeaderField("X-Linked-Size"), et = h.getHeaderField("X-Linked-ETag");
+        if (ls == null) ls = h.getHeaderField("Content-Length");
+        h.disconnect();
+        long size = Long.parseLong(ls);
+        String sha = et == null ? "" : et.replace("\"", "").toLowerCase();
+        if (f.equals(M)) sha = "40df844620a50790f3983e105ff438803292861cb5e63d3a58d6c293631d3993";
+        if (f.equals(DRAFT)) sha = "7201f47412428bf4321fd2eeeb5278b2cbb1b9b444a746683919db4274294999";
+        if (!sha.matches("[0-9a-f]{64}")) throw new IOException("השרת לא שלח חתימה לקובץ, אז ההורדה נעצרה.");
+        total += size - size(f);
+
+        File part = new File(dir, f + ".part"), meta = new File(dir, f + ".json");
+        int n = (int) ((size + CHUNK - 1) / CHUNK);
+        boolean[] ok = new boolean[n];
+        try {
+            JSONObject m = new JSONObject(Core.slurp(meta));
+            if (m.getString("sha").equals(sha) && part.length() == size) { JSONArray a = m.getJSONArray("ok"); for (int i = 0; i < a.length(); i++) ok[a.getInt(i)] = true; }
+        } catch (Exception ignored) {}
+        long before = 0;
+        for (String x : files(tier)) if (!x.equals(f)) before += file(x).isFile() ? file(x).length() : partial(x);
+        long mine = 0;
+        for (int i = 0; i < n; i++) if (ok[i]) mine += len(i, size);
+        done.set(before + mine);
+        try (RandomAccessFile r = new RandomAccessFile(part, "rw")) { r.setLength(size); }
+
+        AtomicInteger next = new AtomicInteger();
+        ExecutorService pool = Executors.newFixedThreadPool(LANES);
+        List<Future<?>> fs = new ArrayList<>();
+        final String fsha = sha;
+        AtomicBoolean fail = new AtomicBoolean();
+        for (int k = 0; k < LANES; k++) fs.add(pool.submit(() -> {
+            try (RandomAccessFile r = new RandomAccessFile(part, "rw")) {
+                int i;
+                while ((i = next.getAndIncrement()) < n) {
+                    if (ok[i]) continue;
+                    chunk(f, r, i, size, fail);
+                    synchronized (ok) {
+                        ok[i] = true;
+                        JSONArray a = new JSONArray();
+                        for (int q = 0; q < n; q++) if (ok[q]) a.put(q);
+                        r.getFD().sync();
+                        Core.spit(meta, new JSONObject().put("sha", fsha).put("ok", a).toString());
+                    }
+                }
+                return null;
+            } catch (Exception e) { fail.set(true); throw e; }
+        }));
+        pool.shutdown();
+        Exception first = null;
+        for (Future<?> x : fs) try { x.get(); } catch (ExecutionException e) { if (first == null || first instanceof InterruptedIOException) first = (Exception) e.getCause(); }
+        if (stop) throw new InterruptedIOException("paused");
+        if (first != null) throw first;
+
+        phase = "verify";
+        MessageDigest d = MessageDigest.getInstance("SHA-256");
+        try (InputStream in = new FileInputStream(part)) {
+            byte[] b = new byte[1 << 20];
+            int q;
+            while ((q = in.read(b)) > 0) { d.update(b, 0, q); if (stop) throw new InterruptedIOException("paused"); }
+        }
+        StringBuilder hex = new StringBuilder();
+        for (byte x : d.digest()) hex.append(String.format("%02x", x));
+        phase = "download";
+        if (!hex.toString().equals(sha)) { wipe(f); throw new IOException("הקובץ ירד פגום ונמחק. לחץ שוב כדי להוריד אותו מחדש."); }
+        if (!part.renameTo(file(f))) throw new IOException("לא הצלחתי לשמור את הקובץ");
+        meta.delete();
+    }
+    static long len(int i, long size) { return Math.min(CHUNK, size - (long) i * CHUNK); }
+
+    void chunk(String f, RandomAccessFile r, int i, long size, AtomicBoolean fail) throws Exception {
+        long from = (long) i * CHUNK, want = len(i, size);
+        for (int t = 0; ; t++) {
+            long got = 0;
+            HttpURLConnection c = null;
+            try {
+                c = (HttpURLConnection) new URL(url(f)).openConnection();
+                c.setConnectTimeout(15000); c.setReadTimeout(25000);
+                c.setRequestProperty("Range", "bytes=" + from + "-" + (from + want - 1));
+                c.setRequestProperty("Accept-Encoding", "identity");
+                int code = c.getResponseCode();
+                if (code != 206) throw new IOException("השרת ענה " + code);
+                try (InputStream in = c.getInputStream()) {
+                    byte[] b = new byte[1 << 16];
+                    r.seek(from);
+                    int q;
+                    while (got < want && (q = in.read(b, 0, (int) Math.min(b.length, want - got))) > 0) {
+                        if (stop || fail.get()) throw new InterruptedIOException("paused");
+                        r.write(b, 0, q);
+                        got += q;
+                        done.addAndGet(q);
+                    }
+                }
+                if (got != want) throw new IOException("חיבור נקטע");
+                return;
+            } catch (IOException e) {
+                done.addAndGet(-got);
+                if (stop || fail.get() || t >= 7) throw e;
+                Thread.sleep(Math.min(30000, 1500L << t));
+            } finally { if (c != null) c.disconnect(); }
+        }
+    }
+}

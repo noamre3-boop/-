@@ -1,0 +1,278 @@
+package com.noam.qwen4;
+
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.app.*;
+import android.content.*;
+import android.content.pm.PackageManager;
+import android.graphics.*;
+import android.net.Uri;
+import android.os.*;
+import android.provider.Settings;
+import android.speech.*;
+import android.speech.tts.TextToSpeech;
+import android.view.*;
+import android.webkit.*;
+import org.json.*;
+import java.io.*;
+import java.util.*;
+
+public class MainActivity extends Activity implements Core.Ui {
+    WebView w;
+    boolean loaded;
+    final List<String> early = new ArrayList<>();
+    SpeechRecognizer ear;
+    TextToSpeech mouth;
+    boolean mouthReady;
+
+    @SuppressLint("SetJavaScriptEnabled")
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        w = new WebView(this);
+        w.setBackgroundColor(0xFF08191C);
+        WebSettings s = w.getSettings();
+        s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setTextZoom(100);
+        s.setAllowFileAccess(true); s.setAllowContentAccess(false);
+        w.addJavascriptInterface(new Bridge(), "N");
+        w.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView v, String u) { loaded = true; for (String x : early) v.evaluateJavascript(x, null); early.clear(); }
+            // the bridge is only for our own page: any link opens in the real browser
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                if (r.getUrl().getScheme() != null && r.getUrl().getScheme().startsWith("http")) try { startActivity(new Intent(Intent.ACTION_VIEW, r.getUrl())); } catch (Exception ignored) {}
+                return true;
+            }
+        });
+        setContentView(w);
+        w.loadUrl("file:///android_asset/www/index.html");
+        Core.ui = this;
+        take(getIntent());
+        new Thread(this::update).start();
+    }
+    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); take(i); }
+    void take(Intent i) {
+        if (i == null) return;
+        String id = i.getStringExtra("chat");
+        if (id != null) { Core.open(id); js("Q.reload()"); }
+        if (Intent.ACTION_ASSIST.equals(i.getAction())) { if (!Core.busy) Core.chat = Core.fresh(); js("Q.reload();Q.talk()"); }
+        if (Intent.ACTION_SEND.equals(i.getAction()) && i.getStringExtra(Intent.EXTRA_TEXT) != null) js("Q.fill(" + JSONObject.quote(i.getStringExtra(Intent.EXTRA_TEXT)) + ")");
+    }
+    @Override protected void onResume() { super.onResume(); Core.uiVisible = true; Core.ui = this; Core.bar(null, false); Core.changed(); Core.warm(); }
+    @Override protected void onPause() { super.onPause(); Core.uiVisible = false; if (Core.busy) Core.bar(Core.status, Core.approval != null); }
+    @Override protected void onDestroy() {
+        if (Core.ui == this) Core.ui = null;
+        if (ear != null) ear.destroy();
+        if (mouth != null) mouth.shutdown();
+        w.destroy();
+        super.onDestroy();
+    }
+    @Override public void onBackPressed() { w.evaluateJavascript("Q.back()", v -> { if (!"true".equals(v)) moveTaskToBack(true); }); }
+
+    void js(String x) { runOnUiThread(() -> { if (isDestroyed()) return; if (loaded) w.evaluateJavascript(x, null); else early.add(x); }); }
+    @Override public void send(JSONObject e) { js("Q.on(" + e.toString().replace("\u2028", "\\u2028").replace("\u2029", "\\u2029") + ")"); }
+
+    void update() {
+        try {
+            JSONArray a = new JSONArray(Web.get("https://api.github.com/repos/noamre3-boop/-/releases?per_page=40", null)[2]);
+            for (int i = 0; i < a.length(); i++) {
+                String t = a.getJSONObject(i).getString("tag_name");
+                if (!t.startsWith("qwen4-v")) continue;
+                if (Integer.parseInt(t.substring(7)) > BuildConfig.VERSION_CODE)
+                    js("Q.update(" + JSONObject.quote("https://github.com/noamre3-boop/-/releases/download/" + t + "/Qiu.apk") + "," + JSONObject.quote(t.substring(7)) + ")");
+                return;
+            }
+        } catch (Exception ignored) {}
+    }
+
+    boolean has(String p) { return checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED; }
+    JSONArray perms() throws JSONException {
+        String[][] l = {
+            {"eye", "שליטה במסך", "לקרוא, ללחוץ ולהקליד בכל אפליקציה"},
+            {"notifs", "התראות", "לקרוא התראות ולענות עליהן"},
+            {"post", "הודעות מקיו", "תוצאות של אוטומציות ובקשות אישור"},
+            {"battery", "עבודה ברקע", "שאנדרואיד לא יעצור משימה באמצע"},
+            {"mic", "מיקרופון", "לדבר במקום להקליד"},
+            {"contacts", "אנשי קשר", "למצוא מספר לפי שם"},
+            {"sms", "SMS", "לשלוח הודעות אחרי אישור שלך"},
+            {"call", "שיחות", "לחייג אחרי אישור שלך"},
+            {"calendar", "יומן", "לקרוא ולהוסיף אירועים"},
+            {"location", "מיקום", "מפות וחיפוש בסביבה"},
+            {"files", "קבצים", "לקרוא ולשמור קבצים בטלפון"},
+            {"bright", "בהירות", "לשנות את בהירות המסך"},
+            {"dnd", "נא לא להפריע", "להשתיק ולהחזיר צלצול"}};
+        JSONArray o = new JSONArray();
+        for (String[] p : l) o.put(new JSONObject().put("id", p[0]).put("name", p[1]).put("why", p[2]).put("on", granted(p[0])));
+        return o;
+    }
+    boolean granted(String id) {
+        switch (id) {
+            case "eye": return Eye.me != null;
+            case "notifs": return Notifs.me != null;
+            case "post": return Build.VERSION.SDK_INT < 33 || has(Manifest.permission.POST_NOTIFICATIONS);
+            case "battery": return getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName());
+            case "mic": return has(Manifest.permission.RECORD_AUDIO);
+            case "contacts": return has(Manifest.permission.READ_CONTACTS);
+            case "sms": return has(Manifest.permission.SEND_SMS);
+            case "call": return has(Manifest.permission.CALL_PHONE);
+            case "calendar": return has(Manifest.permission.READ_CALENDAR) && has(Manifest.permission.WRITE_CALENDAR);
+            case "location": return has(Manifest.permission.ACCESS_COARSE_LOCATION);
+            case "files": return Environment.isExternalStorageManager();
+            case "bright": return Settings.System.canWrite(this);
+            case "dnd": return getSystemService(NotificationManager.class).isNotificationPolicyAccessGranted();
+        }
+        return false;
+    }
+    @SuppressLint("BatteryLife")
+    void grant(String id) {
+        Uri me = Uri.parse("package:" + getPackageName());
+        Intent i = null; String[] p = null;
+        switch (id) {
+            case "eye": i = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS); break;
+            case "info": i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, me); break;
+            case "notifs": i = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, new ComponentName(this, Notifs.class).flattenToString()); break;
+            case "post": p = new String[]{Manifest.permission.POST_NOTIFICATIONS}; break;
+            case "battery": i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, me); break;
+            case "mic": p = new String[]{Manifest.permission.RECORD_AUDIO}; break;
+            case "contacts": p = new String[]{Manifest.permission.READ_CONTACTS}; break;
+            case "sms": p = new String[]{Manifest.permission.SEND_SMS}; break;
+            case "call": p = new String[]{Manifest.permission.CALL_PHONE}; break;
+            case "calendar": p = new String[]{Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR}; break;
+            case "location": p = new String[]{Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION}; break;
+            case "files": i = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, me); break;
+            case "bright": i = new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, me); break;
+            case "dnd": i = new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS); break;
+        }
+        if (p != null) {
+            if (granted(id)) return;
+            asked = id; askedAt = SystemClock.uptimeMillis();
+            requestPermissions(p, 5);
+        } else if (i != null) try { startActivity(i); } catch (Exception e) { startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, me)); }
+    }
+    String asked = ""; long askedAt;
+    @Override public void onRequestPermissionsResult(int r, String[] p, int[] g) {
+        // Android stops showing the question after two refusals: then only the app's settings page can turn it on
+        if (g.length > 0 && g[0] != PackageManager.PERMISSION_GRANTED && SystemClock.uptimeMillis() - askedAt < 400) grant("info");
+        Core.changed();
+        if (asked.equals("mic") && granted("mic") && wantTalk) { wantTalk = false; listen(); }
+    }
+    boolean wantTalk;
+
+    void listen() {
+        if (!granted("mic")) { wantTalk = true; grant("mic"); return; }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) { js("Q.heard('',true,'אין זיהוי דיבור בטלפון הזה')"); return; }
+        if (mouth != null) mouth.stop();
+        if (ear != null) ear.destroy();
+        ear = SpeechRecognizer.createSpeechRecognizer(this);
+        ear.setRecognitionListener(new RecognitionListener() {
+            String best(Bundle b) { ArrayList<String> l = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION); return l == null || l.isEmpty() ? "" : l.get(0); }
+            public void onReadyForSpeech(Bundle b) {} public void onBeginningOfSpeech() {} public void onBufferReceived(byte[] b) {} public void onEndOfSpeech() {} public void onEvent(int t, Bundle b) {}
+            public void onRmsChanged(float v) { js("Q.level(" + v + ")"); }
+            public void onPartialResults(Bundle b) { js("Q.heard(" + JSONObject.quote(best(b)) + ",false)"); }
+            public void onResults(Bundle b) { js("Q.heard(" + JSONObject.quote(best(b)) + ",true)"); }
+            public void onError(int e) { js("Q.heard('',true," + JSONObject.quote(e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ? "לא שמעתי כלום. נסה שוב." : "זיהוי הדיבור לא זמין כרגע (" + e + ")") + ")"); }
+        });
+        ear.startListening(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "he-IL").putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true));
+    }
+    void speak(String t) {
+        Runnable go = () -> {
+            mouth.setLanguage(t.matches("(?s).*[\\u0590-\\u05ff].*") ? new Locale("he", "IL") : Locale.US);
+            mouth.speak(Web.cut(t.replaceAll("https?://\\S+", "").replaceAll("[*#`_|]", ""), 3500), TextToSpeech.QUEUE_FLUSH, null, "a");
+        };
+        if (mouth == null) mouth = new TextToSpeech(this, s -> { mouthReady = s == TextToSpeech.SUCCESS; if (mouthReady) go.run(); });
+        else if (mouthReady) go.run();
+    }
+
+    @Override protected void onActivityResult(int r, int code, Intent d) {
+        if (r != 7 || code != RESULT_OK || d == null || d.getData() == null) return;
+        Uri u = d.getData();
+        new Thread(() -> {
+            try {
+                Bitmap b = ImageDecoder.decodeBitmap(ImageDecoder.createSource(getContentResolver(), u), (x, i, s) -> { // also applies the photo's rotation
+                    x.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE);
+                    int m = Math.max(i.getSize().getWidth(), i.getSize().getHeight());
+                    if (m > 1600) x.setTargetSampleSize(Math.max(1, m / 1100));
+                });
+                js("Q.image(" + JSONObject.quote(Eye.jpeg(b, 1024)) + ")");
+            } catch (Exception e) { js("Q.toast('לא הצלחתי לפתוח את התמונה')"); }
+        }).start();
+    }
+
+    class Bridge {
+        @JavascriptInterface public String state() {
+            try {
+                String tier = Core.pref("tier", "M");
+                Models m = Core.models;
+                ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
+                getSystemService(ActivityManager.class).getMemoryInfo(mi);
+                return new JSONObject().put("ready", m.ready(tier) || !Core.pref("engineUrl", "").isEmpty()).put("tier", tier).put("ram", Math.round(mi.totalMem / 1e9))
+                    .put("dl", new JSONObject().put("on", m.running).put("phase", m.phase).put("done", m.running ? m.done.get() : m.have(tier)).put("total", m.running ? m.total : m.need(tier)).put("speed", m.speed).put("error", m.error))
+                    .put("free", m.dir.getUsableSpace()).put("engine", Core.engine.state.name()).put("engineError", Core.engine.error).put("busy", Core.busy).put("status", Core.status)
+                    .put("runChat", Core.running == null ? "" : Core.running.optString("id")).put("tps", Core.tps).put("used", Core.ctxUsed)
+                    .put("perms", perms()).put("auto", Core.flag("auto", false)).put("speak", Core.flag("speak", false)).put("gpu", Core.flag("gpu", true))
+                    .put("mode", Core.pref("mode", "fast")).put("ctx", Core.pref("ctx", "32768")).put("threads", Core.pref("threads", "0")).put("idle", Core.pref("idle", "10")).put("engineUrl", Core.pref("engineUrl", ""))
+                    .put("setup", Core.flag("setup", false)).put("memory", Core.list("memory")).put("autos", Core.list("autos")).put("mcp", mcpSafe()).put("version", BuildConfig.VERSION_NAME)
+                    .put("pending", Core.pending == null ? JSONObject.NULL : Core.pending).toString();
+            } catch (JSONException e) { return "{}"; }
+        }
+        JSONArray mcpSafe() throws JSONException { // the page never needs the keys
+            JSONArray a = Core.list("mcp");
+            for (int i = 0; i < a.length(); i++) { a.getJSONObject(i).put("hasKey", !a.getJSONObject(i).optString("token").isEmpty()); a.getJSONObject(i).remove("token"); a.getJSONObject(i).remove("session"); }
+            return a;
+        }
+        @JavascriptInterface public String chat() { JSONObject c = Core.chat; synchronized (c) { return new JSONObject(Map.of("id", c.optString("id"), "title", c.optString("title"), "view", c.optJSONArray("view"))).toString(); } }
+        @JavascriptInterface public String chats() { return Core.chats().toString(); }
+        @JavascriptInterface public void open(String id) { Core.open(id); }
+        @JavascriptInterface public void fresh() { Core.chat = Core.fresh(); }
+        @JavascriptInterface public void drop(String id) { if (id.matches("[a-z0-9]+")) new File(Core.dir(), id + ".json").delete(); if (Core.chat.optString("id").equals(id)) Core.chat = Core.fresh(); }
+        @JavascriptInterface public void send(String t, String images, String effort) {
+            List<String> l = new ArrayList<>();
+            try { JSONArray a = new JSONArray(images); for (int i = 0; i < a.length(); i++) l.add(a.getString(i)); } catch (JSONException ignored) {}
+            Core.send(t, l, effort);
+        }
+        @JavascriptInterface public void stop() { Core.stopAll(); }
+        @JavascriptInterface public void approve(boolean y) { Core.answerApproval(y); }
+        @JavascriptInterface public void answer(String s) { Core.answerQuestion(s); }
+        @JavascriptInterface public void pick() { runOnUiThread(() -> startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE), 7)); }
+        @JavascriptInterface public void listen() { runOnUiThread(MainActivity.this::listen); }
+        @JavascriptInterface public void hush() { runOnUiThread(() -> { if (ear != null) ear.stopListening(); if (mouth != null) mouth.stop(); }); }
+        @JavascriptInterface public void speak(String t) { runOnUiThread(() -> MainActivity.this.speak(t)); }
+        @JavascriptInterface public void grant(String id) { runOnUiThread(() -> MainActivity.this.grant(id)); }
+        @JavascriptInterface public void download() { if (!Core.models.running) Core.download(); }
+        @JavascriptInterface public void pause() { Core.models.stop = true; }
+        @JavascriptInterface public void wipe() { if (!Core.models.running && !Core.busy) new Thread(() -> { Core.engine.kill(); Core.models.delete(Core.pref("tier", "M")); Core.changed(); }).start(); }
+        @JavascriptInterface public void set(String k, String v) {
+            if (!k.matches("tier|mode|ctx|threads|idle|engineUrl") || (k.matches("ctx|threads|idle") && !v.matches("\\d{1,6}"))) return;
+            Core.setPref(k, v);
+            if (!k.equals("idle") && !Core.busy) new Thread(() -> { Core.engine.kill(); Core.changed(); }).start(); // takes effect on the next load
+            Core.changed();
+        }
+        @JavascriptInterface public void flag(String k, boolean v) {
+            if (!k.matches("auto|speak|gpu|setup")) return;
+            Core.setFlag(k, v);
+            if (k.equals("gpu") && !Core.busy) new Thread(Core.engine::kill).start();
+            Core.changed();
+        }
+        @JavascriptInterface public void forget(int i) { JSONArray m = Core.list("memory"); m.remove(i); Core.saveList("memory", m); }
+        @JavascriptInterface public String autoSave(String j) { try { Sched.add(getApplicationContext(), new JSONObject(j)); return ""; } catch (Exception e) { return "חסרה שעה תקינה או הוראה"; } }
+        @JavascriptInterface public void autoDel(int id) { Sched.remove(getApplicationContext(), id); }
+        @JavascriptInterface public void autoOn(int id, boolean on) { Sched.toggle(getApplicationContext(), id, on); }
+        @JavascriptInterface public void autoRun(int id) { JSONArray a = Core.list("autos"); for (int i = 0; i < a.length(); i++) if (a.optJSONObject(i).optInt("id") == id) Core.unattended(a.optJSONObject(i), null); }
+        @JavascriptInterface public void mcpAdd(String name, String url, String token) {
+            new Thread(() -> {
+                try {
+                    JSONObject s = new JSONObject().put("name", name.trim()).put("url", url.trim()).put("token", token.trim()).put("on", true);
+                    Mcp.connect(s);
+                    JSONArray a = Core.list("mcp"), k = new JSONArray();
+                    for (int i = 0; i < a.length(); i++) if (!a.getJSONObject(i).optString("name").equalsIgnoreCase(name.trim())) k.put(a.get(i));
+                    Core.saveList("mcp", k.put(s));
+                    js("Q.mcp(true,'')");
+                } catch (Exception e) { js("Q.mcp(false," + JSONObject.quote(e instanceof JSONException ? "הכתובת לא ענתה כמו שירות MCP" : String.valueOf(e.getMessage())) + ")"); }
+            }).start();
+        }
+        @JavascriptInterface public void mcpOn(int i, boolean on) { JSONArray a = Core.list("mcp"); try { a.getJSONObject(i).put("on", on); } catch (JSONException ignored) {} Core.saveList("mcp", a); }
+        @JavascriptInterface public void mcpDel(int i) { JSONArray a = Core.list("mcp"); a.remove(i); Core.saveList("mcp", a); }
+        @JavascriptInterface public void copy(String t) { runOnUiThread(() -> getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Qiu", t))); }
+        @JavascriptInterface public void link(String u) { if (u.matches("(?i)^https?://.*")) runOnUiThread(() -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); } catch (Exception ignored) {} }); }
+        @JavascriptInterface public String log() { return Core.engine.tail(120); }
+    }
+}
