@@ -6,18 +6,29 @@ const say=(...a)=>{const s=a.map(x=>typeof x=='string'?x:x instanceof Error?x.me
 const ask=(kind,data)=>new Promise((ok,no)=>{const i=++n;wait.set(i,[ok,no]);window.__post(i,kind,JSON.stringify(data||{}))});
 window.__answer=(i,good,v)=>{const w=wait.get(i);if(!w)return;wait.delete(i);good?w[0](v):w[1](new Error(v))};
 let last=null,kept=false;const all=[];
-const pic=src=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>{const c=document.createElement('canvas');c.width=i.naturalWidth;c.height=i.naturalHeight;c.getContext('2d').drawImage(i,0,0);c.ctx=c.getContext('2d');last=c;all.push([c,c.toDataURL('image/jpeg',.3)]);ok(c)};i.onerror=()=>no(new Error('the picture could not be opened'));i.src=src});
+const pic=src=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>{const c=made('canvas');c.width=i.naturalWidth;c.height=i.naturalHeight;c.getContext('2d').drawImage(i,0,0);c.ctx=c.getContext('2d');last=c;all.push([c,c.toDataURL('image/jpeg',.3)]);ok(c)};i.onerror=()=>no(new Error('the picture could not be opened'));i.src=src});
 /* canvas(...) used without keeping what it returns still works: the name itself then stands for the last one */
-const same=c=>{for(const f of [window.canvas,window.picture])if(f)for(const k of ['ctx','width','height'])try{Object.defineProperty(f,k,{get:()=>c[k],set:v=>{c[k]=v},configurable:true})}catch(e){}if(window.canvas){window.canvas.getContext=()=>c.ctx;window.canvas.toDataURL=(...a)=>c.toDataURL(...a)}return c};
+/* the drawing words work on the canvas itself too: c.fillRect is c.ctx.fillRect */
+const ease=c=>{const x=c.ctx=c.ctx||c.getContext('2d');for(let p=x;p&&p!==Object.prototype;p=Object.getPrototypeOf(p))for(const k of Object.getOwnPropertyNames(p)){if(k in c||k=='constructor'||k=='canvas')continue;try{if(typeof x[k]=='function')c[k]=(...a)=>x[k](...a);else Object.defineProperty(c,k,{get:()=>x[k],set:v=>{x[k]=v},configurable:true})}catch(e){}}
+  window.c=c;window.ctx=x;return c};
+const made=document.createElement.bind(document),loose=[];document.createElement=(t,...a)=>{const e=made(t,...a);if(/^canvas$/i.test(t))loose.push([e,'']);return e};
+const blank=(w,h)=>{const c=made('canvas');c.width=Math.max(1,Math.round(w));c.height=Math.max(1,Math.round(h));return ease(c)};
+const same=c=>{ease(c);for(const f of [window.canvas,window.picture])if(f)for(const k of ['ctx','width','height'])try{Object.defineProperty(f,k,{get:()=>c[k],set:v=>{c[k]=v},configurable:true})}catch(e){}if(window.canvas){window.canvas.getContext=()=>c.ctx;window.canvas.toDataURL=(...a)=>c.toDataURL(...a)}return c};
 const canvasOf=x=>x instanceof HTMLCanvasElement?x:x&&x.canvas instanceof HTMLCanvasElement?x.canvas:last;
 Object.assign(window,{
   print:say,
   /* a canvas with the picture on it: c.width, c.height, c.ctx */
   picture:async(name='attached')=>same(await pic(await ask('picture',{name:String(name)}))),
-  canvas:(w=1000,h=1000,color)=>{const c=document.createElement('canvas');c.width=w;c.height=h;c.ctx=c.getContext('2d');if(color){c.ctx.fillStyle=color;c.ctx.fillRect(0,0,w,h)}last=c;all.push([c,'']);return same(c)},
+  canvas:(w=1000,h=1000,color)=>{const c=made('canvas');c.width=w;c.height=h;c.ctx=c.getContext('2d');if(color){c.ctx.fillStyle=color;c.ctx.fillRect(0,0,w,h)}last=c;all.push([c,'']);return same(c)},
+  /* new canvases made from one that exists */
+  effect:(c,filter)=>{c=canvasOf(c);const n=blank(c.width,c.height);n.ctx.filter=filter;n.ctx.drawImage(c,0,0);n.ctx.filter='none';all.push([n,'']);return n},
+  mirror:c=>{c=canvasOf(c);const n=blank(c.width,c.height);n.ctx.translate(c.width,0);n.ctx.scale(-1,1);n.ctx.drawImage(c,0,0);n.ctx.setTransform(1,0,0,1,0,0);all.push([n,'']);return n},
+  crop:(c,b)=>{c=canvasOf(c);const n=blank(b.w,b.h);n.ctx.drawImage(c,b.x,b.y,b.w,b.h,0,0,n.width,n.height);all.push([n,'']);return n},
+  /* puts a box of one canvas on the same place in another, or on another place */
+  paste:(to,from,b,at)=>{to=canvasOf(to);from=canvasOf(from);b=b||{x:0,y:0,w:from.width,h:from.height};at=at||b;to.ctx.drawImage(from,b.x,b.y,b.w,b.h,at.x,at.y,at.w||b.w,at.h||b.h);return to},
   /* where a thing is, in pixels: {x,y,w,h,cx,cy,left,top,right,bottom}. An error when it is not there */
   find:async(what,c)=>{const l=await window.findAll(what,c);if(!l.length)throw new Error('"'+what+'" was not found in the picture');return l[0]},
-  findAll:async(what,c)=>{c=canvasOf(c);if(!c)throw new Error('load a picture first: const c = await picture()');const k=Math.min(1,1400/Math.max(c.width,c.height)),t=document.createElement('canvas');t.width=Math.round(c.width*k);t.height=Math.round(c.height*k);t.getContext('2d').drawImage(c,0,0,t.width,t.height);
+  findAll:async(what,c)=>{c=canvasOf(c);if(!c)throw new Error('load a picture first: const c = await picture()');const k=Math.min(1,1400/Math.max(c.width,c.height)),t=made('canvas');t.width=Math.round(c.width*k);t.height=Math.round(c.height*k);t.getContext('2d').drawImage(c,0,0,t.width,t.height);
     const b=JSON.parse(await ask('find',{what:String(what),image:t.toDataURL('image/jpeg',.9)}));return b.map(v=>{const y=v[0]*c.height/1000,x=v[1]*c.width/1000,B=v[2]*c.height/1000,R=v[3]*c.width/1000;return{x,y,w:R-x,h:B-y,cx:(x+R)/2,cy:(y+B)/2,left:x,top:y,right:R,bottom:B}})},
   show:async(c,name)=>{c=canvasOf(await c);kept=true;if(!c)throw new Error('nothing to show: pass a canvas');const s=await ask('show',{image:c.toDataURL('image/jpeg',.93),name:name||''});say(s);return s},
   save:async(name,text)=>{kept=true;text=await text;const s=await ask('save',text instanceof HTMLCanvasElement?{name:String(name),image:text.toDataURL('image/png')}:{name:String(name),text:typeof text=='string'?text:JSON.stringify(text,null,1)});say(s);return s},
@@ -34,7 +45,7 @@ window.__run=async code=>{
     const F=Object.getPrototypeOf(async function(){}).constructor;let f;
 for(const src of [awaited,code]){try{f=new F('return (\n'+src.trim().replace(/;+\s*$/,'')+'\n)');break}catch(e){}try{f=new F('\n'+src);break}catch(e){if(src===code)throw e}}
     const v=await f();if(v instanceof HTMLCanvasElement&&!kept)await window.show(v);
-    if(!kept){const d=all.filter(([c,was])=>c.toDataURL('image/jpeg',.3)!=was).pop();if(d)await window.show(d[0])}
+    if(!kept){const ch=([c,was])=>c.width>40&&c.height>40&&c.toDataURL('image/jpeg',.3)!=was,d=all.filter(ch).pop()||loose.filter(ch).sort((a,b)=>a[0].width*a[0].height-b[0].width*b[0].height).pop();if(d)await window.show(d[0])}
     if(v!==undefined&&!(v instanceof HTMLCanvasElement))say(v);
   }catch(e){ok=false;const m=/^(Type|Reference|Range|Syntax)Error$/.test(e.name)&&/<anonymous>:(\d+)/.exec(e.stack||'');const n=m?Math.max(1,m[1]-3):0,l=n&&lines[n-1]?lines[n-1].trim().slice(0,120):'';say('Error: '+e.message+(l?' (line '+n+': '+l+')':'')+(/undefined|not defined|null/.test(e.message)?'. Remember: const c = await picture(\'attached\') or const c = canvas(w,h,\'white\'); draw with c.ctx; const f = await find(\'face\') gives f.x f.y f.w f.h.':''))}
   window.__post(0,ok?'done':'failed',JSON.stringify({text:out.join('\n')}));

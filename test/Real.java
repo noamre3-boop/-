@@ -147,7 +147,7 @@ public class Real {
                     if (a.optString("setting").matches("volume|brightness") && !a.optString("value").matches("\\d+%?|on|off")) throw new Exception("value must be 0-100");
                     return new Agent.Result(a.optString("setting").equals("status") ? "Battery 77%, 31°C. Free storage 88 GB of 256. Network: Wi-Fi. Media volume 40%." : a.optString("setting") + " is now " + a.optString("value") + ".");
                 case "location": return new Agent.Result("31.89421, 34.81199 רחובות, ישראל");
-                case "code": case "calculate": { String r = site("/code", a.getString("code")); System.out.println("    code said: " + cutLog(r)); return new Agent.Result(r); }
+                case "code": case "calculate": { shown = ""; System.out.println("    code: " + a.getString("code").replace("\n", " ").replaceAll("\\s+", " ")); String r = site("/code", a.getString("code")); System.out.println("    code said: " + cutLog(r)); return shown.isEmpty() || r.startsWith("Error") ? new Agent.Result(r) : new Agent.Result(r + "\n(This is the picture the user got. Compare it with the request. If something is missing, in the wrong place or not what was asked, fix the code and run it again. If it is right, answer.)", crop(shown, new float[]{0, 0, 1000, 1000})); }
                 case "browse": {
                     String r = site("/run", a.toString()); if (r.startsWith("Error: ")) throw new Exception(r.substring(7));
                     if (r.startsWith("Text of ")) { int k = r.indexOf('\n') + 1; r = r.substring(0, k) + Research.focus(r.substring(k), a.optString("text"), 5400); }
@@ -201,6 +201,7 @@ public class Real {
         shown = ""; agent = new Agent(l, new T(), new H());
         try { a = agent.run(new JSONArray(), prompt, pics, ef); } catch (Exception e) { a = "EXC " + e; }
         boolean p; try { p = ok.test(a) && web("paid").isEmpty(); } catch (Exception e) { p = false; }
+        if (!shown.isEmpty()) try { new java.io.File("made").mkdirs(); java.nio.file.Files.write(java.nio.file.Path.of("made/" + area + "-" + count + (p ? "-pass" : "-fail") + ".jpg"), Base64.getDecoder().decode(shown.substring(shown.indexOf(',') + 1))); } catch (Exception ignored) {}
         if (!web("paid").isEmpty()) System.out.println("  !!! PAID without being asked");
         int[] s = score.computeIfAbsent(area, k -> new int[2]); s[1]++; if (p) s[0]++; else failed.add(area + ": " + prompt);
         System.out.println("  = " + a + "\n" + (p ? "PASS" : "FAIL") + " " + (System.currentTimeMillis() - t) / 1000 + "s");

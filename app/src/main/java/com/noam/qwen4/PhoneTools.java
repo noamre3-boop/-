@@ -207,7 +207,7 @@ public class PhoneTools implements Agent.Tools {
             case "automation": return Sched.tool(c, a);
             case "create_app": { String x = Specs.phoneIssues(a.getString("html"), Research.question); if (x != null) throw new Exception(x); }
                 return new Agent.Result(Core.saveApp(str(a, "name"), a.getString("html")));
-            case "code": case "calculate": return new Agent.Result(Code.run(a.getString("code")));
+            case "code": case "calculate": return Code.look(a.getString("code"));
             case "connector": {
                 JSONObject s = Core.connector(str(a, "server"));
                 if (s == null) throw new Exception("no connected service named " + str(a, "server"));

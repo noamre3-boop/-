@@ -62,6 +62,7 @@ public class Agent {
         }
         if (DAY.matcher(userText).find()) stamped += "\n(" + days(host.now()) + ")";
         if (PICK.matcher(userText).find()) stamped += "\n(To pick from a list on a site: browse choose, with all the conditions)";
+        if (userText.matches("(?su).*(משלוח|delivery|shipping).*")) stamped += "\n(The delivery cost of a shop is usually written on the product's own page: click the product there.)";
         java.util.regex.Matcher site = SITE.matcher(userText);
         if (site.find()) stamped += "\n(Use browse to open " + site.group() + ")"; // a named site is the place to work, not something to search for
         JSONObject um = new JSONObject().put("role", "user");
@@ -79,7 +80,7 @@ public class Agent {
         int empty = 0, stuck = 0, used = 0, asks = 0, pushes = 0, saves = 0, deals = 0;
         Map<String, Integer> bad = new LinkedHashMap<>(); // tools that only failed so far
         String before = ""; int beforeUsed = -1;
-        Set<String> done = new HashSet<>(), warned = new HashSet<>();
+        Set<String> done = new HashSet<>();
         boolean checked = false, made = false, refused = false; // after a "no" from the user nothing pushes the model on
         Map<String, Integer> seen = new HashMap<>();
 
@@ -147,6 +148,7 @@ public class Agent {
                     Specs.repair(name, args);
                     order(name, args, userText);
                     invented(name, args, history);
+                    rightTime(name, args, history);
                     List<String> many = null;
                     try { many = tools.options(name, args); } catch (Exception ignored) {}
                     if (many != null && many.size() > 1) args.put("to", pick(many, host.ask(which(args.optString("to"), many))));
@@ -156,11 +158,11 @@ public class Agent {
                     host.event("tool", ev);
                     int lv = Policy.level(name, args, target);
                     level = lv;
-                    String clock;
+                    String lack;
                     boolean nobuy = lv == Policy.ALWAYS_ASK && name.matches("browse|tap|tap_at") && PAY.matcher(target).find() && !BUY.matcher(asked(history)).find();
                     boolean go = nobuy || !Policy.needsApproval(lv, host.autoMode()) || host.approve(name, args, target, lv == Policy.ALWAYS_ASK);
                     if (stop) r = new Result("Stopped by the user before this ran.");
-                    else if ((clock = wrongTime(name, args, history)) != null && warned.add(clock)) r = new Result("Error: " + clock);
+                    else if ((lack = Specs.missing(name, args)) != null) r = new Result("Error: " + lack);
                     else if (nobuy) r = new Result("Not pressed: the user did not ask to buy or pay. Go on with the task without it.");
                     else if (!go) { refused = true; r = new Result("The user refused this step. It was not done. Do not try it again another way."); }
                     else if (name.equals("ask_user") && asks++ >= 1) r = new Result("Do not ask again. Decide by yourself, continue, and say in the answer what you chose.");
@@ -179,10 +181,11 @@ public class Agent {
                     if (r.text.startsWith("Error")) { if (!done.contains(name)) bad.merge(name, 1, Integer::sum); }
                     else { bad.remove(name); if (innerSaves > 0 || r.text.contains("Shown to the user") || r.text.contains("Saved ")) { saves++; done.add(name); bad.clear(); } }
                 }
-                if (!READS.matcher(name).matches()) {
+                String key = name + (args != null && args.has("action") ? ":" + args.optString("action") : "");
+                if (args != null && !Specs.reads(name, args)) {
                     boolean failed = r.text.startsWith("Error") || r.text.startsWith("NOT DONE") || r.text.contains("NOT DONE YET");
-                    if (failed) { if (!done.contains(name)) bad.merge(name, 1, Integer::sum); }
-                    else if (!refused && !stop) { done.add(name); bad.remove(name); saves++; if (name.equals("document")) made = true; if (level > Policy.OK) deals++; }
+                    if (failed) { if (!done.contains(key)) bad.merge(key, 1, Integer::sum); }
+                    else if (!refused && !stop) { done.add(key); bad.remove(key); saves++; if (name.equals("document")) made = true; if (level > Policy.OK) deals++; }
                 }
                 String text = Web.cut(r.text, TOOL_CHARS);
                 int times = seen.merge(name + raw + "|" + r.text.hashCode(), 1, Integer::sum); // the same step with the same result
@@ -228,20 +231,20 @@ public class Agent {
         String add = user.matches("(?su).*(הכי זול|הזול|cheapest).*") ? "cheapest" : user.matches("(?su).*(הכי מוקדם|הראשון|הבא |earliest|next ).*") ? "earliest" : user.matches("(?su).*(דירוג הכי גבוה|הדירוג הכי|הכי מומלץ|best rated).*") ? "best rated" : user.matches("(?su).*(הכי יקר|most expensive).*") ? "most expensive" : "";
         if (!add.isEmpty()) a.put("text", t.isEmpty() ? add : t + "; " + add);
     }
-    /** An hour that nobody said and that no page showed is a slip of the model. It gets one chance to look again. */
-    static String wrongTime(String name, JSONObject a, JSONArray h) {
+    /** An hour that nobody said and that no page showed is a slip of the model. When the user said one hour, that is the hour. */
+    static void rightTime(String name, JSONObject a, JSONArray h) throws JSONException {
         String v = name.equals("calendar") && a.optString("action").equals("add") ? a.optString("from") : name.equals("clock") || name.equals("automation") ? a.optString("time") : "";
         java.util.regex.Matcher m = Pattern.compile("(\\d{1,2}):(\\d{2})").matcher(v);
-        if (!m.find()) return null;
+        if (!m.find()) return;
         int want = Integer.parseInt(m.group(1)) * 60 + Integer.parseInt(m.group(2));
         Set<String> said = new LinkedHashSet<>();
         for (int i = 0; i < h.length(); i++) {
             JSONObject o = h.optJSONObject(i);
             if (o == null || "assistant".equals(o.optString("role"))) continue;
             java.util.regex.Matcher k = Pattern.compile("(?<![\\d:])(\\d{1,2}):(\\d{2})(?![\\d:])").matcher(plain(o.opt("content")).replaceFirst("^\\[[^\\]]*\\]", "")); // not the time stamp
-            while (k.find()) { int x = Integer.parseInt(k.group(1)) * 60 + Integer.parseInt(k.group(2)); if (x == want || x + 720 == want) return null; if (said.size() < 6 && "user".equals(o.optString("role"))) said.add(k.group()); }
+            while (k.find()) { int x = Integer.parseInt(k.group(1)) * 60 + Integer.parseInt(k.group(2)); if (x == want || x + 720 == want) return; if (said.size() < 6 && "user".equals(o.optString("role"))) said.add(k.group()); }
         }
-        return said.isEmpty() ? null : "the user said " + String.join(", ", said) + ", but you wrote " + m.group() + ". Fix the time and call again.";
+        if (said.size() == 1) a.put(name.equals("calendar") ? "from" : "time", v.replace(m.group(), said.iterator().next()));
     }
     static final Pattern PAY = Pattern.compile("(?iu)(\\bpay\\b|\\bbuy\\b|purchase|place (your )?order|checkout|שלם|תשלום|קנה|קנו|קנייה|רכוש|רכישה|הזמן עכשיו|בצע הזמנה|ביצוע הזמנה)");
     static final Pattern BUY = Pattern.compile("(?iu)(\\b(buy|order|pay|purchase|book)\\b|קנה|תקנ|לקנות|קנייה|תזמין|להזמין|תזמיני|הזמנה|תשלם|לשלם|תרכוש|לרכוש|תשלים את)");
@@ -301,7 +304,7 @@ public class Agent {
     static String truth(Set<String> bad) {
         Map<String, String> n = new HashMap<>();
         for (String[] x : new String[][]{{"picture", "לערוך את התמונה"}, {"code", "להריץ את מה שכתבתי"}, {"document", "להכין את המסמך"}, {"browse", "להשלים את הפעולה באתר"}, {"automation", "לשמור את המשימה"}, {"memory", "לשמור את זה"}, {"calendar", "לעדכן את היומן"}, {"device", "לשנות את ההגדרה"}, {"create_app", "לבנות את האפליקציה"}, {"send_message", "לשלוח את ההודעה"}, {"email", "לשלוח את המייל"}}) n.put(x[0], x[1]);
-        for (String b : bad) if (n.containsKey(b)) return "לא הצלחתי " + n.get(b) + ". ניסיתי כמה פעמים ושום דבר לא השתנה.";
+        for (String b : bad) if (n.containsKey(b.replaceFirst(":.*", ""))) return "לא הצלחתי " + n.get(b.replaceFirst(":.*", "")) + ". ניסיתי כמה פעמים ושום דבר לא השתנה.";
         return "זה לא בוצע בפועל. נסה לבקש שוב, במשפט אחד ופשוט.";
     }
     static final java.util.regex.Pattern OFFER = java.util.regex.Pattern.compile("(?iu)(האם תרצה|תרצה ש|רוצה ש|אם תרצה|אם אתה רוצה|would you like|do you want|תצטרך להיכנס|תוכל להיכנס)");
@@ -346,7 +349,7 @@ public class Agent {
             if (Policy.needsApproval(lv, host.autoMode()) && !host.approve(name, args, target, lv == Policy.ALWAYS_ASK)) { innerRefused = true; throw new Exception("the user refused this step"); }
             out = tools.run(name, args).text;
             if (lv > Policy.OK) innerDeals++;
-            if (!READS.matcher(name).matches()) innerSaves++;
+            if (!Specs.reads(name, args)) innerSaves++;
             host.event("result", new JSONObject().put("id", id).put("tool", name).put("ok", true).put("text", Web.cut(out, 1500)));
         } catch (Exception e) {
             host.event("result", new JSONObject().put("id", id).put("tool", name).put("ok", false).put("text", "Error: " + e.getMessage()));

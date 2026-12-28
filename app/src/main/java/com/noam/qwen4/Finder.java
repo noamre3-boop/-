@@ -92,6 +92,6 @@ public class Finder {
     }
     static final Set<String> READY = new HashSet<>(Arrays.asList("crop", "rotate", "flip", "resize", "circle", "cross", "box", "underline", "fill", "highlight", "line", "arrow", "blur", "pixelate", "text", "gray", "invert", "bright", "dark", "contrast", "warm", "cool", "sepia", "vivid"));
     /** The shape of code that works on a picture. */
-    public static final String EXAMPLE = "const c = await picture('attached'); const f = await find('the thing'); c.ctx.strokeStyle='gold'; c.ctx.lineWidth=c.width/200; c.ctx.strokeRect(f.x,f.y,f.w,f.h); await show(c);";
+    public static final String EXAMPLE = "const c = await picture('attached'); const f = await find('the thing'); /* f.x f.y f.w f.h are places in the picture, so the middle of the thing is f.x+f.w*0.5 */ const x = f.x + f.w*0.5; c.ctx.strokeStyle='gold'; c.ctx.lineWidth=c.width/150; c.ctx.beginPath(); c.ctx.moveTo(x,f.y); c.ctx.lineTo(x,f.y+f.h); c.ctx.stroke(); await show(c); Also ready: effect(c,'grayscale(1)') gives a new canvas, mirror(c), crop(c,f), paste(to,from,f) copies the box f from one canvas to the same place in the other, canvas(w,h,'white').";
     static String n(float v) { return String.valueOf(Math.round(v)); }
 }

@@ -39,7 +39,7 @@ public class Specs {
         {"clipboard", "Copy text, or get what was copied.", "action:get/set!;text:s"},
         {"memory", "Remember a lasting fact about the user, or forget one.", "action:save/forget!;text:s!"},
         {"automation", "Run a prompt later, on repeat, or when a notification or an email arrives.", "action:add/list/delete!;title:s;prompt:s what to do then;when:once/daily/weekly/every/notification/email;time:s HH:MM or YYYY-MM-DD HH:MM;minutes:i for every;days:s like 0,1,2 Sunday is 0;app:s;contains:s;id:i"},
-        {"code", "Write JavaScript and run it. For everything that no other tool does exactly: drawing or measuring on a picture in any way, making pictures and charts, calculations, dates, working through many items, joining several tools. You are free to build what is needed. Ready inside (use await): picture('attached') gives a canvas c with c.ctx, c.width, c.height; canvas(w,h,color); find('left eye') gives {x,y,w,h,cx,cy,left,top,right,bottom} in pixels; findAll(what); show(c) shows the picture to the user; save(name,text) saves a file; tool(name,args) runs any other tool; print(...) shows you a value.", "code:s!"},
+        {"code", "Write JavaScript and run it. For everything that no other tool does exactly: drawing or measuring on a picture in any way, making pictures and charts, calculations, dates, working through many items, joining several tools. You are free to build what is needed. Ready inside (use await): picture('attached') gives a canvas c with c.ctx, c.width, c.height; canvas(w,h,color); find('left eye') gives {x,y,w,h,cx,cy,left,top,right,bottom} in pixels; findAll(what); effect(c,'grayscale(1) brightness(1.2)'), mirror(c), crop(c,box) give new canvases; paste(to,from,box,at) copies a part; show(c) shows the picture to the user, and to you, so you can check it; save(name,text) saves a file; tool(name,args) runs any other tool; print(...) shows you a value.", "code:s!"},
         {"create_app", "Make a small app or game that the user keeps on the phone. html is one complete page with its CSS and JavaScript inside, made for a phone screen and touch, working offline, no libraries. Same name replaces the old one. The result lists errors to fix.", "name:s!;html:s!"},
         {"ask_user", "Ask the user something you cannot find out yourself.", "question:s!"},
     };
@@ -74,6 +74,24 @@ public class Specs {
         int n = svg.toLowerCase().split("<(circle|ellipse|path|polygon|rect|line|polyline|text)\\b").length - 1;
         return n >= 7 || asked.matches("(?isu).*(עיגול|ריבוע|קו |משולש|נקודה|מלבן|פשוט|circle|square|line|triangle|dot|simple).*") ? null
             : "the drawing has only " + n + " shapes, so nobody will recognize it. Draw it again properly: the background, then every part of each thing (for an animal: body, head, ears, eyes, nose, legs, tail) as its own shape, in the right place and color.";
+    }
+    /** What a call cannot do without, or null. */
+    public static String missing(String name, JSONObject a) {
+        if (name.equals("automation") && "add".equals(a.optString("action"))) {
+            String w = a.optString("when"), m = "";
+            if (a.optString("prompt").trim().isEmpty()) m += "prompt (what to do each time, in full words), ";
+            if (w.matches("daily|weekly|once") && !a.optString("time").matches(".*\\d{1,2}:\\d{2}.*")) m += "time (HH:MM), ";
+            if (w.equals("weekly") && a.optString("days").isEmpty()) m += "days, ";
+            if (w.isEmpty()) m += "when, ";
+            return m.isEmpty() ? null : "not saved. Missing: " + m.replaceFirst(", $", "") + ". Call again with everything.";
+        }
+        if (name.equals("calendar") && "add".equals(a.optString("action")) && a.optString("title").trim().isEmpty()) return "not saved. Missing: title.";
+        return null;
+    }
+    /** Calls that only look and change nothing. */
+    public static boolean reads(String name, JSONObject a) {
+        String x = a == null ? "" : a.optString("action");
+        return name.matches("web_search|web_read|web_research|screen|look|wait|ask_user|contacts|location|calculate|code") || x.matches("list|see|find|read|choose|get|look|scroll|back|unread|search|use|status") || name.equals("browse") && x.equals("open") || name.equals("device") && a != null && a.optString("setting").equals("status");
     }
     /** Small slips that have only one sensible meaning are repaired instead of sent back. */
     public static void repair(String name, JSONObject a) throws JSONException {

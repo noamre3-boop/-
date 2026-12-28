@@ -37,15 +37,23 @@ final class Code {
         switch (kind) {
             case "picture": return Eye.jpeg(Picture.get(a.optString("name"), 2000), 2000);
             case "find": { JSONArray o = new JSONArray(); Bitmap b = image(a.getString("image")); for (float[] v : Finder.find(Core.llm, z -> Picture.part(b, z), a.getString("what"))) o.put(new JSONArray(Arrays.asList(v[0], v[1], v[2], v[3]))); return o.toString(); }
-            case "show": Picture.save(image(a.getString("image"))); return "Shown to the user and saved in the gallery.";
+            case "show": { Bitmap b = image(a.getString("image")); Picture.save(b); if (canSee()) seen = Eye.jpeg(b, 768); } return "Shown to the user and saved in the gallery.";
             case "save": return a.has("image") ? Picture.save(image(a.getString("image"))).text : PhoneTools.download(a.getString("name"), a.getString("text"));
             case "tool": return Core.agent.inner(a.getString("name"), a.optJSONObject("args") == null ? new JSONObject() : a.getJSONObject("args"));
         }
         throw new Exception("unknown " + kind);
     }
+    static boolean canSee() { return Core.pref("engineUrl", "").isEmpty() && Core.models.eyes(Core.tier()).canRead(); }
     static Bitmap image(String url) { byte[] b = android.util.Base64.decode(url.substring(url.indexOf(',') + 1), 0); return BitmapFactory.decodeByteArray(b, 0, b.length).copy(Bitmap.Config.ARGB_8888, true); }
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
+    static volatile String seen;
+    static Agent.Result look(String code) throws Exception {
+        seen = null;
+        String t = run(code);
+        return seen == null || t.startsWith("Error") ? new Agent.Result(t) : new Agent.Result(t + CHECK, seen);
+    }
+    static final String CHECK = "\n(This is the picture the user got. Compare it with the request. If something is missing, in the wrong place or not what was asked, fix the code and run it again. If it is right, answer.)";
     static String run(String code) throws Exception {
         if (code.trim().isEmpty()) throw new Exception("code is empty");
         if (lib == null) try (InputStream i = Core.c.getAssets().open("code.js")) { lib = Web.readAll(i, 100000); }
