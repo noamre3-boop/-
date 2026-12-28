@@ -79,7 +79,7 @@ public class Eye extends AccessibilityService {
     }
 
     void gather(AccessibilityNodeInfo n, StringBuilder b, int depth) { // text of a row that is one button
-        for (int i = 0; i < n.getChildCount() && b.length() < 160 && depth < 9; i++) {
+        for (int i = 0; i < n.getChildCount() && b.length() < 380 && depth < 9; i++) {
             AccessibilityNodeInfo c = n.getChild(i);
             if (c == null || !c.isVisibleToUser() || acts(c)) continue;
             String s = own(c);
@@ -90,7 +90,7 @@ public class Eye extends AccessibilityService {
 
     private int lines;
     void walk(AccessibilityNodeInfo n, StringBuilder out, List<Item> list, boolean inside, Rect screen, int depth) {
-        if (n == null || depth > 60 || lines > 110 || out.length() > 5200 || !n.isVisibleToUser()) return;
+        if (n == null || depth > 60 || lines > 80 || out.length() > 3600 || !n.isVisibleToUser()) return;
         Rect r = new Rect();
         n.getBoundsInScreen(r);
         boolean a = acts(n), sc = n.isScrollable();
@@ -119,7 +119,7 @@ public class Eye extends AccessibilityService {
                         if (n.isShowingHintText()) s = "";
                         out.append(s.isEmpty() ? " empty" : ": " + Web.cut(s, 200));
                         it.label = hint + " " + s;
-                    } else if (!s.isEmpty()) out.append(": ").append(Web.cut(s, 170));
+                    } else if (!s.isEmpty()) out.append(": ").append(Web.cut(s, 380));
                     if (n.isCheckable()) out.append(n.isChecked() ? " [on]" : " [off]");
                     if (n.isSelected()) out.append(" [selected]");
                     if (!n.isEnabled()) out.append(" [disabled]");

@@ -324,7 +324,7 @@ public class Core {
         if (!models.ready(pref("tier", "M")) && pref("engineUrl", "").isEmpty()) return;
         stopping = false;
         CoreService.start(c);
-        work.submit(() -> { try { engine.ensure(); } catch (Exception ignored) {} main.removeCallbacks(idle); main.postDelayed(idle, Integer.parseInt(pref("idle", "10")) * 60000L); });
+        work.submit(() -> { try { boolean cold = engine.state != Engine.S.ON; engine.ensure(); if (cold) agent.prime(); } catch (Exception ignored) {} main.removeCallbacks(idle); main.postDelayed(idle, Integer.parseInt(pref("idle", "10")) * 60000L); });
     }
 
     static void download() {

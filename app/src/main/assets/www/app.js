@@ -127,7 +127,6 @@ window.Q={
   on(e){
     if(e.type=='state'){pull();return}
     if(e.type=='approve'||e.type=='ask'){S.pending=e;need(e);head();return}if(e.type=='approved'){S.pending=null;need(null);head();return}
-    if(e.type=='begin'&&!view.length&&!N_auto(e))cid=e.chat;
     if(e.chat!==cid){if(e.type=='end')pull();return}
     const n=near();
     switch(e.type){
@@ -142,7 +141,7 @@ window.Q={
       case 'error':live=null;view.push({k:e.stopped?'stopped':'error',text:e.text});drawChat();return;
       case 'end':live=null;S.busy=false;pull();drawLive();return}
     drawLive();if(n)down()}};
-let spoke=false;const N_auto=()=>false;
+let spoke=false;
 function mic(){if(talking){N.hush();return}talking=true;$('#mic').classList.add('on');N.listen()}
 
 $('#pages').innerHTML=`<section class="page on" id="pChat"><div id="log"></div><div id="need" hidden></div><button id="upd" hidden></button><div id="box"><div id="in"><div id="pics" hidden></div><textarea id="t" rows="1" placeholder="מה לעשות?" aria-label="הודעה"></textarea><div class="row"><button class="ic" id="pic" aria-label="הוסף תמונה">${ic('pic')}</button><button id="deep">חשיבה מעמיקה</button><span class="sp"></span><button class="ic" id="mic" aria-label="דבר">${ic('mic')}</button><button class="ic" id="go"></button></div></div></div></section><section class="page" id="pAuto"></section><section class="page" id="pLink"></section><section class="page" id="pSet"></section>`;

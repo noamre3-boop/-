@@ -38,6 +38,13 @@ public class Agent {
     public void stop() { stop = true; llm.cancel(); }
     public boolean stopped() { return stop; }
 
+    /** Reads the fixed instructions once ahead of time, so the first real question starts sooner. */
+    public void prime() throws Exception {
+        llm.arm();
+        llm.chat(new JSONArray().put(new JSONObject().put("role", "system").put("content", Specs.SYSTEM + "\n<cwd>phone</cwd>\n" + tools.dynamicContext()))
+            .put(new JSONObject().put("role", "user").put("content", "hi")), Specs.tools(tools.hasConnectors()), "none", 1, 0.1, null);
+    }
+
     /** history is the chat's message list; it grows in place so that it can be saved at any moment. */
     public String run(JSONArray history, String userText, List<String> images, String effort) throws Exception {
         stop = false;
