@@ -22,20 +22,29 @@ public class Finder {
         }
         return out;
     }
-    static final String BOXED = "crop|circle|box|fill|highlight|blur|pixelate|arrow", COLOR = "red|green|blue|yellow|white|black|orange|pink|purple|#[0-9a-fA-F]{6}";
+    static final String BOXED = "crop|circle|box|fill|highlight|blur|pixelate|arrow|cross|underline", COLOR = "red|green|blue|yellow|white|black|orange|pink|purple|#[0-9a-fA-F]{6}";
     public interface Look { List<float[]> at(String what) throws Exception; }
 
     /** Turns "blur the license plate" into "blur 700,400,760,600", and "text top ..." into numbers. */
     public static String steps(String steps, Look look) throws Exception {
         StringBuilder b = new StringBuilder();
         for (String raw : steps.split("[;\\n]")) {
-            String s = raw.trim().replaceAll("[\\[\\]()]", "").replaceAll("\\s*,\\s*", ",");
+            String s = plain(raw);
             if (s.isEmpty()) continue;
+            Matcher w = Pattern.compile("(?i)^text\\s+(?![\\d.]+,)(?:[\"'](.+?)[\"']|(.+?))\\s+(?:on|over|under|near|at|על)\\s+(?:the )?(?!top\\b|bottom\\b|middle\\b|center\\b)(.+?)(?:\\s+(?:in\\s+)?(" + COLOR + "))?$").matcher(s);
+            if (w.matches()) { // words on a thing: "text X on the face red"
+                String words = w.group(1) != null ? w.group(1) : w.group(2), c = w.group(4) == null ? "" : w.group(4) + " ";
+                List<float[]> l = look.at(w.group(3));
+                if (l.isEmpty()) throw new Exception("\"" + w.group(3) + "\" was not found in the picture. Name something that is there.");
+                for (float[] v : l) b.append(words.trim().equalsIgnoreCase("x") ? "cross " + n(v[0]) + "," + n(v[1]) + "," + n(v[2]) + "," + n(v[3]) + " " + (c.isEmpty() ? "red" : c.trim()) : "text " + n((v[0] + v[2]) / 2) + "," + n((v[1] + v[3]) / 2) + " " + c + words).append("; ");
+                continue;
+            }
             Matcher t = Pattern.compile("(?i)^text\\s+(?:at\\s+)?(?:the\\s+)?(top|bottom|middle|center)\\b[,:]?\\s*(.*)$").matcher(s);
             if (t.matches()) { b.append("text ").append(t.group(1).equalsIgnoreCase("top") ? "90,500 " : t.group(1).equalsIgnoreCase("bottom") ? "910,500 " : "500,500 ").append(t.group(2)).append("; "); continue; }
             Matcher m = Pattern.compile("(?i)^(" + BOXED + ")\\s+(?!all$)(?![\\d.]+,)(.+?)(?:\\s+(?:in\\s+)?(" + COLOR + "))?$").matcher(s);
+            if (s.matches("(?i)text\\s+(?![\\d.]+,).+")) { b.append("text 910,500 ").append(s.substring(5)).append("; "); continue; } // no place given: at the bottom
             if (!m.matches()) { b.append(s).append("; "); continue; }
-            String op = m.group(1).toLowerCase(), what = m.group(2).replaceAll("(?i)^(to|around|on|over)\\s+", "").replaceAll("^[\"']|[\"']$", "");
+            String op = m.group(1).toLowerCase(), what = m.group(2).replaceAll("(?i)^(to|around|on|over|at|את|על|סביב)\\s+", "").replaceAll("^[\"']|[\"']$", "");
             List<float[]> l = look.at(what);
             if (l.isEmpty()) throw new Exception("\"" + what + "\" was not found in the picture. Look at it with see and name something that is there.");
             for (float[] v : l) {
@@ -47,6 +56,17 @@ public class Finder {
             }
         }
         return b.toString();
+    }
+    /** Other words for the same steps, in English and Hebrew. */
+    static String plain(String raw) {
+        String s = raw.trim().replaceAll("[\\[\\]()]", "").replaceAll("\\s*,\\s*", ",").replaceAll("^\\d+[.)]\\s+", "").replaceAll("[.]$", "").trim();
+        String[][] a = {{"(?:draw|put|add|place|mark|make|write|צייר|תצייר|שים|תשים|סמן)?\\s*(?:an?\\s+|את\\s+)?(?:big |large |red )?[\"']?(?:x|איקס|cross)[\"']?(?:\\s+mark)?\\s+(?:on|over|through|across|to|על)\\s+(?:top of )?", "cross "}, {"(?:x|cross ?out|strike)\\s+", "cross "},
+            {"(?:draw|put|add|make|צייר|תצייר|שים|תשים)\\s+(?:an?\\s+)?(?:red )?(?:circle|עיגול)\\s+(?:around|on|over|סביב|על)\\s+", "circle "}, {"(?:הקף|תקיף|תסמן|סמן|mark|encircle|outline)\\s+(?:את\\s+)?", "circle "},
+            {"(?:draw|put|add|צייר|תצייר|שים)\\s+(?:an?\\s+)?(?:red )?(?:arrow|חץ)\\s+(?:to|at|toward|pointing (?:to|at)|אל|ל|על)\\s*", "arrow "}, {"(?:draw|put|add)\\s+(?:an?\\s+)?(?:red )?(?:box|rectangle|frame|square)\\s+(?:around|on|over)\\s+", "box "}, {"(?:rect|rectangle|frame|square)\\s+", "box "},
+            {"(?:טשטש|תטשטש|hide|censor|blur out)\\s+(?:את\\s+)?", "blur "}, {"(?:חתוך|תחתוך|cut)\\s+(?:את\\s+)?", "crop "}, {"(?:הדגש|תדגיש)\\s+(?:את\\s+)?", "highlight "}, {"(?:write|add text|put text|add|כתוב|תכתוב|caption)\\s*:?\\s+", "text "},
+            {"(?:grayscale|greyscale|grey|black and white|שחור לבן)$", "gray"}, {"(?:brighten|brighter|בהיר יותר)$", "bright"}, {"(?:darken|darker)$", "dark"}, {"(?:mirror|היפוך)$", "flip"}};
+        for (String[] x : a) { Matcher m = Pattern.compile("(?iu)^" + x[0]).matcher(s); if (m.find()) return (x[1] + s.substring(m.end())).trim(); }
+        return s;
     }
     static String n(float v) { return String.valueOf(Math.round(v)); }
 }

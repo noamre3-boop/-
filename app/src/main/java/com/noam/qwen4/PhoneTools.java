@@ -492,12 +492,12 @@ public class PhoneTools implements Agent.Tools {
                 try { au.setRingerMode(mode); } catch (SecurityException e) { throw new Exception("missing permission. Tell the user to turn on \"נא לא להפריע\" in the app: הגדרות > הרשאות."); }
                 return new Agent.Result("Ringer set to " + (mode == 0 ? "silent." : mode == 1 ? "vibrate." : "normal."));
             }
-            case "dark_mode": start(new Intent(Settings.ACTION_DISPLAY_SETTINGS)); return opened("Opened the display settings. Not changed yet: tap the dark mode option if it is not already " + v + ".");
+            case "dark_mode": start(new Intent(Settings.ACTION_DISPLAY_SETTINGS)); return opened("NOT DONE YET. The display settings are open: tap the dark mode option if it is not already " + v + ".");
             case "wifi": case "bluetooth": case "airplane": case "hotspot": case "battery_saver": { // Android lets only the user or the screen flip these
                 String act = s.equals("wifi") ? Settings.Panel.ACTION_WIFI : s.equals("bluetooth") ? Settings.ACTION_BLUETOOTH_SETTINGS : s.equals("airplane") ? Settings.ACTION_AIRPLANE_MODE_SETTINGS
                     : s.equals("hotspot") ? "android.settings.TETHER_SETTINGS" : Settings.ACTION_BATTERY_SAVER_SETTINGS;
                 try { start(new Intent(act)); } catch (Exception e) { start(new Intent(Settings.ACTION_SETTINGS)); }
-                return opened("Opened the " + s + " settings. Not changed yet: tap the switch if it is not already " + v + ".");
+                return opened("Opened the " + s + " settings. NOT DONE YET: tap the switch if it is not already " + v + ".");
             }
             default: {
                 Intent b = c.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));

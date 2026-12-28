@@ -45,7 +45,7 @@ function drawChat(jump=true){
 function steps(b,last){
   const all=view.slice(b.at,b.to+1),open=openTool.has(b.at),run=live&&last,cur=all[all.length-1],bad=all.some(v=>v.ok===false),n=all.filter(v=>v.k=='tool').length;
   const line=run?(cur.k=='tool'&&cur.ok===undefined?cur.line:'חושב'):n<2?(all.find(v=>v.k=='tool')||cur).line||cur.text:`${n} פעולות`;
-  return `<button class="sum ${run?'run':''} ${bad&&!run?'bad':''}" data-g="${b.at}">${run?'<i class="dots"><b></b><b></b><b></b></i>':ic('ok')}<span>${esc(line)}</span></button>${open?`<div class="route">${all.map((v,i)=>`<div class="stop ${i?'':'first'} ${i==all.length-1?'last':''} ${v.ok===false?'fail':''}">${esc(v.k=='say'?v.text:v.line)}${v.ok===false&&v.text?`<span class="dim sm">${esc(v.text.replace(/^Error: /,'').slice(0,160))}</span>`:''}</div>`).join('')}</div>`:''}`}
+  return `<button class="sum ${run?'run':''} ${bad&&!run?'bad':''}" data-g="${b.at}">${run?'<i class="dots"><b></b><b></b><b></b></i>':ic('ok')}<span>${esc(line)}</span></button>${open?`<div class="route">${all.map((v,i)=>`<div class="stop ${i?'':'first'} ${i==all.length-1?'last':''} ${v.ok===false?'fail':''}">${esc(v.k=='say'?v.text:v.line)}${v.ok===false?`<span class="dim sm">לא הצליח</span>`:''}</div>`).join('')}</div>`:''}`}
 function item(v,i){
   if(v.k=='user')return `<div class="me">${(v.images||[]).map(s=>`<img src="${esc(s)}" alt="">`).join('')}${esc(v.text)}</div>`;
   if(v.k=='app')return `<button class="made" data-a="${esc(v.id)}" data-n="${esc(v.name)}">${ic('play')}<span><b>${esc(v.name)}</b><span class="sm">לפתוח</span></span></button>`;

@@ -114,6 +114,8 @@ final class Picture {
                 case "resize": { int n = Math.max(16, Math.min(4000, Integer.parseInt(rest.replaceAll("\\D", "")))); b = Bitmap.createScaledBitmap(b, n, Math.max(1, H * n / W), true).copy(Bitmap.Config.ARGB_8888, true); break; }
                 case "circle": { float[] r = box(rest, b); k.drawOval(r[0], r[1], r[2], r[3], q); break; }
                 case "box": { float[] r = box(rest, b); k.drawRoundRect(r[0], r[1], r[2], r[3], th * 2, th * 2, q); break; }
+                case "cross": { float[] r = box(rest, b); q.setStrokeWidth(th * 1.6f); k.drawLine(r[0], r[1], r[2], r[3], q); k.drawLine(r[2], r[1], r[0], r[3], q); break; }
+                case "underline": { float[] r = box(rest, b); k.drawLine(r[0], r[3] + th, r[2], r[3] + th, q); break; }
                 case "fill": { float[] r = box(rest, b); q.setStyle(Paint.Style.FILL); k.drawRect(r[0], r[1], r[2], r[3], q); break; }
                 case "highlight": { float[] r = box(rest, b); q.setStyle(Paint.Style.FILL); q.setColor(p.length > 2 ? col : 0xFFFFE600); q.setAlpha(95); k.drawRect(r[0], r[1], r[2], r[3], q); break; }
                 case "line": case "arrow": { // from the first point to the second, so the order of the numbers matters
@@ -159,7 +161,7 @@ final class Picture {
                     q.setStyle(Paint.Style.FILL); q.setColor(tc); k.drawText(t, x, y, q);
                     break;
                 }
-                default: throw new Exception("unknown step " + op + ". Steps: crop, rotate, flip, resize, circle, box, fill, highlight, line, arrow, blur, pixelate, text, gray, invert, bright, dark, contrast, warm, cool, sepia, vivid");
+                default: throw new Exception("unknown step " + op + ". Steps: crop, rotate, flip, resize, circle, cross, box, underline, fill, highlight, line, arrow, blur, pixelate, text, gray, invert, bright, dark, contrast, warm, cool, sepia, vivid");
             }
             done++;
         }

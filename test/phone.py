@@ -83,6 +83,8 @@ talk("6-battery", "what is my battery level", 300, r"\d+ ?%")
 talk("10-browse", "open example.com with browse and tell me the headline", 400, r"(?i)example domain|דוגמ")
 talk("11-draw", "draw a big red circle on a white background", 400, r"פתח את התמונה")
 talk("12-pdf", "make a pdf document named list with a shopping list of 5 items", 400, r"(?i)\.pdf")
+talk("13-edit", "edit picture latest: text top white big HELLO", 400, r"התמונה|תמונה|picture")
+n_made = len(re.findall(r"\.jpg", sh("shell", "ls", "/sdcard/Pictures/Qiu"))); check(f"edited picture really exists ({n_made})", n_made >= 2)
 for d in ("Pictures/Qiu", "Download"):
     for n in sh("shell", "ls", "/sdcard/" + d).split():
         if re.search(r"\.(jpg|pdf)$", n): sh("pull", f"/sdcard/{d}/{n}", "shots/made-" + n)
