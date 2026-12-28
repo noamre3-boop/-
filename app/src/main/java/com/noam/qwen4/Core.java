@@ -31,8 +31,8 @@ public class Core {
     static void init(Context x) {
         c = x;
         Specs.lite = BuildConfig.LITE;
-        Specs.mail = Post.on();
         prefs = x.getSharedPreferences("q", 0);
+        Specs.mail = Post.on();
         models = new Models(x);
         llm = new Llm();
         engine = new Engine(x, llm);

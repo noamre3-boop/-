@@ -1,0 +1,68 @@
+"""Uses the real app on a virtual phone the way a person would: open, import a model, talk, visit every screen."""
+import subprocess, time, re, os, sys, xml.etree.ElementTree as ET
+P = "com.noam.qwen4"
+os.makedirs("shots", exist_ok=True)
+def sh(*a, t=120):
+    r = subprocess.run(["adb", *a], capture_output=True, timeout=t); return (r.stdout + r.stderr).decode("utf8", "replace")
+def shot(n):
+    open(f"shots/{n}.png", "wb").write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=60).stdout); print("shot", n, flush=True)
+def nodes():
+    for _ in range(4):
+        sh("shell", "uiautomator", "dump", "/sdcard/u.xml")
+        x = subprocess.run(["adb", "exec-out", "cat", "/sdcard/u.xml"], capture_output=True).stdout.decode("utf8", "replace")
+        try: return [(n.get("text") or n.get("content-desc") or "", list(map(int, re.findall(r"\d+", n.get("bounds"))))) for n in ET.fromstring(x).iter("node")]
+        except ET.ParseError: time.sleep(1)
+    return []
+def texts(): return [t for t, _ in nodes() if t]
+def tap(part, wait=20):
+    end = time.time() + wait
+    while time.time() < end:
+        for t, b in nodes():
+            if part in t and b[2] > b[0] and b[3] > b[1]:
+                sh("shell", "input", "tap", str((b[0] + b[2]) // 2), str((b[1] + b[3]) // 2)); time.sleep(1.2); return True
+        time.sleep(1)
+    print("NOT FOUND", part, texts()[:40], flush=True); return False
+def alive(where):
+    if not sh("shell", "pidof", P).strip():
+        shot("crash"); log = sh("logcat", "-d", "-b", "crash"); open("shots/crash.txt", "w").write(log); print("CRASHED at", where, "\n", log[-6000:]); sys.exit(1)
+fails = []
+def check(name, ok):
+    print("PASS" if ok else "FAIL", name, flush=True)
+    if not ok: fails.append(name)
+
+print(sh("install", "-g", "test-phone.apk", t=300))
+sh("shell", "appops", "set", P, "MANAGE_EXTERNAL_STORAGE", "allow")
+sh("shell", "mkdir", "-p", "/sdcard/Download")
+print(sh("push", "m.gguf", "/sdcard/Download/gemma-4-E2B-it-Q4_K_M.gguf", t=600)[-200:])
+sh("logcat", "-c")
+sh("shell", "am", "start", "-W", "-n", P + "/.MainActivity"); time.sleep(6)
+alive("open"); shot("1-open")
+check("first screen offers import", any("ייבוא" in t for t in texts()))
+tap("ייבוא מודל"); time.sleep(4); shot("2-found"); alive("scan")
+check("model found by itself", tap("ייבא"))
+time.sleep(4); shot("3-importing")
+for _ in range(60):
+    if not any("מייבא" in t for t in texts()): break
+    time.sleep(3)
+time.sleep(3); alive("import"); shot("4-ready")
+check("import finished", any("מה לעשות" in t for t in texts()))
+def talk(n, text, limit, want):
+    tap("מה לעשות", 8) if not tap("הודעה", 5) else None
+    sh("shell", "input", "text", text.replace(" ", "%s")); time.sleep(1); tap("שלח", 8)
+    t0 = time.time(); time.sleep(4); shot(n + "-thinking")
+    while time.time() - t0 < limit:
+        alive(n)
+        if not any(t == "עצור" for t in texts()): break
+        time.sleep(3)
+    s = int(time.time() - t0); shot(n + "-answer"); tx = " | ".join(texts()); print(n, s, "s:", tx[:900], flush=True)
+    check(f"{n} answered in {s}s", re.search(want, tx, re.S) is not None and "im_start" not in tx and "<|" not in tx)
+talk("5-hello", "hi who are you", 420, r"(?i)qiu|קיו")
+talk("6-battery", "what is my battery level", 300, r"\d+ ?%")
+for i, t in enumerate(["עדכונים", "משימות", "חיבורים", "הגדרות", "שיחה"]):
+    if any(t == x for x in texts()): tap(t, 5); time.sleep(1); shot(f"7-tab-{i}"); alive(t)
+sh("shell", "am", "force-stop", P); time.sleep(1); t0 = time.time()
+sh("shell", "am", "start", "-W", "-n", P + "/.MainActivity"); time.sleep(5); alive("second open")
+talk("8-again", "say hello", 300, r"(?i)hello|hi|שלום|היי")
+open("shots/log.txt", "w").write(sh("logcat", "-d", "-t", "1500"))
+print("FAILS", fails)
+sys.exit(1 if fails else 0)
