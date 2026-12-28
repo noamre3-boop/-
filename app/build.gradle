@@ -23,6 +23,10 @@ android {
     lint { checkReleaseBuilds false; abortOnError false }
 }
 dependencies {
+    // small models that run on the phone, brought by Google Play services
+    implementation "com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1"
+    implementation "com.google.android.gms:play-services-mlkit-face-detection:17.1.0"
+    implementation "com.google.android.gms:play-services-mlkit-barcode-scanning:18.3.1"
     implementation "com.sun.mail:android-mail:1.6.7"
     implementation "com.sun.mail:android-activation:1.6.7"
 }

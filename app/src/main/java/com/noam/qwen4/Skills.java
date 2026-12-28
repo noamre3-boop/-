@@ -19,11 +19,28 @@ final class Skills {
         } catch (JSONException ignored) {}
         return o;
     }
+    /** Only the names go into the fixed instructions. The one that fits is handed over together with the request itself, which saves a whole step. */
     static String list() {
         StringBuilder b = new StringBuilder();
         JSONArray a = all();
-        for (int i = 0; i < a.length(); i++) if (a.optJSONObject(i).optBoolean("on")) b.append("- ").append(a.optJSONObject(i).optString("name")).append(": ").append(Web.cut(a.optJSONObject(i).optString("when"), 120)).append('\n');
-        return b.length() == 0 ? "" : "Skills (when a task fits one, first call the skill tool with action use):\n" + b;
+        for (int i = 0; i < a.length(); i++) if (a.optJSONObject(i).optBoolean("on")) b.append(b.length() == 0 ? "" : ", ").append(a.optJSONObject(i).optString("name"));
+        return b.length() == 0 ? "" : "Skills (ways of working, opened with the skill tool, action use): " + b + "\n";
+    }
+    static String match(String user) {
+        JSONArray a = all();
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject s = a.optJSONObject(i);
+            if (!s.optBoolean("on")) continue;
+            boolean hit = false;
+            if (s.optBoolean("mine")) { // the user's own: enough of its words are in the message
+                java.util.Set<String> w = Research.roots(s.optString("name") + " " + s.optString("when")), u = Research.roots(user);
+                int n = 0;
+                for (String x : w) if (u.contains(x)) n++;
+                hit = n >= Math.min(2, Math.max(1, w.size()));
+            } else if (!s.optString("keys").isEmpty()) hit = java.util.regex.Pattern.compile(s.optString("keys"), java.util.regex.Pattern.CASE_INSENSITIVE | java.util.regex.Pattern.UNICODE_CASE).matcher(user).find();
+            if (hit) return "\n(A good way to do this:\n" + Web.cut(s.optString("text"), 900) + ")";
+        }
+        return "";
     }
     static Agent.Result run(JSONObject a) throws Exception {
         String n = PhoneTools.str(a, "name"), act = PhoneTools.str(a, "action");

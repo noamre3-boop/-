@@ -1,12 +1,158 @@
 [
-{"name":"השוואת מחירים","when":"buying something, finding the cheapest price, comparing products","text":"1. web_research with 3 questions: the product with the word מחיר, the product with zap or ksp or ivory, and reviews of the product.\n2. Open the two or three best shops with browse to see today's real price, delivery and stock.\n3. Answer with a table: shop, price, delivery, link. Then one line: which one to buy and why.\nNever guess a price. Say which prices you saw yourself."},
-{"name":"מחקר עמוק","when":"a research, a full overview, checking a topic from several sources","text":"1. Split the topic into 4 questions that together cover it. Include one that looks for the opposite opinion.\n2. web_research with all of them, separated by |.\n3. See what is missing or contradictory and run web_research once more on that.\n4. Answer: the main conclusion first, then the findings under short headings with numbers and dates, then what is not agreed, then links. If the user wants to keep it, make a PDF with document."},
-{"name":"טיול","when":"planning a trip, a vacation or a day out","text":"1. location if the start is not given. calendar list for those dates.\n2. web_research: what to do there, weather for the dates, how to get there, where to eat.\n3. Build a plan by day and hour, with places close to each other on the same day, travel time and cost.\n4. Offer to add it to the calendar. Assume two people and a middle budget if nothing was said, and say so."},
-{"name":"קורות חיים","when":"writing or improving a CV or a cover letter","text":"Use only facts the user gave or that are remembered. Leave [ ] where something is missing, do not invent. One page: name and contact, two lines of summary, experience with results in numbers, education, skills. Make it with document as clean html, then list what is still missing."},
-{"name":"עריכת תמונה","when":"editing a photo: marking, hiding faces or numbers, writing on it, a meme","text":"picture edit with all steps in one call. Name each thing in words and it is found for you: blur the faces; circle the red car red. Meme: text top WORDS; text bottom WORDS. If something was missed, picture see on the result, then edit the original again with a clearer name."},
-{"name":"סיכום מסמך","when":"summarizing a long file, a page or a study text","text":"Read all of it, in parts if needed. Answer: what it is in one line, the main points, numbers and dates, what the reader has to do and by when, and what is unclear. Quote exact wording only for obligations and amounts."},
-{"name":"הכנה למבחן","when":"studying for a test, making questions or a study plan","text":"1. Get the material: attached picture, file read, or web_research.\n2. Make a one-page summary, then 10 questions from easy to hard with answers at the end.\n3. If there is a test date, spread the material over the days and add automations that remind each evening.\nFor practice, build a quiz with create_app that shows one question at a time and keeps the score."},
-{"name":"מעקב מחיר","when":"watching a price, a product in stock, or any page for a change","text":"1. browse to the page now and note the current price or state.\n2. automation add, when every, minutes 360, with a prompt that has the full address, the current value, and: tell me only if it changed, with the new value.\n3. Tell the user the value now and how often it is checked."},
-{"name":"טופס באתר","when":"filling a form, registering, ordering or booking on a site","text":"1. browse open. Close cookie windows by refusing what is not required.\n2. Fill what you know about the user, several fields in one turn with browse type. Do not invent details; collect everything missing and ask once.\n3. For a password, a card or a code: action user.\n4. Before the last button, tell the user in one line what will be sent. The app asks for approval by itself."},
-{"name":"תרגום תמונה","when":"translating a sign, a menu, a letter or a screenshot","text":"picture see. Write each line of the original with its translation under it. For a menu, add in a few words what the dish is. Point out dates, amounts and anything that needs an action."}
+ {
+  "name": "השוואת מחירים",
+  "when": "buying something, finding the cheapest price, comparing products",
+  "text": "1. web_research with 3 questions: the product with the word מחיר, the product with zap or ksp or ivory, and reviews of the product.\n2. Open the two or three best shops with browse to see today's real price, delivery and stock.\n3. Answer with a table: shop, price, delivery, link. Then one line: which one to buy and why.\nNever guess a price. Say which prices you saw yourself.",
+  "keys": "הכי זול|השווא.*מחיר|תשווה.*(מחיר|דגמ|טלפונ|אוזני)|כמה עולה|cheapest"
+ },
+ {
+  "name": "מחקר עמוק",
+  "when": "a research, a full overview, checking a topic from several sources",
+  "text": "1. Split the topic into 4 questions that together cover it. Include one that looks for the opposite opinion.\n2. web_research with all of them, separated by |.\n3. See what is missing or contradictory and run web_research once more on that.\n4. Answer: the main conclusion first, then the findings under short headings with numbers and dates, then what is not agreed, then links. If the user wants to keep it, make a PDF with document.",
+  "keys": "מחקר|תחקור|סקירה (מלאה|מקיפה)|research"
+ },
+ {
+  "name": "טיול",
+  "when": "planning a trip, a vacation or a day out",
+  "text": "1. location if the start is not given. calendar list for those dates.\n2. web_research: what to do there, weather for the dates, how to get there, where to eat.\n3. Build a plan by day and hour, with places close to each other on the same day, travel time and cost.\n4. Offer to add it to the calendar. Assume two people and a middle budget if nothing was said, and say so.",
+  "keys": "טיול|חופשה|נופש|מסלול ל|trip"
+ },
+ {
+  "name": "קורות חיים",
+  "when": "writing or improving a CV or a cover letter",
+  "text": "Use only facts the user gave or that are remembered. Leave [ ] where something is missing, do not invent. One page: name and contact, two lines of summary, experience with results in numbers, education, skills. Make it with document as clean html, then list what is still missing.",
+  "keys": "קורות חיים|קו״ח|קו\"ח|מכתב מקדים|\\bcv\\b|resume"
+ },
+ {
+  "name": "עריכת תמונה",
+  "when": "editing a photo: marking, hiding faces or numbers, writing on it, a meme",
+  "text": "picture edit with all steps in one call. Name each thing in words and it is found for you: blur the faces; circle the red car red. Meme: text top WORDS; text bottom WORDS. If something was missed, picture see on the result, then edit the original again with a clearer name.",
+  "keys": ""
+ },
+ {
+  "name": "סיכום מסמך",
+  "when": "summarizing a long file, a page or a study text",
+  "text": "Read all of it, in parts if needed. Answer: what it is in one line, the main points, numbers and dates, what the reader has to do and by when, and what is unclear. Quote exact wording only for obligations and amounts.",
+  "keys": "(סכם|סיכום).*(מסמך|קובץ|מאמר|פרק|עמוד|pdf)"
+ },
+ {
+  "name": "הכנה למבחן",
+  "when": "studying for a test, making questions or a study plan",
+  "text": "1. Get the material: attached picture, file read, or web_research.\n2. Make a one-page summary, then 10 questions from easy to hard with answers at the end.\n3. If there is a test date, spread the material over the days and add automations that remind each evening.\nFor practice, build a quiz with create_app that shows one question at a time and keeps the score.",
+  "keys": "מבחן|בחינה|שאלות תרגול"
+ },
+ {
+  "name": "מעקב מחיר",
+  "when": "watching a price, a product in stock, or any page for a change",
+  "text": "1. browse to the page now and note the current price or state.\n2. automation add, when every, minutes 360, with a prompt that has the full address, the current value, and: tell me only if it changed, with the new value.\n3. Tell the user the value now and how often it is checked.",
+  "keys": "(תעקוב|מעקב|תודיע).*(מחיר|מלאי|יורד|חוזר)"
+ },
+ {
+  "name": "טופס באתר",
+  "when": "filling a form, registering, ordering or booking on a site",
+  "text": "1. browse open. Close cookie windows by refusing what is not required.\n2. Fill what you know about the user, several fields in one turn with browse type. Do not invent details; collect everything missing and ask once.\n3. For a password, a card or a code: action user.\n4. Before the last button, tell the user in one line what will be sent. The app asks for approval by itself.",
+  "keys": "(תמלא|מלא).*(טופס|פרטים)|תירשם|הרשמה ל"
+ },
+ {
+  "name": "תרגום תמונה",
+  "when": "translating a sign, a menu, a letter or a screenshot",
+  "text": "picture see. Write each line of the original with its translation under it. For a menu, add in a few words what the dish is. Point out dates, amounts and anything that needs an action.",
+  "keys": "תרגם.*(תמונה|שלט|תפריט|צילום)"
+ },
+ {
+  "name": "שיעורי בית",
+  "when": "solving an exercise or a problem, also from a photo",
+  "text": "1. Read the exercise exactly: what is given, what is asked. From a photo: picture see, and enlarge small text with code and look.\n2. Every calculation goes through code, never by heart.\n3. Check the result by putting it back into the question.\n4. Answer: the solution step by step in short lines, then the final answer in bold, then one line on the idea to remember.",
+  "keys": "שיעורי בית|תפתור|פתור את|תרגיל"
+ },
+ {
+  "name": "גרפים",
+  "when": "a chart, a graph or an infographic",
+  "text": "1. Get the numbers. If they come from a site, read them there with browse first.\n2. code: const c = canvas(1000,700); compute the largest value; for each item rect(c,x,y,w,h,color) with height value/max*450, label the value above it and the name under it, 26 px or more; a title at the top.\n3. For a pie: c.ctx.arc slices, and a list of names with percentages beside it.\n4. Look at the result: nothing cut, every label readable. Fix and show once.",
+  "keys": "גרף|תרשים|דיאגרמ|אינפוגרפ|chart"
+ },
+ {
+  "name": "קולאז׳ ומסגרות",
+  "when": "a collage, a grid, a before and after, a poster from a photo",
+  "text": "1. code: load the picture, make one canvas for the whole result.\n2. Place each version with paste(big, part, null, {x,y,w,h}); leave a 12 px gap in white.\n3. Show once, at the end.",
+  "keys": ""
+ },
+ {
+  "name": "מדידה בתמונה",
+  "when": "proportions, golden ratio, symmetry, angles or distances in a photo",
+  "text": "1. code: const c = await picture('attached'); const f = await find('the thing'); await look(c, f) to see the edges with pixel numbers.\n2. Compute with numbers from there: the golden points are 0.382 and 0.618 of the width and the height, f.at(0.382,0) to f.at(0.382,1).\n3. Draw thin lines, write the measured ratio next to them, and say what it means in one sentence.",
+  "keys": "יחס הזהב|פרופורצי|סימטרי|תמדוד.*(תמונה|פנים)"
+ },
+ {
+  "name": "קבלות והוצאות",
+  "when": "a receipt, a bill, tracking expenses or a budget",
+  "text": "1. Read every line of the receipt: shop, date, items, total.\n2. Add them up with code and compare with the printed total.\n3. Keep one file: tool file read expenses.csv if it exists, add rows date,shop,category,amount, and save it again with the same name.\n4. Answer with the total and the three largest categories.",
+  "keys": "קבלה|קבלות|הוצאות|תקציב"
+ },
+ {
+  "name": "ניסוח הודעה",
+  "when": "writing a message, an email, a complaint or a hard reply",
+  "text": "1. Find out from the conversation: to whom, what is wanted, what tone. Choose the missing parts yourself.\n2. Write it short, in everyday Hebrew, with one clear request.\n3. Give one version, and a second one only if a different tone makes sense. Send it only if the user asked to send.",
+  "keys": "(תנסח|נסח|תכתוב|תענה).*(הודעה|מייל|תלונה|תשובה)"
+ },
+ {
+  "name": "ארוחות ומתכונים",
+  "when": "what to cook, a recipe, a shopping list for food",
+  "text": "1. Use what is at home and what is in memory about food the user does not eat.\n2. One recipe: ingredients with amounts, numbered steps, total time.\n3. Offer the missing items as a shopping list. A timer for a waiting step goes through clock.",
+  "keys": "מתכון|מה לבשל|ארוחת|רשימת קניות"
+ },
+ {
+  "name": "אימון",
+  "when": "a workout, a training plan",
+  "text": "1. Fit it to the time, the place and the equipment that were mentioned.\n2. A table: exercise, sets, repetitions, rest. Start with a warm-up.\n3. To repeat it every week, add it to the calendar.",
+  "keys": "תוכנית אימונ|אימון ל|חימום ל"
+ },
+ {
+  "name": "לימוד שפה",
+  "when": "practicing a language, words, a conversation",
+  "text": "1. Work at the level the user shows.\n2. Five new words or one rule at a time, each with an example and a translation.\n3. Then a short exercise, one question at a time, and correct gently with the reason.",
+  "keys": "(ללמוד|תלמד|תרגל).*(אנגלית|ספרדית|צרפתית|ערבית|רוסית|שפה|מילים)"
+ },
+ {
+  "name": "פגישה",
+  "when": "preparing for a meeting, or writing up what was decided",
+  "text": "1. Before: check the calendar and the mail for this meeting, and list the goal, three questions and what to bring.\n2. After: decisions, who does what and until when, open questions.\n3. Put dated tasks into the calendar or reminders.",
+  "keys": "(הכנה|תכין|סיכום|סכם).*(פגישה|ישיבה)"
+ },
+ {
+  "name": "מתנה",
+  "when": "finding a gift",
+  "text": "1. Use what is known: who, age, what they like, budget.\n2. web_research for ideas and for prices in Israeli shops.\n3. Three gifts in a table: what, price, why it fits, link.",
+  "keys": "מתנה|מתנות"
+ },
+ {
+  "name": "חיפוש עבודה",
+  "when": "looking for a job or a project",
+  "text": "1. browse the job sites with the role and the area.\n2. A table: role, company, place, date, link. Skip old ones.\n3. For the best one, write a short application based only on true facts about the user.",
+  "keys": "(חיפוש|מחפש|תמצא).*(עבודה|משרה|משרות|פרילנס)"
+ },
+ {
+  "name": "תיקון תקלה",
+  "when": "something on the phone, the computer or an app does not work",
+  "text": "1. Ask for nothing that can be checked: use device status first.\n2. web_research with the exact error text and the model.\n3. Give the steps from the easiest to the hardest, one line each, and say which one usually solves it.",
+  "keys": "לא עובד|תקלה|נתקע|קורס|שגיאה ב"
+ },
+ {
+  "name": "קוד",
+  "when": "writing, fixing or explaining code",
+  "text": "1. Say in one line what the code will do. Write complete code that runs, not parts.\n2. JavaScript can be run at once with code: run it with an example and read the result.\n3. Long code goes to a file with save. For a finished tool or game use create_app.",
+  "keys": "(תכתוב|תתקן|תסביר).*(קוד|סקריפט|פונקציה)|\\bcode\\b|python|javascript"
+ },
+ {
+  "name": "בדיקת עובדה",
+  "when": "is this true, a rumor, a message that was forwarded",
+  "text": "1. web_research for the claim, and for the claim with the word hoax or בדיקת עובדות.\n2. Look for the first source and its date. A repeated story is one source.\n3. Answer: true, false, partly or unknown, then why in two sentences, with links.",
+  "keys": "זה נכון ש|האם נכון|שמועה|פייק|אמת או"
+ },
+ {
+  "name": "סדר יום",
+  "when": "planning the day, too many tasks",
+  "text": "1. Read the calendar for the day and the tasks in memory.\n2. Put the hard thing first, leave breaks, and do not fill more than two thirds of the time.\n3. Show it as a table of hours, and add it to the calendar if the user asks.",
+  "keys": "(תכנן|תארגן|תסדר).*(יום|לו״ז|לו\"ז|שבוע)|סדר יום"
+ }
 ]

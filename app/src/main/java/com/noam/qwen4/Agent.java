@@ -20,6 +20,8 @@ public class Agent {
         String dynamicContext();
         boolean hasConnectors();
         /** Several people or things fit what was asked: the user picks, before anything is sent. */
+        /** A way of working that fits this request, or "". */
+        default String guide(String user) { return ""; }
         default List<String> options(String name, JSONObject args) { return null; }
     }
     public interface Host {
@@ -81,15 +83,19 @@ public class Agent {
         Research.question = userText;
         String stamped = "[" + host.now() + "]\n" + userText;
         if (images != null && !images.isEmpty() && EDIT.matcher(userText).find()) {
-            boolean ready = READY.matcher(userText).find() && !FREE.matcher(userText).find();
-            stamped += ready ? "\n(To change this picture: picture edit, name attached" + (userText.matches("(?isu).*(^|[\\s\"'])(x|איקס|אקס)([\\s\"'.,]|$).*") ? ". An X on a thing is the step: cross THE THING red" : "") + ". If that does not do exactly what was asked, write it yourself with code)"
+            java.util.regex.Matcher only = Pattern.compile("(?iu)(חוץ מ|מלבד|למעט|רק את|except|only the)").matcher(userText);
+            boolean ready = READY.matcher(userText).find() && !FREE.matcher(userText).find() || only.find() || userText.matches("(?su).*מסגרת.*") && !userText.contains("יחס");
+            stamped += ready ? "\n(To change this picture: picture edit, name attached" + (userText.matches("(?isu).*(^|[\\s\"'])(x|איקס|אקס)([\\s\"'.,]|$).*") ? ". An X on a thing is the step: cross THE THING red" : "") + (userText.matches("(?su).*מסגרת.*") ? ". Around the whole picture: steps frame white" : only.find(0) ? ". When one thing must stay as it is: steps gray everything except the car, or blur everything except the car (with the real thing)" : "") + ". If that does not do exactly what was asked, write it yourself with code)"
                 : "\n(No ready function does this. Write JavaScript with the code tool. Its shape: " + Finder.EXAMPLE + " Do the real task the same way. When a place is not a thing that has a name, first run await look(c) or look(c,box), read the numbers, then draw. Measure and compute whatever you need: you are free to do anything here.)";
         }
+        if (images != null && !images.isEmpty() && userText.matches("(?isu).*(hex|קוד (ה)?צבע|צבע (ה)?מדויק|הצבע המדויק).*")) stamped += "\n(Exact colors: code with const c = await picture('attached'); await look(c); then print(pixel(c, x, y)).)";
+        if (userText.matches("(?isu).*(csv|אקסל|excel|קובץ|txt|json).*") && TASK.matcher(userText).find() && !userText.matches("(?isu).*pdf.*") && (images == null || images.isEmpty())) stamped += "\n(A file: code with await save('name.csv', text). Printing it is not a file.)";
         if (DAY.matcher(userText).find()) stamped += "\n(" + days(host.now()) + ")";
         if (PICK.matcher(userText).find()) stamped += "\n(To pick from a list on a site: browse choose, with all the conditions)";
         if (userText.matches("(?su).*(משלוח|delivery|shipping).*")) stamped += "\n(The delivery cost of a shop is usually written on the product's own page: click the product there.)";
         java.util.regex.Matcher site = SITE.matcher(userText);
         if (site.find()) stamped += "\n(Use browse to open " + site.group() + ")"; // a named site is the place to work, not something to search for
+        if (images == null || images.isEmpty()) stamped += tools.guide(userText);
         if (lv0 == Level.LOW) stamped += "\n(Be quick: the shortest way, a short answer.)";
         if (lv0.checks > 1) stamped += "\n(Think first: what exactly is asked, which conditions must hold, what can go wrong. Then do it all.)";
         JSONObject um = new JSONObject().put("role", "user");
@@ -130,6 +136,7 @@ public class Agent {
             host.event("speed", new JSONObject().put("tps", o.tps).put("pps", o.pps).put("ctx", o.promptTokens + o.outTokens).put("max", ctx));
 
             if (!o.think.trim().isEmpty()) host.event("thought", new JSONObject().put("text", Web.cut(o.think.trim(), 6000)).put("ms", System.currentTimeMillis() - began));
+            o.text = clean(o.text);
             JSONObject am = new JSONObject().put("role", "assistant").put("content", o.text);
             if (!o.think.isEmpty()) am.put("reasoning_content", o.think);
             if (o.calls.length() > 0) am.put("tool_calls", o.calls);
@@ -201,8 +208,9 @@ public class Agent {
                     else if (name.equals("ask_user")) r = new Result("The user answered: " + host.ask(args.optString("question")));
                     else {
                         used++;
+                        String no = wrong(name, args, userText, images != null && !images.isEmpty());
                         innerRefused = false; innerDeals = innerSaves = 0; asked = asked(history);
-                        try { r = tools.run(name, args); }
+                        try { if (no != null) throw new Exception(no); r = tools.run(name, args); }
                         catch (InterruptedException e) { stop = true; r = new Result("Stopped by the user."); }
                         catch (Exception e) { r = new Result("Error: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage())); }
                     }
@@ -239,6 +247,16 @@ public class Agent {
         return t;
     }
 
+    /** The wrong tool for this request, caught before it makes something the user did not ask for. */
+    static String wrong(String name, JSONObject a, String user, boolean pic) {
+        if (!name.equals("picture") || !pic) return null;
+        boolean free = FREE.matcher(user).find(), draw = a.optString("action").equals("draw");
+        if (draw && a.optString("name").isEmpty() && EDIT.matcher(user).find()) return "that would make a new drawing instead of working on the user's picture. " + (free ? "Write it with the code tool: " + Finder.EXAMPLE : "Use action edit, name attached, with steps.");
+        if (user.matches("(?isu).*(קולאז|collage).*")) return "a collage is one picture, so write it with the code tool: const c = await picture('attached'), W = c.width, H = c.height; const big = canvas(W*2, H*2); [c, effect(c,'grayscale(1)'), mirror(c), effect(c,'brightness(1.4)')].forEach((p,i)=>paste(big,p,null,{x:(i%2)*W,y:Math.floor(i/2)*H,w:W,h:H})); await show(big); Put in it exactly the versions the user asked for.";
+        return null;
+    }
+    /** A stray English word in front of a Hebrew answer. */
+    static String clean(String t) { return HEB.matcher(t).find() ? t.replaceFirst("^\\s*(?:I|The|A|In|It|Here|To)\\s+(?=[\\u05d0-\\u05ea])", "") : t; }
     /** Something to work out: numbers or a puzzle. Here several independent attempts are worth their time. */
     static final Pattern HARD = Pattern.compile("(?isu)(\\d.*(כמה|מה |מתי|איזה|באיזו|בכמה|how|what|when|which)|(כמה|מה |בכמה|how|what|which).*\\d|מי (מהם|ה)|חידה|תוכיח|היגיון|puzzle|riddle|prove|solve|תפתור|חשב)");
     /** Several independent solutions; the answer most of them reach wins. Stops as soon as two agree. */
@@ -386,11 +404,13 @@ public class Agent {
     }
     /** What to say to a model that stopped too early, or null when its answer is fine. */
     public static String push(String user, String answer, int used, int changed, boolean made) {
+        boolean saves0 = changed == 0;
         if (answer.length() > 25 && HEB.matcher(user).find() && !HEB.matcher(answer).find() && !user.matches("(?is).*(אנגלית|english|תרגם|(^|\\s)ה?ב?קוד(\\s|$)|\\bcode\\b).*")) return "(Write this answer again in Hebrew. If part of the task was not done yet, do it first with a tool.)";
         boolean task = TASK.matcher(user).find() || SITE.matcher(user).find();
         if (!task) return null;
         if (Pattern.compile("(?iu)(סיסמה|סיסמא|password|קוד האימות)").matcher(answer).find() && Pattern.compile("(?iu)(אנא|ספק|תן לי|שלח|provide|give me|להתחבר|log ?in|sign ?in)").matcher(answer).find()) return "(Never ask for a password in the chat. Call browse with action user now: the page opens for the user, they sign in there, and you go on.)";
         if (used == 0 && (SITE.matcher(user).find() && !answer.contains("```") || dodge(user, answer) || BACK.matcher(answer).find())) return "(You have tools for this. Do it now with a tool, without asking and without explaining. Choose missing details yourself. If it is a task you must refuse, or no tool fits at all, repeat your answer.)";
+        if (used > 0 && used < 10 && saves0 && user.matches("(?isu).*(csv|אקסל|excel|קובץ).*") && user.matches("(?isu).*(תכין|תיצור|צור|הכן|תשמור|תעשה|make|create|save).*")) return "(No file was saved. Run code that ends with await save('name.csv', text), and then say that it is ready.)";
         if (used > 0 && used < 14 && PROMISE.matcher(answer).find()) return "(Do not announce what you are going to do. Do it now with a tool, and answer only with the result.)";
         if (used > 0 && used < 14 && Pattern.compile("(?iu)(נניח|בהנחה ש|לא צוין|לא מצוין|לא צוינה|לא מצאתי (מידע|את)|assum(e|ing)|not (stated|specified))").matcher(answer).find()) return "(Do not assume, and do not leave it open. The missing detail is usually one step further: open the item's own page with browse click, read folded parts, or find on the page. Get it and then answer. If you already looked there and it is not there, say so.)";
         if (answer.matches("(?is).*(pdf|מסמך).*") && user.matches("(?is).*(תכין|תכיני|צור|תיצור|הכן|תעשה|make|create)\\s.*pdf.*") && !made) return "(The PDF was not made yet. Make it now with the document tool, with what you already know, then answer.)";

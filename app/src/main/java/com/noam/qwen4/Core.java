@@ -128,6 +128,28 @@ public class Core {
         } catch (JSONException ignored) {}
         return o;
     }
+    static JSONArray seek(String q) {
+        File[] l = dir().listFiles((d, n) -> n.endsWith(".json"));
+        JSONArray o = new JSONArray();
+        String w = q.trim().toLowerCase(Locale.ROOT);
+        if (l == null || w.length() < 2) return chats();
+        Arrays.sort(l, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        for (File f : l) try {
+            if (o.length() >= 40) break;
+            JSONObject j = new JSONObject(slurp(f));
+            JSONArray v = j.optJSONArray("view");
+            String hit = j.optString("title").toLowerCase(Locale.ROOT).contains(w) ? "" : null;
+            for (int i = 0; hit == null && v != null && i < v.length(); i++) {
+                JSONObject x = v.getJSONObject(i);
+                if (!x.optString("k").matches("user|answer")) continue;
+                String t = x.optString("text").replaceAll("\\s+", " ");
+                int at = t.toLowerCase(Locale.ROOT).indexOf(w);
+                if (at >= 0) hit = t.substring(Math.max(0, at - 25), Math.min(t.length(), at + w.length() + 40));
+            }
+            if (hit != null) o.put(new JSONObject().put("id", j.getString("id")).put("title", j.optString("title")).put("ts", j.optLong("ts")).put("hit", hit));
+        } catch (JSONException ignored) {}
+        return o;
+    }
     static void open(String id) {
         if (!id.matches("[a-z0-9]+")) return;
         JSONObject r = running;
@@ -315,7 +337,8 @@ public class Core {
     // ---- running ----
     static void send(String text, List<String> images, String effort) {
         JSONObject ch = chat;
-        if (guessing) { agent.stop(); }
+        if (guessing) agent.stop();
+        if (engine.tuning) llm.cancel(); // the user comes first; it will be measured another time
         busy = true;
         final int mine = turn; // Stop also drops whatever was waiting
         work.submit(() -> { if (mine != turn) { if (running == null) { busy = false; changed(); } return; } stopping = false; run(ch, text, images, effort, null); });
@@ -387,6 +410,7 @@ public class Core {
                 .setContentTitle(auto.optString("title")).setContentText(Web.cut(answer, 120)).setStyle(new Notification.BigTextStyle().bigText(Web.cut(answer, 700)))
                 .setContentIntent(PendingIntent.getActivity(c, 0, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)).build());
         }
+        if (auto == null && answer != null && !uiVisible) alert("קיו סיים", Web.cut(answer.replaceAll("[*#`|]", ""), 300));
         bar(null, false);
         busy = false; running = null; status = "";
         emit("end", new JSONObject());
@@ -399,6 +423,18 @@ public class Core {
     }
     /** Clear one-line commands run at once, without waking the model. Anything that needs approval, or fails, goes the usual way. */
     static boolean quick(JSONObject ch, String text) {
+        String done = Instant.answer(text, java.time.ZonedDateTime.now()), place[] = done == null ? Instant.open(text) : null;
+        if (place != null) try {
+            Intent i = place[0].startsWith("http") ? new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(place[0])) : new Intent(place[0]);
+            c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            done = place[1];
+        } catch (Exception e) { return false; } // this phone has no such page: the model finds another way
+        if (done != null) try {
+            ch.getJSONArray("msgs").put(new JSONObject().put("role", "user").put("content", text)).put(new JSONObject().put("role", "assistant").put("content", done));
+            view(new JSONObject().put("k", "answer").put("text", done));
+            emit("answer", new JSONObject().put("text", done));
+            return true;
+        } catch (JSONException e) { return false; }
         Quick.Hit h = Quick.match(text);
         if (h == null || Policy.level(h.tool, h.args, "") != Policy.OK) return false;
         try {
@@ -454,13 +490,20 @@ public class Core {
     }
     /** Loads the model ahead of time, so the first answer comes sooner. */
     static void warm() {
+        boost();
         if (busy || engine.state != Engine.S.OFF) return;
         if (!models.ready(tier()) && pref("engineUrl", "").isEmpty()) return;
         stopping = false;
         CoreService.start(c);
-        work.submit(() -> { try { boolean cold = engine.state != Engine.S.ON; engine.ensure(); if (cold) engine.prime(); } catch (Exception ignored) {} main.removeCallbacks(idle); main.postDelayed(idle, Integer.parseInt(pref("idle", "10")) * 60000L); });
+        work.submit(() -> { try { boolean cold = engine.state != Engine.S.ON; boolean first = pref(Engine.tuned(tier()), "").isEmpty(); if (first && engine.graphics() && !busy) { status = "בודק מה הכי מהיר בטלפון שלך, פעם אחת"; changed(); engine.tune(tier()); if (!busy) status = ""; changed(); } if (busy) return; engine.ensure(); if (cold || first) engine.prime(); } catch (Exception ignored) {} main.removeCallbacks(idle); main.postDelayed(idle, Integer.parseInt(pref("idle", "10")) * 60000L); });
     }
 
+    /** Speeds up an imported model by itself, when the phone is on Wi-Fi. */
+    static void boost() {
+        android.net.ConnectivityManager n = c.getSystemService(android.net.ConnectivityManager.class);
+        if (n == null || n.isActiveNetworkMetered()) return;
+        models.fetchBoost(() -> { if (!busy) engine.kill(); changed(); });
+    }
     static void download() {
         CoreService.start(c);
         new Thread(() -> {

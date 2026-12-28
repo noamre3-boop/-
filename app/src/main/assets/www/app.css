@@ -83,3 +83,5 @@ input::placeholder,textarea::placeholder{color:#74847f}
 .more1{color:var(--go);font-size:14px;padding:8px 28px 2px 0}
 .ideas{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin-top:4px}.ideas button{border:1.5px solid var(--lift);border-radius:20px;padding:9px 15px;font-size:15px;text-align:right;color:var(--text)}
 #lvl{flex:none;align-self:center;color:var(--go);font-size:14px;font-weight:500;padding:10px 8px}
+.acts .txt{width:auto;padding:0 10px;font-size:13px}.try.all{background:none;border:1.5px solid var(--lift);color:var(--go)}
+.cans{display:flex;flex-wrap:wrap;gap:8px}.cans button{background:var(--lift);border-radius:16px;padding:8px 13px;font-size:14px;text-align:right}#cL h2{margin-top:20px}

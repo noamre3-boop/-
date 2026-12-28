@@ -1,0 +1,110 @@
+package com.noam.qwen4;
+
+import android.graphics.*;
+import com.google.android.gms.tasks.Tasks;
+import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.face.*;
+import com.google.mlkit.vision.barcode.*;
+import com.google.mlkit.vision.barcode.common.Barcode;
+import com.google.mlkit.vision.segmentation.subject.*;
+import java.nio.FloatBuffer;
+import java.util.*;
+import java.util.concurrent.TimeUnit;
+
+/** Exact work on pictures with Google's small on-phone models: the outline of a thing, the parts of a face, codes. null whenever they are not available. */
+final class Cut {
+    static final int SIDE = 1024;
+    private static Bitmap small(Bitmap b) { int m = Math.max(b.getWidth(), b.getHeight()); return m <= SIDE ? b : Bitmap.createScaledBitmap(b, Math.max(1, b.getWidth() * SIDE / m), Math.max(1, b.getHeight() * SIDE / m), true); }
+
+    /** Only the thing itself, along its real outline, on a see-through picture of the same size. box: top,left,bottom,right 0-1000, or null for everything in front. */
+    static Bitmap out(Bitmap src, float[] box) {
+        try {
+            Bitmap b = small(src).copy(Bitmap.Config.ARGB_8888, false);
+            int W = b.getWidth(), H = b.getHeight();
+            SubjectSegmenter s = SubjectSegmentation.getClient(new SubjectSegmenterOptions.Builder().enableMultipleSubjects(new SubjectSegmenterOptions.SubjectResultOptions.Builder().enableConfidenceMask().build()).build());
+            List<Subject> l = Tasks.await(s.process(InputImage.fromBitmap(b, 0)), 25, TimeUnit.SECONDS).getSubjects();
+            s.close();
+            int[] a = new int[W * H];
+            boolean any = false;
+            for (Subject x : l) {
+                float x0 = x.getStartX(), y0 = x.getStartY(), x1 = x0 + x.getWidth(), y1 = y0 + x.getHeight();
+                if (box != null) { // does this one belong to what was asked for?
+                    float bx0 = box[1] * W / 1000, by0 = box[0] * H / 1000, bx1 = box[3] * W / 1000, by1 = box[2] * H / 1000;
+                    float w = Math.min(x1, bx1) - Math.max(x0, bx0), h = Math.min(y1, by1) - Math.max(y0, by0), both = w > 0 && h > 0 ? w * h : 0;
+                    if (both < .5f * Math.min((x1 - x0) * (y1 - y0), (bx1 - bx0) * (by1 - by0))) continue;
+                }
+                FloatBuffer f = x.getConfidenceMask();
+                if (f == null) continue;
+                f.rewind();
+                for (int y = 0; y < x.getHeight(); y++) for (int q = 0; q < x.getWidth(); q++) {
+                    float v = f.get();
+                    int px = x.getStartX() + q, py = x.getStartY() + y;
+                    if (px >= W || py >= H) continue;
+                    if (box != null && (px < box[1] * W / 1000 - W * .04f || px > box[3] * W / 1000 + W * .04f || py < box[0] * H / 1000 - H * .04f || py > box[2] * H / 1000 + H * .04f)) continue;
+                    int al = Math.round(Math.max(0, Math.min(1, (v - .35f) / .3f)) * 255);
+                    if (al > a[py * W + px]) { a[py * W + px] = al; any = true; }
+                }
+            }
+            if (!any) return null;
+            for (int i = 0; i < a.length; i++) a[i] = a[i] << 24;
+            Bitmap mask = Bitmap.createScaledBitmap(Bitmap.createBitmap(a, W, H, Bitmap.Config.ARGB_8888), src.getWidth(), src.getHeight(), true), o = src.copy(Bitmap.Config.ARGB_8888, true);
+            o.setHasAlpha(true);
+            Paint p = new Paint(); p.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_IN));
+            new Canvas(o).drawBitmap(mask, 0, 0, p);
+            return o;
+        } catch (Throwable e) { return null; }
+    }
+
+    static final String FACE = "(?iu)(the |his |her |my |all |every |a )*(faces?|heads?|פנים|הפנים|פרצוף|ראש)", PART = "(?iu).*(eyebrow|eye|nose|mouth|lips?|chin|jaw|forehead|גבה|עין|עיניים|אף|פה|שפתיים|סנטר|לסת|מצח).*";
+    /** Boxes of faces and of their parts, 0-1000. null: not about a face, or no face found, and then the usual way looks for it. */
+    static List<float[]> face(Bitmap src, String what) {
+        String w = what.trim().toLowerCase(Locale.ROOT);
+        boolean whole = w.matches(FACE), part = w.matches(PART);
+        if (!whole && !part || w.matches(".*(of the|on the) (car|dog|cat|horse|house).*")) return null;
+        try {
+            Bitmap b = small(src);
+            FaceDetector d = FaceDetection.getClient(new FaceDetectorOptions.Builder().setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE).setContourMode(whole ? FaceDetectorOptions.CONTOUR_MODE_NONE : FaceDetectorOptions.CONTOUR_MODE_ALL).setMinFaceSize(.05f).build());
+            List<Face> l = Tasks.await(d.process(InputImage.fromBitmap(b, 0)), 20, TimeUnit.SECONDS);
+            d.close();
+            List<float[]> o = new ArrayList<>();
+            for (Face f : l) {
+                if (whole) { Rect r = f.getBoundingBox(); o.add(at(b, r.left, r.top, r.right, r.bottom)); continue; }
+                boolean left = w.matches(".*(left|שמאל).*"), right = w.matches(".*(right|ימין|ימני).*");
+                if (w.matches(".*(eyebrow|גבה|גבות).*")) sides(b, o, box(b, f, FaceContour.LEFT_EYEBROW_TOP, FaceContour.LEFT_EYEBROW_BOTTOM), box(b, f, FaceContour.RIGHT_EYEBROW_TOP, FaceContour.RIGHT_EYEBROW_BOTTOM), left, right);
+                else if (w.matches(".*(eye|עין|עיני).*")) sides(b, o, box(b, f, FaceContour.LEFT_EYE), box(b, f, FaceContour.RIGHT_EYE), left, right);
+                else if (w.matches(".*(nose|אף).*")) add(o, box(b, f, FaceContour.NOSE_BRIDGE, FaceContour.NOSE_BOTTOM));
+                else if (w.matches(".*(mouth|lip|פה|שפתי).*")) add(o, box(b, f, FaceContour.UPPER_LIP_TOP, FaceContour.LOWER_LIP_BOTTOM));
+                else { // chin, jaw, forehead: from the outline of the face
+                    float[] a = box(b, f, FaceContour.FACE);
+                    if (a != null) add(o, w.matches(".*(forehead|מצח).*") ? new float[]{a[0], a[1] + (a[3] - a[1]) * .15f, a[0] + (a[2] - a[0]) * .28f, a[3] - (a[3] - a[1]) * .15f} : new float[]{a[2] - (a[2] - a[0]) * .16f, a[1] + (a[3] - a[1]) * .3f, a[2], a[3] - (a[3] - a[1]) * .3f});
+                }
+            }
+            return o.isEmpty() ? null : o;
+        } catch (Throwable e) { return null; }
+    }
+    private static float[] at(Bitmap b, float l, float t, float r, float bo) { float k = 1000f / b.getWidth(), q = 1000f / b.getHeight(); return new float[]{Math.max(0, t * q), Math.max(0, l * k), Math.min(1000, bo * q), Math.min(1000, r * k)}; }
+    private static float[] box(Bitmap b, Face f, int... contours) {
+        float l = 1e9f, t = 1e9f, r = -1, bo = -1;
+        for (int c : contours) { FaceContour x = f.getContour(c); if (x != null) for (PointF p : x.getPoints()) { l = Math.min(l, p.x); t = Math.min(t, p.y); r = Math.max(r, p.x); bo = Math.max(bo, p.y); } }
+        return r < 0 ? null : at(b, l, t, r, bo);
+    }
+    private static void add(List<float[]> o, float[] v) { if (v != null) o.add(v); }
+    /** left and right as they are seen in the picture */
+    private static void sides(Bitmap b, List<float[]> o, float[] a, float[] c, boolean left, boolean right) {
+        if (a != null && c != null && a[1] > c[1]) { float[] t = a; a = c; c = t; }
+        if (!right || left) add(o, a);
+        if (!left || right) add(o, c);
+    }
+
+    /** What the QR codes and barcodes in a picture say, or "". */
+    static String codes(Bitmap src) {
+        try {
+            BarcodeScanner s = BarcodeScanning.getClient();
+            List<Barcode> l = Tasks.await(s.process(InputImage.fromBitmap(small(src), 0)), 12, TimeUnit.SECONDS);
+            s.close();
+            StringBuilder b = new StringBuilder();
+            for (Barcode x : l) if (x.getRawValue() != null) b.append(b.length() == 0 ? "" : "; ").append(Web.cut(x.getRawValue(), 500));
+            return b.toString();
+        } catch (Throwable e) { return ""; }
+    }
+}

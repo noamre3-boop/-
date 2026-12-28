@@ -51,6 +51,21 @@ public class Models {
         return (f.equals(EYES) ? V1 : V2) + f;
     }
     File file(String f) { return new File(dir, f); }
+    /** Which small helper fits the imported model, or "". */
+    static String boost() {
+        if (!Core.pref("tier", "").equals("local")) return "";
+        String n = (Core.pref("localName", "") + " " + Core.pref("localPath", "")).toLowerCase(java.util.Locale.ROOT).replaceAll("[ _]", "-");
+        if (!n.contains("gemma-4") && !n.contains("gemma4")) return "";
+        return n.contains("e2b") ? G2T : n.contains("e4b") ? n.contains("qat") ? G5T : G4T : "";
+    }
+    volatile boolean boosting;
+    /** About 100 MB, only over Wi-Fi. The model's answers stay its own: the helper only guesses ahead, and the model checks every guess. */
+    void fetchBoost(Runnable done) {
+        String b = boost();
+        if (b.isEmpty() || file(b).isFile() || helper("local") != null || boosting || running) return;
+        boosting = true;
+        new Thread(() -> { try { stop = false; fetch(b, b.equals(G2T) ? "G2" : b.equals(G5T) ? "G5" : "G4"); done.run(); } catch (Exception ignored) {} finally { boosting = false; } }).start();
+    }
     /** The small helper model that guesses ahead and makes the big one faster, or null. */
     File helper(String tier) {
         if (tier.equals("G5")) return file(G5T);
@@ -60,8 +75,9 @@ public class Models {
         File dir = weights(tier).getParentFile();
         if (dir == null) return null;
         java.util.List<Library.Meta> all = Library.scanOwn(dir);
-        for (Library.Meta m : all) if (m.path.equals(weights(tier).getPath())) { Library.Meta h = Library.pair(m, all, "mtp"); return h == null || h.bytes > 400_000_000L ? null : new File(h.path); }
-        return null;
+        for (Library.Meta m : all) if (m.path.equals(weights(tier).getPath())) { Library.Meta h = Library.pair(m, all, "mtp"); if (h != null && h.bytes < 400_000_000L) return new File(h.path); }
+        String b = boost(); // an imported Gemma works with the helper of the original it was made from
+        return !b.isEmpty() && file(b).isFile() ? file(b) : null;
     }
     boolean ready(String tier) { if (tier.equals("local")) return weights(tier).canRead(); for (String f : files(tier)) if (!f.contains("-mtp") && !file(f).isFile()) return false; return true; }
     long have(String tier) {

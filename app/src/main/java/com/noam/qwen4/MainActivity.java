@@ -92,6 +92,12 @@ public class MainActivity extends Activity implements Core.Ui {
         String id = i.getStringExtra("chat");
         if (id != null) { Core.open(id); js("Q.reload()"); }
         if (Intent.ACTION_ASSIST.equals(i.getAction())) { if (!Core.busy) Core.chat = Core.fresh(); js("Q.reload();Q.talk()"); }
+        CharSequence sel = i.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT);
+        if (Intent.ACTION_PROCESS_TEXT.equals(i.getAction()) && sel != null) js("Q.about(" + JSONObject.quote(Web.cut(sel.toString(), 6000)) + ")");
+        if ("com.noam.qwen4.NEW".equals(i.getAction())) { if (!Core.busy) Core.chat = Core.fresh(); js("Q.reload()"); }
+        if ("com.noam.qwen4.TASKS".equals(i.getAction())) js("Q.page('idea')");
+        android.net.Uri im = Intent.ACTION_SEND.equals(i.getAction()) && String.valueOf(i.getType()).startsWith("image/") ? i.getParcelableExtra(Intent.EXTRA_STREAM) : null;
+        if (im != null) new Thread(() -> { try (java.io.InputStream in = getContentResolver().openInputStream(im)) { Bitmap b = BitmapFactory.decodeStream(in); if (b != null) js("Q.image(" + JSONObject.quote(Eye.jpeg(b, 1600)) + ")"); } catch (Exception e) { js("Q.toast('התמונה לא נפתחה')"); } }).start();
         if (Intent.ACTION_SEND.equals(i.getAction()) && i.getStringExtra(Intent.EXTRA_TEXT) != null) js("Q.fill(" + JSONObject.quote(i.getStringExtra(Intent.EXTRA_TEXT)) + ")");
     }
     @Override protected void onResume() { super.onResume(); Core.uiVisible = true; Core.ui = this; Core.bar(null, false); Core.changed(); Core.warm(); }
@@ -317,7 +323,7 @@ public class MainActivity extends Activity implements Core.Ui {
                     .put("dl", new JSONObject().put("on", m.running).put("phase", m.phase).put("done", m.running ? m.done.get() : m.have(tier)).put("total", m.running ? m.total : m.need(tier)).put("speed", m.speed).put("error", m.error))
                     .put("free", m.dir.getUsableSpace()).put("engine", Core.engine.state.name()).put("engineError", Core.engine.error).put("busy", Core.busy).put("status", Core.status)
                     .put("runChat", Core.running == null ? "" : Core.running.optString("id")).put("tps", Core.tps).put("used", Core.ctxUsed)
-                    .put("perms", perms()).put("auto", Core.flag("auto", false)).put("speak", Core.flag("speak", false)).put("ideas", Core.flag("ideas", true)).put("level", Core.pref("level", "medium")).put("gpu", Core.flag("gpu", true))
+                    .put("perms", perms()).put("auto", Core.flag("auto", false)).put("speak", Core.flag("speak", false)).put("ideas", Core.flag("ideas", true)).put("level", Core.pref("level", "medium")).put("way", Core.pref(Engine.tuned(Core.tier()), "")).put("wayNote", Core.pref("way_note", "")).put("canGpu", Core.engine.graphics()).put("boost", Models.boost().isEmpty() ? "" : Core.models.helper("local") != null ? "on" : Core.models.boosting ? "now" : "wifi").put("gpu", Core.flag("gpu", true))
                     .put("mode", Core.pref("mode", "fast")).put("ctx", Core.pref("ctx", "32768")).put("threads", Core.pref("threads", "0")).put("idle", Core.pref("idle", "10")).put("engineUrl", Core.pref("engineUrl", ""))
                     .put("setup", Core.flag("setup", false)).put("memory", Core.list("memory")).put("autos", Core.list("autos")).put("mcp", mcpSafe()).put("version", BuildConfig.VERSION_NAME).put("lite", BuildConfig.LITE).put("feed", Core.list("feed")).put("apps", Core.list("apps")).put("fresh", Core.flag("fresh", false)).put("mine", Core.list("mine")).put("hubApps", Core.list("hubApps")).put("hub", Hub.server() != null).put("localPath", Core.pref("localPath", "")).put("mail", new JSONObject().put("user", Post.conf().optString("user")).put("send", Post.conf().optBoolean("send"))).put("imp", new JSONObject().put("name", impName).put("done", impDone).put("total", impTotal))
                     .put("pending", Core.pending == null ? JSONObject.NULL : Core.pending).toString();
@@ -515,6 +521,12 @@ public class MainActivity extends Activity implements Core.Ui {
             for (int i = 0; i < a.length(); i++) if (!a.optJSONObject(i).optString("id").equals(id)) k.put(a.opt(i));
             Core.saveList("apps", k);
         }
+        @JavascriptInterface public void shareText(String t) { runOnUiThread(() -> startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, t), null))); }
+        @JavascriptInterface public void tick() { runOnUiThread(() -> w.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)); }
+        @JavascriptInterface public void awake(boolean on) { runOnUiThread(() -> { if (on) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); }); }
+        @JavascriptInterface public void retune() { if (Core.busy) return; Core.prefs.edit().remove(Engine.tuned(Core.tier())).apply(); new Thread(() -> { Core.engine.kill(); Core.warm(); }).start(); }
+        /** Conversations that contain the words. */
+        @JavascriptInterface public String seek(String q) { return Core.seek(q).toString(); }
         @JavascriptInterface public void copy(String t) { runOnUiThread(() -> getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Qiu", t))); }
         @JavascriptInterface public void link(String u) { if (u.matches("(?i)^https?://.*")) runOnUiThread(() -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); } catch (Exception ignored) {} }); }
         @JavascriptInterface public String log() { return Core.engine.tail(120); }

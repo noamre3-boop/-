@@ -42,6 +42,8 @@ jobs:
           mkdir -p small; cp $(find /tmp/lb -name llama-server -type f | head -1) small/libllama_server.so
           $ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-all small/libllama_server.so
       - run: cp small/libllama_server.so app/src/main/jniLibs/arm64-v8a/; ls -la app/src/main/jniLibs/arm64-v8a; file small/libllama_server.so
+      - name: Graphics engine, when it is ready
+        run: curl -sSfL -o /tmp/g.so https://github.com/${{ github.repository }}/releases/download/qwen4-gpu-engine/libllama_gpu.so && cp /tmp/g.so app/src/main/jniLibs/arm64-v8a/libllama_gpu.so && ls -la app/src/main/jniLibs/arm64-v8a || echo "not built yet"
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.9" }
       - name: Build

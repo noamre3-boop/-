@@ -103,6 +103,7 @@ public class PhoneTools implements Agent.Tools {
         return Math.max(0, Math.min(1000, v)) * (x ? r.width() : r.height()) / 1000;
     }
 
+    @Override public String guide(String user) { try { return Skills.match(user); } catch (Exception e) { return ""; } }
     @Override public boolean hasConnectors() { return Core.activeConnectors().length() > 0; }
     @Override public String dynamicContext() {
         StringBuilder b = new StringBuilder("Phone: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL)

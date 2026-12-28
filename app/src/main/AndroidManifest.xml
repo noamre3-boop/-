@@ -30,6 +30,7 @@
         android:allowBackup="false" android:hasFragileUserData="true" android:supportsRtl="true"
         android:theme="@style/App" android:usesCleartextTraffic="true" android:extractNativeLibs="true">
         <uses-native-library android:name="libOpenCL.so" android:required="false" />
+        <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="subject_segment,face,barcode" />
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTask"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode|fontScale|density"
             android:windowSoftInputMode="adjustResize">
@@ -45,7 +46,14 @@
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
+                <data android:mimeType="image/*" />
             </intent-filter>
+            <intent-filter android:label="לשאול את קיו">
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
         <activity android:name=".AppActivity" android:exported="false" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode" android:windowSoftInputMode="adjustResize" />
         <service android:name=".CoreService" android:exported="false" android:foregroundServiceType="specialUse">

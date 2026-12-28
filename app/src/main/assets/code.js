@@ -30,6 +30,10 @@ Object.assign(window,{
   find:async(what,c)=>{const l=await window.findAll(what,c);if(!l.length)throw new Error('"'+what+'" was not found in the picture');return l[0]},
   findAll:async(what,c)=>{c=canvasOf(c);if(!c)throw new Error('load a picture first: const c = await picture()');const k=Math.min(1,1400/Math.max(c.width,c.height)),t=made('canvas');t.width=Math.round(c.width*k);t.height=Math.round(c.height*k);t.getContext('2d').drawImage(c,0,0,t.width,t.height);
     const b=JSON.parse(await ask('find',{what:String(what),image:t.toDataURL('image/jpeg',.9)}));return b.map(v=>{const y=v[0]*c.height/1000,x=v[1]*c.width/1000,B=v[2]*c.height/1000,R=v[3]*c.width/1000;return{x,y,w:R-x,h:B-y,cx:(x+R)/2,cy:(y+B)/2,left:x,top:y,right:R,bottom:B,at:(a,b)=>({x:x+(R-x)*a,y:y+(B-y)*b})}})},
+  /* only the thing, along its outline, on an empty canvas of the same size */
+  cut:async(c,what)=>{c=canvasOf(await c);const f=typeof what=='string'?await window.find(what,c):what||null,k=Math.min(1,1600/Math.max(c.width,c.height)),t=made('canvas');t.width=Math.round(c.width*k);t.height=Math.round(c.height*k);t.getContext('2d').drawImage(c,0,0,t.width,t.height);const n=blank(c.width,c.height);
+    try{const u=await ask('cut',{image:t.toDataURL('image/jpeg',.93),box:f?[f.y*1000/c.height,f.x*1000/c.width,(f.y+f.h)*1000/c.height,(f.x+f.w)*1000/c.width]:null});const i=await new Promise((o,x)=>{const q=new Image();q.onload=()=>o(q);q.onerror=x;q.src=u});n.ctx.drawImage(i,0,0,c.width,c.height)}
+    catch(e){if(!f)throw new Error('the outline is not available now');n.ctx.drawImage(c,f.x,f.y,f.w,f.h,f.x,f.y,f.w,f.h)}return n},
   show:async(c,name)=>{c=canvasOf(await c);kept=true;if(!c)throw new Error('nothing to show: pass a canvas');const o=made('canvas');o.width=c.width;o.height=c.height;const x=o.getContext('2d');x.fillStyle='white';x.fillRect(0,0,o.width,o.height);x.drawImage(c,0,0);shows++;const s=await ask('show',{image:o.toDataURL('image/jpeg',.93),name:name||''});say(s);return s},
   /* a straight line, and words that stay readable on anything */
   line:(c,x1,y1,x2,y2,color='gold',width)=>{c=canvasOf(c);const x=c.ctx;x.save();x.strokeStyle=color;x.lineWidth=width||Math.max(2,c.width/170);x.beginPath();x.moveTo(x1,y1);x.lineTo(x2,y2);x.stroke();x.restore();return c},
@@ -56,9 +60,9 @@ console.log=console.info=console.warn=console.error=say;
 window.__run=async code=>{
   let ok=true;
   /* const canvas = canvas(...) would hide the helper from itself */
-  const soon='picture|find|findAll|show|look|save|tool|read|search|sleep';
+  const soon='picture|find|findAll|cut|show|look|save|tool|read|search|sleep';
   code=code.replace(/\b(const|let|var)(\s+)([A-Za-z]\w*)\s*=\s*(?:await\s+)?\3\s*\(/g,(m,k,g,x)=>typeof window[x]=='function'?`${k}${g}${x} = ${soon.split('|').includes(x)?'await ':''}window.${x}(`:m);
-  const awaited=code.replace(/(^|[^\w.$])(?<!await\s)(?<!function\s)(picture|find|findAll|show|look|save|tool|read|search|sleep)\s*\(/g,(m,a,b)=>`${a}await ${b}(`).replace(/await\s+await/g,'await'),lines=code.split('\n');
+  const awaited=code.replace(/(^|[^\w.$])(?<!await\s)(?<!function\s)(picture|find|findAll|cut|show|look|save|tool|read|search|sleep)\s*\(/g,(m,a,b)=>`${a}await ${b}(`).replace(/await\s+await/g,'await'),lines=code.split('\n');
   try{
     const F=Object.getPrototypeOf(async function(){}).constructor;let f;
 for(const src of [awaited,code]){try{f=new F('return (\n'+src.trim().replace(/;+\s*$/,'')+'\n)');break}catch(e){}try{f=new F('\n'+src);break}catch(e){if(src===code)throw e}}

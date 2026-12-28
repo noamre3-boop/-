@@ -46,6 +46,9 @@ public class Engine {
         if (!Core.models.ready(tier)) throw new IOException(tier.equals("local") ? "קובץ המודל לא נמצא בטלפון. בחר מודל אחר בהגדרות." : "המודל עוד לא ירד לטלפון. ההורדה נמצאת בהגדרות.");
         boolean gpu = Core.flag("gpu", true);
         if (Models.gguf(tier)) {
+            if (graphics() && Core.pref(tuned(tier), "").equals("gpu")) try { start(tier, true, true); return; }
+                catch (InterruptedIOException e) { throw e; }
+                catch (Exception e) { if (Core.stopping) throw e; Core.setPref(tuned(tier), "cpu"); } // it stopped working: the ordinary way from now on
             try { start(tier, false, true); }
             catch (InterruptedIOException e) { throw e; }
             catch (Exception e) { if (Core.stopping || Core.models.helper(tier) == null) throw e; start(tier, false, false); } // once more without the helper
@@ -58,6 +61,43 @@ public class Engine {
             try { start(tier, false, true); Core.setFlag("gpu", false); }
             catch (Exception second) { if (Core.stopping) throw second; start(tier, false, false); }
         }
+    }
+
+    boolean graphics() { return new File(c.getApplicationInfo().nativeLibraryDir, "libllama_gpu.so").isFile(); }
+    static String tuned(String tier) { File w = Core.models.weights(tier); return "way_" + Integer.toHexString((w.getPath() + w.length()).hashCode()); }
+    volatile boolean tuning;
+    /** Once for each model: the same short job on the processor and on the graphics chip. The faster one that also answers correctly is kept. */
+    void tune(String tier) throws Exception {
+        if (!Models.gguf(tier) || !graphics() || !Core.pref(tuned(tier), "").isEmpty() || !Core.pref("engineUrl", "").isEmpty()) return;
+        tuning = true;
+        try {
+            double cpu = 0, gpu = 0;
+            StringBuilder note = new StringBuilder();
+            for (boolean g : new boolean[]{false, true}) {
+                try {
+                    long t0 = System.currentTimeMillis();
+                    start(tier, g, true);
+                    double load = (System.currentTimeMillis() - t0) / 1000.0;
+                    if (Core.busy) return;
+                    llm.arm();
+                    StringBuilder q = new StringBuilder("Here is a list of words.\n");
+                    for (int i = 0; i < 60; i++) q.append("apple river stone cloud table green ");
+                    q.append("\nIgnore the list. Write the numbers from 1 to 40 separated by commas. Nothing else.");
+                    Llm.Out o = llm.chat(new org.json.JSONArray().put(new JSONObject().put("role", "user").put("content", q.toString())), null, false, 0, false, 110, 0.0, null);
+                    if (Core.busy) return;
+                    boolean sane = o.text.replaceAll("\\s", "").contains("1,2,3,4,5,6,7,8,9,10,11,12");
+                    if (o.tps <= 0 || o.pps <= 0 || !sane) { note.append(g ? "גרפי: לא ענה נכון" : ""); continue; }
+                    double secs = 500 / o.pps + 150 / o.tps + load / 8;
+                    if (g) gpu = secs; else cpu = secs;
+                    note.append(g ? "גרפי " : "מעבד ").append(Math.round(o.tps)).append(" לשנייה בכתיבה, ").append(Math.round(o.pps)).append(" בקריאה. ");
+                } catch (InterruptedIOException e) { return; }
+                catch (Exception e) { if (Core.busy) return; note.append(g ? "גרפי: לא עלה בטלפון הזה." : ""); }
+            }
+            String way = gpu > 0 && (cpu == 0 || gpu < cpu * .92) ? "gpu" : "cpu";
+            Core.setPref("way_note", note.toString());
+            Core.setPref(tuned(tier), way);
+            if (way.equals("cpu")) kill(); // the last one started was the graphics one
+        } finally { tuning = false; }
     }
 
     private void start(String tier, boolean gpu, boolean fast) throws Exception {
@@ -86,7 +126,7 @@ public class Engine {
             "--dflash2", Core.models.file(Models.DRAFT).getPath(), "--moe-spec-budget", "0", "--spec-k", "7", "--draft-conf", "0.35",
             "--mmproj", Core.models.file(Models.EYES).getPath()));
         if (Models.gguf(tier)) {
-            a = new ArrayList<>(Arrays.asList(new File(lib, "libllama_server.so").getPath(), "--host", "127.0.0.1", "--port", "" + port, "-m", Core.models.weights(tier).getPath(), "--alias", "qwen4",
+            a = new ArrayList<>(Arrays.asList(new File(lib, gpu ? "libllama_gpu.so" : "libllama_server.so").getPath(), "--host", "127.0.0.1", "--port", "" + port, "-m", Core.models.weights(tier).getPath(), "--alias", "qwen4",
                 "-c", "" + ctx, "-t", "" + threads(Integer.parseInt(Core.pref("threads", "0"))), "-tb", "" + Math.max(4, Math.min(8, Runtime.getRuntime().availableProcessors())), "-np", "1", "--jinja", "-fa", "on")); // reading uses every core, writing only the fast ones
             Library.Meta m = Library.read(Core.models.weights(tier));
             if (m != null && !m.hasTemplate) { // converted files often lose the conversation format; without it the engine assumes Qwen's
@@ -94,9 +134,10 @@ public class Engine {
                 else if (m.arch.startsWith("gemma")) a.addAll(Arrays.asList("--chat-template", "gemma"));
                 else if (m.arch.equals("llama")) a.addAll(Arrays.asList("--chat-template", "llama3"));
             }
+            a.addAll(gpu ? Arrays.asList("-ngl", "99", "--no-mmproj-offload") : Arrays.asList("-ngl", "0"));
             a.addAll(Arrays.asList("--slot-save-path", slots.getPath()));
             File h = Core.models.helper(tier);
-            if (fast && h != null && h.canRead()) a.addAll(Arrays.asList("-md", h.getPath(), "--spec-type", "draft-mtp", "--spec-draft-n-max", "3"));
+            if (fast && h != null && h.canRead()) a.addAll(Arrays.asList("-md", h.getPath(), "--spec-type", "draft-mtp", "--spec-draft-n-max", "3", "-ngld", gpu ? "99" : "0"));
             if (Core.models.eyes(tier).canRead()) a.addAll(Arrays.asList("--mmproj", Core.models.eyes(tier).getPath()));
         } else {
         if (!Core.pref("mode", "fast").equals("best")) a.addAll(Arrays.asList("--moe-eq4", "--k", "6"));
@@ -152,7 +193,7 @@ public class Engine {
         ready = think;
         if (!Models.gguf(tier) || !Core.pref("engineUrl", "").isEmpty()) { Core.agent.prime(think); return; }
         File w = Core.models.weights(tier), slots = new File(c.getFilesDir(), "engine/slots");
-        String id = "s" + Integer.toHexString((w.getPath() + w.length() + Core.pref("ctx", "") + BuildConfig.VERSION_CODE + Core.agent.fixedText()).hashCode()), other = id + (think ? "a" : "b") + ".bin";
+        String id = "s" + Integer.toHexString((w.getPath() + w.length() + Core.pref("ctx", "") + BuildConfig.VERSION_CODE + Core.pref(tuned(tier), "") + Core.agent.fixedText()).hashCode()), other = id + (think ? "a" : "b") + ".bin";
         id += (think ? "b" : "a") + ".bin";
         if (new File(slots, id).isFile() && slot("restore", id)) return;
         File[] old = slots.listFiles();

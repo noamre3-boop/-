@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="talk" android:enabled="true" android:icon="@drawable/ic_launcher" android:shortcutShortLabel="@string/sc_talk">
+        <intent android:action="android.intent.action.ASSIST" android:targetPackage="com.noam.qwen4" android:targetClass="com.noam.qwen4.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="fresh" android:enabled="true" android:icon="@drawable/ic_launcher" android:shortcutShortLabel="@string/sc_new">
+        <intent android:action="com.noam.qwen4.NEW" android:targetPackage="com.noam.qwen4" android:targetClass="com.noam.qwen4.MainActivity" />
+    </shortcut>
+    <shortcut android:shortcutId="tasks" android:enabled="true" android:icon="@drawable/ic_launcher" android:shortcutShortLabel="@string/sc_tasks">
+        <intent android:action="com.noam.qwen4.TASKS" android:targetPackage="com.noam.qwen4" android:targetClass="com.noam.qwen4.MainActivity" />
+    </shortcut>
+</shortcuts>
