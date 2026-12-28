@@ -52,7 +52,7 @@ function item(v,i){
   if(v.k=='answer')return `<div class="ans">${md(v.text)}</div>${i==view.length-1?`<div class="acts"><button data-c="${i}" aria-label="העתק">${ic('copy')}</button><button data-s="${i}" aria-label="הקרא">${ic('say')}</button></div>`:''}`;
   return `<div class="note ${v.k=='stopped'?'':'err'}">${esc(v.text)}</div>`}
 function drawLive(){const e=$('#live');if(!e)return;if(!live){put(e,'');return}
-  const t=live.text.replace(/<tool_call>[\s\S]*$/,'');
+  const t=/^\s*(<\|tool|call:|[a-z]+(_[a-z]+)*\s*[{(])/i.test(live.text)?'':live.text.replace(/<\|?tool_call[\s\S]*$/,'');
   put(e,t.trim()?`<div class="ans">${md(t)}</div>`:step(view[view.length-1])?'':`<div class="ans wait"><i class="dots"><b></b><b></b><b></b></i>${S.engine=='ON'||S.engineUrl?'':'<span class="dim sm">מעיר את המודל</span>'}</div>`)}
 const near=()=>{const g=$('#log');return g.scrollHeight-g.scrollTop-g.clientHeight<160},down=()=>{const g=$('#log');g.scrollTo({top:g.scrollHeight,behavior:live&&live.text?'auto':'smooth'})};
 function need(p){const n=$('#need');if(!p){n.hidden=true;return}n.hidden=false;

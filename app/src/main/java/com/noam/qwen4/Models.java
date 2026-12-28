@@ -16,6 +16,7 @@ public class Models {
     static final String PLE = "qwen4_ple.tarkh", DRAFT = "qwen4-35b-dflash2-prexon-v9-tarkh-sel-q4.pack", EYES = "mmproj-Qwen4-35B-A3B-Q8_0.gguf";
     static final String S4 = "Qwen3.5-4B-Q4_K_M.gguf", S4E = "Qwen3.5-4B-mmproj-F16.gguf", S2 = "Qwen3.5-2B-Q4_K_M.gguf", S2E = "Qwen3.5-2B-mmproj-F16.gguf";
     static final String G4 = "gemma-4-E4B-it-Q4_K_M.gguf", G4E = "gemma-4-E4B-mmproj-F16.gguf", G2 = "gemma-4-E2B-it-Q4_K_M.gguf", G2E = "gemma-4-E2B-mmproj-F16.gguf";
+    static final String G4T = "gemma-4-E4B-mtp.gguf", G2T = "gemma-4-E2B-mtp.gguf";
     static final int CHUNK = 16 << 20, LANES = 5;
 
     final File dir;
@@ -35,19 +36,30 @@ public class Models {
     File eyes(String tier) { return tier.equals("local") ? new File(Core.pref("localEyes", "/none")) : file(tier.equals("G4") ? G4E : tier.equals("G2") ? G2E : tier.equals("S4") ? S4E : tier.equals("S2") ? S2E : EYES); }
     static long size(String f) { // to show progress before the server is asked; the real size comes from the server
         switch (f) {
-            case M: return 8544550912L; case L: return 12160714432L; case PLE: return 5443871211L; case DRAFT: return 222718361L; case G4: return 4980000000L; case G4E: return 990000000L; case G2: return 3110000000L; case G2E: return 986000000L; case S4: return 2740000000L; case S4E: return 672000000L; case S2: return 1280000000L; case S2E: return 668000000L; default: return 614151782L;
+            case M: return 8544550912L; case L: return 12160714432L; case PLE: return 5443871211L; case DRAFT: return 222718361L; case G4: return 4980000000L; case G4T: return 98700000L; case G2T: return 97800000L; case G4E: return 990000000L; case G2: return 3110000000L; case G2E: return 986000000L; case S4: return 2740000000L; case S4E: return 672000000L; case S2: return 1280000000L; case S2E: return 668000000L; default: return 614151782L;
         }
     }
     static List<String> files(String tier) {
-        switch (tier) { case "local": return Collections.emptyList(); case "G4": return Arrays.asList(G4, G4E); case "G2": return Arrays.asList(G2, G2E); case "S4": return Arrays.asList(S4, S4E); case "S2": return Arrays.asList(S2, S2E); default: return Arrays.asList(DRAFT, main(tier), PLE, EYES); }
+        switch (tier) { case "local": return Collections.emptyList(); case "G4": return Arrays.asList(G4, G4E, G4T); case "G2": return Arrays.asList(G2, G2E, G2T); case "S4": return Arrays.asList(S4, S4E); case "S2": return Arrays.asList(S2, S2E); default: return Arrays.asList(DRAFT, main(tier), PLE, EYES); }
     }
     static String url(String f) {
-        if (f.startsWith("gemma-4-")) return "https://huggingface.co/unsloth/" + f.substring(0, 11) + "-it-GGUF/resolve/main/" + (f.contains("mmproj") ? "mmproj-F16.gguf" : f);
+        if (f.startsWith("gemma-4-")) return "https://huggingface.co/unsloth/" + f.substring(0, 11) + "-it-GGUF/resolve/main/" + (f.contains("mmproj") ? "mmproj-F16.gguf" : f.contains("-mtp") ? "mtp-" + f.substring(0, 11) + "-it.gguf" : f);
         if (f.startsWith("Qwen3.5-")) return "https://huggingface.co/unsloth/Qwen3.5-" + f.substring(8, 10) + "-GGUF/resolve/main/" + (f.contains("mmproj") ? "mmproj-F16.gguf" : f);
         return (f.equals(EYES) ? V1 : V2) + f;
     }
     File file(String f) { return new File(dir, f); }
-    boolean ready(String tier) { if (tier.equals("local")) return weights(tier).canRead(); for (String f : files(tier)) if (!file(f).isFile()) return false; return true; }
+    /** The small helper model that guesses ahead and makes the big one faster, or null. */
+    File helper(String tier) {
+        if (tier.equals("G4")) return file(G4T);
+        if (tier.equals("G2")) return file(G2T);
+        if (!tier.equals("local")) return null;
+        File dir = weights(tier).getParentFile();
+        if (dir == null) return null;
+        java.util.List<Library.Meta> all = Library.scanOwn(dir);
+        for (Library.Meta m : all) if (m.path.equals(weights(tier).getPath())) { Library.Meta h = Library.pair(m, all, "mtp"); return h == null || h.bytes > 400_000_000L ? null : new File(h.path); }
+        return null;
+    }
+    boolean ready(String tier) { if (tier.equals("local")) return weights(tier).canRead(); for (String f : files(tier)) if (!f.contains("-mtp") && !file(f).isFile()) return false; return true; }
     long have(String tier) {
         long n = 0;
         for (String f : files(tier)) n += file(f).isFile() ? file(f).length() : partial(f);

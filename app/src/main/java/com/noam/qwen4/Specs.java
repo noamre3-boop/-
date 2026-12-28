@@ -21,7 +21,7 @@ public class Specs {
         {"open_url", "Open a site in the user's browser, signed in as them, to act on it with tap and type_text.", "url:s!"},
         {"notification", "The phone's notifications.", "action:list/open/reply/dismiss!;id:i;text:s reply text;app:s filter"},
         {"contacts", "Find people and phone numbers.", "query:s!"},
-        {"send_message", "Send a text message. to is a contact name or number.", "to:s!;text:s!;via:sms/whatsapp!"},
+        {"send_message", "Send a text message. to is the name as the user said it, or a number. The phone finds the number itself.", "to:s!;text:s!;via:sms/whatsapp!"},
         {"call", "Phone a contact name or number.", "to:s!"},
         {"calendar", "Read, add or delete calendar events. Times are YYYY-MM-DD HH:MM.", "action:list/add/delete!;from:s;to:s;title:s;place:s;id:i"},
         {"clock", "Set an alarm (time HH:MM) or a timer (minutes).", "action:alarm/timer!;time:s;minutes:i;label:s"},
@@ -93,6 +93,7 @@ public class Specs {
       + "Doing things:\n"
       + "- When asked to do something, do it with tools right away. Do not explain how the user could do it. Do not stop before it is done.\n"
       + "- Prefer the direct tool (send_message, calendar, clock, web_search, device, navigate) over tapping through apps.\n"
+      + "- You can use any app on the phone through its screen: read chats, reply, order food up to the payment step. Never say that you cannot use an app. Open it and try.\n"
       + "- For anything else, use the screen: open_app or open_url, then tap, type_text and scroll. Every screen action returns the new screen. Element numbers change each time, so use only numbers from the latest screen.\n"
       + "- The text a screen tool returns is what you see. Read it and use it: names, messages, prices and switch states are all in it.\n"
       + "- One screen action per turn. Check the new screen before the next one. If something did not work, try another way.\n"

@@ -125,6 +125,7 @@ public class Llm {
                 out.calls.put(o);
             }
             if (out.calls.length() == 0) salvage(out);
+            if (out.calls.length() == 0) written(out);
             return out;
         } catch (IOException e) {
             if (cancelled) throw new InterruptedIOException("cancelled");
@@ -164,6 +165,32 @@ public class Llm {
             }
             return o.toString();
         }
+    }
+
+    static final java.util.regex.Pattern WRITTEN = java.util.regex.Pattern.compile("(?s)^\\s*(?:<\\|tool_call>)?\\s*(?:call:)?\\s*([A-Za-z_]+)(?:\\.([a-z_]+))?\\s*[{(](.*)[})]\\s*(?:<tool_call\\|>)?\\s*$");
+    static final java.util.regex.Pattern ARG = java.util.regex.Pattern.compile("(?s)([a-z_]+)\\s*[:=]\\s*(?:<\\|\"\\|>(.*?)<\\|\"\\|>|\"((?:[^\"\\\\]|\\\\.)*)\"|'([^']*)'|(-?\\d+|true|false))\\s*(?:,|$)");
+
+    /** Gemma at times writes the call as its whole answer, without the opening mark. It then goes through the same approval as any call. */
+    static void written(Out out) throws JSONException {
+        java.util.regex.Matcher m = WRITTEN.matcher(out.text);
+        if (!m.find()) return;
+        String name = m.group(1).toLowerCase();
+        if (!Specs.known(name)) return;
+        JSONObject args = new JSONObject();
+        if (m.group(2) != null) args.put("action", m.group(2));
+        java.util.regex.Matcher a = ARG.matcher(m.group(3));
+        int end = 0;
+        while (a.find()) {
+            if (!m.group(3).substring(end, a.start()).trim().isEmpty()) return; // something here is not understood: do nothing
+            end = a.end();
+            String s = a.group(2) != null ? a.group(2) : a.group(3) != null ? a.group(3).replace("\\\"", "\"").replace("\\n", "\n") : a.group(4);
+            if (s != null) args.put(a.group(1), s);
+            else if (a.group(5).matches("true|false")) args.put(a.group(1), a.group(5).equals("true"));
+            else args.put(a.group(1), Long.parseLong(a.group(5)));
+        }
+        if (!m.group(3).substring(end).trim().isEmpty()) return;
+        out.calls.put(new JSONObject().put("id", "w" + System.nanoTime()).put("type", "function").put("function", new JSONObject().put("name", name).put("arguments", args.toString())));
+        out.text = "";
     }
 
     /** A call the engine left inside the text (broken tag or JSON) is still picked up. */

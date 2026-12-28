@@ -46,7 +46,7 @@ sh("shell", "appops", "set", P, "MANAGE_EXTERNAL_STORAGE", "allow")
 sh("shell", "mkdir", "-p", "/sdcard/Download")
 print(sh("push", "m.gguf", "/sdcard/Download/gemma-4-E2B-it-Q4_K_M.gguf", t=600)[-200:])
 sh("shell", "settings", "put", "global", "hide_error_dialogs", "1")
-for k in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"): sh("shell", "settings", "put", "global", k, "1")
+for k in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"): sh("shell", "settings", "put", "global", k, "0")  # still pictures: the reader of the screen waits for all motion to stop
 time.sleep(25); calm(); sh("logcat", "-c")
 for _ in range(3):
     print(sh("shell", "am", "start", "-W", "-n", P + "/.MainActivity"), flush=True); time.sleep(12); calm()
@@ -57,7 +57,8 @@ tap("ייבוא מודל"); time.sleep(4); shot("2-found"); alive("scan")
 check("model found by itself", tap("ייבא"))
 time.sleep(4); shot("3-importing")
 for _ in range(60):
-    if not any("מייבא" in t for t in texts()): break
+    t = texts()
+    if t and not any("מייבא" in x for x in t): break
     time.sleep(3)
 time.sleep(3); alive("import"); shot("4-ready")
 check("import finished", any("מה לעשות" in t for t in texts()))
@@ -68,7 +69,8 @@ def talk(n, text, limit, want):
     t0 = time.time(); time.sleep(4); shot(n + "-thinking")
     while time.time() - t0 < limit:
         alive(n)
-        if not any(t == "עצור" for t in texts()): break
+        x = texts()
+        if x and not any(t == "עצור" for t in x): break
         time.sleep(3)
     s = int(time.time() - t0); shot(n + "-answer"); tx = " | ".join(texts()); print(n, s, "s:", tx[:900], flush=True)
     check(f"{n} answered in {s}s", re.search(want, tx, re.S) is not None and "im_start" not in tx and "<|" not in tx)

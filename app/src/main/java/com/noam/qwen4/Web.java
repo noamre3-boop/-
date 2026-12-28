@@ -122,6 +122,7 @@ public class Web {
         while (m.find() && out.length() < 7) {
             String url = unescape(m.group(1));
             Matcher k = Pattern.compile("[?&]u=a1([^&]+)").matcher(url);
+            if (url.contains("/aclk?")) continue; // ads
             if (url.contains("bing.com/ck/") && k.find())
                 try { url = new String(Base64.getUrlDecoder().decode(k.group(1)), StandardCharsets.UTF_8); } catch (Exception ignored) {}
             Matcher p = Pattern.compile("<p[^>]*>(.*?)</p>", Pattern.DOTALL).matcher(m.group(3));

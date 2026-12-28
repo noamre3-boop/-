@@ -45,7 +45,12 @@ public class Engine {
         String tier = Core.tier();
         if (!Core.models.ready(tier)) throw new IOException(tier.equals("local") ? "קובץ המודל לא נמצא בטלפון. בחר מודל אחר בהגדרות." : "המודל עוד לא ירד לטלפון. ההורדה נמצאת בהגדרות.");
         boolean gpu = Core.flag("gpu", true);
-        if (Models.gguf(tier)) { start(tier, false, true); return; }
+        if (Models.gguf(tier)) {
+            try { start(tier, false, true); }
+            catch (InterruptedIOException e) { throw e; }
+            catch (Exception e) { if (Core.stopping || Core.models.helper(tier) == null) throw e; start(tier, false, false); } // once more without the helper
+            return;
+        }
         try { start(tier, gpu, true); }
         catch (InterruptedIOException e) { throw e; }
         catch (Exception first) { // some phones reject the graphics path or the fastest CPU build: step down once each
@@ -90,6 +95,8 @@ public class Engine {
                 else if (m.arch.equals("llama")) a.addAll(Arrays.asList("--chat-template", "llama3"));
             }
             a.addAll(Arrays.asList("--slot-save-path", slots.getPath()));
+            File h = Core.models.helper(tier);
+            if (fast && h != null && h.canRead()) a.addAll(Arrays.asList("-md", h.getPath(), "--spec-type", "draft-mtp", "--spec-draft-n-max", "3"));
             if (Core.models.eyes(tier).canRead()) a.addAll(Arrays.asList("--mmproj", Core.models.eyes(tier).getPath()));
         } else {
         if (!Core.pref("mode", "fast").equals("best")) a.addAll(Arrays.asList("--moe-eq4", "--k", "6"));
