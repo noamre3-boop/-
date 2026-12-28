@@ -13,7 +13,7 @@ async function run(a){const act=a.action||(a.url?'open':'see'),id={id:a.id,text:
   else if(act=='scroll'){await J('scroll',{text:a.text||'down'});await w(200)}
   else if(act=='back'){await p.goBack();await settle()}
   else if(act=='find')return(await J('find',id)).x||'Not found on this page.';
-  else if(act=='choose'){let o='',top=null,at=0,n=1;for(;n<=5;n++){const r=await J('choose',id);if(r.best&&(!top||r.best.k<top.k)){top=r.best;at=n}if(n>1||r.next)o+=`Page ${n} of the list:\n`;o+=r.x+'\n';if(!r.next||n==5)break;await run({action:'click',id:r.next})}if(n>1&&top)o+=`BEST of all pages: ${top.t} (page ${at}${at==n?', open now':', now page '+n+' is open; go back to it to press it'})`;return o.trim()}
+  else if(act=='choose'){let o='',top=null,at=0,n=1;for(;n<=5;n++){const r=await J('choose',{...id,ask:a.ask||''});if(r.best&&(!top||r.best.k<top.k)){top=r.best;at=n}if(n>1||r.next)o+=`Page ${n} of the list:\n`;o+=r.x+'\n';if(!r.next||n==5)break;await run({action:'click',id:r.next})}if(n>1&&top)o+=`BEST of all pages: ${top.t} (page ${at}${at==n?', open now':', now page '+n+' is open; go back to it to press it'})`;return o.trim()}
   else if(act=='read'){const r=await J('read',{...id,all:true});return `Text of ${r.t} (${r.u}):\n${r.x}`}
   else if(act=='user'){state.user=(state.user||0)+1;if(await p.$('#p')){await p.fill('#u','noam@example.org');await p.fill('#p','x');await p.click('#i')}await w(200);return '(The user did their part.)\n'+await see()}
   return see()}

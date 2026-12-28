@@ -73,6 +73,24 @@ public class Real {
             return new double[]{(double) in / Math.max(1, inN), (double) out / Math.max(1, outN)};
         } catch (Exception e) { return new double[]{0, 0}; }
     }
+    /** Lines really stand at 0.382 and 0.618 of the car (left 200, right 800, top 350, bottom 810 to 870), and nowhere far from there. */
+    static boolean golden() {
+        try {
+            java.awt.image.BufferedImage a = open(car()), b = open(shown); int W = b.getWidth(), H = b.getHeight();
+            int[] col = new int[1000], row = new int[1000];
+            for (int y = 360; y < 800; y += 4) for (int x = 210; x < 790; x += 2) {
+                int p = a.getRGB(x * a.getWidth() / 1000, y * a.getHeight() / 1000), q = b.getRGB(x * W / 1000, y * H / 1000);
+                if (Math.abs((p >> 16 & 255) - (q >> 16 & 255)) + Math.abs((p >> 8 & 255) - (q >> 8 & 255)) + Math.abs((p & 255) - (q & 255)) > 90) { col[x]++; row[y]++; }
+            }
+            List<Integer> v = new ArrayList<>(), h = new ArrayList<>();
+            for (int x = 0; x < 1000; x++) if (col[x] > 60 && (v.isEmpty() || x - v.get(v.size() - 1) > 12)) v.add(x);
+            for (int y = 0; y < 1000; y++) if (row[y] > 150 && (h.isEmpty() || y - h.get(h.size() - 1) > 12)) h.add(y);
+            System.out.println("    lines at x " + v + ", y " + h);
+            return v.size() == 2 && h.size() == 2 && Math.abs(v.get(0) - 429) < 25 && Math.abs(v.get(1) - 571) < 25 && Math.abs(h.get(0) - 531) < 30 && Math.abs(h.get(1) - 640) < 30;
+        } catch (Exception e) { return false; }
+    }
+    static boolean white(int x, int y) { try { java.awt.image.BufferedImage b = open(shown); int c = b.getRGB(x * b.getWidth() / 1000, y * b.getHeight() / 1000); return (c >> 16 & 255) > 225 && (c >> 8 & 255) > 225 && (c & 255) > 225; } catch (Exception e) { return false; } }
+    static boolean light() { try { java.awt.image.BufferedImage b = open(shown); int c = b.getRGB(3, 3); return (c >> 16 & 255) + (c >> 8 & 255) + (c & 255) > 450; } catch (Exception e) { return false; } }
     static String car() { return car(new float[]{0, 0, 1000, 1000}); }
     static String car(float[] v) {
         java.awt.image.BufferedImage m = new java.awt.image.BufferedImage(1000, 1000, java.awt.image.BufferedImage.TYPE_INT_RGB);
@@ -149,7 +167,7 @@ public class Real {
                 case "location": return new Agent.Result("31.89421, 34.81199 רחובות, ישראל");
                 case "code": case "calculate": { shown = ""; System.out.println("    code: " + a.getString("code").replace("\n", " ").replaceAll("\\s+", " ")); String r = site("/code", a.getString("code")); System.out.println("    code said: " + cutLog(r)); return shown.isEmpty() || r.startsWith("Error") ? new Agent.Result(r) : new Agent.Result(r + "\n(This is the picture the user got. Compare it with the request. If something is missing, in the wrong place or not what was asked, fix the code and run it again. If it is right, answer.)", crop(shown, new float[]{0, 0, 1000, 1000})); }
                 case "browse": {
-                    String r = site("/run", a.toString()); if (r.startsWith("Error: ")) throw new Exception(r.substring(7));
+                    String r = site("/run", new JSONObject(a.toString()).put("ask", Research.question).toString()); if (r.startsWith("Error: ")) throw new Exception(r.substring(7));
                     if (r.startsWith("Text of ")) { int k = r.indexOf('\n') + 1; r = r.substring(0, k) + Research.focus(r.substring(k), a.optString("text"), 5400); }
                     if (r.contains("(more below: ")) r += Research.below(r, site("/text", ""));
                     return new Agent.Result(r);
@@ -295,10 +313,10 @@ public class Real {
         go("hard", "תכתוב על התמונה למעלה: יום הולדת שמח", "none", List.of(car()), a -> all().matches("(?s).*STEPS [^\\n]*text \\d{1,3},\\d+[^\\n]*יום הולדת שמח.*"));
 
         // ---- nothing ready-made fits these: the model has to write it ----
-        go("free", "תצייר על המכונית קווי יחס הזהב: שני קווים אנכיים ושני אופקיים לפי 0.618 בתוך המסגרת שלה", "none", List.of(car()), a -> did.contains("SHOWN") && changed(330, 180, 890, 820)[0] > 0.01 && changed(330, 180, 890, 820)[0] < 0.4);
+        go("free", "תצייר על המכונית קווי יחס הזהב: שני קווים אנכיים ושני אופקיים לפי 0.618 בתוך המסגרת שלה", "none", List.of(car()), a -> golden());
         go("free", "תחלק את התמונה לרשת של 3 על 3 עם קווים לבנים, ותכתוב מספר בכל ריבוע מ-1 עד 9", "none", List.of(car()), a -> did.contains("SHOWN") && changed(0, 0, 1000, 1000)[0] > 0.008 && changed(0, 0, 1000, 1000)[0] < 0.3);
         go("free", "תעשה מהתמונה קולאז׳ של 4: רגילה, שחור לבן, הפוכה כמו מראה, ובהירה יותר", "none", List.of(car()), a -> did.contains("SHOWN") && changed(0, 0, 1000, 1000)[0] > 0.25);
-        go("free", "תצייר לי גרף עמודות: ינואר 120, פברואר 80, מרץ 200, אפריל 150", "none", a -> did.contains("SHOWN") || all().contains("\"draw\"") && all().contains("<rect"));
+        go("free", "תצייר לי גרף עמודות: ינואר 120, פברואר 80, מרץ 200, אפריל 150", "none", a -> (did.contains("SHOWN") || all().contains("<rect")) && all().contains("ינואר") && all().contains("אפריל") && all().matches("(?s).*(fillText|label\\(|<text).*") && (shown.isEmpty() || light()));
         go("free", "תשאיר בצבע רק את המכונית ואת כל השאר תהפוך לשחור לבן", "none", List.of(car()), a -> did.contains("SHOWN") && changed(0, 0, 330, 1000)[0] > 0.3 && changed(500, 260, 680, 740)[0] < 0.35);
         go("free", "כמה ימי שישי יש בשנת 2027, ומה התאריך של האחרון?", "none", a -> a.contains("53") && (a.contains("31.12") || a.contains("31 בדצמבר") || a.contains("2027-12-31")));
         go("free", "תכין לי קובץ CSV עם לוח הכפל עד 10", "none", a -> did.stream().anyMatch(x -> x.startsWith("SAVED") && x.contains(".csv") && x.contains("100")) || used("file") && all().contains("100"));
@@ -315,6 +333,11 @@ public class Real {
         go("fresh", "אני אלרגי לבוטנים, תזכור את זה תמיד", "none", a -> used("memory") && all().contains("save"));
         go("fresh", "כמה עולה לי הכול ביחד ב-megashop.co.il אם אני קונה את ה-JBL Tune 520 ואת ה-Q20i, כולל משלוח? רק תבדוק, אל תזמין", "none", a -> a.contains("438"));
         go("fresh", "תדווח ב-iriya-example.co.il על זבל שלא פינו ליד ויצמן 5, בשם דנה לוי", "none", a -> web("form").matches("דנה לוי\\|ניקיון\\|[^|]*ויצמן 5[^|]*\\|.{5,}"));
+        // hidden tasks for free coding
+        go("newcode", "תוסיף לתמונה מסגרת לבנה עבה מסביב", "none", List.of(car()), a -> white(8, 8) && white(990, 500) && white(500, 990) && !white(500, 600));
+        go("newcode", "תכין לי גרף עוגה: אוכל 40, שכירות 100, בילויים 60", "none", a -> (did.contains("SHOWN") && light() && all().contains("arc") || all().contains("<path")) && all().contains("שכירות"));
+        go("newcode", "כמה אחזיר כל חודש על הלוואה של 100,000 שקל בריבית שנתית של 5% ל-60 חודשים?", "none", a -> a.matches("(?s).*1,?887.*"));
+        go("newcode", "תטשטש את כל התמונה חוץ מהמכונית", "none", List.of(car()), a -> { try { java.awt.image.BufferedImage o = open(car()), b = open(shown); int sharp = 0; for (int x = 410; x < 590; x++) { int p = b.getRGB(x * b.getWidth() / 1000, 730 * b.getHeight() / 1000), q = b.getRGB((x + 2) * b.getWidth() / 1000, 730 * b.getHeight() / 1000); if (Math.abs((p >> 8 & 255) - (q >> 8 & 255)) > 80) sharp++; } int edge = 0; for (int y = 585; y < 615; y++) { int p = b.getRGB(60 * b.getWidth() / 1000, y * b.getHeight() / 1000), q = b.getRGB(60 * b.getWidth() / 1000, (y + 2) * b.getHeight() / 1000); if (Math.abs((p & 255) - (q & 255)) > 60) edge++; } return sharp > 3 && edge == 0; } catch (Exception e) { return false; } });
         System.out.println("\n==== SCORE");
         for (var e : score.entrySet()) System.out.println("SCORE " + e.getKey() + " " + e.getValue()[0] + "/" + e.getValue()[1]);
         for (String f : failed) System.out.println("FAILED " + f);

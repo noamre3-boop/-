@@ -188,6 +188,7 @@ final class Browser {
     }
     /** Compares over all pages of a list, not only the one in front. */
     static String choose(JSONObject id) throws Exception {
+        id.put("ask", Research.question);
         StringBuilder b = new StringBuilder();
         double top = 0; String best = null; int at = 0, n = 1;
         for (; n <= 5; n++) {

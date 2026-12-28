@@ -5,7 +5,7 @@ let n=0;const wait=new Map(),out=[];let size=0;
 const say=(...a)=>{const s=a.map(x=>typeof x=='string'?x:x instanceof Error?x.message:x instanceof HTMLCanvasElement?`[canvas ${x.width}x${x.height}]`:(()=>{try{return JSON.stringify(x)}catch(e){return String(x)}})()).join(' ');if(size<6000){out.push(s);size+=s.length}};
 const ask=(kind,data)=>new Promise((ok,no)=>{const i=++n;wait.set(i,[ok,no]);window.__post(i,kind,JSON.stringify(data||{}))});
 window.__answer=(i,good,v)=>{const w=wait.get(i);if(!w)return;wait.delete(i);good?w[0](v):w[1](new Error(v))};
-let last=null,kept=false;const all=[];
+let last=null,kept=false,shows=0;const all=[];
 const pic=src=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>{const c=made('canvas');c.width=i.naturalWidth;c.height=i.naturalHeight;c.getContext('2d').drawImage(i,0,0);c.ctx=c.getContext('2d');last=c;all.push([c,c.toDataURL('image/jpeg',.3)]);ok(c)};i.onerror=()=>no(new Error('the picture could not be opened'));i.src=src});
 /* canvas(...) used without keeping what it returns still works: the name itself then stands for the last one */
 /* the drawing words work on the canvas itself too: c.fillRect is c.ctx.fillRect */
@@ -19,9 +19,9 @@ Object.assign(window,{
   print:say,
   /* a canvas with the picture on it: c.width, c.height, c.ctx */
   picture:async(name='attached')=>same(await pic(await ask('picture',{name:String(name)}))),
-  canvas:(w=1000,h=1000,color)=>{const c=made('canvas');c.width=w;c.height=h;c.ctx=c.getContext('2d');if(color){c.ctx.fillStyle=color;c.ctx.fillRect(0,0,w,h)}last=c;all.push([c,'']);return same(c)},
+  canvas:(w=1000,h=1000,color='white')=>{const c=made('canvas');c.width=w;c.height=h;c.ctx=c.getContext('2d');if(color){c.ctx.fillStyle=color;c.ctx.fillRect(0,0,w,h)}last=c;all.push([c,'']);return same(c)},
   /* new canvases made from one that exists */
-  effect:(c,filter)=>{c=canvasOf(c);const n=blank(c.width,c.height);n.ctx.filter=filter;n.ctx.drawImage(c,0,0);n.ctx.filter='none';all.push([n,'']);return n},
+  effect:(c,filter)=>{c=canvasOf(c);const n=blank(c.width,c.height);n.ctx.filter=filter;if(filter&&filter!='none'&&n.ctx.filter=='none')throw new Error('effect does not know "'+filter+'". It takes CSS filters: grayscale(1), brightness(1.4), contrast(1.3), sepia(1), invert(1), blur(8px), saturate(2). For a mirror image use mirror(c)');n.ctx.drawImage(c,0,0);n.ctx.filter='none';all.push([n,'']);return n},
   mirror:c=>{c=canvasOf(c);const n=blank(c.width,c.height);n.ctx.translate(c.width,0);n.ctx.scale(-1,1);n.ctx.drawImage(c,0,0);n.ctx.setTransform(1,0,0,1,0,0);all.push([n,'']);return n},
   crop:(c,b)=>{c=canvasOf(c);const n=blank(b.w,b.h);n.ctx.drawImage(c,b.x,b.y,b.w,b.h,0,0,n.width,n.height);all.push([n,'']);return n},
   /* puts a box of one canvas on the same place in another, or on another place */
@@ -29,8 +29,11 @@ Object.assign(window,{
   /* where a thing is, in pixels: {x,y,w,h,cx,cy,left,top,right,bottom}. An error when it is not there */
   find:async(what,c)=>{const l=await window.findAll(what,c);if(!l.length)throw new Error('"'+what+'" was not found in the picture');return l[0]},
   findAll:async(what,c)=>{c=canvasOf(c);if(!c)throw new Error('load a picture first: const c = await picture()');const k=Math.min(1,1400/Math.max(c.width,c.height)),t=made('canvas');t.width=Math.round(c.width*k);t.height=Math.round(c.height*k);t.getContext('2d').drawImage(c,0,0,t.width,t.height);
-    const b=JSON.parse(await ask('find',{what:String(what),image:t.toDataURL('image/jpeg',.9)}));return b.map(v=>{const y=v[0]*c.height/1000,x=v[1]*c.width/1000,B=v[2]*c.height/1000,R=v[3]*c.width/1000;return{x,y,w:R-x,h:B-y,cx:(x+R)/2,cy:(y+B)/2,left:x,top:y,right:R,bottom:B}})},
-  show:async(c,name)=>{c=canvasOf(await c);kept=true;if(!c)throw new Error('nothing to show: pass a canvas');const s=await ask('show',{image:c.toDataURL('image/jpeg',.93),name:name||''});say(s);return s},
+    const b=JSON.parse(await ask('find',{what:String(what),image:t.toDataURL('image/jpeg',.9)}));return b.map(v=>{const y=v[0]*c.height/1000,x=v[1]*c.width/1000,B=v[2]*c.height/1000,R=v[3]*c.width/1000;return{x,y,w:R-x,h:B-y,cx:(x+R)/2,cy:(y+B)/2,left:x,top:y,right:R,bottom:B,at:(a,b)=>({x:x+(R-x)*a,y:y+(B-y)*b})}})},
+  show:async(c,name)=>{c=canvasOf(await c);kept=true;if(!c)throw new Error('nothing to show: pass a canvas');const o=made('canvas');o.width=c.width;o.height=c.height;const x=o.getContext('2d');x.fillStyle='white';x.fillRect(0,0,o.width,o.height);x.drawImage(c,0,0);shows++;const s=await ask('show',{image:o.toDataURL('image/jpeg',.93),name:name||''});say(s);return s},
+  /* a straight line, and words that stay readable on anything */
+  line:(c,x1,y1,x2,y2,color='gold',width)=>{c=canvasOf(c);const x=c.ctx;x.save();x.strokeStyle=color;x.lineWidth=width||Math.max(2,c.width/170);x.beginPath();x.moveTo(x1,y1);x.lineTo(x2,y2);x.stroke();x.restore();return c},
+  label:(c,text,px,py,size,color='black')=>{c=canvasOf(c);const x=c.ctx;x.save();x.font='bold '+(size||Math.round(c.width/25))+'px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillStyle=color;x.fillText(String(text),px,py);x.restore();return c},
   save:async(name,text)=>{kept=true;text=await text;const s=await ask('save',text instanceof HTMLCanvasElement?{name:String(name),image:text.toDataURL('image/png')}:{name:String(name),text:typeof text=='string'?text:JSON.stringify(text,null,1)});say(s);return s},
   /* any other tool, by the names and arguments the model already knows */
   tool:async(name,args)=>ask('tool',{name:String(name),args:args||{}}),
@@ -47,6 +50,7 @@ for(const src of [awaited,code]){try{f=new F('return (\n'+src.trim().replace(/;+
     const v=await f();if(v instanceof HTMLCanvasElement&&!kept)await window.show(v);
     if(!kept){const ch=([c,was])=>c.width>40&&c.height>40&&c.toDataURL('image/jpeg',.3)!=was,d=all.filter(ch).pop()||loose.filter(ch).sort((a,b)=>a[0].width*a[0].height-b[0].width*b[0].height).pop();if(d)await window.show(d[0])}
     if(v!==undefined&&!(v instanceof HTMLCanvasElement))say(v);
+    if(shows>1)say('Note: '+shows+' separate pictures were shown. If one picture was asked for, such as a collage, make one canvas, paste each part into its own place with paste(big,part,null,{x,y,w,h}), and show once.');
   }catch(e){ok=false;const m=/^(Type|Reference|Range|Syntax)Error$/.test(e.name)&&/<anonymous>:(\d+)/.exec(e.stack||'');const n=m?Math.max(1,m[1]-3):0,l=n&&lines[n-1]?lines[n-1].trim().slice(0,120):'';say('Error: '+e.message+(l?' (line '+n+': '+l+')':'')+(/undefined|not defined|null/.test(e.message)?'. Remember: const c = await picture(\'attached\') or const c = canvas(w,h,\'white\'); draw with c.ctx; const f = await find(\'face\') gives f.x f.y f.w f.h.':''))}
   window.__post(0,ok?'done':'failed',JSON.stringify({text:out.join('\n')}));
 };
