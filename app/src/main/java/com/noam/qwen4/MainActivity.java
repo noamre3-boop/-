@@ -317,7 +317,7 @@ public class MainActivity extends Activity implements Core.Ui {
                     .put("dl", new JSONObject().put("on", m.running).put("phase", m.phase).put("done", m.running ? m.done.get() : m.have(tier)).put("total", m.running ? m.total : m.need(tier)).put("speed", m.speed).put("error", m.error))
                     .put("free", m.dir.getUsableSpace()).put("engine", Core.engine.state.name()).put("engineError", Core.engine.error).put("busy", Core.busy).put("status", Core.status)
                     .put("runChat", Core.running == null ? "" : Core.running.optString("id")).put("tps", Core.tps).put("used", Core.ctxUsed)
-                    .put("perms", perms()).put("auto", Core.flag("auto", false)).put("speak", Core.flag("speak", false)).put("gpu", Core.flag("gpu", true))
+                    .put("perms", perms()).put("auto", Core.flag("auto", false)).put("speak", Core.flag("speak", false)).put("ideas", Core.flag("ideas", true)).put("level", Core.pref("level", "medium")).put("gpu", Core.flag("gpu", true))
                     .put("mode", Core.pref("mode", "fast")).put("ctx", Core.pref("ctx", "32768")).put("threads", Core.pref("threads", "0")).put("idle", Core.pref("idle", "10")).put("engineUrl", Core.pref("engineUrl", ""))
                     .put("setup", Core.flag("setup", false)).put("memory", Core.list("memory")).put("autos", Core.list("autos")).put("mcp", mcpSafe()).put("version", BuildConfig.VERSION_NAME).put("lite", BuildConfig.LITE).put("feed", Core.list("feed")).put("apps", Core.list("apps")).put("fresh", Core.flag("fresh", false)).put("mine", Core.list("mine")).put("hubApps", Core.list("hubApps")).put("hub", Hub.server() != null).put("localPath", Core.pref("localPath", "")).put("mail", new JSONObject().put("user", Post.conf().optString("user")).put("send", Post.conf().optBoolean("send"))).put("imp", new JSONObject().put("name", impName).put("done", impDone).put("total", impTotal))
                     .put("pending", Core.pending == null ? JSONObject.NULL : Core.pending).toString();
@@ -408,14 +408,15 @@ public class MainActivity extends Activity implements Core.Ui {
         @JavascriptInterface public void pickModel() { runOnUiThread(() -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE), 8)); }
         @JavascriptInterface public void wipe() { if (!Core.models.running && !Core.busy) new Thread(() -> { Core.engine.kill(); Core.models.delete(Core.tier()); Core.changed(); }).start(); }
         @JavascriptInterface public void set(String k, String v) {
-            if (!k.matches("tier|mode|ctx|threads|idle|engineUrl") || (k.matches("ctx|threads|idle") && !v.matches("\\d{1,6}"))) return;
+            if (!k.matches("tier|mode|ctx|threads|idle|engineUrl|level") || (k.matches("ctx|threads|idle") && !v.matches("\\d{1,6}"))) return;
             if (k.equals("tier") && (!v.matches("M|L|S2|S4|G5|G4|G2") || Core.models.running || Core.busy)) return;
+            if (k.equals("level") && !v.matches("low|medium|high|max")) return;
             Core.setPref(k, v);
-            if (!k.equals("idle") && !Core.busy) new Thread(() -> { Core.engine.kill(); Core.changed(); }).start(); // takes effect on the next load
+            if (!k.matches("idle|level") && !Core.busy) new Thread(() -> { Core.engine.kill(); Core.changed(); }).start(); // takes effect on the next load
             Core.changed();
         }
         @JavascriptInterface public void flag(String k, boolean v) {
-            if (!k.matches("auto|speak|gpu|setup|fresh")) return;
+            if (!k.matches("auto|speak|gpu|setup|fresh|ideas")) return;
             Core.setFlag(k, v);
             if (k.equals("gpu") && !Core.busy) new Thread(Core.engine::kill).start();
             Core.changed();

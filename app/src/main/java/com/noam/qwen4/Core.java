@@ -55,6 +55,7 @@ public class Core {
         models = new Models(x);
         llm = new Llm();
         engine = new Engine(x, llm);
+        Web.onVisit = Core::visited;
         tools = new PhoneTools(x);
         Quick.apps = n -> PhoneTools.alias(n) != null;
         agent = new Agent(llm, tools, new Host());
@@ -212,6 +213,29 @@ public class Core {
             .setContentIntent(PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class), PendingIntent.FLAG_IMMUTABLE)).build());
     }
 
+    static volatile long began; static volatile String level = "medium";
+    /** A page was opened: it joins the step that is running now. */
+    static void visited(String url) {
+        JSONObject r = running;
+        if (r == null) return;
+        try {
+            String host = url.replaceAll("^(?i)https?://(www\\.)?([^/?#]+).*$", "$2");
+            synchronized (r) {
+                JSONArray v = r.getJSONArray("view");
+                for (int i = v.length() - 1; i >= 0; i--) {
+                    JSONObject x = v.getJSONObject(i);
+                    if (x.optString("k").equals("user")) return;
+                    if (!x.optString("k").equals("tool")) continue;
+                    JSONArray s = x.optJSONArray("sites");
+                    if (s == null) x.put("sites", s = new JSONArray());
+                    if (s.length() < 12) s.put(new JSONObject().put("host", host).put("url", url));
+                    emit("site", new JSONObject().put("id", x.optString("id")).put("host", host).put("url", url));
+                    return;
+                }
+            }
+        } catch (JSONException ignored) {}
+    }
+
     static class Host implements Agent.Host {
         String lastLine = "";
         long lastTok; final StringBuilder tok = new StringBuilder(), th = new StringBuilder();
@@ -229,6 +253,8 @@ public class Core {
                 flush();
                 switch (type) {
                     case "thinking": status = "חושב"; bar(status, false); break;
+                    case "again": status = "פותר שוב כדי להשוות"; d.put("line", status); bar(status, false); view(new JSONObject().put("k", "tool").put("id", "again" + d.getInt("n")).put("line", status).put("ok", true)); break;
+                    case "thought": view(new JSONObject().put("k", "think").put("text", d.getString("text")).put("ms", d.getLong("ms"))); break;
                     case "speed": tps = d.optDouble("tps"); ctxUsed = d.optInt("ctx"); break;
                     case "tool":
                         if (android.util.Log.isLoggable("Qiu", android.util.Log.DEBUG)) android.util.Log.d("Qiu", d.getString("tool") + " " + d.getJSONObject("args"));
@@ -236,7 +262,7 @@ public class Core {
                         d.put("line", status);
                         lastLine = status;
                         bar(status, false);
-                        view(new JSONObject().put("k", "tool").put("id", d.getString("id")).put("tool", d.getString("tool")).put("line", status));
+                        view(new JSONObject().put("k", "tool").put("id", d.getString("id")).put("tool", d.getString("tool")).put("line", status).put("ts", System.currentTimeMillis()));
                         CoreService.refresh();
                         break;
                     case "result": {
@@ -247,12 +273,12 @@ public class Core {
                             prefs.edit().putString("l_acts", k.toString()).apply();
                         }
                         JSONArray v = running.getJSONArray("view");
-                        for (int i = v.length() - 1; i >= 0; i--) if (d.getString("id").equals(v.getJSONObject(i).optString("id"))) { v.getJSONObject(i).put("ok", d.getBoolean("ok")).put("text", d.getString("text")); break; }
+                        for (int i = v.length() - 1; i >= 0; i--) if (d.getString("id").equals(v.getJSONObject(i).optString("id"))) { JSONObject x = v.getJSONObject(i); long ms = System.currentTimeMillis() - x.optLong("ts"); x.put("ok", d.getBoolean("ok")).put("text", d.getString("text")).put("ms", ms); d.put("ms", ms); break; }
                         save(running);
                         break;
                     }
                     case "say": if (!d.getString("text").trim().isEmpty()) view(new JSONObject().put("k", "say").put("text", d.getString("text"))); break;
-                    case "answer": view(new JSONObject().put("k", "answer").put("text", d.getString("text")).put("tps", tps)); break;
+                    case "answer": d.put("ms", System.currentTimeMillis() - began).put("level", level); view(new JSONObject().put("k", "answer").put("text", d.getString("text")).put("tps", tps).put("ms", d.getLong("ms")).put("level", level)); break;
                 }
                 emit(type, d);
             } catch (JSONException ignored) {}
@@ -289,6 +315,7 @@ public class Core {
     // ---- running ----
     static void send(String text, List<String> images, String effort) {
         JSONObject ch = chat;
+        if (guessing) { agent.stop(); }
         busy = true;
         final int mine = turn; // Stop also drops whatever was waiting
         work.submit(() -> { if (mine != turn) { if (running == null) { busy = false; changed(); } return; } stopping = false; run(ch, text, images, effort, null); });
@@ -309,7 +336,8 @@ public class Core {
         String answer = null;
         try {
             if (ch.getString("title").isEmpty()) ch.put("title", Web.cut(text.replaceAll("\\s+", " "), 46));
-            JSONObject u = new JSONObject().put("k", "user").put("text", text);
+            began = System.currentTimeMillis(); level = Level.of(effort).name().toLowerCase(Locale.US);
+            JSONObject u = new JSONObject().put("k", "user").put("text", text).put("ts", began);
             if (images != null && !images.isEmpty()) u.put("images", new JSONArray(images));
             view(u);
             save(ch);
@@ -321,6 +349,8 @@ public class Core {
             status = engine.state == Engine.S.ON ? "חושב" : "מעיר את המודל";
             for (int attempt = 0; ; attempt++) {
                 engine.ensure();
+                engine.prime(Level.of(effort).thinks()); // from the disk, in a moment
+                status = "חושב";
                 int mark = ch.getJSONArray("msgs").length();
                 try { answer = agent.run(ch.getJSONArray("msgs"), text, images, effort); break; }
                 catch (InterruptedIOException e) { throw e; }
@@ -361,6 +391,7 @@ public class Core {
         busy = false; running = null; status = "";
         emit("end", new JSONObject());
         changed();
+        if (auto == null && answer != null && !stopping && uiVisible && engine.state == Engine.S.ON && !Level.of(effort).equals(Level.LOW) && flag("ideas", true)) guess(ch, Level.of(effort).thinks());
         CoreService s = CoreService.me;
         if (s != null) s.hold();
         CoreService.refresh();
@@ -392,6 +423,20 @@ public class Core {
                 m.put(new JSONObject().put("role", "tool").put("tool_call_id", t.getJSONObject(k).optString("id")).put("content", "Stopped before a result."));
             return;
         }
+    }
+    static volatile boolean guessing;
+    /** After an answer: what could come next. Runs only while nobody waits for anything. */
+    static void guess(JSONObject ch, boolean deep) {
+        int mine = turn;
+        guessing = true;
+        try {
+            List<String> l = busy ? new ArrayList<>() : agent.ideas(ch.getJSONArray("msgs"), deep);
+            if (busy || mine != turn || l.isEmpty()) return;
+            JSONObject it = new JSONObject().put("k", "ideas").put("l", new JSONArray(l));
+            synchronized (ch) { ch.getJSONArray("view").put(it); }
+            save(ch);
+            emit("ideas", new JSONObject().put("item", it).put("chat", ch.optString("id")));
+        } catch (Exception ignored) {} finally { guessing = false; }
     }
     static final Runnable idle = Core::unload;
     static void unload() {

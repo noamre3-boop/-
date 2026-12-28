@@ -5,7 +5,7 @@ let n=0;const wait=new Map(),out=[];let size=0;
 const say=(...a)=>{const s=a.map(x=>typeof x=='string'?x:x instanceof Error?x.message:x instanceof HTMLCanvasElement?`[canvas ${x.width}x${x.height}]`:(()=>{try{return JSON.stringify(x)}catch(e){return String(x)}})()).join(' ');if(size<6000){out.push(s);size+=s.length}};
 const ask=(kind,data)=>new Promise((ok,no)=>{const i=++n;wait.set(i,[ok,no]);window.__post(i,kind,JSON.stringify(data||{}))});
 window.__answer=(i,good,v)=>{const w=wait.get(i);if(!w)return;wait.delete(i);good?w[0](v):w[1](new Error(v))};
-let last=null,kept=false,shows=0;const all=[];
+let looked=false,last=null,kept=false,shows=0;const all=[];
 const pic=src=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>{const c=made('canvas');c.width=i.naturalWidth;c.height=i.naturalHeight;c.getContext('2d').drawImage(i,0,0);c.ctx=c.getContext('2d');last=c;all.push([c,c.toDataURL('image/jpeg',.3)]);ok(c)};i.onerror=()=>no(new Error('the picture could not be opened'));i.src=src});
 /* canvas(...) used without keeping what it returns still works: the name itself then stands for the last one */
 /* the drawing words work on the canvas itself too: c.fillRect is c.ctx.fillRect */
@@ -33,6 +33,16 @@ Object.assign(window,{
   show:async(c,name)=>{c=canvasOf(await c);kept=true;if(!c)throw new Error('nothing to show: pass a canvas');const o=made('canvas');o.width=c.width;o.height=c.height;const x=o.getContext('2d');x.fillStyle='white';x.fillRect(0,0,o.width,o.height);x.drawImage(c,0,0);shows++;const s=await ask('show',{image:o.toDataURL('image/jpeg',.93),name:name||''});say(s);return s},
   /* a straight line, and words that stay readable on anything */
   line:(c,x1,y1,x2,y2,color='gold',width)=>{c=canvasOf(c);const x=c.ctx;x.save();x.strokeStyle=color;x.lineWidth=width||Math.max(2,c.width/170);x.beginPath();x.moveTo(x1,y1);x.lineTo(x2,y2);x.stroke();x.restore();return c},
+  /* a filled box: a bar of a chart, a background */
+  rect:(c,x,y,w,h,color='black')=>{c=canvasOf(c);if(x&&typeof x=='object'){color=typeof y=='string'?y:color;({x,y,w,h}=x)}for(const v of [x,y,w,h])if(typeof v!='number'||!isFinite(v))throw new Error('rect needs numbers: rect(c, x, y, width, height, color)');const k=c.ctx;k.save();k.fillStyle=color;k.fillRect(x,y,w,h);k.restore();return c},
+  /* the color of one point, and a private look: the model sees it, the user does not */
+  pixel:(c,x,y)=>{c=canvasOf(c);const d=c.ctx.getImageData(Math.max(0,Math.min(c.width-1,Math.round(x))),Math.max(0,Math.min(c.height-1,Math.round(y))),1,1).data;return '#'+[...d].slice(0,3).map(v=>v.toString(16).padStart(2,'0')).join('')},
+  look:async(c,b)=>{c=canvasOf(await c);if(!c)throw new Error('load a picture first');b=b||{x:0,y:0,w:c.width,h:c.height};
+    const x0=Math.max(0,b.x),y0=Math.max(0,b.y),w=Math.min(c.width-x0,b.w),h=Math.min(c.height-y0,b.h),k=900/Math.max(w,h),o=made('canvas'),M=46;o.width=Math.round(w*k)+M;o.height=Math.round(h*k)+M;const g=o.getContext('2d');g.fillStyle='white';g.fillRect(0,0,o.width,o.height);g.drawImage(c,x0,y0,w,h,M,M,w*k,h*k);
+    g.font='bold 17px sans-serif';g.textAlign='center';g.textBaseline='middle';const step=(n=>{const p=10**Math.floor(Math.log10(n)),r=n/p;return(r<1.5?1:r<3.5?2:r<7.5?5:10)*p})(Math.max(w,h)/6);
+    for(let v=Math.ceil(x0/step)*step;v<=x0+w;v+=step){const X=M+(v-x0)*k;g.fillStyle='black';g.fillText(v,X,M/2);g.strokeStyle='rgba(255,255,255,.7)';g.lineWidth=1;g.beginPath();g.moveTo(X,M);g.lineTo(X,o.height);g.stroke()}
+    for(let v=Math.ceil(y0/step)*step;v<=y0+h;v+=step){const Y=M+(v-y0)*k;g.fillStyle='black';g.fillText(v,M/2,Y);g.strokeStyle='rgba(255,255,255,.7)';g.beginPath();g.moveTo(M,Y);g.lineTo(o.width,Y);g.stroke()}
+    looked=true;const s=await ask('look',{image:o.toDataURL('image/jpeg',.9)});say(s);return s},
   /* the outline of a box; with no box, a frame around the whole picture */
   box:(c,b,color='red',width)=>{c=canvasOf(c);const x=c.ctx,w=width||Math.max(3,c.width/(b?140:28));x.save();x.strokeStyle=color;x.lineWidth=w;b?x.strokeRect(b.x,b.y,b.w,b.h):x.strokeRect(w/2,w/2,c.width-w,c.height-w);x.restore();return c},
   label:(c,text,px,py,size,color='black')=>{c=canvasOf(c);const x=c.ctx;x.save();x.font='bold '+(size||Math.round(c.width/25))+'px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillStyle=color;x.fillText(String(text),px,py);x.restore();return c},
@@ -46,14 +56,14 @@ console.log=console.info=console.warn=console.error=say;
 window.__run=async code=>{
   let ok=true;
   /* const canvas = canvas(...) would hide the helper from itself */
-  const soon='picture|find|findAll|show|save|tool|read|search|sleep';
+  const soon='picture|find|findAll|show|look|save|tool|read|search|sleep';
   code=code.replace(/\b(const|let|var)(\s+)([A-Za-z]\w*)\s*=\s*(?:await\s+)?\3\s*\(/g,(m,k,g,x)=>typeof window[x]=='function'?`${k}${g}${x} = ${soon.split('|').includes(x)?'await ':''}window.${x}(`:m);
-  const awaited=code.replace(/(^|[^\w.$])(?<!await\s)(?<!function\s)(picture|find|findAll|show|save|tool|read|search|sleep)\s*\(/g,(m,a,b)=>`${a}await ${b}(`).replace(/await\s+await/g,'await'),lines=code.split('\n');
+  const awaited=code.replace(/(^|[^\w.$])(?<!await\s)(?<!function\s)(picture|find|findAll|show|look|save|tool|read|search|sleep)\s*\(/g,(m,a,b)=>`${a}await ${b}(`).replace(/await\s+await/g,'await'),lines=code.split('\n');
   try{
     const F=Object.getPrototypeOf(async function(){}).constructor;let f;
 for(const src of [awaited,code]){try{f=new F('return (\n'+src.trim().replace(/;+\s*$/,'')+'\n)');break}catch(e){}try{f=new F('\n'+src);break}catch(e){if(src===code)throw e}}
     const v=await f();if(v instanceof HTMLCanvasElement&&!kept)await window.show(v);
-    if(!kept){const ch=([c,was])=>c.width>40&&c.height>40&&c.toDataURL('image/jpeg',.3)!=was,d=all.filter(ch).pop()||loose.filter(ch).sort((a,b)=>a[0].width*a[0].height-b[0].width*b[0].height).pop();if(d)await window.show(d[0])}
+    if(!kept&&!looked){const ch=([c,was])=>c.width>40&&c.height>40&&c.toDataURL('image/jpeg',.3)!=was,d=all.filter(ch).pop()||loose.filter(ch).sort((a,b)=>a[0].width*a[0].height-b[0].width*b[0].height).pop();if(d)await window.show(d[0])}
     if(v!==undefined&&!(v instanceof HTMLCanvasElement))say(v);
     if(shows>1)say('Note: '+shows+' separate pictures were shown. If one picture was asked for, such as a collage, make one canvas, paste each part into its own place with paste(big,part,null,{x,y,w,h}), and show once.');
   }catch(e){ok=false;const m=/^(Type|Reference|Range|Syntax)Error$/.test(e.name)&&/<anonymous>:(\d+)/.exec(e.stack||'');const n=m?Math.max(1,m[1]-3):0,l=n&&lines[n-1]?lines[n-1].trim().slice(0,120):'';say('Error: '+e.message+(l?' (line '+n+': '+l+')':'')+(/undefined|not defined|null/.test(e.message)?'. Remember: const c = await picture(\'attached\') or const c = canvas(w,h,\'white\'); draw with c.ctx; const f = await find(\'face\') gives f.x f.y f.w f.h.':''))}

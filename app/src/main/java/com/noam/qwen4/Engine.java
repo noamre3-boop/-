@@ -61,7 +61,7 @@ public class Engine {
     }
 
     private void start(String tier, boolean gpu, boolean fast) throws Exception {
-        kill();
+        kill(); ready = null;
         state = S.STARTING; error = "";
         Core.changed();
         File lib = new File(c.getApplicationInfo().nativeLibraryDir);
@@ -143,15 +143,21 @@ public class Engine {
     }
 
     /** Reads the instructions ahead of the first question. For .gguf models the result is kept on disk, so next time it loads in a moment. */
-    void prime() throws Exception {
+    void prime() throws Exception { prime(Level.of(Core.pref("level", "medium")).thinks()); }
+    private Boolean ready; // which of the two starts is in the engine now
+    /** A level that thinks begins with other instructions. Both beginnings are kept on disk, so changing the level costs a moment and not a full reading. */
+    void prime(boolean think) throws Exception {
         String tier = Core.tier();
-        if (!Models.gguf(tier) || !Core.pref("engineUrl", "").isEmpty()) { Core.agent.prime(); return; }
+        if (ready != null && ready == think) return;
+        ready = think;
+        if (!Models.gguf(tier) || !Core.pref("engineUrl", "").isEmpty()) { Core.agent.prime(think); return; }
         File w = Core.models.weights(tier), slots = new File(c.getFilesDir(), "engine/slots");
-        String id = "s" + Integer.toHexString((w.getPath() + w.length() + Core.pref("ctx", "") + BuildConfig.VERSION_CODE + Core.agent.fixedText()).hashCode()) + ".bin";
+        String id = "s" + Integer.toHexString((w.getPath() + w.length() + Core.pref("ctx", "") + BuildConfig.VERSION_CODE + Core.agent.fixedText()).hashCode()), other = id + (think ? "a" : "b") + ".bin";
+        id += (think ? "b" : "a") + ".bin";
         if (new File(slots, id).isFile() && slot("restore", id)) return;
         File[] old = slots.listFiles();
-        if (old != null) for (File f : old) f.delete();
-        Core.agent.prime();
+        if (old != null) for (File f : old) if (!f.getName().equals(other)) f.delete();
+        Core.agent.prime(think);
         slot("save", id);
     }
     private boolean slot(String act, String file) {

@@ -141,6 +141,7 @@ final class Browser {
                 Web.guard(new java.net.URL(url));
                 final String u = url;
                 loading = true; failed = "";
+                Web.visit(u);
                 ui(() -> { w.loadUrl(u); return null; }, 8);
                 Thread.sleep(250);
                 settle(14000);

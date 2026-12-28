@@ -21,7 +21,7 @@ def texts(): return [t for t, _ in nodes() if t]
 def tap(part, wait=20):
     end = time.time() + wait
     while time.time() < end:
-        for t, b in nodes():
+        for t, b in sorted(nodes(), key=lambda n: n[0] != part):  # the exact name first
             if part in t and b[2] > b[0] and b[3] > b[1]:
                 sh("shell", "input", "tap", str((b[0] + b[2]) // 2), str((b[1] + b[3]) // 2)); time.sleep(1.2); return True
         time.sleep(1)
@@ -87,6 +87,9 @@ talk("11-draw", "draw a big red circle on a white background", 400, r"פתח א�
 talk("12-pdf", "make a pdf document named list with a shopping list of 5 items", 400, r"(?i)\.pdf")
 talk("13-edit", "edit picture latest: text top white big HELLO", 400, r"התמונה|תמונה|picture")
 talk("14-code", "use code to draw a blue square on a white canvas", 400, r"פתח את התמונה")
+tap("רמת המאמץ" if any("רמת המאמץ" == t for t in texts()) else "בינוני", 6); shot("15-levels")
+check("levels open", any("כמה להתאמץ" in t for t in texts())); tap("גבוה", 6)
+talk("15-high", "is 91 a prime number", 500, r"חשב|פעול")
 n_made = len(re.findall(r"\.jpg", sh("shell", "ls", "/sdcard/Pictures/Qiu"))); check(f"edited picture really exists ({n_made})", n_made >= 3)
 for d in ("Pictures/Qiu", "Download"):
     for n in sh("shell", "ls", "/sdcard/" + d).split():

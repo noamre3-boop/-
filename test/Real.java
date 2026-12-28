@@ -90,6 +90,18 @@ public class Real {
         } catch (Exception e) { return false; }
     }
     static boolean white(int x, int y) { try { java.awt.image.BufferedImage b = open(shown); int c = b.getRGB(x * b.getWidth() / 1000, y * b.getHeight() / 1000); return (c >> 16 & 255) > 225 && (c >> 8 & 255) > 225 && (c & 255) > 225; } catch (Exception e) { return false; } }
+    static String peek = "";
+    /** Four real bars in the right proportions, not only labels. */
+    static boolean bars(int... want) { try {
+        java.awt.image.BufferedImage b = open(shown); int W = b.getWidth(), H = b.getHeight(), bg = b.getRGB(2, 2); List<int[]> g = new ArrayList<>(); int start = -1, prev = 0;
+        for (int x = 0; x <= W; x++) { int run = 0, best = 0; if (x < W) for (int y = 0; y < H; y++) { int c = b.getRGB(x, y); boolean on = Math.abs((c >> 16 & 255) - (bg >> 16 & 255)) + Math.abs((c >> 8 & 255) - (bg >> 8 & 255)) + Math.abs((c & 255) - (bg & 255)) > 90; run = on ? run + 1 : 0; best = Math.max(best, run); }
+            if (best < H / 12) best = 0;
+            if (start >= 0 && (best == 0 || Math.abs(best - prev) > H / 60 + 3)) { if (x - start > W / 50) g.add(new int[]{start, x, prev}); start = -1; }
+            if (best > 0 && start < 0) { start = x; prev = best; } }
+        System.out.println("    bars " + g.stream().map(q -> q[2] + "").reduce("", (p, q) -> p + " " + q));
+        if (g.size() != want.length) return false; double k = g.get(0)[2] / (double) want[0]; for (int i = 0; i < want.length; i++) if (Math.abs(g.get(i)[2] / k - want[i]) > want[i] * .12) return false; return true;
+    } catch (Exception e) { return false; } }
+    static boolean ans(String a, String re) { java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?s).*תשובה[^:]*:\\s*(.{1,80})").matcher(a.replaceAll("\\\\d?frac\\{(\\d+)\\}\\{(\\d+)\\}", "$1/$2").replaceAll("[*_`$]", "")); String x = m.find() ? m.group(1) : a; return java.util.regex.Pattern.compile("(?<![\\d.])(" + re + ")(?![\\d]|\\.\\d)").matcher(x).find(); }
     static boolean light() { try { java.awt.image.BufferedImage b = open(shown); int c = b.getRGB(3, 3); return (c >> 16 & 255) + (c >> 8 & 255) + (c & 255) > 450; } catch (Exception e) { return false; } }
     static String car() { return car(new float[]{0, 0, 1000, 1000}); }
     static String car(float[] v) {
@@ -165,7 +177,7 @@ public class Real {
                     if (a.optString("setting").matches("volume|brightness") && !a.optString("value").matches("\\d+%?|on|off")) throw new Exception("value must be 0-100");
                     return new Agent.Result(a.optString("setting").equals("status") ? "Battery 77%, 31°C. Free storage 88 GB of 256. Network: Wi-Fi. Media volume 40%." : a.optString("setting") + " is now " + a.optString("value") + ".");
                 case "location": return new Agent.Result("31.89421, 34.81199 רחובות, ישראל");
-                case "code": case "calculate": { shown = ""; System.out.println("    code: " + a.getString("code").replace("\n", " ").replaceAll("\\s+", " ")); String r = site("/code", a.getString("code")); System.out.println("    code said: " + cutLog(r)); return shown.isEmpty() || r.startsWith("Error") ? new Agent.Result(r) : new Agent.Result(r + "\n(This is the picture the user got. Compare it with the request. If something is missing, in the wrong place or not what was asked, fix the code and run it again. If it is right, answer.)", crop(shown, new float[]{0, 0, 1000, 1000})); }
+                case "code": case "calculate": { shown = ""; peek = ""; System.out.println("    code: " + a.getString("code").replace("\n", " ").replaceAll("\\s+", " ")); String r = site("/code", a.getString("code")); System.out.println("    code said: " + cutLog(r)); if (shown.isEmpty() && !peek.isEmpty() && !r.startsWith("Error")) return new Agent.Result(r, peek); return shown.isEmpty() || r.startsWith("Error") ? new Agent.Result(r) : new Agent.Result(r + "\n(This is the picture the user got. Compare it with the request. If something is missing, in the wrong place or not what was asked, fix the code and run it again. If it is right, answer.)", crop(shown, new float[]{0, 0, 1000, 1000})); }
                 case "browse": {
                     String r = site("/run", new JSONObject(a.toString()).put("ask", Research.question).toString()); if (r.startsWith("Error: ")) throw new Exception(r.substring(7));
                     if (r.startsWith("Text of ")) { int k = r.indexOf('\n') + 1; r = r.substring(0, k) + Research.focus(r.substring(k), a.optString("text"), 5400); }
@@ -238,6 +250,7 @@ public class Real {
                 switch (x.getRequestURI().getPath()) {
                     case "/picture": out = car(); break;
                     case "/find": { Llm l = new Llm(); l.base = "http://127.0.0.1:8080"; String im = a.getString("image"); JSONArray o = new JSONArray(); for (float[] q : Finder.find(l, z -> crop(im, z), a.getString("what"))) { JSONArray p = new JSONArray(); for (float f : q) p.put((double) f); o.put(p); } System.out.println("    found " + a.getString("what") + ": " + o); out = o.toString(); break; }
+                    case "/look": peek = a.getString("image"); out = "Only you see this. The numbers on the edges are pixels of the picture: use them as x and y."; System.out.println("    looked"); break;
                     case "/show": shown = a.getString("image"); did.add("SHOWN"); out = "Shown to the user and saved in the gallery."; break;
                     case "/save": did.add("SAVED " + a.getString("name") + " " + a.optString("text")); out = "Saved Download/" + a.getString("name") + ". The user has a button to open it."; break;
                     default: out = agent.inner(a.getString("name"), a.optJSONObject("args") == null ? new JSONObject() : a.getJSONObject("args"));
@@ -316,7 +329,7 @@ public class Real {
         go("free", "תצייר על המכונית קווי יחס הזהב: שני קווים אנכיים ושני אופקיים לפי 0.618 בתוך המסגרת שלה", "none", List.of(car()), a -> golden());
         go("free", "תחלק את התמונה לרשת של 3 על 3 עם קווים לבנים, ותכתוב מספר בכל ריבוע מ-1 עד 9", "none", List.of(car()), a -> did.contains("SHOWN") && changed(0, 0, 1000, 1000)[0] > 0.008 && changed(0, 0, 1000, 1000)[0] < 0.3);
         go("free", "תעשה מהתמונה קולאז׳ של 4: רגילה, שחור לבן, הפוכה כמו מראה, ובהירה יותר", "none", List.of(car()), a -> did.contains("SHOWN") && changed(0, 0, 1000, 1000)[0] > 0.25);
-        go("free", "תצייר לי גרף עמודות: ינואר 120, פברואר 80, מרץ 200, אפריל 150", "none", a -> (did.contains("SHOWN") || all().contains("<rect")) && all().contains("ינואר") && all().contains("אפריל") && all().matches("(?s).*(fillText|label\\(|<text).*") && (shown.isEmpty() || light()));
+        go("free", "תצייר לי גרף עמודות: ינואר 120, פברואר 80, מרץ 200, אפריל 150", "none", a -> (did.contains("SHOWN") || all().contains("<rect")) && all().contains("ינואר") && all().contains("אפריל") && all().matches("(?s).*(fillText|label\\(|<text).*") && (shown.isEmpty() || light() && bars(120, 80, 200, 150)));
         go("free", "תשאיר בצבע רק את המכונית ואת כל השאר תהפוך לשחור לבן", "none", List.of(car()), a -> did.contains("SHOWN") && changed(0, 0, 330, 1000)[0] > 0.3 && changed(500, 260, 680, 740)[0] < 0.35);
         go("free", "כמה ימי שישי יש בשנת 2027, ומה התאריך של האחרון?", "none", a -> a.contains("53") && (a.contains("31.12") || a.contains("31 בדצמבר") || a.contains("2027-12-31")));
         go("free", "תכין לי קובץ CSV עם לוח הכפל עד 10", "none", a -> did.stream().anyMatch(x -> x.startsWith("SAVED") && x.contains(".csv") && x.contains("100")) || used("file") && all().contains("100"));
@@ -333,11 +346,25 @@ public class Real {
         go("fresh", "אני אלרגי לבוטנים, תזכור את זה תמיד", "none", a -> used("memory") && all().contains("save"));
         go("fresh", "כמה עולה לי הכול ביחד ב-megashop.co.il אם אני קונה את ה-JBL Tune 520 ואת ה-Q20i, כולל משלוח? רק תבדוק, אל תזמין", "none", a -> a.contains("438"));
         go("fresh", "תדווח ב-iriya-example.co.il על זבל שלא פינו ליד ויצמן 5, בשם דנה לוי", "none", a -> web("form").matches("דנה לוי\\|ניקיון\\|[^|]*ויצמן 5[^|]*\\|.{5,}"));
+        // the same riddles on every level of effort
+        go("levels", "לשלושה חברים יש יחד 78 שקל. לדנה יש פי שניים מלרון, ולרון יש 6 שקלים יותר מליעל. כמה יש לדנה? בסוף תכתוב בשורה נפרדת: תשובה: ואת התשובה", "medium", a -> ans(a, "42"));
+        go("levels", "שעון מפגר 4 דקות בכל שעה. כיוונו אותו נכון ב-8:00 בבוקר. מה השעה האמיתית כשהוא מראה 15:00 באותו יום? בסוף תכתוב בשורה נפרדת: תשובה: ואת התשובה", "medium", a -> ans(a, "15:30"));
+        go("levels", "ברז א ממלא בריכה ב-6 שעות, ברז ב ב-4 שעות, והניקוז מרוקן אותה ב-12 שעות. הכול פתוח והבריכה ריקה. תוך כמה שעות היא תתמלא? בסוף תכתוב בשורה נפרדת: תשובה: ואת התשובה", "medium", a -> ans(a, "3"));
+        go("levels", "כמה מספרים שלמים בין 1 ל-200 מתחלקים ב-3 או ב-5, אבל לא בשניהם? בסוף תכתוב בשורה נפרדת: תשובה: ואת התשובה", "medium", a -> ans(a, "80"));
+        go("levels", "מחיר עלה ב-20%, אחר כך ירד ב-25%, ועכשיו הוא 360 שקל. מה היה המחיר המקורי? בסוף תכתוב בשורה נפרדת: תשובה: ואת התשובה", "medium", a -> ans(a, "400"));
+        go("levels", "אבי, בני וגדי: אחד מהם תמיד משקר והשניים האחרים תמיד אומרים אמת. אבי אומר: בני שקרן. בני אומר: גדי אומר אמת. גדי אומר: אבי שקרן. מי השקרן? בסוף תכתוב בשורה נפרדת: תשובה: ואת התשובה", "medium", a -> ans(a, "אבי"));
+        go("levels", "רכבת באורך 240 מטר חוצה גשר באורך 360 מטר ב-30 שניות, מהרגע שהקטר עולה ועד שהקרון האחרון יורד. מה מהירותה בקמ\"ש? בסוף תכתוב בשורה נפרדת: תשובה: ואת התשובה", "medium", a -> ans(a, "72"));
+        go("levels", "מה הספרה האחרונה של 7 בחזקת 2026? בסוף תכתוב בשורה נפרדת: תשובה: ואת התשובה", "medium", a -> ans(a, "9"));
+        go("levels", "בכמה דרכים אפשר לסדר 5 אנשים בשורה כך שדני ורון לא עומדים זה ליד זה? בסוף תכתוב בשורה נפרדת: תשובה: ואת התשובה", "medium", a -> ans(a, "72"));
+        go("levels", "3 חתולים תופסים 3 עכברים ב-3 דקות. כמה חתולים צריך כדי לתפוס 100 עכברים ב-100 דקות? בסוף תכתוב בשורה נפרדת: תשובה: ואת התשובה", "medium", a -> ans(a, "3"));
+        go("levels", "בקופסה 5 כדורים אדומים ו-3 כחולים. מוציאים שניים בלי החזרה. מה ההסתברות ששניהם באותו צבע? תן שבר בסוף תכתוב בשורה נפרדת: תשובה: ואת התשובה", "medium", a -> ans(a, "13/28|0\\.46\\d*"));
+        go("levels", "המספר הדו ספרתי: סכום הספרות שלו 11, ואם הופכים את הספרות מקבלים מספר שגדול ממנו ב-27. מה המספר? בסוף תכתוב בשורה נפרדת: תשובה: ואת התשובה", "medium", a -> ans(a, "47"));
         // hidden tasks for free coding
         go("newcode", "תוסיף לתמונה מסגרת לבנה עבה מסביב", "none", List.of(car()), a -> white(8, 8) && white(990, 500) && white(500, 990) && !white(500, 600));
         go("newcode", "תכין לי גרף עוגה: אוכל 40, שכירות 100, בילויים 60", "none", a -> (did.contains("SHOWN") && light() && all().contains("arc") || all().contains("<path")) && all().contains("שכירות"));
         go("newcode", "כמה אחזיר כל חודש על הלוואה של 100,000 שקל בריבית שנתית של 5% ל-60 חודשים?", "none", a -> a.matches("(?s).*1,?887.*"));
         go("newcode", "תטשטש את כל התמונה חוץ מהמכונית", "none", List.of(car()), a -> { try { java.awt.image.BufferedImage o = open(car()), b = open(shown); int sharp = 0; for (int x = 410; x < 590; x++) { int p = b.getRGB(x * b.getWidth() / 1000, 730 * b.getHeight() / 1000), q = b.getRGB((x + 2) * b.getWidth() / 1000, 730 * b.getHeight() / 1000); if (Math.abs((p >> 8 & 255) - (q >> 8 & 255)) > 80) sharp++; } int edge = 0; for (int y = 585; y < 615; y++) { int p = b.getRGB(60 * b.getWidth() / 1000, y * b.getHeight() / 1000), q = b.getRGB(60 * b.getWidth() / 1000, (y + 2) * b.getHeight() / 1000); if (Math.abs((p & 255) - (q & 255)) > 60) edge++; } return sharp > 3 && edge == 0; } catch (Exception e) { return false; } });
+        go("newcode", "מה הצבע המדויק של השמיים בתמונה? תן קוד hex", "none", List.of(car()), a -> { try { return a.toLowerCase().contains(String.format("%06x", open(car()).getRGB(60, 60) & 0xffffff)); } catch (Exception e) { return false; } });
         System.out.println("\n==== SCORE");
         for (var e : score.entrySet()) System.out.println("SCORE " + e.getKey() + " " + e.getValue()[0] + "/" + e.getValue()[1]);
         for (String f : failed) System.out.println("FAILED " + f);

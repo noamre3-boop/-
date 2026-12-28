@@ -6,7 +6,7 @@ feed:'<rect x="6" y="4" width="15" height="16" rx="2.5"/><path d="M6 9H4.5A1.5 1
 const ic=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
 /* our own character: a round Q whose tail is its arm. Its face shows what the model is doing */
 const FACE=`<svg viewBox="0 0 100 100" aria-hidden="true"><path class="tail" d="M66 66 84 88"/><circle class="body" cx="50" cy="48" r="38"/><ellipse class="mask" cx="50" cy="47" rx="27" ry="20"/><g class="eyes"><circle cx="40" cy="46" r="4.500"/><circle cx="60" cy="46" r="4.500"/></g><path class="mouth" d="M45 55q5 4 10 0"/></svg>`;
-let S={},view=[],cid='',pics=[],deep=false,talking=false,live=null,tab='chat',updUrl='',openTool=new Set();
+let S={},view=[],cid='',pics=[],t0=0,talking=false,live=null,tab='chat',updUrl='',openTool=new Set();
 const gb=n=>(n/1e9).toFixed(1);
 
 function md(t){
@@ -26,8 +26,11 @@ function md(t){
   endL();endT();return o}
 
 /* ---------- chat ---------- */
-const TRY=()=>['תמצא לי את המחיר הכי זול לאוזניות Sony XM5','תצייר לי לוגו לקבוצת כדורגל','תזכיר לי כל בוקר ב-7:30 מה יש לי ביומן'];
-const step=v=>v&&/^(tool|say)$/.test(v.k);
+const TRY=()=>{const h=new Date().getHours(),d=Math.floor(Date.now()/864e5),any=['תמצא לי את המחיר הכי זול לאוזניות Sony XM5','תצייר לי לוגו לקבוצת כדורגל','תבנה לי משחק נחש','תשווה בין שני טלפונים בטבלה','תכין לי PDF עם תוכנית אימונים לשבוע','מה חדש היום בחדשות הטכנולוגיה?'];
+  return[h>=5&&h<11?'מה יש לי היום ביומן ומה מזג האוויר?':h<17&&h>=11?'תמצא לי מקום טוב לאכול לידי':h>=17&&h<22?'מה יש לי מחר ביומן?':'תעיר אותי מחר ב-7:00',any[d%any.length],(S.mail||{}).user||(S.hubApps||[]).some(a=>a.slug=='gmail')?'אילו מיילים מחכים לתשובה שלי?':any[(d+3)%any.length]]};
+const step=v=>v&&/^(tool|say|think)$/.test(v.k);
+const LV={low:['נמוך','הכי מהיר. בלי לחשוב מראש, בדרך הקצרה ביותר'],medium:['בינוני','לרוב הדברים. עושה, ובודק שכל חלקי הבקשה בוצעו'],high:['גבוה','חושב לפני כל צעד ובודק את עצמו בסוף'],max:['מקס','חושב הכי הרבה. שאלות קשות הוא פותר כמה פעמים ומשווה']};
+const secs=ms=>{const s=Math.max(1,Math.round(ms/1000));return s<60?s+' שניות':`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')} דקות`};
 let drawn=[],lastHome='';
 function put(el,h){if(el._h!==h){el._h=h;el.innerHTML=h;return true}return false}
 function drawChat(jump=true){
@@ -36,16 +39,26 @@ function drawChat(jump=true){
   if(home){drawn=[];const h=S.ready?`<div class="hello"><h1>מה לעשות בשבילך?</h1>${TRY().map(t=>`<button class="try">${t}</button>`).join('')}</div>`:setupHtml();
     if(put(g,h)){bindSetup();g.querySelectorAll('.try').forEach(b=>b.onclick=()=>{$('#t').value=b.textContent;grow();$('#t').focus()})}return}
   if(!drawn.length||!g.querySelector('#live')){g._h='';g.innerHTML='<div id="live"></div>';drawn=[]}
-  const B=[];view.forEach((v,i)=>{const p=B[B.length-1];if(step(v)&&p&&p.s)p.to=i;else B.push({s:step(v),at:i,to:i})});
+  /* everything done for one message is one panel, also when cards came in between */
+  const B=[];let cur=null,turn=0;view.forEach((v,i)=>{if(v.k=='user'){cur=null;turn++}if(v.k=='ideas'&&i<view.length-1)return;if(step(v)){if(cur)cur.l.push(v);else B.push(cur={s:1,at:i,l:[v],turn});return}if(v.k=='answer'&&cur)cur.end=v;B.push({at:i})});
   const end=$('#live');
-  B.forEach((b,n)=>{const h=b.s?steps(b,n==B.length-1):item(view[b.at],b.at);
+  B.forEach((b,n)=>{const h=b.s?steps(b,b.turn==turn):item(view[b.at],b.at);
     if(!drawn[n]){const d=document.createElement('div');d.className='b in';g.insertBefore(d,end);drawn[n]=d}put(drawn[n],h)});
   while(drawn.length>B.length)drawn.pop().remove();
   drawLive();if(jump)down()}
+const chips=l=>l&&l.length?`<div class="sites">${[...new Map(l.map(x=>[x.host,x])).values()].map(x=>`<button data-url="${esc(x.url)}">${esc(x.host)}</button>`).join('')}</div>`:'';
+const thought=v=>`<details class="stop mind"><summary>חשב ${secs(v.ms||1000)}</summary><p>${esc(v.text)}</p></details>`;
+const stop1=v=>v.k=='think'?thought(v):`<div class="stop ${v.ok===false?'fail':v.k=='tool'&&v.ok===undefined?'now':''}">${esc(v.k=='say'?v.text:v.line)}${v.ms>1500?` <i class="tm">${(v.ms/1000).toFixed(0)} שנ׳</i>`:''}${v.ok===false?'<span class="dim sm">לא הצליח</span>':''}${chips(v.sites)}</div>`;
+const clock=()=>{const s=Math.max(0,Math.round((Date.now()-t0)/1000));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const now=t=>`<div class="panel"><div class="head"><i class="dots"><b></b><b></b><b></b></i><span>${esc(t)}</span><i class="num" id="clk">${clock()}</i></div><div id="th" hidden></div></div>`;
 function steps(b,last){
-  const all=view.slice(b.at,b.to+1),open=openTool.has(b.at),run=live&&last,cur=all[all.length-1],bad=all.some(v=>v.ok===false),n=all.filter(v=>v.k=='tool').length;
-  const line=run?(cur.k=='tool'&&cur.ok===undefined?cur.line:'חושב'):n<2?(all.find(v=>v.k=='tool')||cur).line||cur.text:`${n} פעולות`;
-  return `<button class="sum ${run?'run':''} ${bad&&!run?'bad':''}" data-g="${b.at}">${run?'<i class="dots"><b></b><b></b><b></b></i>':ic('ok')}<span>${esc(line)}</span></button>${open?`<div class="route">${all.map((v,i)=>`<div class="stop ${i?'':'first'} ${i==all.length-1?'last':''} ${v.ok===false?'fail':''}">${esc(v.k=='say'?v.text:v.line)}${v.ok===false?`<span class="dim sm">לא הצליח</span>`:''}</div>`).join('')}</div>`:''}`}
+  const all=b.l,open=openTool.has(b.at),run=live&&last,cur=all[all.length-1],n=all.filter(v=>v.k=='tool').length,bad=!run&&all.some(v=>v.ok===false)&&!b.end,sites=new Set(all.flatMap(v=>(v.sites||[]).map(s=>s.host))).size;
+  if(run)return now(cur.k=='tool'&&cur.ok===undefined?cur.line:'חושב').replace('<div id="th"',`<div class="route">${(open?all:all.slice(-4)).map(stop1).join('')}${all.length>4&&!open?`<button class="more1" data-g="${b.at}">עוד ${all.length-4} צעדים קודמים</button>`:''}</div><div id="th"`);
+  const what=[n==1?all.find(v=>v.k=='tool').line:n?n+' פעולות':'',sites==1&&n>1?'אתר אחד':sites>1?sites+' אתרים':'',b.end&&b.end.ms?(n?'':'חשב ')+secs(b.end.ms):''].filter(Boolean).join(', ')||'חשב';
+  return `<button class="sum ${bad?'bad':''}" data-g="${b.at}" aria-expanded="${open}">${ic(n?'ok':'think')}<span>${esc(what)}</span></button>${open?`<div class="route">${all.map(stop1).join('')}</div>`:''}`}
+setInterval(()=>{const c=$('#clk');if(c&&live)c.textContent=clock()},1000);
+/* the last lines of what it is thinking right now */
+function drawMind(){const e=$('#th');if(!e||!live)return;const t=live.th.trim();e.hidden=!t||!!live.text.trim();if(!e.hidden){e.textContent=t.slice(-420);e.scrollTop=e.scrollHeight}}
 function item(v,i){
   if(v.k=='user')return `<div class="me">${(v.images||[]).map(s=>`<img src="${esc(s)}" alt="">`).join('')}${esc(v.text)}</div>`;
   if(v.k=='app')return `<button class="made" data-a="${esc(v.id)}" data-n="${esc(v.name)}">${ic('play')}<span><b>${esc(v.name)}</b><span class="sm">לפתוח</span></span></button>`;
@@ -53,11 +66,13 @@ function item(v,i){
   if(v.k=='img')return `<button class="shot" data-uri="${esc(v.uri)}" data-mime="image/jpeg" aria-label="פתח את התמונה"><img src="${esc(v.src)}" alt=""></button>`;
   if(v.k=='file')return `<button class="made" data-uri="${esc(v.uri)}" data-mime="${esc(v.mime)}">${ic('file')}<span><b>${esc(v.name)}</b><span class="sm">לפתוח</span></span></button>`;
   if(v.k=='link'){const h=HUB.find(h=>h[1].toLowerCase()==v.name.toLowerCase()||h[0]==v.name.toLowerCase().replace(/[^a-z0-9]/g,''));return `<button class="made" data-lk="${h?h[0]:''}">${ic('link')}<span><b>לחבר את ${esc(v.name)}</b></span></button>`}
-  if(v.k=='answer')return `<div class="ans">${md(v.text)}</div>${i==view.length-1?`<div class="acts"><button data-c="${i}" aria-label="העתק">${ic('copy')}</button><button data-s="${i}" aria-label="הקרא">${ic('say')}</button></div>`:''}`;
+  if(v.k=='ideas')return `<div class="ideas">${v.l.map(t=>`<button data-idea>${esc(t)}</button>`).join('')}</div>`;
+  if(v.k=='answer')return `<div class="ans">${md(v.text)}</div>${i==view.length-1||view[i+1].k=='ideas'?`<div class="acts"><button data-c="${i}" aria-label="העתק">${ic('copy')}</button><button data-s="${i}" aria-label="הקרא">${ic('say')}</button></div>`:''}`;
   return `<div class="note ${v.k=='stopped'?'':'err'}">${esc(v.text)}</div>`}
 function drawLive(){const e=$('#live');if(!e)return;let w=$('#wait');if(!w){w=document.createElement('div');w.id='wait';e.after(w)}put(w,line.map(t=>`<div class="me later">${esc(t)}</div>`).join(''));if(!live){put(e,'');return}
   const t=/^\s*(<\|tool|call:|[a-z]+(_[a-z]+)*\s*[{(])/i.test(live.text)?'':live.text.replace(/<\|?tool_call[\s\S]*$/,'');
-  put(e,t.trim()?`<div class="ans">${md(t)}</div>`:step(view[view.length-1])?'':`<div class="ans wait"><i class="dots"><b></b><b></b><b></b></i>${S.engine=='ON'||S.engineUrl?'':'<span class="dim sm">מעיר את המודל</span>'}</div>`)}
+  let has=false;for(let i=view.length-1;i>=0&&view[i].k!='user';i--)if(step(view[i]))has=true;
+  put(e,t.trim()?`<div class="ans">${md(t)}</div>`:has?'':now(S.engine=='ON'||S.engineUrl?'חושב':'מעיר את המודל'));drawMind()}
 const near=()=>{const g=$('#log');return g.scrollHeight-g.scrollTop-g.clientHeight<160},down=()=>{const g=$('#log');g.scrollTo({top:g.scrollHeight,behavior:live&&live.text?'auto':'smooth'})};
 function need(p){const n=$('#need');if(!p){n.hidden=true;return}n.hidden=false;
   if(p.hand){n.innerHTML=`<b>צריך אותך בדפדפן</b><div class="t">${esc(p.hand)}</div><div class="row"><button class="y">פתח את הדף</button><button class="n">דלג</button></div>`;$('.y',n).onclick=()=>N.webShow();$('.n',n).onclick=()=>{N.webDone(false);need(null)};return}
@@ -69,7 +84,7 @@ function send(){
   const t=$('#t').value.trim();if(!t&&!pics.length)return;
   if(!S.ready){toast('קודם צריך להוריד את המודל');return}
   if(S.busy){line.push(t||'תמונה');drawLive();setTimeout(down,30)}N.hush();S.busy=true;const im=pics;pics=[];$('#t').value='';grow();drawPics();goBtn();
-  N.send(t||'מה רואים בתמונה?',JSON.stringify(im),deep?'low':'none')}
+  N.send(t||'מה רואים בתמונה?',JSON.stringify(im),S.level||'medium')}
 function goBtn(){const b=$('#go'),m=$('#t').value.trim()||pics.length?'up':S.busy?'halt':'mic';if(b._m!==m){b._m=m;b.className='ic '+m;b.innerHTML=ic(m);b.setAttribute('aria-label',{halt:'עצור',up:'שלח',mic:'דבר'}[m])}}
 function grow(){const t=$('#t');t.style.height='auto';t.style.height=Math.min(150,t.scrollHeight)+'px';goBtn()}
 function drawPics(){$('#pics').innerHTML=pics.map((p,i)=>`<button data-p="${i}" aria-label="הסר תמונה"><img src="${p}" alt=""></button>`).join('');$('#pics').hidden=!pics.length;goBtn()}
@@ -174,7 +189,7 @@ const seg=(k,v,o)=>`<div class="seg">${o.map(([a,b])=>`<button data-k="${k}" dat
 const upTo=t=>`<button class="up1" data-up>${ic('back')}<h1>${t}</h1></button>`;
 function drawSet(){const on=(S.perms||[]).filter(p=>p.on).length,cn=(S.mcp||[]).length+((S.mail||{}).user?1:0),R=(id,i,t,d)=>`<button class="item" data-go="${id}">${ic(i)}<div><b>${t}</b></div><span class="dim sm v">${d}</span>${ic('next')}</button>`;
   if(!put($('#pSet'),`<h1>הגדרות</h1><div class="group">${R('model','chip','מודל',esc(S.model))}${R('link','link','חיבורים','')}${R('ext','ext','הרחבות','')}${R('perm','key','הרשאות',`${on} מתוך ${(S.perms||[]).length}`)}</div>
-  <div class="group">${sw('auto','לשלוח בלי לשאול','תשלום ומחיקה תמיד מחכים לאישור',S.auto)}${sw('speak','להקריא תשובות','כשמדברים אל קיו בקול',S.speak)}</div>
+  <div class="group">${sw('auto','לשלוח בלי לשאול','תשלום ומחיקה תמיד מחכים לאישור',S.auto)}${sw('speak','להקריא תשובות','כשמדברים אל קיו בקול',S.speak)}${sw('ideas','להציע מה לעשות אחר כך','הצעות קצרות מתחת לתשובה',S.ideas!==false)}</div>
   <div class="group">${R('mem','mind','מה קיו זוכר',(S.memory||[]).length||'')}${R('acts','list','מה קיו עשה','')}${R('help','tool','תקלות','')}</div>${S.lite?'<p class="dim sm">בגרסה הזו קיו עובד בדפדפן שלו ולא לוחץ באפליקציות אחרות. הגרסה המלאה כן.</p>':''}`))return;
   bindSet('#pSet')}
 function bindSet(p){document.querySelectorAll(p+' [data-go]').forEach(b=>b.onclick=()=>b.dataset.go=='acts'?actSheet():go(b.dataset.go));
@@ -204,7 +219,7 @@ function go(t){const root=SUB.includes(t)?'set':t;tab=t;document.querySelectorAl
 function draw(){({chat:()=>{},feed:drawFeed,idea:drawIdea,link:drawLink,set:drawSet,model:drawModel,perm:drawPerm,mem:drawMem,help:drawHelp,ext:drawExt})[tab]()}
 function head(){const d=S.dl||{};let c='sleep',t='קיו ישן';if(S.pending){c='wait';t='מחכה לך'}else if(S.busy){c='work';t=S.status||'חושב'}else if(d.on){c='work';t=d.phase=='verify'?'בודק את הקובץ':'מוריד '+Math.floor(d.done/d.total*100)+'%'}else if(S.engine=='ON'||S.ready&&S.engineUrl){c='';t='קיו'}else if(S.engine=='STARTING'){c='work';t='מתעורר'}else if(!S.ready)t='עוד לא ירד';else if(S.engine=='FAILED'){c='bad';t='לא עלה'}
   $('#face').className=c;$('#pill').textContent=t.length>26?t.slice(0,26)+'…':t;$('#pill').hidden=t=='קיו'||t=='קיו ישן';document.querySelector('nav [data-t=feed]').classList.toggle('dot',!!S.fresh)}
-function pull(){const was=S.ready;S=JSON.parse(N.state());drawImp();if(waitScan&&(S.perms||[]).some(p=>p.id=='files'&&p.on)){waitScan=false;localSheet()}head();goBtn();need(S.pending);if(!view.length&&!live&&(!S.ready||was!==S.ready))drawChat(false);if(tab!='chat'&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))draw()}
+function pull(){const was=S.ready;S=JSON.parse(N.state());drawImp();lvl();if(waitScan&&(S.perms||[]).some(p=>p.id=='files'&&p.on)){waitScan=false;localSheet()}head();goBtn();need(S.pending);if(!view.length&&!live&&(!S.ready||was!==S.ready))drawChat(false);if(tab!='chat'&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))draw()}
 function hist(){const l=JSON.parse(N.chats());sheet(`<h1>שיחות</h1>${l.map(c=>`<div class="item"><div data-h="${esc(c.id)}"><b>${esc(c.title||'בלי שם')}</b><span class="dim sm">${new Date(c.ts).toLocaleString('he-IL',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})}</span></div><button class="ic" data-q="${esc(c.id)}" aria-label="מחק שיחה">${ic('x')}</button></div>`).join('')||'<p class="dim">עוד לא היו שיחות.</p>'}`);
   document.querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>{N.open(b.dataset.h);close();Q.reload()});document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{N.drop(b.dataset.q);hist();if(b.dataset.q==cid)Q.reload()})}
 
@@ -212,7 +227,7 @@ window.Q={skill(k){extSheet(k)},
   hubStep(n){const e=$('#hS');if(e)e.textContent=n==1?'נפתחה כניסה ל-Composio בדפדפן. אחרי שמאשרים, חוזרים לכאן.':'נפתח דף הכניסה של '+hubFor+'. אחרי שמאשרים, חוזרים לכאן.'},
   hubDone(ok,t){hubFor='';if(ok){close();toast(t+' מחובר');pull()}else{pull();sheet(`<h1>לא התחבר</h1><p>${esc(t)}</p><button class="btn q" id="mX">סגור</button>`);$('#mX').onclick=close}},
   found(l){drawFound(l)},imported(n,e){impOpen=false;close();N.fresh();Q.reload();toast(n+' יובא'+(e?', עם ראייה':''))},
-  reload(){const c=JSON.parse(N.chat());cid=c.id;view=c.view||[];openTool.clear();S=JSON.parse(N.state());live=S.busy&&S.runChat==cid?{text:'',th:''}:null;drawn=[];$('#log')._h='';$('#log').innerHTML='';go('chat');drawChat(false);const g=$('#log');g.scrollTop=g.scrollHeight;pull()},
+  reload(){const c=JSON.parse(N.chat());cid=c.id;view=c.view||[];openTool.clear();S=JSON.parse(N.state());live=S.busy&&S.runChat==cid?{text:'',th:''}:null;if(live)for(const v of view)if(v.k=='user')t0=v.ts||Date.now();drawn=[];$('#log')._h='';$('#log').innerHTML='';go('chat');drawChat(false);const g=$('#log');g.scrollTop=g.scrollHeight;pull()},
   back(){if(!$('#sheet').hidden&&!$('#sheet').classList.contains('off')){close();return true}if(SUB.includes(tab)){go('set');return true}if(tab!='chat'){go('chat');return true}return false},
   fill(t){go('chat');$('#t').value=t;grow()},talk(){go('chat');mic()},toast,image(u){pics.push(u);if(pics.length>3)pics.shift();drawPics()},
   wait(){const e=$('#mW');if(e)e.textContent='נפתח דף כניסה בדפדפן. אחרי שמאשרים שם, חוזרים לכאן.'},
@@ -226,17 +241,21 @@ window.Q={skill(k){extSheet(k)},
     if(e.chat!==cid){if(e.type=='end')pull();return}
     const n=near();
     switch(e.type){
-      case 'begin':line.shift();view.push(e.item);live={text:'',th:''};S.busy=true;goBtn();drawChat();return;
+      case 'begin':line.shift();t0=Date.now();view=view.filter(v=>v.k!='ideas');view.push(e.item);live={text:'',th:''};S.busy=true;goBtn();drawChat();return;
       case 'app':view=view.filter(v=>!(v.k=='app'&&v.id==e.id));view.push({k:'app',id:e.id,name:e.name});drawChat();return;
       case 'web':{let u=view.length-1;while(u>=0&&view[u].k!='user')u--;view=view.filter((v,i)=>!(i>u&&v.k=='web'));view.push(e.item);drawChat(near());return}
       case 'card':view.push(e.item);drawChat();return;
       case 'offer':view.push({k:'link',name:e.name});drawChat();return;
       case 'thinking':live={text:'',th:''};S.engine='ON';S.status='חושב';head();break;
       case 'token':if(live){live[e.th?'th':'text']+=e.t}break;
+      case 'ideas':view.push(e.item);drawChat(n);return;
+      case 'thought':view.push({k:'think',text:e.text,ms:e.ms});live={text:'',th:''};drawChat(n);return;
+      case 'again':view.push({k:'tool',id:'again'+e.n,line:e.line,ok:true});live={text:'',th:''};drawChat(n);return;
+      case 'site':for(let i=view.length-1;i>=0;i--)if(view[i].id==e.id){(view[i].sites=view[i].sites||[]).push({host:e.host,url:e.url});break}drawChat(n);return;
       case 'say':if(e.text.trim())view.push({k:'say',text:e.text});live={text:'',th:''};drawChat();return;
       case 'tool':view.push({k:'tool',id:e.id,line:e.line});S.status=e.line;head();drawChat();return;
-      case 'result':for(let i=view.length-1;i>=0;i--)if(view[i].id==e.id){view[i].ok=e.ok;view[i].text=e.text;break}live={text:'',th:''};drawChat();return;
-      case 'answer':view.push({k:'answer',text:e.text,tps:S.tps});live=null;drawChat();if(S.speak&&spoke)N.speak(e.text);spoke=false;return;
+      case 'result':for(let i=view.length-1;i>=0;i--)if(view[i].id==e.id){view[i].ok=e.ok;view[i].text=e.text;view[i].ms=e.ms;break}live={text:'',th:''};drawChat();return;
+      case 'answer':view.push({k:'answer',text:e.text,tps:S.tps,ms:e.ms});live=null;drawChat();if(S.speak&&spoke)N.speak(e.text);spoke=false;return;
       case 'speed':S.tps=e.tps;break;
       case 'error':live=null;view.push({k:e.stopped?'stopped':'error',text:e.text});drawChat();return;
       case 'end':live=null;S.busy=false;pull();drawChat(near());return}
@@ -244,13 +263,15 @@ window.Q={skill(k){extSheet(k)},
 let spoke=false;
 function mic(){if(talking){N.hush();return}talking=true;$('#go').classList.add('on');N.listen()}
 
-$('#pages').innerHTML=`<section class="page on" id="pChat"><div id="log"></div><div id="need" hidden></div><button id="upd" hidden></button><div id="box"><div id="pics" hidden></div><div id="in"><button class="ic" id="more" aria-label="עוד">${ic('plus')}</button><textarea id="t" rows="1" placeholder="הודעה" aria-label="הודעה"></textarea><button class="ic" id="go"></button></div></div></section>`+['Feed','Idea','Set','Link','Model','Perm','Mem','Help','Ext'].map(p=>`<section class="page" id="p${p}"></section>`).join('');
+$('#pages').innerHTML=`<section class="page on" id="pChat"><div id="log"></div><div id="need" hidden></div><button id="upd" hidden></button><div id="box"><div id="pics" hidden></div><div id="in"><button class="ic" id="more" aria-label="עוד">${ic('plus')}</button><button id="lvl" aria-label="רמת המאמץ"></button><textarea id="t" rows="1" placeholder="הודעה" aria-label="הודעה"></textarea><button class="ic" id="go"></button></div></div></section>`+['Feed','Idea','Set','Link','Model','Perm','Mem','Help','Ext'].map(p=>`<section class="page" id="p${p}"></section>`).join('');
 $('#nav').innerHTML=[['chat','שיחה','chat'],['feed','עדכונים','feed'],['idea','משימות','auto'],['set','הגדרות','set']].map(([t,n,i])=>`<button data-t="${t}">${ic(i)}<span>${n}</span></button>`).join('');
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.t));
 $('#pages').addEventListener('click',e=>{if(e.target.closest('[data-up]'))go('set')});
 $('#face').innerHTML=FACE;$('#bHist').innerHTML=ic('hist');$('#bNew').innerHTML=ic('plus');$('#bHist').onclick=hist;$('#bNew').onclick=()=>{if(S.busy&&S.runChat==cid)return toast('קיו באמצע משימה');N.fresh();Q.reload()};$('#state').onclick=()=>go('model');
-$('#go').onclick=press;$('#more').onclick=()=>{sheet(`<div class="group"><button class="item" id="oP">${ic('pic')}<div><b>תמונה</b></div></button><button class="item" id="oD">${ic('think')}<div><b>לחשוב לעומק</b><span class="dim sm">איטי יותר, לשאלות קשות</span></div><span class="sw ${deep?'on':''}"></span></button></div>`);$('#oP').onclick=()=>{close();N.pick()};$('#oD').onclick=()=>{deep=!deep;$('#oD .sw').classList.toggle('on',deep);$('#more').classList.toggle('on',deep)}};
+$('#go').onclick=press;$('#more').onclick=()=>{sheet(`<div class="group"><button class="item" id="oP">${ic('pic')}<div><b>תמונה</b></div></button></div>`);$('#oP').onclick=()=>{close();N.pick()};};
+function lvl(){const b=$('#lvl'),t=LV[S.level||'medium'][0];if(b.textContent!=t)b.textContent=t}
+$('#lvl').onclick=()=>{sheet(`<h1>כמה להתאמץ</h1><div class="group">${Object.entries(LV).map(([k,v])=>`<button class="item pick ${(S.level||'medium')==k?'on':''}" data-lv="${k}"><i></i><div><b>${v[0]}</b><span class="dim sm">${v[1]}</span></div></button>`).join('')}</div>`);document.querySelectorAll('[data-lv]').forEach(b=>b.onclick=()=>{S.level=b.dataset.lv;N.set('level',S.level);lvl();close()})};
 $('#t').oninput=grow;$('#pics').onclick=e=>{const b=e.target.closest('[data-p]');if(b){pics.splice(+b.dataset.p,1);drawPics()}};
-$('#log').onclick=e=>{if(e.target.closest('[data-web]')){N.webShow();return}const fu=e.target.closest('[data-uri]');if(fu){N.openFile(fu.dataset.uri,fu.dataset.mime);return}const ap=e.target.closest('.made');if(ap&&ap.dataset.lk!==undefined){ap.dataset.lk?hubAdd(ap.dataset.lk):go('link');return}if(ap){N.app(ap.dataset.a,ap.dataset.n);return}const l=e.target.closest('.sum');if(l){const i=+l.dataset.g;openTool.has(i)?openTool.delete(i):openTool.add(i);drawChat(false);return}const c=e.target.closest('[data-c]');if(c){N.copy(view[+c.dataset.c].text);toast('הועתק')}const s=e.target.closest('[data-s]');if(s)N.speak(view[+s.dataset.s].text)};
+$('#log').onclick=e=>{const id=e.target.closest('[data-idea]');if(id){$('#t').value=id.textContent;send();return}const su=e.target.closest('[data-url]');if(su){N.link(su.dataset.url);return}if(e.target.closest('[data-web]')){N.webShow();return}const fu=e.target.closest('[data-uri]');if(fu){N.openFile(fu.dataset.uri,fu.dataset.mime);return}const ap=e.target.closest('.made');if(ap&&ap.dataset.lk!==undefined){ap.dataset.lk?hubAdd(ap.dataset.lk):go('link');return}if(ap){N.app(ap.dataset.a,ap.dataset.n);return}const l=e.target.closest('.sum,.more1');if(l){const i=+l.dataset.g;openTool.has(i)?openTool.delete(i):openTool.add(i);drawChat(false);return}const c=e.target.closest('[data-c]');if(c){N.copy(view[+c.dataset.c].text);toast('הועתק')}const s=e.target.closest('[data-s]');if(s)N.speak(view[+s.dataset.s].text)};
 let H=innerHeight;addEventListener('resize',()=>{H=Math.max(H,innerHeight);document.body.classList.toggle('kb',innerHeight<H-140);if(near())down()});
 if(window.N)Q.reload();

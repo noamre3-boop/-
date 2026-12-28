@@ -159,8 +159,12 @@ public class Web {
     }
 
     /** {url,title,text} */
+    /** Told about every page that is opened, so the user can see where it goes. */
+    public static volatile java.util.function.Consumer<String> onVisit;
+    static void visit(String url) { java.util.function.Consumer<String> v = onVisit; if (v != null) try { v.accept(url); } catch (Exception ignored) {} }
     public static JSONObject read(String url) throws Exception {
         if (!url.matches("(?i)^https?://.*")) url = "https://" + url;
+        visit(url);
         String[] r = get(url, null);
         String b = r[2];
         if (!r[1].contains("html") && !b.trim().toLowerCase().startsWith("<!doctype") && !b.trim().startsWith("<html")) {

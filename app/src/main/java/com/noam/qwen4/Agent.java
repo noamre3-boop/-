@@ -31,10 +31,11 @@ public class Agent {
         String now();
     }
 
-    static final int MAX_STEPS = 45, TOOL_CHARS = 6000;
+    
     final Llm llm; final Tools tools; final Host host;
     public volatile int ctx = 32768;
     private volatile boolean stop;
+    public volatile Level level = Level.MEDIUM;
 
     public Agent(Llm l, Tools t, Host h) { llm = l; tools = t; host = h; }
 
@@ -43,28 +44,54 @@ public class Agent {
 
     /** Reads the fixed instructions once ahead of time, so the first real question starts sooner. */
     public String fixedText() { return Specs.system() + tools.dynamicContext() + Specs.tools(tools.hasConnectors()); }
-    public void prime() throws Exception {
+    public void prime() throws Exception { prime(false); }
+    public void prime(boolean think) throws Exception {
         llm.arm();
         llm.chat(new JSONArray().put(new JSONObject().put("role", "system").put("content", Specs.system() + "\n<cwd>phone</cwd>\n" + tools.dynamicContext()))
-            .put(new JSONObject().put("role", "user").put("content", "hi")), Specs.tools(tools.hasConnectors()), "none", 1, 0.1, null);
+            .put(new JSONObject().put("role", "user").put("content", "hi")), Specs.tools(tools.hasConnectors()), think, 0, true, 1, 0.1, null);
+    }
+
+    /** Short things the user could ask next. The conversation itself is not changed, and it is dropped the moment the user writes. */
+    public List<String> ideas(JSONArray history, boolean deep) {
+        List<String> out = new ArrayList<>();
+        try {
+            stop = false; llm.arm();
+            JSONArray m = new JSONArray().put(new JSONObject().put("role", "system").put("content", Specs.system() + "\n<cwd>phone</cwd>\n" + tools.dynamicContext()));
+            for (int i = 0; i < history.length(); i++) m.put(history.get(i));
+            m.put(new JSONObject().put("role", "user").put("content", "(Not from the user. Write 3 different things the user may want to ask you next, that you can really do with your tools and that follow from this conversation. Write each as the user would say it to you, in the user's language, at most 7 words, one per line. No numbers, no other text.)"));
+            return lines(llm.chat(m, Specs.tools(tools.hasConnectors()), deep, 0, false, 90, 0.7, null).text);
+        } catch (Exception e) { return out; }
+    }
+    public static List<String> lines(String t) {
+        List<String> out = new ArrayList<>();
+        for (String l : t.split("\n")) {
+            l = l.replaceAll("^[\\s\\-*•\\d.)\"]+|[\"\\s]+$", "").replace("**", "").trim();
+            if (l.length() > 5 && l.length() < 70 && !l.contains("{") && !l.endsWith(":") && !out.contains(l) && out.size() < 3) out.add(l);
+        }
+        return out;
     }
 
     /** history is the chat's message list; it grows in place so that it can be saved at any moment. */
     public String run(JSONArray history, String userText, List<String> images, String effort) throws Exception {
         stop = false;
         llm.arm();
+        Level lv0 = Level.of(effort);
+        level = lv0;
+        final int MAX_STEPS = lv0.steps, TOOL_CHARS = lv0.reads;
         Research.question = userText;
         String stamped = "[" + host.now() + "]\n" + userText;
         if (images != null && !images.isEmpty() && EDIT.matcher(userText).find()) {
             boolean ready = READY.matcher(userText).find() && !FREE.matcher(userText).find();
-            stamped += ready ? "\n(To change this picture: picture edit, name attached" + (userText.matches("(?isu).*(^|[\\s\"'])(x|איקס|אקס)([\\s\"'.,]|$).*") ? ". An X on a thing is the step: cross THE THING red" : "") + ")"
-                : "\n(No ready function does this. Write JavaScript with the code tool. Its shape: " + Finder.EXAMPLE + " Do the real task the same way.)";
+            stamped += ready ? "\n(To change this picture: picture edit, name attached" + (userText.matches("(?isu).*(^|[\\s\"'])(x|איקס|אקס)([\\s\"'.,]|$).*") ? ". An X on a thing is the step: cross THE THING red" : "") + ". If that does not do exactly what was asked, write it yourself with code)"
+                : "\n(No ready function does this. Write JavaScript with the code tool. Its shape: " + Finder.EXAMPLE + " Do the real task the same way. When a place is not a thing that has a name, first run await look(c) or look(c,box), read the numbers, then draw. Measure and compute whatever you need: you are free to do anything here.)";
         }
         if (DAY.matcher(userText).find()) stamped += "\n(" + days(host.now()) + ")";
         if (PICK.matcher(userText).find()) stamped += "\n(To pick from a list on a site: browse choose, with all the conditions)";
         if (userText.matches("(?su).*(משלוח|delivery|shipping).*")) stamped += "\n(The delivery cost of a shop is usually written on the product's own page: click the product there.)";
         java.util.regex.Matcher site = SITE.matcher(userText);
         if (site.find()) stamped += "\n(Use browse to open " + site.group() + ")"; // a named site is the place to work, not something to search for
+        if (lv0 == Level.LOW) stamped += "\n(Be quick: the shortest way, a short answer.)";
+        if (lv0.checks > 1) stamped += "\n(Think first: what exactly is asked, which conditions must hold, what can go wrong. Then do it all.)";
         JSONObject um = new JSONObject().put("role", "user");
         if (images != null && !images.isEmpty()) {
             JSONArray parts = new JSONArray();
@@ -83,6 +110,7 @@ public class Agent {
         Set<String> done = new HashSet<>();
         boolean checked = false, made = false, refused = false; // after a "no" from the user nothing pushes the model on
         Map<String, Integer> seen = new HashMap<>();
+        boolean quiet = false; // thinking ate the answer once: no more of it in this turn
 
         for (int step = 0; step < MAX_STEPS; step++) {
             check();
@@ -92,25 +120,29 @@ public class Agent {
             boolean last = stuck >= 3; // going in circles: take the tools away so that it has to answer
             if (last) msgs.put(new JSONObject().put("role", "user").put("content", "(No more tools. Tell the user in their language, in one or two sentences, what was done and what was not.)"));
             host.event("thinking", new JSONObject().put("step", step));
-            Llm.Out o = llm.chat(msgs, last ? null : specs, last ? "none" : effort, 8192, TASK.matcher(userText).find() || SITE.matcher(userText).find() ? 0.25 : 0.6,
+            long began = System.currentTimeMillis();
+            boolean plain = used == 0 && lv0.votes > 1 && step == 0 && HARD.matcher(userText).find();
+            int budget = quiet ? 0 : step == 0 ? lv0.first : lv0.next;
+            Llm.Out o = plain ? vote(msgs, specs, lv0) : llm.chat(msgs, specs, lv0.thinks(), budget, !last, 8192, TASK.matcher(userText).find() || SITE.matcher(userText).find() ? 0.25 : 0.6,
                 (s, th) -> { try { host.event("token", new JSONObject().put("t", s).put("th", th)); } catch (JSONException ignored) {} });
             check();
             if (last) o.calls = new JSONArray();
             host.event("speed", new JSONObject().put("tps", o.tps).put("pps", o.pps).put("ctx", o.promptTokens + o.outTokens).put("max", ctx));
 
+            if (!o.think.trim().isEmpty()) host.event("thought", new JSONObject().put("text", Web.cut(o.think.trim(), 6000)).put("ms", System.currentTimeMillis() - began));
             JSONObject am = new JSONObject().put("role", "assistant").put("content", o.text);
             if (!o.think.isEmpty()) am.put("reasoning_content", o.think);
             if (o.calls.length() > 0) am.put("tool_calls", o.calls);
 
             if (o.calls.length() == 0) {
                 if (o.text.trim().isEmpty() && empty++ < 2) { // nothing usable: ask once more without keeping the empty turn
-                    if (!o.think.isEmpty()) effort = "none";
+                    quiet = true;
                     continue;
                 }
                 String push = refused ? null : push(userText, o.text, used, saves, made);
                 String lie = refused ? null : untrue(userText, o.text, bad, saves, deals);
                 if (lie != null) push = lie;
-                if (push == null && !refused && !checked && used > 0 && parts(userText) > 1) { // several requests in one message: one look back before the answer
+                if (push == null && !refused && !checked && used > 0 && (lv0.checks > 0 && parts(userText) > 1 || lv0.checks > 1)) { // several requests in one message: one look back before the answer
                     checked = true;
                     push = "(Check before you answer. The request was: \"" + Web.cut(userText, 400) + "\". If a part of it was not really done with a tool, do it now. If all of it is done, write the answer for the user with every detail they asked for. Do not mention this check.)";
                 }
@@ -134,7 +166,7 @@ public class Agent {
                 JSONObject call = o.calls.getJSONObject(i), fn = call.getJSONObject("function");
                 String name = fn.optString("name"), raw = fn.optString("arguments", "{}");
                 Result r;
-                int level = Policy.OK;
+                int risk = Policy.OK;
                 JSONObject args = null;
                 try { args = new JSONObject(raw.trim().isEmpty() ? "{}" : raw); } catch (JSONException e) { fn.put("arguments", "{}"); }
                 JSONObject ev = new JSONObject().put("id", call.optString("id")).put("tool", name).put("args", args == null ? new JSONObject() : args);
@@ -157,7 +189,7 @@ public class Agent {
                     ev.put("target", target);
                     host.event("tool", ev);
                     int lv = Policy.level(name, args, target);
-                    level = lv;
+                    risk = lv;
                     String lack;
                     boolean nobuy = lv == Policy.ALWAYS_ASK && name.matches("browse|tap|tap_at") && PAY.matcher(target).find() && !BUY.matcher(asked(history)).find();
                     boolean go = nobuy || !Policy.needsApproval(lv, host.autoMode()) || host.approve(name, args, target, lv == Policy.ALWAYS_ASK);
@@ -185,7 +217,7 @@ public class Agent {
                 if (args != null && !Specs.reads(name, args)) {
                     boolean failed = r.text.startsWith("Error") || r.text.startsWith("NOT DONE") || r.text.contains("NOT DONE YET");
                     if (failed) { if (!done.contains(key)) bad.merge(key, 1, Integer::sum); }
-                    else if (!refused && !stop) { done.add(key); bad.remove(key); saves++; if (name.equals("document")) made = true; if (level > Policy.OK) deals++; }
+                    else if (!refused && !stop) { done.add(key); bad.remove(key); saves++; if (name.equals("document")) made = true; if (risk > Policy.OK) deals++; }
                 }
                 String text = Web.cut(r.text, TOOL_CHARS);
                 int times = seen.merge(name + raw + "|" + r.text.hashCode(), 1, Integer::sum); // the same step with the same result
@@ -205,6 +237,44 @@ public class Agent {
         history.put(new JSONObject().put("role", "assistant").put("content", t));
         host.event("answer", new JSONObject().put("text", t));
         return t;
+    }
+
+    /** Something to work out: numbers or a puzzle. Here several independent attempts are worth their time. */
+    static final Pattern HARD = Pattern.compile("(?isu)(\\d.*(כמה|מה |מתי|איזה|באיזו|בכמה|how|what|when|which)|(כמה|מה |בכמה|how|what|which).*\\d|מי (מהם|ה)|חידה|תוכיח|היגיון|puzzle|riddle|prove|solve|תפתור|חשב)");
+    /** Several independent solutions; the answer most of them reach wins. Stops as soon as two agree. */
+    Llm.Out vote(JSONArray msgs, JSONArray specs, Level l) throws Exception {
+        List<Llm.Out> all = new ArrayList<>();
+        for (int i = 0; i < l.votes; i++) {
+            if (i > 0) host.event("again", new JSONObject().put("n", i + 1));
+            Llm.Out o = llm.chat(msgs, specs, true, l.first, true, 8192, i == 0 ? 0.3 : 0.8, (s, th) -> { if (th) try { host.event("token", new JSONObject().put("t", s).put("th", true)); } catch (JSONException ignored) {} });
+            check();
+            if (o.calls.length() > 0) { if (all.isEmpty()) return o; continue; } // it wants to look something up: that is a task, not a riddle
+            if (o.text.trim().isEmpty()) continue;
+            String k = key(o.text);
+            for (Llm.Out p : all) if (key(p.text).equals(k)) return p.text.length() >= o.text.length() ? p : o;
+            all.add(o);
+        }
+        if (all.isEmpty()) return llm.chat(msgs, specs, true, 0, true, 4096, 0.3, null);
+        if (all.size() == 1) return all.get(0);
+        // no two agree: read them all once more and decide
+        JSONArray m = new JSONArray();
+        for (int i = 0; i < msgs.length(); i++) m.put(msgs.get(i));
+        StringBuilder b = new StringBuilder("(Here are different solutions to this question. At least one is wrong. Find the mistake, work it out again carefully, and give the user only the correct answer, in their language, without mentioning these solutions.)\n");
+        for (int i = 0; i < all.size(); i++) b.append("\n[").append(i + 1).append("] ").append(Web.cut(all.get(i).text, 1500)).append('\n');
+        m.put(new JSONObject().put("role", "user").put("content", b.toString()));
+        Llm.Out o = llm.chat(m, specs, true, l.first, false, 8192, 0.2, null);
+        return o.text.trim().isEmpty() ? all.get(0) : o;
+    }
+    /** What an answer says in the end: its last number, or its last words. */
+    public static String key(String t) {
+        String s = t.replaceAll("[*_`#]", "").trim();
+        java.util.regex.Matcher a = Pattern.compile("(?isu).*(?:תשובה|answer)[^:\\n]*:\\s*([^\\n]+)").matcher(s);
+        if (a.find()) s = a.group(1).trim();
+        java.util.regex.Matcher n = Pattern.compile("-?\\d[\\d,]*(?:[.:/]\\d+)?").matcher(s);
+        String last = "";
+        while (n.find()) last = n.group().replace(",", "");
+        if (!last.isEmpty()) return last;
+        return s.replaceAll("[^\\p{L}\\d ]", "").replaceAll("^.*?(\\S+(?: \\S+)?)$", "$1").toLowerCase();
     }
 
     static final java.util.regex.Pattern TASK = java.util.regex.Pattern.compile("(?iu)((^|[\\s,.])ו?ת(?!ודה|מיד|סביר|נסח|כתוב|ספר|רגם|קציר|אריך|שובה|וכל|רצה|מונה|ור[ \\s])[א-ת]{3,}|(^|\\s)כל (בוקר|יום|ערב|לילה|שעה|שבוע)|(^|\\s)(open|find|search|book|order|draw|make|check|send|compare|fill|edit|create|remember|remind|turn)\\s)");
