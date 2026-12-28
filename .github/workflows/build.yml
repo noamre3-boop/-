@@ -35,7 +35,9 @@ jobs:
           set -o pipefail
           gradle :app:assembleFullRelease :app:assembleLiteRelease --no-daemon 2>&1 | tee -a build.log
           cp app/build/outputs/apk/full/release/app-full-release.apk Qiu.apk; cp app/build/outputs/apk/lite/release/app-lite-release.apk Qiu-lite.apk
-          for a in Qiu Qiu-lite; do echo "== $a"; $ANDROID_HOME/build-tools/34.0.0/aapt2 dump xmltree --file AndroidManifest.xml $a.apk | grep -oE "(BIND_ACCESSIBILITY|BIND_NOTIFICATION_LISTENER|SEND_SMS|CALL_PHONE)[A-Z_]*" | sort -u; done
+          M() { $ANDROID_HOME/build-tools/34.0.0/aapt2 dump xmltree --file AndroidManifest.xml $1; }
+          M Qiu.apk | grep BIND_ACCESSIBILITY_SERVICE
+          if M Qiu-lite.apk | grep -E "BIND_ACCESSIBILITY|BIND_NOTIFICATION_LISTENER|SEND_SMS|CALL_PHONE"; then echo "light version still asks for sensitive access"; exit 1; fi
           unzip -l Qiu.apk | grep -E "\.so|index.html"
           $ANDROID_HOME/build-tools/34.0.0/apksigner verify --print-certs Qiu.apk | head -3
       - name: Publish APK
