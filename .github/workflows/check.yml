@@ -2,7 +2,7 @@ name: Qwen4 real model check
 on:
   push:
     branches: [qwen4-agent]
-    paths: ['test/Real.java', 'test/sites/**', '.github/workflows/check.yml']
+    paths: ['test/Real.java', 'test/Unit.java', 'test/sites/**', '.github/workflows/check.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -60,5 +60,6 @@ jobs:
         run: |
           curl -sSfLo json.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar
           P=app/src/main/java/com/noam/qwen4; mkdir -p out
-          javac -encoding UTF-8 -cp json.jar -d out $P/Llm.java $P/Web.java $P/Policy.java $P/Specs.java $P/Agent.java test/Real.java
+          javac -encoding UTF-8 -cp json.jar -d out $P/Llm.java $P/Web.java $P/Policy.java $P/Specs.java $P/Agent.java $P/Quick.java $P/Research.java test/Real.java test/Unit.java
+          java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp json.jar:out Unit
           java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp json.jar:out Real "${{ matrix.cfg.areas }}" 2>&1
