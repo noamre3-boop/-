@@ -54,6 +54,9 @@ jobs:
           if M Qiu-lite.apk | grep -E "BIND_ACCESSIBILITY|BIND_NOTIFICATION_LISTENER|SEND_SMS|CALL_PHONE"; then echo "light version still asks for sensitive access"; exit 1; fi
           unzip -l Qiu.apk | grep -E "\.so|index.html"
           $ANDROID_HOME/build-tools/34.0.0/apksigner verify --print-certs Qiu.apk | head -3
+      - name: Try-out copy, before the test
+        uses: softprops/action-gh-release@v2
+        with: { tag_name: "qwen4-try-${{ github.run_number }}", target_commitish: "${{ github.sha }}", prerelease: true, make_latest: false, files: "Qiu.apk\nQiu-lite.apk" }
       - uses: actions/cache@v4
         id: smallx
         with: { path: smallx, key: llama-server-x86-v1.2.0-a }

@@ -10,6 +10,9 @@ def nodes():
     for _ in range(4):
         sh("shell", "uiautomator", "dump", "/sdcard/u.xml")
         x = subprocess.run(["adb", "exec-out", "cat", "/sdcard/u.xml"], capture_output=True).stdout.decode("utf8", "replace")
+        if ">Wait<" in x or 'text="Wait"' in x:
+            m = re.search(r'text="Wait"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)
+            if m: a = list(map(int, m.groups())); sh("shell", "input", "tap", str((a[0] + a[2]) // 2), str((a[1] + a[3]) // 2)); time.sleep(2); continue
         try: return [(n.get("text") or n.get("content-desc") or "", list(map(int, re.findall(r"\d+", n.get("bounds"))))) for n in ET.fromstring(x).iter("node")]
         except ET.ParseError: time.sleep(1)
     return []
@@ -28,7 +31,7 @@ def calm():
         if t == "Wait": sh("shell", "input", "tap", str((b[0] + b[2]) // 2), str((b[1] + b[3]) // 2)); time.sleep(3)
 def mine():
     l = sh("logcat", "-d", "-t", "4000")
-    print("\n".join(x[:260] for x in l.splitlines() if P in x or "AndroidRuntime" in x or "chromium" in x or "lowmemorykiller" in x)[-7000:], flush=True)
+    print("\n".join(x[:260] for x in l.splitlines() if P in x or "AndroidRuntime: FATAL" in x or "AndroidRuntime: \tat" in x or "chromium" in x or "lowmemorykiller" in x)[-7000:], flush=True)
 def alive(where):
     if not sh("shell", "pidof", P).strip():
         mine()
@@ -42,6 +45,7 @@ print(sh("install", "-g", "test-phone.apk", t=300))
 sh("shell", "appops", "set", P, "MANAGE_EXTERNAL_STORAGE", "allow")
 sh("shell", "mkdir", "-p", "/sdcard/Download")
 print(sh("push", "m.gguf", "/sdcard/Download/gemma-4-E2B-it-Q4_K_M.gguf", t=600)[-200:])
+sh("shell", "settings", "put", "global", "hide_error_dialogs", "1")
 for k in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"): sh("shell", "settings", "put", "global", k, "1")
 time.sleep(25); calm(); sh("logcat", "-c")
 for _ in range(3):
@@ -58,6 +62,7 @@ for _ in range(60):
 time.sleep(3); alive("import"); shot("4-ready")
 check("import finished", any("מה לעשות" in t for t in texts()))
 def talk(n, text, limit, want):
+    if not any("הודעה" == t for t in texts()): check(n + " (no message box)", False); return
     tap("הודעה", 8)
     sh("shell", "input", "text", text.replace(" ", "%s")); time.sleep(1); tap("שלח", 8)
     t0 = time.time(); time.sleep(4); shot(n + "-thinking")
