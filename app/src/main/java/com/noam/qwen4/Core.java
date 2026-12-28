@@ -32,13 +32,19 @@ public class Core {
         c = x;
         Specs.lite = BuildConfig.LITE;
         prefs = x.getSharedPreferences("q", 0);
-        Specs.mail = Post.on();
+        mailFlag();
         models = new Models(x);
         llm = new Llm();
         engine = new Engine(x, llm);
         tools = new PhoneTools(x);
         agent = new Agent(llm, tools, new Host());
         chat = fresh();
+    }
+
+    static void mailFlag() { Specs.mail = Post.on() || Hub.has("gmail"); Specs.hub = Hub.server() != null && Hub.apps().length() > 0; }
+    /** A button in the chat that opens the sign-in of a service that the task needs. */
+    static void offer(String app) {
+        try { JSONObject v = new JSONObject().put("k", "link").put("name", Web.cut(app, 40)); view(v); emit("offer", new JSONObject().put("name", Web.cut(app, 40))); } catch (JSONException ignored) {}
     }
 
     // ---- small storage ----
@@ -62,7 +68,7 @@ public class Core {
     // ---- connectors ----
     static JSONArray activeConnectors() {
         JSONArray a = list("mcp"), o = new JSONArray();
-        for (int i = 0; i < a.length(); i++) if (a.optJSONObject(i).optBoolean("on", true) && a.optJSONObject(i).has("tools")) o.put(a.optJSONObject(i));
+        for (int i = 0; i < a.length(); i++) if (!a.optJSONObject(i).optBoolean("hub") && a.optJSONObject(i).optBoolean("on", true) && a.optJSONObject(i).has("tools")) o.put(a.optJSONObject(i));
         return o;
     }
     static JSONObject connector(String n) { JSONArray a = activeConnectors(); for (int i = 0; i < a.length(); i++) if (a.optJSONObject(i).optString("name").equalsIgnoreCase(n)) return a.optJSONObject(i); return null; }
@@ -149,6 +155,7 @@ public class Core {
             case "memory": return a.optString("action").equals("forget") ? "שוכח" : "זוכר: " + a.optString("text");
             case "automation": return a.optString("action").equals("add") ? "יוצר אוטומציה: " + a.optString("title") : "אוטומציות";
             case "email": return a.optString("action").equals("send") ? "מייל אל " + a.optString("to") + ": " + a.optString("subject") + "\n" + a.optString("text") : a.optString("action").equals("read") ? "קורא מייל" : a.optString("query").isEmpty() ? "בודק את המייל" : "מחפש במייל: " + a.optString("query");
+            case "service": return a.optString("app") + ": " + (a.optString("step").equals("do") ? a.optString("action").replace('_', ' ').toLowerCase() + (Hub.reads(a.optString("action")) ? "" : "\n" + Hub.shown(a.opt("args"))) : a.optString("task"));
             case "calculate": return "מחשב";
             case "create_app": return "בונה אפליקציה: " + a.optString("name");
             case "connector": return a.optString("server") + ": " + a.optString("tool") + (a.has("args") ? " " + Web.cut(String.valueOf(a.opt("args")), 200) : "");
@@ -253,8 +260,9 @@ public class Core {
     // ---- running ----
     static void send(String text, List<String> images, String effort) {
         JSONObject ch = chat;
-        busy = true; stopping = false;
-        work.submit(() -> run(ch, text, images, effort, null));
+        busy = true;
+        final int mine = turn; // Stop also drops whatever was waiting
+        work.submit(() -> { if (mine != turn) { if (running == null) { busy = false; changed(); } return; } stopping = false; run(ch, text, images, effort, null); });
     }
     static void unattended(JSONObject auto, String extra) {
         String p = auto.optString("prompt") + (extra == null ? "" : "\n\n" + extra);
@@ -341,7 +349,9 @@ public class Core {
         if (busy) return;
         new Thread(() -> { engine.kill(); if (!models.running) CoreService.stop(c); }).start();
     }
+    static volatile int turn;
     static void stopAll() {
+        turn++;
         stopping = true;
         agent.stop();
         answerApproval(false);

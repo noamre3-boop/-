@@ -59,9 +59,16 @@ final class Post {
         }
         return "";
     }
+    /** Unread mail as lines that start with [id], newest first. */
+    static List<String> unread() throws Exception {
+        List<String> out = new ArrayList<>();
+        for (String l : run(new JSONObject().put("action", "unread")).split("\n")) if (l.startsWith("[")) out.add(l);
+        return out;
+    }
     static String who(Address[] a) { return a == null || a.length == 0 ? "" : a[0] instanceof InternetAddress ? (((InternetAddress) a[0]).getPersonal() == null ? "" : ((InternetAddress) a[0]).getPersonal() + " ") + "<" + ((InternetAddress) a[0]).getAddress() + ">" : a[0].toString(); }
 
     static String run(JSONObject a) throws Exception {
+        if (!on() && Hub.has("gmail")) return Hub.mail(a);
         JSONObject c = conf();
         if (!c.has("user")) throw new Exception("no mailbox is connected. Tell the user to connect it in the app: חיבורים.");
         String user = c.getString("user"), pass = Vault.open(c.getString("pass")), act = a.optString("action");
@@ -86,7 +93,7 @@ final class Post {
             Folder f = s.getFolder("INBOX");
             f.open(Folder.READ_ONLY); // reading never marks a mail as read
             if (act.equals("read")) {
-                Message m = ((UIDFolder) f).getMessageByUID(a.getLong("id"));
+                Message m = ((UIDFolder) f).getMessageByUID(Long.parseLong(a.optString("id").replaceAll("\\D", "")));
                 if (m == null) throw new Exception("no mail with this id");
                 return "From: " + who(m.getFrom()) + "\nDate: " + PhoneTools.fmt(m.getReceivedDate().getTime()) + "\nSubject: " + m.getSubject() + "\n\n" + Web.cut(text(m, 0).replaceAll("[ \\t]+", " ").replaceAll("\\s*\\n\\s*\\n\\s*", "\n\n").trim(), 4500);
             }

@@ -273,7 +273,7 @@ public class MainActivity extends Activity implements Core.Ui {
                     .put("runChat", Core.running == null ? "" : Core.running.optString("id")).put("tps", Core.tps).put("used", Core.ctxUsed)
                     .put("perms", perms()).put("auto", Core.flag("auto", false)).put("speak", Core.flag("speak", false)).put("gpu", Core.flag("gpu", true))
                     .put("mode", Core.pref("mode", "fast")).put("ctx", Core.pref("ctx", "32768")).put("threads", Core.pref("threads", "0")).put("idle", Core.pref("idle", "10")).put("engineUrl", Core.pref("engineUrl", ""))
-                    .put("setup", Core.flag("setup", false)).put("memory", Core.list("memory")).put("autos", Core.list("autos")).put("mcp", mcpSafe()).put("version", BuildConfig.VERSION_NAME).put("lite", BuildConfig.LITE).put("feed", Core.list("feed")).put("apps", Core.list("apps")).put("fresh", Core.flag("fresh", false)).put("mine", Core.list("mine")).put("localPath", Core.pref("localPath", "")).put("mail", new JSONObject().put("user", Post.conf().optString("user")).put("send", Post.conf().optBoolean("send"))).put("imp", new JSONObject().put("name", impName).put("done", impDone).put("total", impTotal))
+                    .put("setup", Core.flag("setup", false)).put("memory", Core.list("memory")).put("autos", Core.list("autos")).put("mcp", mcpSafe()).put("version", BuildConfig.VERSION_NAME).put("lite", BuildConfig.LITE).put("feed", Core.list("feed")).put("apps", Core.list("apps")).put("fresh", Core.flag("fresh", false)).put("mine", Core.list("mine")).put("hubApps", Core.list("hubApps")).put("hub", Hub.server() != null).put("localPath", Core.pref("localPath", "")).put("mail", new JSONObject().put("user", Post.conf().optString("user")).put("send", Post.conf().optBoolean("send"))).put("imp", new JSONObject().put("name", impName).put("done", impDone).put("total", impTotal))
                     .put("pending", Core.pending == null ? JSONObject.NULL : Core.pending).toString();
             } catch (JSONException e) { return "{}"; }
         }
@@ -352,12 +352,12 @@ public class MainActivity extends Activity implements Core.Ui {
         @JavascriptInterface public String acts() { return Core.list("acts").toString(); }
         @JavascriptInterface public void mailAdd(String user, String pass, boolean send) {
             new Thread(() -> {
-                try { Post.connect(user, pass, send); Specs.mail = true; js("Q.mcp(true,'')"); }
+                try { Post.connect(user, pass, send); Core.mailFlag(); js("Q.mcp(true,'')"); }
                 catch (Exception e) { js("Q.mcp(false," + JSONObject.quote(String.valueOf(e.getMessage())) + ")"); }
             }).start();
         }
         @JavascriptInterface public void mailSend(boolean on) { try { Core.setPref("mail", Post.conf().put("send", on).toString()); } catch (JSONException ignored) {} Core.changed(); }
-        @JavascriptInterface public void mailDrop() { Core.prefs.edit().remove("mail").apply(); Specs.mail = false; Core.changed(); }
+        @JavascriptInterface public void mailDrop() { Core.prefs.edit().remove("mail").apply(); Core.mailFlag(); Core.changed(); }
         @JavascriptInterface public void mcpRead(int i, boolean ro) { JSONArray a = Core.list("mcp"); try { a.getJSONObject(i).put("readOnly", ro); } catch (JSONException ignored) {} Core.saveList("mcp", a); }
         @JavascriptInterface public void pickModel() { runOnUiThread(() -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE), 8)); }
         @JavascriptInterface public void wipe() { if (!Core.models.running && !Core.busy) new Thread(() -> { Core.engine.kill(); Core.models.delete(Core.tier()); Core.changed(); }).start(); }
@@ -401,6 +401,49 @@ public class MainActivity extends Activity implements Core.Ui {
                 } catch (Exception e) { js("Q.mcp(false," + JSONObject.quote(e instanceof JSONException ? "הכתובת לא ענתה כמו שירות MCP" : e instanceof java.net.UnknownHostException ? "אין חיבור לאינטרנט, או שהכתובת שגויה" : String.valueOf(e.getMessage())) + ")"); }
                 finally { if (!Core.busy && !Core.models.running && Core.engine.state == Engine.S.OFF) CoreService.stop(MainActivity.this); }
             }).start();
+        }
+        /** One tap: signs in to the hub if needed, then opens the service's own sign-in page. */
+        @JavascriptInterface public void hub(String slug, String name) {
+            if (!slug.matches("[a-z0-9_]{1,60}")) return;
+            CoreService.start(MainActivity.this);
+            new Thread(() -> {
+                try {
+                    if (Hub.server() == null) {
+                        js("Q.hubStep(1)");
+                        JSONObject s = new JSONObject().put("name", Hub.NAME).put("url", Hub.URL).put("hub", true).put("on", true);
+                        try { Mcp.connect(s); }
+                        catch (Login.Needed n) {
+                            Login.run(s, n, u -> runOnUiThread(() -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); } catch (Exception e) { Login.cancel(); } }));
+                            Mcp.connect(s);
+                        }
+                        synchronized (Core.class) { Core.saveList("mcp", Core.list("mcp").put(s)); }
+                    }
+                    String u = Hub.link(slug);
+                    if (u != null) {
+                        js("Q.hubStep(2)");
+                        hubStop = false;
+                        runOnUiThread(() -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); } catch (Exception ignored) {} });
+                        boolean ok = false;
+                        for (int i = 0; i < 40 && !ok && !hubStop; i++) { // the user is in the browser; look now and then whether it is done
+                            SystemClock.sleep(i < 2 ? 8000 : 7000);
+                            try { ok = Hub.link(slug) == null; } catch (java.io.IOException ignored) {}
+                        }
+                        if (hubStop) return;
+                        if (!ok) throw new IOException("הכניסה לא הושלמה. נסה שוב.");
+                    }
+                    Hub.remember(slug, name);
+                    js("Q.hubDone(true," + JSONObject.quote(name) + ")");
+                } catch (Exception e) { js("Q.hubDone(false," + JSONObject.quote(e instanceof java.net.UnknownHostException ? "אין חיבור לאינטרנט" : String.valueOf(e.getMessage())) + ")"); }
+                finally { if (!Core.busy && !Core.models.running && Core.engine.state == Engine.S.OFF) CoreService.stop(MainActivity.this); }
+            }).start();
+        }
+        volatile boolean hubStop;
+        @JavascriptInterface public void hubCancel() { hubStop = true; Login.cancel(); }
+        @JavascriptInterface public void hubDrop(String slug) { Hub.forget(slug); }
+        @JavascriptInterface public void hubLeave() {
+            JSONArray a = Core.list("mcp"), k = new JSONArray();
+            for (int i = 0; i < a.length(); i++) if (!a.optJSONObject(i).optBoolean("hub")) k.put(a.opt(i));
+            Core.saveList("mcp", k); Core.saveList("hubApps", new JSONArray()); Core.mailFlag();
         }
         @JavascriptInterface public void mcpCancel() { Login.cancel(); }
         @JavascriptInterface public void mcpOn(int i, boolean on) { JSONArray a = Core.list("mcp"); try { a.getJSONObject(i).put("on", on); } catch (JSONException ignored) {} Core.saveList("mcp", a); }

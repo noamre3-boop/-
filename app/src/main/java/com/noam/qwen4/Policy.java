@@ -22,7 +22,11 @@ public class Policy {
             case "email": return "send".equals(a.optString("action")) ? ASK : OK;
             case "calendar": return "delete".equals(a.optString("action")) ? ALWAYS_ASK : OK;
             case "file": return "write".equals(a.optString("action")) && label.equals("exists") ? ASK : OK;
-            case "connector": return label.equals("readonly") ? OK : ASK;
+            case "connector": case "service": { // deleting and paying is asked in every mode, also inside online services
+                if (label.equals("readonly")) return OK;
+                String s = "_" + label.replaceAll("([a-z])([A-Z])", "$1_$2").toUpperCase().replaceAll("[^A-Z]+", "_") + "_";
+                return s.matches(".*_(DELET|REMOV|TRASH|ERAS|DESTROY|CLEAR|PAY_|PAYMENT|PAYOUT|PURCHAS|BUY|CHARG|REFUND|TRANSFER|CANCEL|CHECKOUT|SUBSCRI).*") ? ALWAYS_ASK : ASK;
+            }
             case "tap": case "long_press": case "tap_at":
                 if (HARD.matcher(label).find()) return ALWAYS_ASK;
                 return SOFT.matcher(label).find() ? ASK : OK;

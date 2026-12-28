@@ -80,6 +80,7 @@ public class PhoneTools implements Agent.Tools {
             case "tap_at": return e == null ? "" : e.labelAt(px(a.optInt("x"), true), px(a.optInt("y"), false)).trim();
             case "type_text": case "press": return e == null ? "" : (e.messaging() ? "message " : "") + (name.equals("type_text") ? e.label(a.optInt("id")) : "");
             case "send_message": case "call": { String[] p = resolve(str(a, "to")); return p == null ? str(a, "to") : p[0] + " " + p[1]; }
+            case "service": return !str(a, "step").equals("do") || Hub.reads(str(a, "action")) ? "readonly" : str(a, "action");
             case "file": return "write".equals(str(a, "action")) && path(str(a, "path")).exists() ? "exists" : "";
             case "connector": {
                 JSONObject t = Core.connectorTool(str(a, "server"), str(a, "tool"));
@@ -104,6 +105,12 @@ public class PhoneTools implements Agent.Tools {
         if (m.length() > 0) {
             b.append("Facts to remember about the user:\n");
             for (int i = Math.max(0, m.length() - 40); i < m.length(); i++) b.append("- ").append(m.optString(i)).append('\n');
+        }
+        JSONArray h = Hub.apps();
+        if (Hub.server() != null && h.length() > 0) {
+            b.append("Services: ");
+            for (int i = 0; i < h.length(); i++) b.append(i > 0 ? ", " : "").append(h.optJSONObject(i).optString("name"));
+            b.append(Specs.mail ? ". For mail use the email tool.\n" : "\n");
         }
         JSONArray s = Core.activeConnectors();
         if (s.length() > 0) {
@@ -161,6 +168,17 @@ public class PhoneTools implements Agent.Tools {
             case "file": return file(a);
             case "clipboard": return clipboard(a);
             case "email": return new Agent.Result(Post.run(a));
+            case "service": {
+                Object raw = a.opt("args");
+                try {
+                    if (!str(a, "step").equals("do")) return new Agent.Result(Hub.find(str(a, "app"), str(a, "task")));
+                    Hub.slug(str(a, "app"));
+                    return new Agent.Result(Hub.brief(Hub.execute(str(a, "action"), raw instanceof JSONObject ? (JSONObject) raw : new JSONObject(raw == null || raw == JSONObject.NULL ? "{}" : raw.toString())), 5000));
+                } catch (Exception e) {
+                    if (String.valueOf(e.getMessage()).matches("(?s).*(is not connected|No active connect).*")) Core.offer(str(a, "app"));
+                    throw e;
+                }
+            }
             case "memory": return memory(a);
             case "automation": return Sched.tool(c, a);
             case "create_app": return new Agent.Result(Core.saveApp(str(a, "name"), a.getString("html")));

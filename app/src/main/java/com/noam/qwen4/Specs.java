@@ -32,20 +32,21 @@ public class Specs {
         {"file", "Files in the phone's storage. path like Download/a.txt.", "action:list/read/write/search!;path:s;text:s;query:s"},
         {"clipboard", "Copy text, or get what was copied.", "action:get/set!;text:s"},
         {"memory", "Remember a lasting fact about the user, or forget one.", "action:save/forget!;text:s!"},
-        {"automation", "Run a prompt later, on repeat, or when a notification arrives.", "action:add/list/delete!;title:s;prompt:s what to do then;when:once/daily/weekly/every/notification;time:s HH:MM or YYYY-MM-DD HH:MM;minutes:i for every;days:s like 0,1,2 Sunday is 0;app:s;contains:s;id:i"},
+        {"automation", "Run a prompt later, on repeat, or when a notification or an email arrives.", "action:add/list/delete!;title:s;prompt:s what to do then;when:once/daily/weekly/every/notification/email;time:s HH:MM or YYYY-MM-DD HH:MM;minutes:i for every;days:s like 0,1,2 Sunday is 0;app:s;contains:s;id:i"},
         {"calculate", "Run JavaScript and get the result. For math, dates and data.", "code:s!"},
         {"create_app", "Make a small app or game that the user keeps on the phone. html is one complete page with its CSS and JavaScript inside, made for a phone screen and touch, working offline, no libraries. Same name replaces the old one. The result lists errors to fix.", "name:s!;html:s!"},
         {"ask_user", "Ask the user something you cannot find out yourself.", "question:s!"},
     };
 
-    public static boolean lite, mail;
+    public static boolean lite, mail, hub;
     static final String FULL_ONLY = "screen|look|tap|long_press|tap_at|type_text|scroll|press|wait|notification";
 
     public static JSONArray tools(boolean connectors) {
         JSONArray out = new JSONArray();
         try {
             for (String[] t : T) if (!lite || !t[0].matches(FULL_ONLY)) out.put(one(t[0], t[1], t[2]));
-            if (mail) out.put(one("email", "The user's mailbox. list = newest, unread = only unread, read = one mail by id.", "action:list/unread/search/read/send!;query:s;id:i;to:s;subject:s;text:s"));
+            if (mail) out.put(one("email", "The user's mailbox. list = newest, unread = only unread, read = one mail by id.", "action:list/unread/search/read/send!;query:s;id:s;to:s;subject:s;text:s"));
+            if (hub) out.put(one("service", "Work in a connected online service (listed under Services). First find: says which actions exist. Then do: runs one.", "step:find/do!;app:s! service name;task:s for find, what to do, in English;action:s for do, the action name from find;args:o for do"));
             if (connectors) out.put(one("connector", "Call a tool of a connected service listed under Connectors.", "server:s!;tool:s!;args:o!"));
         } catch (JSONException e) { throw new RuntimeException(e); }
         return out;
@@ -79,7 +80,7 @@ public class Specs {
 
     public static boolean known(String n) {
         for (String[] t : T) if (t[0].equals(n)) return !lite || !n.matches(FULL_ONLY);
-        return n.equals("connector") || n.equals("email") && mail;
+        return n.equals("connector") || n.equals("email") && mail || n.equals("service") && hub;
     }
 
     public static final String SYSTEM =
