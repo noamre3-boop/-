@@ -28,6 +28,7 @@ function md(t){
 /* ---------- chat ---------- */
 let TRY=['תזכיר לי כל בוקר ב-7:30 מה יש לי ביומן','תפתח וואטסאפ ותסכם לי מה לא קראתי','מה מזג האוויר מחר, ומתי כדאי לצאת לרוץ?','תנווט אותי לתחנת הדלק הקרובה'];
 function drawChat(){
+  $('#box').hidden=!S.ready&&!view.length;
   if(S.lite)TRY[1]='מה החדשות הכי חשובות היום? עם מקורות';
   const g=$('#log');
   if(!view.length&&!live){g.innerHTML=S.ready?`<div class="hello"><h1>מה לעשות בשבילך?</h1><p class="dim">${esc(S.model||'Qwen4 35B')} רץ כאן בטלפון. לכתוב, לדבר או לבחור:</p><div>${TRY.map(t=>`<button class="try">${t}</button>`).join('')}</div></div>`:setupHtml();bindSetup();
