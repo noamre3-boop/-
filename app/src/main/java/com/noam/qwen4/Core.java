@@ -14,7 +14,26 @@ import java.util.concurrent.*;
 
 /** Ties it together: settings, chats, running tasks, approvals. One task runs at a time. */
 public class Core {
-    interface Ui { void send(JSONObject e); }
+    interface Ui {
+        void send(JSONObject e);
+        /** true opens the browser for the user, false closes it, null only refreshes its title. */
+        void web(Boolean show);
+        void glance();
+    }
+    static void card(JSONObject v) { try { view(v); emit("card", new JSONObject().put("item", v)); } catch (JSONException ignored) {} }
+    /** One live card per task, not a new one for each step. */
+    static void webCard(String img, String host, String title) {
+        try {
+            JSONObject v = new JSONObject().put("k", "web").put("img", img).put("host", String.valueOf(host).replaceFirst("^www\\.", "")).put("title", title == null ? "" : Web.cut(title, 80)), r = running;
+            if (r == null) return;
+            synchronized (r) {
+                JSONArray a = r.optJSONArray("view");
+                for (int i = a.length() - 1; i >= 0 && !a.optJSONObject(i).optString("k").equals("user"); i--) if (a.optJSONObject(i).optString("k").equals("web")) { a.remove(i); break; }
+                a.put(v);
+            }
+            emit("web", new JSONObject().put("item", v));
+        } catch (JSONException ignored) {}
+    }
 
     @SuppressLint("StaticFieldLeak") static Context c;
     static SharedPreferences prefs;
@@ -37,6 +56,7 @@ public class Core {
         llm = new Llm();
         engine = new Engine(x, llm);
         tools = new PhoneTools(x);
+        Quick.apps = n -> PhoneTools.alias(n) != null;
         agent = new Agent(llm, tools, new Host());
         chat = fresh();
     }
@@ -156,6 +176,12 @@ public class Core {
             case "automation": return a.optString("action").equals("add") ? "יוצר אוטומציה: " + a.optString("title") : "אוטומציות";
             case "email": return a.optString("action").equals("send") ? "מייל אל " + a.optString("to") + ": " + a.optString("subject") + "\n" + a.optString("text") : a.optString("action").equals("read") ? "קורא מייל" : a.optString("query").isEmpty() ? "בודק את המייל" : "מחפש במייל: " + a.optString("query");
             case "service": return a.optString("app") + ": " + (a.optString("step").equals("do") ? a.optString("action").replace('_', ' ').toLowerCase() + (Hub.reads(a.optString("action")) ? "" : "\n" + Hub.shown(a.opt("args"))) : a.optString("task"));
+            case "browse": { String x = a.optString("action"); return x.equals("click") ? "לוחץ באתר" + (target.isEmpty() ? "" : " על " + Web.cut(target, 50)) : x.equals("type") ? "ממלא באתר: " + Web.cut(a.optString("text"), 80) : x.equals("scroll") ? "גולל בדף" : x.equals("user") ? "מחכה לך בדפדפן" : x.equals("open") || !a.optString("url").isEmpty() ? "נכנס ל-" + a.optString("url").replaceAll("^https?://", "").replaceAll("^(www\\.)?([^/]+).*$", "$2") : "קורא את הדף"; }
+            case "web_research": return "חוקר: " + Web.cut(a.optString("questions").replace("|", ", "), 90);
+            case "picture": return a.optString("action").equals("draw") ? "מצייר" : a.optString("action").equals("see") ? "מסתכל על התמונה" : a.optString("action").equals("list") ? "מחפש תמונות" : "עורך תמונה";
+            case "document": return "מכין PDF: " + a.optString("name");
+            case "share": return "משתף";
+            case "skill": return a.optString("action").equals("save") ? "לשמור הרחבה חדשה: " + a.optString("name") + "\n" + a.optString("text") : "לפי ההרחבה " + a.optString("name");
             case "calculate": return "מחשב";
             case "create_app": return "בונה אפליקציה: " + a.optString("name");
             case "connector": return a.optString("server") + ": " + a.optString("tool") + (a.has("args") ? " " + Web.cut(String.valueOf(a.opt("args")), 200) : "");
@@ -285,6 +311,9 @@ public class Core {
             view(u);
             save(ch);
             emit("begin", new JSONObject().put("item", u));
+            if (images != null && !images.isEmpty()) Picture.attached = new ArrayList<>(images);
+            if (auto == null && (images == null || images.isEmpty()) && quick(ch, text)) { /* done */ }
+            else {
             CoreService.start(c);
             status = engine.state == Engine.S.ON ? "חושב" : "מעיר את המודל";
             for (int attempt = 0; ; attempt++) {
@@ -300,6 +329,7 @@ public class Core {
                     if (attempt > 0 || !clean || stopping) throw e;
                     if (flag("gpu", true)) setFlag("gpu", false);
                 }
+            }
             }
         } catch (Exception e) {
             boolean cut = stopping || e instanceof InterruptedIOException;
@@ -333,6 +363,22 @@ public class Core {
         CoreService.refresh();
         main.postDelayed(idle, Math.max(1, Integer.parseInt(pref("idle", "10"))) * 60000L);
     }
+    /** Clear one-line commands run at once, without waking the model. Anything that needs approval, or fails, goes the usual way. */
+    static boolean quick(JSONObject ch, String text) {
+        Quick.Hit h = Quick.match(text);
+        if (h == null || Policy.level(h.tool, h.args, "") != Policy.OK) return false;
+        try {
+            String line = human(h.tool, h.args, ""), r = tools.run(h.tool, h.args).text, say = Quick.say(h, r);
+            view(new JSONObject().put("k", "tool").put("id", "q").put("line", line).put("ok", true));
+            emit("tool", new JSONObject().put("id", "q").put("line", line));
+            emit("result", new JSONObject().put("id", "q").put("ok", true).put("text", ""));
+            JSONArray m = ch.getJSONArray("msgs");
+            m.put(new JSONObject().put("role", "user").put("content", text)).put(new JSONObject().put("role", "assistant").put("content", say));
+            view(new JSONObject().put("k", "answer").put("text", say));
+            emit("answer", new JSONObject().put("text", say));
+            return true;
+        } catch (Exception e) { return false; }
+    }
     /** Every tool call needs a result, also when the run was cut in the middle. */
     static void repair(JSONArray m) throws JSONException {
         for (int i = m.length() - 1; i >= 0; i--) {
@@ -356,6 +402,7 @@ public class Core {
         agent.stop();
         answerApproval(false);
         answerQuestion("(stopped)");
+        Browser.done(false);
     }
     /** Loads the model ahead of time, so the first answer comes sooner. */
     static void warm() {

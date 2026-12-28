@@ -1,0 +1,87 @@
+/* Runs inside a web page: turns it into short numbered text, and carries out one step on it. */
+(function(op,a){
+'use strict';
+const W=window,Q=W.__qiu||(W.__qiu={ids:new WeakMap(),els:new Map(),n:0});
+const INT='a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=link],[role=checkbox],[role=radio],[role=switch],[role=tab],[role=menuitem],[role=option],[role=combobox],[role=textbox],[role=searchbox],[contenteditable=""],[contenteditable=true],[onclick]';
+const SKIP=/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|HEAD|SVG|PATH|OBJECT|EMBED)$/i,cl=s=>String(s==null?'':s).replace(/[\s\u200b-\u200f\u202a-\u202e\u2066-\u2069]+/g,' ').trim(),cut=(s,n)=>s.length>n?s.slice(0,n)+'…':s;
+const css=e=>e.ownerDocument.defaultView.getComputedStyle(e);
+function box(e){let r=e.getBoundingClientRect(),x=r.left,y=r.top,w=e.ownerDocument.defaultView;while(w!==W&&w.frameElement){const f=w.frameElement.getBoundingClientRect();x+=f.left+w.frameElement.clientLeft;y+=f.top+w.frameElement.clientTop;w=w.parent}return{x,y,w:r.width,h:r.height}}
+function id(e){let i=Q.ids.get(e);if(!i){i=++Q.n;Q.ids.set(e,i);Q.els.set(i,e)}return i}
+const secret=e=>e.type=='password'||/cc-|one-time-code|current-password|new-password/.test(e.autocomplete||e.getAttribute('autocomplete')||'')||/card.?num|cardnumber|\bcvv|\bcvc|security.?code/i.test((e.name||'')+' '+(e.id||''));
+function name(e){
+  const lb=e.getAttribute('aria-labelledby');let n=e.getAttribute('aria-label')||(lb?lb.split(' ').map(i=>{const x=e.getRootNode().getElementById&&e.getRootNode().getElementById(i);return x?x.innerText:''}).join(' '):'');
+  if(!cl(n)&&e.labels&&e.labels.length)n=[...e.labels].map(l=>{const k=l.cloneNode(true);k.querySelectorAll('select,input,textarea,button,style,script').forEach(x=>x.remove());return k.textContent}).join(' ');
+  if(!cl(n)&&/^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName))n=e.placeholder||(/^(submit|button|reset)$/.test(e.type)?e.value:'')||e.title||e.name;
+  else if(!cl(n))n=e.innerText||e.textContent&&!e.querySelector('style,script')&&e.textContent||'';
+  if(!cl(n)){const i=e.querySelector('img[alt],svg title,[aria-label],[title]');n=e.title||(i?i.alt||i.getAttribute('aria-label')||i.textContent||i.title:'')||''}
+  if(!cl(n)&&e.href)n=cut(decodeURIComponentSafe(e.href.replace(/^https?:\/\/[^/]+/,'')),50);
+  return cut(cl(n),110)}
+function decodeURIComponentSafe(s){try{return decodeURIComponent(s)}catch(x){return s}}
+function kind(e){const r=e.getAttribute('role'),t=e.tagName;if(t=='SELECT')return'choice';if(t=='TEXTAREA'||e.isContentEditable||r=='textbox'||r=='searchbox')return'field';if(t=='INPUT')return/^(checkbox|radio)$/.test(e.type)?e.type:/^(submit|button|reset|image)$/.test(e.type)?'button':e.type=='file'?'file':'field';if(r&&/checkbox|radio|switch|tab|option/.test(r))return r;return t=='A'||r=='link'?'link':'button'}
+function line(e){const k=kind(e);let s=`[${id(e)}] ${k}: ${name(e)}`;
+  if(k=='field')s=`[${id(e)}] field (${name(e)})`+(secret(e)?' (secret, only the user fills it)':cl(e.value||(e.isContentEditable?e.innerText:''))?`: ${cut(cl(e.value||e.innerText),80)}`:' empty');
+  if(k=='choice'){const o=[...e.options];s=`[${id(e)}] choice (${name(e)}): ${cl((e.selectedOptions[0]||{}).text)} | options: ${o.slice(0,14).map(x=>cl(x.text)).join(', ')}${o.length>14?', and '+(o.length-14)+' more':''}`}
+  if(/checkbox|radio|switch/.test(k))s+=(e.checked||e.getAttribute('aria-checked')=='true')?' [on]':' [off]';
+  if(e.getAttribute('aria-selected')=='true'||e.getAttribute('aria-current')&&e.getAttribute('aria-current')!='false')s+=' [selected]';
+  if(e.getAttribute('aria-expanded')=='true')s+=' [open]';
+  if(e.disabled||e.getAttribute('aria-disabled')=='true')s+=' [disabled]';return s}
+function modal(){let best=null;for(const d of document.querySelectorAll('dialog[open],[aria-modal=true],[role=dialog],[role=alertdialog]')){const b=box(d),s=css(d);if(b.w>120&&b.h>60&&s.visibility!='hidden'&&s.display!='none'&&b.y<innerHeight&&b.y+b.h>0)best=d}return best}
+function snap(max){
+  let out=[],buf='',size=0,full=false,below=false,secretSeen=false;const H=W.innerHeight;
+  const flush=()=>{const t=cl(buf);buf='';if(!t)return;add(cut(t,420))};
+  const add=t=>{if(out[out.length-1]===t)return;if(size+t.length>max){full=true;return}size+=t.length+1;out.push(t)};
+  function walk(n,inside){
+    if(full)return;
+    if(n.nodeType==3){if(!inside)buf+=n.nodeValue;return}
+    if(n.nodeType!=1||SKIP.test(n.tagName))return;
+    const s=css(n);if(s.display=='none'||n.getAttribute('aria-hidden')=='true'&&!n.querySelector('input,button'))return;
+    const b=box(n),flat=s.display=='contents'||b.w<1||b.h<1;
+    if(!flat&&b.y+b.h<0&&s.position!='fixed'&&s.overflow!='visible')return;           // above what is shown
+    if(s.visibility=='hidden'&&!n.children.length)return;
+    const block=!/^inline|table-cell/.test(s.display);if(block&&!inside)flush();
+    if(!flat&&(b.y>H*3.2)){below=true;return}
+    if(n.tagName=='IFRAME'){let d;try{d=n.contentDocument}catch(e){}if(d&&d.body){flush();walk(d.body,false)}else if(b.w>120&&b.h>60){flush();add('(embedded frame: '+cut(n.title||(n.src||'').replace(/^https?:\/\/([^/]+).*/,'$1'),50)+')')}return}
+    let hit=n.matches(INT)&&n.tagName!='BODY';
+    if(!hit&&!inside&&s.cursor=='pointer'&&n.parentElement&&css(n.parentElement).cursor!='pointer'&&!n.querySelector(INT)&&cl(n.innerText))hit=true;
+    if(n.tagName=='LABEL'&&n.control){hit=false;const c=n.control;if(c.type!='hidden'){const q=box(c);if((q.w<3||css(c).display=='none')&&b.y+b.h>0&&!flat){flush();add(line(c))}for(const k of n.childNodes)walk(k,true);return}}
+    const seen=!flat&&b.y+b.h>0&&b.w>3&&b.h>3&&s.visibility!='hidden'&&(+s.opacity>.05||/^(checkbox|radio)$/.test(n.type));
+    if(hit&&seen){flush();if(secret(n))secretSeen=true;add(line(n));inside=true;if(/^(INPUT|SELECT|TEXTAREA)$/.test(n.tagName)||n.isContentEditable)return}
+    else if(!inside&&/^H[1-6]$/.test(n.tagName)&&b.y+b.h>0){flush();if(!n.querySelector(INT)){const t=cl(n.innerText);if(t)add('# '+cut(t,160));return}}
+    else if(!inside&&n.tagName=='IMG'){const t=cl(n.alt);if(t&&b.w>60&&b.y+b.h>0)add('(picture: '+cut(t,70)+')')}
+    else if(!flat&&b.y+b.h<=0&&!n.children.length)return;
+    if(n.shadowRoot)for(const c of n.shadowRoot.childNodes)walk(c,inside);
+    if(n.tagName=='SLOT'){const l=n.assignedNodes();if(l.length){l.forEach(c=>walk(c,inside));return}}
+    for(const c of n.childNodes)walk(c,inside);
+    if((n.tagName=='TD'||n.tagName=='TH')&&!inside)buf+=' | ';
+    if(block&&n.tagName!='TD'&&n.tagName!='TH'&&!inside)flush()}
+  const m=modal();if(document.body)walk(m||document.body,false);flush();
+  const de=document.scrollingElement||document.documentElement;
+  return{t:cl(document.title),u:location.href,x:(m?'(a window is open over the page)\n':'')+out.join('\n'),more:full||below||scrollY+innerHeight<de.scrollHeight-40,up:scrollY>40,secret:secretSeen}}
+const get=i=>{const e=Q.els.get(+i);if(!e||!e.isConnected)throw new Error('no element '+i+' on this page now. Use the numbers from the latest page.');return e};
+const setv=(e,v)=>{const p=e.tagName=='TEXTAREA'?e.ownerDocument.defaultView.HTMLTextAreaElement:e.ownerDocument.defaultView.HTMLInputElement;Object.getOwnPropertyDescriptor(p.prototype,'value').set.call(e,v);e.dispatchEvent(new InputEvent('input',{bubbles:true,composed:true,data:v,inputType:'insertText'}));e.dispatchEvent(new Event('change',{bubbles:true}))};
+const searchy=e=>/search|חיפוש|חפש|query|^q$/i.test([e.type,e.name,e.id,e.getAttribute('role'),e.placeholder,e.getAttribute('aria-label')].join(' '))||!!(e.form&&(e.form.getAttribute('role')=='search'||/search/i.test(e.form.action||'')));
+const OPS={
+  snap:()=>snap(a.max||4600),
+  ready(){const de=document.body;return{r:document.readyState,n:de?de.innerText.length+'/'+de.getElementsByTagName('*').length:'0'}},
+  label(){const e=get(a.id);return{label:name(e),secret:secret(e),search:searchy(e),file:e.type=='file'}},
+  /* where to touch. ok=false: something covers it, or it is too small, so a scripted click is used */
+  aim(){const e=get(a.id);if(e.disabled)throw new Error('this button is disabled. Something on the page has to be filled or chosen first.');if(e.target=='_blank')e.target='_self';
+    e.scrollIntoView({block:'center',inline:'center',behavior:'instant'});const b=box(e),x=b.x+b.w/2,y=b.y+b.h/2,v=W.visualViewport||{offsetLeft:0,offsetTop:0,scale:1};
+    let t=document.elementFromPoint(x,y),ok=e.ownerDocument==document&&b.w>3&&b.h>3&&!!t;while(ok&&t&&t.shadowRoot){const k=t.shadowRoot.elementFromPoint(x,y);if(!k||k==t)break;t=k}ok=ok&&(e.contains(t)||t.contains(e)&&css(t).cursor=='pointer'||!!(t.closest&&t.closest('label')&&t.closest('label').control==e));
+    Q.hit=false;W.addEventListener('click',()=>Q.hit=true,{capture:true,once:true});
+    return{ok,x:(x-v.offsetLeft)*v.scale*devicePixelRatio,y:(y-v.offsetTop)*v.scale*devicePixelRatio}},
+  hit:()=>({hit:Q.hit}),
+  press(){const e=get(a.id);e.focus&&e.focus();e.click();return{}},
+  type(){const e=get(a.id);if(secret(e))throw new Error('only the user may fill this field. Use action user.');const v=String(a.text);
+    if(e.tagName=='SELECT'){const w=cl(v).toLowerCase(),o=[...e.options].find(x=>cl(x.text).toLowerCase()==w||x.value.toLowerCase()==w)||[...e.options].find(x=>cl(x.text).toLowerCase().includes(w));if(!o)throw new Error('no such option. Options: '+[...e.options].slice(0,60).map(x=>cl(x.text)).join(', '));e.value=o.value;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));return{now:cl(o.text),page:true}}
+    e.scrollIntoView({block:'center',behavior:'instant'});e.focus();
+    if(e.isContentEditable||!('value' in e)){const g=e.ownerDocument.getSelection();g.selectAllChildren(e);if(!e.ownerDocument.execCommand('insertText',false,v))e.textContent=v;e.dispatchEvent(new InputEvent('input',{bubbles:true}))}
+    else if(/^(checkbox|radio)$/.test(e.type)){if(e.checked!=/^(on|true|yes|1)$/i.test(v))e.click()}
+    else{if(e.readOnly)throw new Error('this field cannot be typed into. Click it and choose from what opens.');setv(e,v)}
+    return{now:cut(cl('value' in e&&!e.isContentEditable?e.value:e.innerText),120)}},
+  enter(){const e=get(a.id),o={key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true,cancelable:true,composed:true},go=e.dispatchEvent(new KeyboardEvent('keydown',o));e.dispatchEvent(new KeyboardEvent('keypress',o));e.dispatchEvent(new KeyboardEvent('keyup',o));if(go&&e.form&&e.tagName!='TEXTAREA'){const b=e.form.querySelector('[type=submit],button:not([type])');b?b.click():e.form.requestSubmit?e.form.requestSubmit():e.form.submit()}return{}},
+  scroll(){const d=a.text=='up'?-1:1;let e=document.scrollingElement||document.documentElement;if(e.scrollHeight<=innerHeight+20||css(document.body).overflowY=='hidden'){let b=null,s=0;for(const x of document.querySelectorAll('*')){if(x.scrollHeight>x.clientHeight+60&&/(auto|scroll)/.test(css(x).overflowY)&&x.clientHeight*x.clientWidth>s){b=x;s=x.clientHeight*x.clientWidth}}if(b)e=b}const was=e.scrollTop;e.scrollBy({top:d*(e==document.scrollingElement?innerHeight:e.clientHeight)*(d>0?2.4:1),behavior:'instant'});return{moved:e.scrollTop!=was}},
+  find(){const w=cl(a.text).toLowerCase().split(' ').filter(Boolean),o=[];for(const e of document.querySelectorAll(INT)){const b=box(e);if(b.w<3||b.h<3||css(e).visibility=='hidden')continue;const l=line(e),t=l.toLowerCase(),k=w.filter(x=>t.includes(x)).length;if(k)o.push([k,l])}o.sort((x,y)=>y[0]-x[0]);const tx=(document.body.innerText||'').split('\n').map(cl).filter(l=>l&&w.every(x=>l.toLowerCase().includes(x))).slice(0,8).map(l=>cut(l,240));return{x:[...o.slice(0,14).map(x=>x[1]),...tx].join('\n')}},
+  read(){const m=document.querySelector('article,main,[role=main]'),t=((m&&m.innerText.length>500?m:document.body).innerText||'').replace(/[ \t\u00a0]+/g,' ').replace(/\s*\n\s*/g,'\n').trim();const w=cl(a.text||'').toLowerCase();let s=0;if(w){const i=t.toLowerCase().indexOf(w);if(i>0)s=Math.max(0,i-600)}return{t:cl(document.title),u:location.href,x:t.slice(s,s+5400)+(t.length>s+5400?'…':'')}}
+};
+try{return JSON.stringify(OPS[op]())}catch(e){return JSON.stringify({error:e.message})}})

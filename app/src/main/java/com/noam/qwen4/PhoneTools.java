@@ -76,6 +76,7 @@ public class PhoneTools implements Agent.Tools {
     @Override public String target(String name, JSONObject a) {
         Eye e = Eye.me;
         switch (name) {
+            case "browse": return Browser.target(a);
             case "tap": case "long_press": return e == null ? "" : e.label(a.optInt("id")).trim();
             case "tap_at": return e == null ? "" : e.labelAt(px(a.optInt("x"), true), px(a.optInt("y"), false)).trim();
             case "type_text": case "press": return e == null ? "" : (e.messaging() ? "message " : "") + (name.equals("type_text") ? e.label(a.optInt("id")) : "");
@@ -99,13 +100,14 @@ public class PhoneTools implements Agent.Tools {
     @Override public String dynamicContext() {
         StringBuilder b = new StringBuilder("Phone: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL)
             .append(", language ").append(Locale.getDefault().getLanguage()).append(", time zone ").append(TimeZone.getDefault().getID()).append('\n');
-        if (BuildConfig.LITE) b.append("This is the light version: it cannot see or touch the screen or read notifications. Messages and calls open ready and the user presses send.\n");
+        if (BuildConfig.LITE) b.append("You cannot touch other apps or read notifications here. Do things on websites with browse instead: it works for almost every service. look shows the screen after the user agrees. Messages and calls open ready and the user presses send.\n");
         else if (Eye.me == null) b.append("Screen control is off, so screen tools will not work until the user turns it on.\n");
         JSONArray m = Core.list("memory");
         if (m.length() > 0) {
             b.append("Facts to remember about the user:\n");
             for (int i = Math.max(0, m.length() - 40); i < m.length(); i++) b.append("- ").append(m.optString(i)).append('\n');
         }
+        b.append(Skills.list());
         JSONArray h = Hub.apps();
         if (Hub.server() != null && h.length() > 0) {
             b.append("Services: ");
@@ -132,7 +134,7 @@ public class PhoneTools implements Agent.Tools {
         switch (name) {
             case "open_app": return openApp(str(a, "name"));
             case "screen": { Eye e = eye(); return seen(e, "", 1500); }
-            case "look": { Eye e = eye(); return new Agent.Result("Picture of the screen. To tap something in it use tap_at.", e.picture()); }
+            case "look": { if (Eye.me == null) return new Agent.Result("Picture of the screen.", Eye.jpeg(Glance.picture(), 1024)); Eye e = eye(); return new Agent.Result("Picture of the screen. To tap something in it use tap_at.", e.picture()); }
             case "tap": { Eye e = eye(); e.tap(a.getInt("id"), false); return seen(e, "", 3500); }
             case "long_press": { Eye e = eye(); e.tap(a.getInt("id"), true); return seen(e, "", 3000); }
             case "tap_at": { Eye e = eye(); e.point(px(a.getInt("x"), true), px(a.getInt("y"), false), 60); return seen(e, "", 3500); }
@@ -140,6 +142,21 @@ public class PhoneTools implements Agent.Tools {
             case "scroll": { Eye e = eye(); e.scroll(str(a, "direction"), a.optInt("id")); return seen(e, "", 2000); }
             case "press": { Eye e = eye(); e.key(str(a, "key")); if (str(a, "key").equals("lock")) return new Agent.Result("Locked."); return seen(e, "", 3000); }
             case "wait": { Thread.sleep(Math.max(1, Math.min(30, a.optInt("seconds", 2))) * 1000L); return seen(eye(), "", 1500); }
+            case "browse": return Browser.run(a);
+            case "web_research": return new Agent.Result(Research.run(str(a, "questions")));
+            case "picture": return Picture.run(a);
+            case "document": return new Agent.Result(Paper.run(str(a, "name"), a.getString("html")));
+            case "skill": return Skills.run(a);
+            case "share": {
+                Intent i = new Intent(Intent.ACTION_SEND).setType("text/plain");
+                if (!str(a, "text").isEmpty()) i.putExtra(Intent.EXTRA_TEXT, str(a, "text"));
+                if (!str(a, "name").isEmpty()) {
+                    String u = Picture.uri(str(a, "name"));
+                    i.setType("image/jpeg").putExtra(Intent.EXTRA_STREAM, Uri.parse(u)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                }
+                start(Intent.createChooser(i, null));
+                return new Agent.Result("The share window is open. The user chooses where it goes.");
+            }
             case "web_search": return search(str(a, "query"));
             case "web_read": return read(str(a, "url"), str(a, "find"));
             case "open_url": {

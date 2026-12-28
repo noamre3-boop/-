@@ -13,6 +13,7 @@ import android.speech.*;
 import android.speech.tts.TextToSpeech;
 import android.view.*;
 import android.webkit.*;
+import android.widget.*;
 import org.json.*;
 import java.io.*;
 import java.util.*;
@@ -42,12 +43,49 @@ public class MainActivity extends Activity implements Core.Ui {
                 return true;
             }
         });
-        setContentView(w);
+        FrameLayout all = new FrameLayout(this);
+        all.setBackgroundColor(0xFF000000);
+        web = new LinearLayout(this);
+        web.setOrientation(LinearLayout.VERTICAL); web.setBackgroundColor(0xFF000000); web.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        LinearLayout top = new LinearLayout(this);
+        float d = getResources().getDisplayMetrics().density;
+        top.setPadding((int) (14 * d), (int) (6 * d), (int) (14 * d), (int) (6 * d)); top.setGravity(Gravity.CENTER_VERTICAL);
+        Button ok = new Button(this); back = ok;
+        ok.setAllCaps(false); ok.setTextColor(0xFF04201B); ok.setTextSize(15); ok.setMinHeight(0); ok.setMinimumHeight(0); ok.setStateListAnimator(null);
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable(); g.setColor(0xFF4FD1B5); g.setCornerRadius(22 * d); ok.setBackground(g);
+        ok.setPadding((int) (20 * d), (int) (9 * d), (int) (20 * d), (int) (9 * d));
+        ok.setOnClickListener(v -> { if (Browser.hand != null) Browser.done(true); web(false); });
+        site = new TextView(this); site.setTextColor(0xFFAAB6B3); site.setTextSize(14); site.setMaxLines(2); site.setEllipsize(android.text.TextUtils.TruncateAt.END); site.setPadding((int) (12 * d), 0, (int) (12 * d), 0);
+        top.addView(ok, new LinearLayout.LayoutParams(-2, -2)); top.addView(site, new LinearLayout.LayoutParams(0, -2, 1));
+        FrameLayout stage = new FrameLayout(this);
+        web.addView(top, new LinearLayout.LayoutParams(-1, -2)); web.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1));
+        all.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        all.addView(w, new FrameLayout.LayoutParams(-1, -1)); // our page lies on top; the browser keeps working under it
+        setContentView(all);
+        web.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        Browser.stage = stage; Browser.place();
         w.loadUrl("file:///android_asset/www/index.html");
         Core.ui = this;
         take(getIntent());
         new Thread(this::update).start();
     }
+    LinearLayout web; TextView site; Button back;
+    @Override public void web(Boolean show) {
+        runOnUiThread(() -> {
+            if (isDestroyed()) return;
+            boolean on = show == null ? Browser.shown : show;
+            if (show != null && show && Browser.w == null) return;
+            Browser.shown = on;
+            back.setText(Browser.hand != null ? "סיימתי" : "חזרה לקיו");
+            JSONObject p = Core.pending;
+            site.setText(p != null && p.has("hand") ? p.optString("hand") : Browser.w == null || Browser.w.getUrl() == null ? "" : String.valueOf(Uri.parse(Browser.w.getUrl()).getHost()));
+            if (show == null) return;
+            w.setVisibility(on ? View.INVISIBLE : View.VISIBLE);
+            web.setImportantForAccessibility(on ? View.IMPORTANT_FOR_ACCESSIBILITY_YES : View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            if (on) Browser.w.requestFocus(); else { w.requestFocus(); getSystemService(android.view.inputmethod.InputMethodManager.class).hideSoftInputFromWindow(w.getWindowToken(), 0); }
+        });
+    }
+    @Override public void glance() { runOnUiThread(() -> { try { startActivityForResult(getSystemService(android.media.projection.MediaProjectionManager.class).createScreenCaptureIntent(), 9); } catch (Exception e) { java.util.concurrent.CompletableFuture<Boolean> f = Glance.wait; if (f != null) f.complete(false); } }); }
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); take(i); }
     void take(Intent i) {
         if (i == null) return;
@@ -59,13 +97,14 @@ public class MainActivity extends Activity implements Core.Ui {
     @Override protected void onResume() { super.onResume(); Core.uiVisible = true; Core.ui = this; Core.bar(null, false); Core.changed(); Core.warm(); }
     @Override protected void onPause() { super.onPause(); Core.uiVisible = false; if (Core.busy) Core.bar(Core.status, Core.approval != null); }
     @Override protected void onDestroy() {
-        if (Core.ui == this) Core.ui = null;
+        if (Core.ui == this) { Core.ui = null; Browser.stage = null; Browser.shown = false; Browser.place(); }
         if (ear != null) ear.destroy();
         if (mouth != null) mouth.shutdown();
         w.destroy();
         super.onDestroy();
     }
-    @Override public void onBackPressed() { w.evaluateJavascript("Q.back()", v -> { if (!"true".equals(v)) moveTaskToBack(true); }); }
+    @Override public void onBackPressed() {
+        if (Browser.shown) { if (Browser.w != null && Browser.w.canGoBack()) Browser.w.goBack(); else web(false); return; } w.evaluateJavascript("Q.back()", v -> { if (!"true".equals(v)) moveTaskToBack(true); }); }
 
     void js(String x) { runOnUiThread(() -> { if (isDestroyed()) return; if (loaded) w.evaluateJavascript(x, null); else early.add(x); }); }
     @Override public void send(JSONObject e) { js("Q.on(" + e.toString().replace("\u2028", "\\u2028").replace("\u2029", "\\u2029") + ")"); }
@@ -183,6 +222,13 @@ public class MainActivity extends Activity implements Core.Ui {
     }
 
     @Override protected void onActivityResult(int r, int code, Intent d) {
+        if (r == 9) {
+            boolean ok = code == RESULT_OK && d != null;
+            if (ok) startForegroundService(new Intent(this, Glance.class).putExtra("code", code).putExtra("data", d));
+            java.util.concurrent.CompletableFuture<Boolean> f = Glance.wait;
+            if (f != null) f.complete(ok);
+            return;
+        }
         if (r == 8 && code == RESULT_OK && d != null && d.getData() != null) { copyModel(d.getData()); return; }
         if (r != 7 || code != RESULT_OK || d == null || d.getData() == null) return;
         Uri u = d.getData();
@@ -445,6 +491,18 @@ public class MainActivity extends Activity implements Core.Ui {
             for (int i = 0; i < a.length(); i++) if (!a.optJSONObject(i).optBoolean("hub")) k.put(a.opt(i));
             Core.saveList("mcp", k); Core.saveList("hubApps", new JSONArray()); Core.mailFlag();
         }
+        @JavascriptInterface public void webShow() { if (Browser.w != null) MainActivity.this.web(true); else js("Q.toast('הדף כבר נסגר')"); }
+        @JavascriptInterface public void webDone(boolean ok) { Browser.done(ok); }
+        @JavascriptInterface public void webForget() { Browser.forget(); }
+        @JavascriptInterface public void openFile(String uri, String mime) {
+            if (!uri.startsWith("content://media/")) return;
+            runOnUiThread(() -> { try { startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(uri), mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); } catch (Exception e) { js("Q.toast('אין אפליקציה שפותחת את הקובץ')"); } });
+        }
+        @JavascriptInterface public String skills() { return Skills.all().toString(); }
+        @JavascriptInterface public void skillOn(String n, boolean on) { Skills.toggle(n, on); }
+        @JavascriptInterface public void skillDel(String n) { Skills.drop(n); }
+        @JavascriptInterface public String skillSave(String n, String when, String text) { try { Skills.save(n.trim(), when.trim(), text.trim()); return ""; } catch (Exception e) { return "חסר שם או הוראות"; } }
+        @JavascriptInterface public void skillGet(String url) { new Thread(() -> { try { js("Q.skill(" + Skills.fetch(url) + ")"); } catch (Exception e) { js("Q.toast(" + JSONObject.quote(e instanceof java.net.UnknownHostException ? "אין חיבור לאינטרנט" : String.valueOf(e.getMessage())) + ")"); } }).start(); }
         @JavascriptInterface public void mcpCancel() { Login.cancel(); }
         @JavascriptInterface public void mcpOn(int i, boolean on) { JSONArray a = Core.list("mcp"); try { a.getJSONObject(i).put("on", on); } catch (JSONException ignored) {} Core.saveList("mcp", a); }
         @JavascriptInterface public void mcpDel(int i) { JSONArray a = Core.list("mcp"); a.remove(i); Core.saveList("mcp", a); }

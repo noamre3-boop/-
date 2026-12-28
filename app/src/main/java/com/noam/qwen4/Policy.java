@@ -27,6 +27,11 @@ public class Policy {
                 String s = "_" + label.replaceAll("([a-z])([A-Z])", "$1_$2").toUpperCase().replaceAll("[^A-Z]+", "_") + "_";
                 return s.matches(".*_(DELET|REMOV|TRASH|ERAS|DESTROY|CLEAR|PAY_|PAYMENT|PAYOUT|PURCHAS|BUY|CHARG|REFUND|TRANSFER|CANCEL|CHECKOUT|SUBSCRI).*") ? ALWAYS_ASK : ASK;
             }
+            case "skill": return "save".equals(a.optString("action")) ? ASK : OK; // it changes how later tasks are done
+            case "browse":
+                if ("type".equals(a.optString("action"))) return label.startsWith("message") ? ASK : OK;
+                if (!"click".equals(a.optString("action"))) return OK;
+                // same words, same rule as on the screen
             case "tap": case "long_press": case "tap_at":
                 if (HARD.matcher(label).find()) return ALWAYS_ASK;
                 return SOFT.matcher(label).find() ? ASK : OK;

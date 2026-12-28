@@ -64,7 +64,10 @@ for _ in range(60):
 time.sleep(3); alive("import"); shot("4-ready")
 check("import finished", any("מה לעשות" in t for t in texts()))
 def talk(n, text, limit, want):
-    if not any("הודעה" == t for t in texts()): print(texts(), flush=True); check(n + " (no message box)", False); return
+    for _ in range(12):
+        if any("הודעה" == t for t in texts()): break
+        time.sleep(2)
+    else: print(texts(), flush=True); check(n + " (no message box)", False); return
     tap("הודעה", 8)
     sh("shell", "input", "text", text.replace(" ", "%s")); time.sleep(1); tap("שלח", 8)
     t0 = time.time(); time.sleep(4); shot(n + "-thinking")
@@ -77,6 +80,12 @@ def talk(n, text, limit, want):
     check(f"{n} answered in {s}s", re.search(want, tx, re.S) is not None and "im_start" not in tx and "<|" not in tx)
 talk("5-hello", "hi who are you", 420, r"(?i)qiu|קיו")
 talk("6-battery", "what is my battery level", 300, r"\d+ ?%")
+talk("10-browse", "open example.com with browse and tell me the headline", 400, r"(?i)example domain|דוגמ")
+talk("11-draw", "draw a big red circle on a white background", 400, r"פתח את התמונה")
+talk("12-pdf", "make a pdf document named list with a shopping list of 5 items", 400, r"(?i)\.pdf")
+for d in ("Pictures/Qiu", "Download"):
+    for n in sh("shell", "ls", "/sdcard/" + d).split():
+        if re.search(r"\.(jpg|pdf)$", n): sh("pull", f"/sdcard/{d}/{n}", "shots/made-" + n)
 for i, t in enumerate(["עדכונים", "משימות", "הגדרות", "שיחה"]):
     if any(t == x for x in texts()): tap(t, 5); time.sleep(1); shot(f"7-tab-{i}"); alive(t)
 # connections: up to the sign-in page, without an account

@@ -39,10 +39,10 @@ public class Agent {
     public boolean stopped() { return stop; }
 
     /** Reads the fixed instructions once ahead of time, so the first real question starts sooner. */
-    public String fixedText() { return Specs.SYSTEM + tools.dynamicContext() + Specs.tools(tools.hasConnectors()); }
+    public String fixedText() { return Specs.system() + tools.dynamicContext() + Specs.tools(tools.hasConnectors()); }
     public void prime() throws Exception {
         llm.arm();
-        llm.chat(new JSONArray().put(new JSONObject().put("role", "system").put("content", Specs.SYSTEM + "\n<cwd>phone</cwd>\n" + tools.dynamicContext()))
+        llm.chat(new JSONArray().put(new JSONObject().put("role", "system").put("content", Specs.system() + "\n<cwd>phone</cwd>\n" + tools.dynamicContext()))
             .put(new JSONObject().put("role", "user").put("content", "hi")), Specs.tools(tools.hasConnectors()), "none", 1, 0.1, null);
     }
 
@@ -62,8 +62,9 @@ public class Agent {
 
         JSONArray specs = Specs.tools(tools.hasConnectors());
         // the engine puts the tool list before "<cwd>", so everything above stays cached between sessions
-        String system = Specs.SYSTEM + "\n<cwd>phone</cwd>\n" + tools.dynamicContext();
-        int empty = 0, stuck = 0;
+        String system = Specs.system() + "\n<cwd>phone</cwd>\n" + tools.dynamicContext();
+        int empty = 0, stuck = 0, used = 0, asks = 0;
+        boolean pushed = false;
         Map<String, Integer> seen = new HashMap<>();
 
         for (int step = 0; step < MAX_STEPS; step++) {
@@ -87,6 +88,12 @@ public class Agent {
             if (o.calls.length() == 0) {
                 if (o.text.trim().isEmpty() && empty++ < 2) { // nothing usable: ask once more without keeping the empty turn
                     if (!o.think.isEmpty()) effort = "none";
+                    continue;
+                }
+                if (!pushed && !last && used == 0 && dodge(userText, o.text)) { // it only talked about the task: one reminder, which the user does not see
+                    pushed = true;
+                    history.put(am).put(new JSONObject().put("role", "user").put("content", "(You have tools for this. Do it now with a tool, without asking and without explaining. Choose missing details yourself. If it is a task you must refuse, or no tool fits at all, repeat your answer.)"));
+                    host.event("say", new JSONObject().put("text", ""));
                     continue;
                 }
                 history.put(am);
@@ -118,8 +125,10 @@ public class Agent {
                     boolean go = !Policy.needsApproval(lv, host.autoMode()) || host.approve(name, args, target, lv == Policy.ALWAYS_ASK);
                     if (stop) r = new Result("Stopped by the user before this ran.");
                     else if (!go) r = new Result("The user refused this step. It was not done. Do not try it again another way.");
+                    else if (name.equals("ask_user") && asks++ >= 1) r = new Result("Do not ask again. Decide by yourself, continue, and say in the answer what you chose.");
                     else if (name.equals("ask_user")) r = new Result("The user answered: " + host.ask(args.optString("question")));
                     else {
+                        used++;
                         try { r = tools.run(name, args); }
                         catch (InterruptedException e) { stop = true; r = new Result("Stopped by the user."); }
                         catch (Exception e) { r = new Result("Error: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage())); }
@@ -143,6 +152,14 @@ public class Agent {
         history.put(new JSONObject().put("role", "assistant").put("content", t));
         host.event("answer", new JSONObject().put("text", t));
         return t;
+    }
+
+    static final java.util.regex.Pattern TASK = java.util.regex.Pattern.compile("(?iu)(^|[\\s,.])(ו?ת(פתח|חפש|מצא|שלח|כין|בנה|זמין|יכנס|בדוק|קבע|עשה|צייר|ערוך|שווה|מלא|קנה|פרסם|שים|וסיף|זכיר|סמן|תרגם|כנס|ראה|ביא|ארגן|סדר|מחק|וריד|קרא|תאם)|open|find|search|book|order|draw|make|check|send|compare|fill|edit|create)(\\s|$)");
+    static final java.util.regex.Pattern CANNOT = java.util.regex.Pattern.compile("(?iu)(אני לא (יכול|מסוגל)|אין לי (אפשרות|גישה|יכולת)|לא ניתן לי|אינני יכול|i can(no|')t|i am unable|i'm unable|i do not have|i don't have)");
+    /** The user asked for a task, and the model answered with a question or with "I can't" before trying anything. */
+    public static boolean dodge(String user, String answer) {
+        String a = answer.trim();
+        return TASK.matcher(user).find() && (CANNOT.matcher(a).find() || (a.endsWith("?") && a.length() < 260));
     }
 
     void check() throws InterruptedIOException { if (stop) throw new InterruptedIOException("cancelled"); }
