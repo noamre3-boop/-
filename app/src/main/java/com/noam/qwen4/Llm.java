@@ -54,8 +54,9 @@ public class Llm {
             }
             Out out = new Out();
             StringBuilder text = new StringBuilder(), think = new StringBuilder();
+            Bytes tb = new Bytes(), hb = new Bytes();
             TreeMap<Integer, JSONObject> calls = new TreeMap<>();
-            try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.UTF_8))) {
+            try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.ISO_8859_1))) {
                 String line;
                 while ((line = r.readLine()) != null) {
                     if (cancelled) throw new InterruptedIOException("cancelled");
@@ -76,11 +77,11 @@ public class Llm {
                     JSONObject delta = c0.optJSONObject("delta");
                     if (delta == null) continue;
                     if (!delta.isNull("reasoning_content")) {
-                        String s = delta.optString("reasoning_content", "");
+                        String s = hb.add(delta.optString("reasoning_content", ""));
                         if (!s.isEmpty()) { think.append(s); if (sink != null) sink.token(s, true); }
                     }
                     if (!delta.isNull("content")) {
-                        String s = delta.optString("content", "");
+                        String s = tb.add(delta.optString("content", ""));
                         if (!s.isEmpty()) { text.append(s); if (sink != null) sink.token(s, false); }
                     }
                     JSONArray tc = delta.optJSONArray("tool_calls");
@@ -113,6 +114,8 @@ public class Llm {
             for (JSONObject o : calls.values()) {
                 if (o.getString("id").isEmpty()) o.put("id", "c" + System.nanoTime() + "_" + n);
                 n++;
+                JSONObject cf = o.getJSONObject("function");
+                cf.put("name", Bytes.fix(cf.getString("name"))).put("arguments", Bytes.fix(cf.getString("arguments")));
                 out.calls.put(o);
             }
             if (out.calls.length() == 0) salvage(out);
@@ -123,6 +126,37 @@ public class Llm {
         } finally {
             live = null;
             c.disconnect();
+        }
+    }
+
+    /** The engine may cut a Hebrew letter in two between messages. Bytes are kept as they are and joined before they become text. */
+    static class Bytes {
+        private String wait = "";
+        String add(String s) {
+            s = wait + s;
+            int cut = s.length();
+            for (int i = 1; i <= 3 && i <= s.length(); i++) {
+                char c = s.charAt(s.length() - i);
+                if (c < 0x80 || c > 0xFF) break;
+                if (c >= 0xC0) { if (i < (c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : 2)) cut = s.length() - i; break; }
+            }
+            wait = s.substring(cut);
+            return fix(s.substring(0, cut));
+        }
+        static String fix(String s) {
+            StringBuilder o = new StringBuilder();
+            for (int i = 0; i < s.length(); ) {
+                int j = i;
+                boolean one = s.charAt(i) <= 0xFF;
+                while (j < s.length() && (s.charAt(j) <= 0xFF) == one) j++;
+                String run = s.substring(i, j);
+                if (one) {
+                    String u = new String(run.getBytes(StandardCharsets.ISO_8859_1), StandardCharsets.UTF_8);
+                    o.append(u.indexOf('\uFFFD') >= 0 && run.indexOf("\u00EF\u00BF\u00BD") < 0 && !run.matches("(?s).*[\\x80-\\xBF].*") ? run : u.replace("\uFFFD", ""));
+                } else o.append(run);
+                i = j;
+            }
+            return o.toString();
         }
     }
 

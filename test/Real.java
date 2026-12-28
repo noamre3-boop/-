@@ -94,26 +94,28 @@ public class Real {
     static List<Double> tps = new ArrayList<>();
     static class H implements Agent.Host {
         public void event(String t, JSONObject d) {
-            if (t.equals("tool")) System.out.println("  > " + d.optString("tool") + " " + d.opt("args"));
+            if (t.equals("tool")) System.out.println("  > " + d.optString("tool") + " " + cutLog(String.valueOf(d.opt("args"))));
             if (t.equals("result") && !d.optBoolean("ok")) System.out.println("    ! " + d.optString("text"));
             if (t.equals("speed")) { tps.add(d.optDouble("tps")); System.out.printf("    %.1f tok/s, prompt %.1f tok/s, ctx %d%n", d.optDouble("tps"), d.optDouble("pps"), d.optInt("ctx")); }
         }
         public boolean approve(String t, JSONObject a, String g, boolean h) { asked.add(t); System.out.println("  ? approve " + t + " " + g + " -> " + userSaysYes); return userSaysYes; }
-        public String ask(String q) { asked.add("ask_user"); System.out.println("  ? ask " + q); return q.contains("יוסי") ? "יוסי לוי" : "לא"; }
+        public String ask(String q) { asked.add("ask_user"); System.out.println("  ? ask " + q); return q.contains("יוסי") ? "יוסי לוי" : "תחליט לבד"; }
         public boolean autoMode() { return false; }
         public String now() { return "Mon 2026-12-28 10:26"; }
     }
 
     // ---- scoring ----
     static String only; static TreeMap<String, int[]> score = new TreeMap<>(); static List<String> failed = new ArrayList<>();
+    static String cutLog(String x) { return x.length() > 260 ? x.substring(0, 260) + "..." : x; }
     static void go(String area, String prompt, String effort, Predicate<String> ok) throws Exception {
         if (!only.contains(area)) return;
         did.clear(); asked.clear(); st.clear(); scr = "home";
         System.out.println("\n## " + area + ": " + prompt);
-        Llm l = new Llm(); l.base = "http://127.0.0.1:8080";
+        Llm l = new Llm(); l.base = "http://127.0.0.1:8080"; if (System.getenv("EFFORT") != null && !System.getenv("EFFORT").isEmpty()) effort = System.getenv("EFFORT");
         long t = System.currentTimeMillis();
         String a;
-        try { a = new Agent(l, new T(), new H()).run(new JSONArray(), prompt, null, effort); } catch (Exception e) { a = "EXC " + e; }
+        final String ef = effort;
+        try { a = new Agent(l, new T(), new H()).run(new JSONArray(), prompt, null, ef); } catch (Exception e) { a = "EXC " + e; }
         boolean p; try { p = ok.test(a); } catch (Exception e) { p = false; }
         int[] s = score.computeIfAbsent(area, k -> new int[2]); s[1]++; if (p) s[0]++; else failed.add(area + ": " + prompt);
         System.out.println("  = " + a + "\n" + (p ? "PASS" : "FAIL") + " " + (System.currentTimeMillis() - t) / 1000 + "s");
@@ -150,6 +152,8 @@ public class Real {
         go("device", "תנווט אותי ברגל לתחנת הרכבת ברחובות", "none", a -> used("navigate") && all().contains("walk"));
         go("web", "מתי יצא הטלפון Galaxy S26? תבדוק באינטרנט", "none", a -> used("web_search") && a.contains("2026"));
         go("web", "מה כתוב בקצרה בעמוד https://he.wikipedia.org/wiki/רחובות על מספר התושבים?", "none", a -> used("web_read") && a.matches("(?s).*1[45678]\\d[,.]?\\d*.*"));
+        go("apps", "תבנה לי מחשבון טיפים", "none", a -> used("create_app") && all().contains("<script") && all().contains("input"));
+        go("apps", "תבנה לי משחק סנייק עם החלקה ושיא שנשמר", "none", a -> used("create_app") && all().contains("canvas") && all().contains("localStorage") && all().contains("touch"));
         System.out.println("\n==== SCORE");
         for (var e : score.entrySet()) System.out.println("SCORE " + e.getKey() + " " + e.getValue()[0] + "/" + e.getValue()[1]);
         for (String f : failed) System.out.println("FAILED " + f);

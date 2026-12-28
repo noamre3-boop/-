@@ -62,17 +62,21 @@ public class Agent {
         JSONArray specs = Specs.tools(tools.hasConnectors());
         // the engine puts the tool list before "<cwd>", so everything above stays cached between sessions
         String system = Specs.SYSTEM + "\n<cwd>phone</cwd>\n" + tools.dynamicContext();
-        String lastSig = ""; int same = 0, empty = 0;
+        int empty = 0, stuck = 0;
+        Map<String, Integer> seen = new HashMap<>();
 
         for (int step = 0; step < MAX_STEPS; step++) {
             check();
             fit(history, system, specs);
             JSONArray msgs = new JSONArray().put(new JSONObject().put("role", "system").put("content", system));
             for (int i = 0; i < history.length(); i++) msgs.put(history.get(i));
+            boolean last = stuck >= 3; // going in circles: take the tools away so that it has to answer
+            if (last) msgs.put(new JSONObject().put("role", "user").put("content", "(No more tools. Tell the user in their language, in one or two sentences, what was done and what was not.)"));
             host.event("thinking", new JSONObject().put("step", step));
-            Llm.Out o = llm.chat(msgs, specs, effort, 8192, step == 0 ? 0.6 : 0.4,
+            Llm.Out o = llm.chat(msgs, last ? null : specs, last ? "none" : effort, 8192, step == 0 ? 0.6 : 0.4,
                 (s, th) -> { try { host.event("token", new JSONObject().put("t", s).put("th", th)); } catch (JSONException ignored) {} });
             check();
+            if (last) o.calls = new JSONArray();
             host.event("speed", new JSONObject().put("tps", o.tps).put("pps", o.pps).put("ctx", o.promptTokens + o.outTokens).put("max", ctx));
 
             JSONObject am = new JSONObject().put("role", "assistant").put("content", o.text);
@@ -121,10 +125,11 @@ public class Agent {
                     }
                 }
                 String text = Web.cut(r.text, TOOL_CHARS);
-                String sig = name + raw + text.hashCode();
-                if (sig.equals(lastSig)) { if (++same >= 2) text += "\n(You repeated the same step and nothing changed. Try a different way, or tell the user what blocks you.)"; }
-                else same = 0;
-                lastSig = sig;
+                int times = seen.merge(name + raw + "|" + r.text.hashCode(), 1, Integer::sum); // the same step with the same result
+                if (times >= 2) {
+                    stuck++;
+                    text += "\n(You already did exactly this and got the same result. Do not repeat it. Answer the user now, or try something really different.)";
+                }
                 JSONObject tm = new JSONObject().put("role", "tool").put("tool_call_id", call.optString("id"));
                 if (r.image != null) tm.put("content", new JSONArray().put(img(r.image)).put(new JSONObject().put("type", "text").put("text", text)));
                 else tm.put("content", text);

@@ -81,6 +81,7 @@ public class Web {
         JSONArray r;
         try { r = ddg(q); if (r.length() > 0) return r; } catch (Exception e) { last = e; }
         try { r = bing(q); if (r.length() > 0) return r; } catch (Exception e) { last = e; }
+        try { r = exa(q); if (r.length() > 0) return r; } catch (Exception e) { last = e; }
         if (last != null) throw last;
         return new JSONArray();
     }
@@ -113,6 +114,33 @@ public class Web {
                 try { url = new String(Base64.getUrlDecoder().decode(k.group(1)), StandardCharsets.UTF_8); } catch (Exception ignored) {}
             Matcher p = Pattern.compile("<p[^>]*>(.*?)</p>", Pattern.DOTALL).matcher(m.group(3));
             out.put(new JSONObject().put("title", strip(m.group(2))).put("url", url).put("snippet", p.find() ? cut(strip(p.group(1)), 260) : ""));
+        }
+        return out;
+    }
+
+    /** Exa's open search service, when the usual engines refuse to answer. */
+    static JSONArray exa(String q) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL("https://mcp.exa.ai/mcp").openConnection();
+        c.setRequestMethod("POST");
+        c.setDoOutput(true);
+        c.setConnectTimeout(10000); c.setReadTimeout(25000);
+        c.setRequestProperty("Content-Type", "application/json");
+        c.setRequestProperty("Accept", "application/json, text/event-stream");
+        c.getOutputStream().write(new JSONObject().put("jsonrpc", "2.0").put("id", 1).put("method", "tools/call").put("params", new JSONObject().put("name", "web_search_exa")
+            .put("arguments", new JSONObject().put("query", q).put("numResults", 6))).toString().getBytes(StandardCharsets.UTF_8));
+        if (c.getResponseCode() != 200) throw new IOException("HTTP " + c.getResponseCode());
+        String b = readAll(c.getInputStream(), 2_000_000);
+        c.disconnect();
+        int d = b.indexOf("data:");
+        JSONObject res = new JSONObject(d >= 0 && !b.trim().startsWith("{") ? b.substring(d + 5) : b).getJSONObject("result");
+        String t = res.getJSONArray("content").getJSONObject(0).optString("text");
+        JSONArray out = new JSONArray();
+        for (String part : t.split("(?m)^(?=Title: )")) {
+            Matcher ti = Pattern.compile("(?m)^Title: (.*)$").matcher(part), u = Pattern.compile("(?m)^URL: (\\S+)").matcher(part);
+            if (!ti.find() || !u.find()) continue;
+            String body = part.substring(Math.max(ti.end(), u.end())).replaceAll("(?m)^(Published( Date)?|Author|Highlights|Text|Summary|Content):", " ").replaceAll("\\s+", " ").trim();
+            out.put(new JSONObject().put("title", ti.group(1).trim()).put("url", u.group(1)).put("snippet", cut(body, 420)));
+            if (out.length() >= 6) break;
         }
         return out;
     }
