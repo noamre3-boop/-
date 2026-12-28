@@ -77,7 +77,7 @@ public class MainActivity extends Activity implements Core.Ui {
                 String t = a.getJSONObject(i).getString("tag_name");
                 if (!t.startsWith("qwen4-v")) continue;
                 if (Integer.parseInt(t.substring(7)) > BuildConfig.VERSION_CODE)
-                    js("Q.update(" + JSONObject.quote("https://github.com/noamre3-boop/-/releases/download/" + t + "/Qiu.apk") + "," + JSONObject.quote(t.substring(7)) + ")");
+                    js("Q.update(" + JSONObject.quote("https://github.com/noamre3-boop/-/releases/download/" + t + (BuildConfig.LITE ? "/Qiu-lite.apk" : "/Qiu.apk")) + "," + JSONObject.quote(t.substring(7)) + ")");
                 return;
             }
         } catch (Exception ignored) {}
@@ -100,7 +100,7 @@ public class MainActivity extends Activity implements Core.Ui {
             {"bright", "בהירות", "לשנות את בהירות המסך"},
             {"dnd", "נא לא להפריע", "להשתיק ולהחזיר צלצול"}};
         JSONArray o = new JSONArray();
-        for (String[] p : l) o.put(new JSONObject().put("id", p[0]).put("name", p[1]).put("why", p[2]).put("on", granted(p[0])));
+        for (String[] p : l) if (!BuildConfig.LITE || !p[0].matches("eye|notifs|sms|call")) o.put(new JSONObject().put("id", p[0]).put("name", p[1]).put("why", p[2]).put("on", granted(p[0])));
         return o;
     }
     boolean granted(String id) {
@@ -210,13 +210,13 @@ public class MainActivity extends Activity implements Core.Ui {
                     .put("runChat", Core.running == null ? "" : Core.running.optString("id")).put("tps", Core.tps).put("used", Core.ctxUsed)
                     .put("perms", perms()).put("auto", Core.flag("auto", false)).put("speak", Core.flag("speak", false)).put("gpu", Core.flag("gpu", true))
                     .put("mode", Core.pref("mode", "fast")).put("ctx", Core.pref("ctx", "32768")).put("threads", Core.pref("threads", "0")).put("idle", Core.pref("idle", "10")).put("engineUrl", Core.pref("engineUrl", ""))
-                    .put("setup", Core.flag("setup", false)).put("memory", Core.list("memory")).put("autos", Core.list("autos")).put("mcp", mcpSafe()).put("version", BuildConfig.VERSION_NAME)
+                    .put("setup", Core.flag("setup", false)).put("memory", Core.list("memory")).put("autos", Core.list("autos")).put("mcp", mcpSafe()).put("version", BuildConfig.VERSION_NAME).put("lite", BuildConfig.LITE)
                     .put("pending", Core.pending == null ? JSONObject.NULL : Core.pending).toString();
             } catch (JSONException e) { return "{}"; }
         }
         JSONArray mcpSafe() throws JSONException { // the page never needs the keys
             JSONArray a = Core.list("mcp");
-            for (int i = 0; i < a.length(); i++) { a.getJSONObject(i).put("hasKey", !a.getJSONObject(i).optString("token").isEmpty()); a.getJSONObject(i).remove("token"); a.getJSONObject(i).remove("session"); }
+            for (int i = 0; i < a.length(); i++) { a.getJSONObject(i).put("hasKey", !a.getJSONObject(i).optString("token").isEmpty()); for (String k : new String[]{"token", "session", "refresh", "clientSecret", "clientId", "tokenUrl"}) a.getJSONObject(i).remove(k); }
             return a;
         }
         @JavascriptInterface public String chat() { JSONObject c = Core.chat; synchronized (c) { return new JSONObject(Map.of("id", c.optString("id"), "title", c.optString("title"), "view", c.optJSONArray("view"))).toString(); } }
@@ -257,18 +257,30 @@ public class MainActivity extends Activity implements Core.Ui {
         @JavascriptInterface public void autoDel(int id) { Sched.remove(getApplicationContext(), id); }
         @JavascriptInterface public void autoOn(int id, boolean on) { Sched.toggle(getApplicationContext(), id, on); }
         @JavascriptInterface public void autoRun(int id) { JSONArray a = Core.list("autos"); for (int i = 0; i < a.length(); i++) if (a.optJSONObject(i).optInt("id") == id) Core.unattended(a.optJSONObject(i), null); }
-        @JavascriptInterface public void mcpAdd(String name, String url, String token) {
+        /** token, or a client id and secret, are optional: without them the user signs in in the browser. */
+        @JavascriptInterface public void mcpAdd(String name, String url, String token, String clientId, String clientSecret) {
+            CoreService.start(MainActivity.this); // Android would freeze the app while the browser is in front
             new Thread(() -> {
                 try {
-                    JSONObject s = new JSONObject().put("name", name.trim()).put("url", url.trim()).put("token", token.trim()).put("on", true);
-                    Mcp.connect(s);
-                    JSONArray a = Core.list("mcp"), k = new JSONArray();
-                    for (int i = 0; i < a.length(); i++) if (!a.getJSONObject(i).optString("name").equalsIgnoreCase(name.trim())) k.put(a.get(i));
-                    Core.saveList("mcp", k.put(s));
+                    JSONObject s = new JSONObject().put("name", name.trim()).put("url", url.trim()).put("token", token.trim()).put("clientId", clientId.trim()).put("clientSecret", clientSecret.trim()).put("on", true);
+                    try { Mcp.connect(s); }
+                    catch (Login.Needed n) {
+                        if (!token.trim().isEmpty()) throw new IOException("המפתח לא התקבל. בדוק שהעתקת אותו במלואו.");
+                        js("Q.wait()");
+                        Login.run(s, n, u -> runOnUiThread(() -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); } catch (Exception e) { Login.cancel(); } }));
+                        Mcp.connect(s);
+                    }
+                    synchronized (Core.class) {
+                        JSONArray a = Core.list("mcp"), k = new JSONArray();
+                        for (int i = 0; i < a.length(); i++) if (!a.getJSONObject(i).optString("name").equalsIgnoreCase(name.trim())) k.put(a.get(i));
+                        Core.saveList("mcp", k.put(s));
+                    }
                     js("Q.mcp(true,'')");
-                } catch (Exception e) { js("Q.mcp(false," + JSONObject.quote(e instanceof JSONException ? "הכתובת לא ענתה כמו שירות MCP" : String.valueOf(e.getMessage())) + ")"); }
+                } catch (Exception e) { js("Q.mcp(false," + JSONObject.quote(e instanceof JSONException ? "הכתובת לא ענתה כמו שירות MCP" : e instanceof java.net.UnknownHostException ? "אין חיבור לאינטרנט, או שהכתובת שגויה" : String.valueOf(e.getMessage())) + ")"); }
+                finally { if (!Core.busy && !Core.models.running && Core.engine.state == Engine.S.OFF) CoreService.stop(MainActivity.this); }
             }).start();
         }
+        @JavascriptInterface public void mcpCancel() { Login.cancel(); }
         @JavascriptInterface public void mcpOn(int i, boolean on) { JSONArray a = Core.list("mcp"); try { a.getJSONObject(i).put("on", on); } catch (JSONException ignored) {} Core.saveList("mcp", a); }
         @JavascriptInterface public void mcpDel(int i) { JSONArray a = Core.list("mcp"); a.remove(i); Core.saveList("mcp", a); }
         @JavascriptInterface public void copy(String t) { runOnUiThread(() -> getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Qiu", t))); }

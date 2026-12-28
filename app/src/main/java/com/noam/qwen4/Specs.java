@@ -37,10 +37,13 @@ public class Specs {
         {"ask_user", "Ask the user something you cannot find out yourself.", "question:s!"},
     };
 
+    public static boolean lite;
+    static final String FULL_ONLY = "screen|look|tap|long_press|tap_at|type_text|scroll|press|wait|notification";
+
     public static JSONArray tools(boolean connectors) {
         JSONArray out = new JSONArray();
         try {
-            for (String[] t : T) out.put(one(t[0], t[1], t[2]));
+            for (String[] t : T) if (!lite || !t[0].matches(FULL_ONLY)) out.put(one(t[0], t[1], t[2]));
             if (connectors) out.put(one("connector", "Call a tool of a connected service listed under Connectors.", "server:s!;tool:s!;args:o!"));
         } catch (JSONException e) { throw new RuntimeException(e); }
         return out;
@@ -73,7 +76,7 @@ public class Specs {
     }
 
     public static boolean known(String n) {
-        for (String[] t : T) if (t[0].equals(n)) return true;
+        for (String[] t : T) if (t[0].equals(n)) return !lite || !n.matches(FULL_ONLY);
         return n.equals("connector");
     }
 

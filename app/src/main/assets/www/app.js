@@ -24,8 +24,9 @@ function md(t){
   endL();endT();return o}
 
 /* ---------- chat ---------- */
-const TRY=['תזכיר לי כל בוקר ב-7:30 מה יש לי ביומן','תפתח וואטסאפ ותסכם לי מה לא קראתי','מה מזג האוויר מחר, ומתי כדאי לצאת לרוץ?','תנווט אותי לתחנת הדלק הקרובה'];
+let TRY=['תזכיר לי כל בוקר ב-7:30 מה יש לי ביומן','תפתח וואטסאפ ותסכם לי מה לא קראתי','מה מזג האוויר מחר, ומתי כדאי לצאת לרוץ?','תנווט אותי לתחנת הדלק הקרובה'];
 function drawChat(){
+  if(S.lite)TRY[1]='מה החדשות הכי חשובות היום? עם מקורות';
   const g=$('#log');
   if(!view.length&&!live){g.innerHTML=S.ready?`<div class="hello"><h1>מה לעשות בשבילך?</h1><p class="dim">Qwen4 רץ כאן בטלפון. לכתוב, לדבר או לבחור:</p><div>${TRY.map(t=>`<button class="try">${t}</button>`).join('')}</div></div>`:setupHtml();bindSetup();
     g.querySelectorAll('.try').forEach(b=>b.onclick=()=>{$('#t').value=b.textContent;grow();$('#t').focus()});return}
@@ -84,14 +85,30 @@ function editAuto(a){const draw=()=>{sheet(`<h1>${a.id?'עריכה':'אוטומ�
   $('#fS').onclick=()=>{grab();a.title=a.prompt.slice(0,40);delete a.next;const e=N.autoSave(JSON.stringify(a));if(e)toast(e);else{close();pull()}};if(a.id){$('#fR').onclick=()=>{N.autoRun(a.id);close();toast('רץ ברקע. התוצאה תגיע בהתראה')};$('#fD').onclick=()=>{N.autoDel(a.id);close();pull()}}};draw()}
 
 /* ---------- connections ---------- */
-function drawLink(){const l=S.mcp||[];$('#pLink').innerHTML=`<h1>חיבורים</h1><p class="dim">כל אפליקציה בטלפון כבר זמינה דרך המסך. כאן מוסיפים שירותי MCP שקיו מפעיל ישירות.</p>${l.map((m,i)=>`<div class="item"><div><b>${esc(m.name)}</b><span class="dim sm">${(m.tools||[]).length} פעולות</span></div><button class="ic" data-x="${i}" aria-label="הסר את ${esc(m.name)}">${ic('x')}</button><button class="sw ${m.on!==false?'on':''}" data-m="${i}" aria-label="${esc(m.name)}"></button></div>`).join('')}
-  <h2>הוסף שירות</h2><div class="f"><label>שם</label><input id="mN" placeholder="GitHub"></div><div class="f"><label>כתובת MCP</label><input id="mU" class="ltr" type="url" placeholder="https://"></div><div class="f"><label>מפתח גישה, אם צריך</label><input id="mT" class="ltr" type="password" autocomplete="off"></div><button class="btn" id="mA">חבר</button>`;
-  $('#mA').onclick=e=>{if(!$('#mN').value.trim()||!/^https?:\/\//.test($('#mU').value)){toast('צריך שם וכתובת שמתחילה ב-https');return}e.target.textContent='מתחבר';N.mcpAdd($('#mN').value,$('#mU').value,$('#mT').value)};
+// how: open = works at once, login = sign in in the browser, key = paste one key, google = needs a client of your own
+const CAT=[['Notion','https://mcp.notion.com/mcp','login','דפים, מסמכים ומאגרי מידע'],['Todoist','https://ai.todoist.net/mcp','login','משימות ופרויקטים'],['Linear','https://mcp.linear.app/mcp','login','משימות של צוות פיתוח'],['Canva','https://mcp.canva.com/mcp','login','עיצובים ומצגות'],
+['GitHub','https://api.githubcopilot.com/mcp/','key','קוד, בעיות ובקשות מיזוג','https://github.com/settings/personal-access-tokens/new'],['Zapier','https://mcp.zapier.com/api/v1/connect','key','אלפי אפליקציות דרך חיבור אחד','https://mcp.zapier.com'],
+['Exa','https://mcp.exa.ai/mcp','open','חיפוש עמוק באינטרנט'],['Hugging Face','https://huggingface.co/mcp','open','מודלים, מאמרים וכלי AI'],
+['Gmail','https://gmailmcp.googleapis.com/mcp/v1','google','קריאת מיילים וטיוטות'],['Google Drive','https://drivemcp.googleapis.com/mcp/v1','google','חיפוש וקריאת קבצים']];
+let joining='';
+function drawLink(){const l=S.mcp||[],has=n=>l.some(m=>m.name.toLowerCase()==n.toLowerCase());$('#pLink').innerHTML=`<h1>חיבורים</h1><p class="dim">בוחרים שירות ונכנסים לחשבון. מאותו רגע קיו משתמש בו בשיחה. שינויים מחכים לאישור שלך.</p>
+  ${l.length?`<h2>מחובר</h2>${l.map((m,i)=>`<div class="item"><div data-t2="${i}"><b>${esc(m.name)}</b><span class="dim sm">${(m.tools||[]).length} פעולות</span></div><button class="ic" data-x="${i}" aria-label="נתק את ${esc(m.name)}">${ic('x')}</button><button class="sw ${m.on!==false?'on':''}" data-m="${i}" role="switch" aria-checked="${m.on!==false}" aria-label="${esc(m.name)}"></button></div>`).join('')}`:''}
+  <h2>להוסיף</h2>${CAT.map((c,i)=>has(c[0])?'':`<button class="item" data-j="${i}"><div><b>${c[0]}</b><span class="dim sm">${c[3]}</span></div><span class="add">${joining==c[0]?'מתחבר':'חבר'}</span></button>`).join('')}<button class="item" id="mO"><div><b>שירות אחר</b><span class="dim sm">כל כתובת MCP</span></div><span class="add">הוסף</span></button>`;
+  document.querySelectorAll('[data-j]').forEach(b=>b.onclick=()=>join(CAT[b.dataset.j]));$('#mO').onclick=()=>other();
+  document.querySelectorAll('[data-t2]').forEach(b=>b.onclick=()=>{const m=l[b.dataset.t2];sheet(`<h1>${esc(m.name)}</h1>${(m.tools||[]).map(t=>`<div class="item"><div><b class="ltr">${esc(t.name)}</b><span class="dim sm">${t.ro?'קריאה בלבד':'מבקש אישור'}</span></div></div>`).join('')}`)});
   document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{N.mcpOn(+b.dataset.m,!b.classList.contains('on'));pull();drawLink()});document.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{N.mcpDel(+b.dataset.x);pull();drawLink()})}
+function add(n,u,t='',id='',sec=''){joining=n;N.mcpAdd(n,u,t,id,sec);drawLink();sheet(`<h1>מתחבר אל ${esc(n)}</h1><p id="mW">בודק את השירות.</p><button class="btn q" id="mX">בטל</button>`);$('#mX').onclick=()=>{N.mcpCancel();joining='';close();drawLink()}}
+function join(c){
+  if(c[2]=='key'){sheet(`<h1>${c[0]}</h1><p>צריך מפתח אחד מהאתר של ${c[0]}. יוצרים אותו שם, מעתיקים ומדביקים כאן.</p><button class="btn q" id="kO">פתח את האתר</button><div class="f"><label>מפתח</label><input id="kT" class="ltr" type="password" autocomplete="off"></div><button class="btn" id="kG">חבר</button>`);$('#kO').onclick=()=>N.link(c[4]);$('#kG').onclick=()=>{const v=$('#kT').value.trim();if(!v)return toast('חסר מפתח');add(c[0],c[1],v)}}
+  else if(c[2]=='google'){sheet(`<h1>${c[0]}</h1><p>Google דורשת מזהה לקוח משלך. מגדירים פעם אחת, ואז נכנסים עם החשבון.</p><button class="btn q" id="kO">פתח את ההוראות של Google</button><div class="f"><label>Client ID מסוג Desktop</label><input id="kI" class="ltr"></div><div class="f"><label>Client secret</label><input id="kS" class="ltr" type="password" autocomplete="off"></div><button class="btn" id="kG">חבר</button>`);$('#kO').onclick=()=>N.link('https://developers.google.com/workspace/guides/configure-mcp-servers');$('#kG').onclick=()=>{if(!$('#kI').value.trim())return toast('חסר Client ID');add(c[0],c[1],'',$('#kI').value,$('#kS').value)}}
+  else add(c[0],c[1])}
+function other(){sheet(`<h1>שירות אחר</h1><div class="f"><label>כתובת MCP</label><input id="mU" class="ltr" type="url" placeholder="https://"></div><div class="f"><label>שם</label><input id="mN"></div><div class="f"><label>מפתח, רק אם השירות נתן לך</label><input id="mT" class="ltr" type="password" autocomplete="off"></div><button class="btn" id="mA">חבר</button>`);
+  $('#mU').onchange=()=>{try{const h=new URL($('#mU').value).hostname.replace(/^(mcp|api|www)\./,'').split('.')[0];if(!$('#mN').value)$('#mN').value=h[0].toUpperCase()+h.slice(1)}catch(e){}};
+  $('#mA').onclick=()=>{const u=$('#mU').value.trim();$('#mU').onchange();if(!/^https?:\/\/.+/.test(u)||!$('#mN').value.trim())return toast('צריך כתובת שמתחילה ב-https');add($('#mN').value.trim(),u,$('#mT').value.trim())}}
 
 /* ---------- settings ---------- */
 const seg=(k,v,o)=>`<div class="seg">${o.map(([a,b])=>`<button data-k="${k}" data-v="${a}" class="${v==a?'on':''}">${b}</button>`).join('')}</div>`,sw=(k,t,d,v)=>`<button class="item" data-f="${k}"><div><b>${t}</b><span class="dim sm">${d}</span></div><span class="sw ${v?'on':''}"></span></button>`;
-function drawSet(){const d=S.dl||{};$('#pSet').innerHTML=`<h1>הגדרות</h1><h2>הרשאות</h2><p class="dim sm">מדליקים רק מה שרוצים שקיו יוכל לעשות.</p>${(S.perms||[]).map(p=>`<button class="item" data-g="${p.id}"><div><b>${p.name}</b><span class="dim sm">${p.why}</span></div><span class="sw ${p.on?'on':''}"></span></button>`).join('')}
+function drawSet(){const d=S.dl||{};$('#pSet').innerHTML=`<h1>הגדרות</h1>${S.lite?'<p class="dim">זו הגרסה הקלה, בלי שליטה במסך ובלי התראות. מתקינים מעליה את המלאה והמודל נשאר.</p>':''}<h2>הרשאות</h2><p class="dim sm">מדליקים רק מה שרוצים שקיו יוכל לעשות.</p>${(S.perms||[]).map(p=>`<button class="item" data-g="${p.id}"><div><b>${p.name}</b><span class="dim sm">${p.why}</span></div><span class="sw ${p.on?'on':''}"></span></button>`).join('')}
   <h2>איך קיו פועל</h2>${sw('auto','בלי לשאול על שליחה','הודעות ושיחות יוצאות מיד. תשלום ומחיקה תמיד מחכים לאישור.',S.auto)}${sw('speak','להקריא תשובות','אחרי שמדברים אליו, הוא עונה בקול.',S.speak)}
   <h2>המודל</h2><p class="dim sm">Qwen4 35B, ${S.ready?'מותקן':'עוד לא ירד'}${S.tps>0?`. מהירות אחרונה: <span class="num">${S.tps.toFixed(0)} tok/s</span>`:''}</p>
   ${S.ram>=15?seg('tier',S.tier,[['M','רגיל, 14.8 ג׳יגה'],['L','מדויק יותר, 18.4 ג׳יגה']]):''}<div class="f"><label>איזון</label>${seg('mode',S.mode,[['fast','מהיר'],['best','איכות מלאה']])}</div><div class="f"><label>זיכרון שיחה</label>${seg('ctx',S.ctx,[['16384','16K'],['32768','32K'],['65536','64K']])}</div><div class="f"><label>ליבות מעבד</label>${seg('threads',S.threads,[['0','אוטומטי'],['4','4'],['6','6'],['8','8']])}</div><div class="f"><label>לסגור את המודל אחרי</label>${seg('idle',S.idle,[['3','3 דק׳'],['10','10 דק׳'],['60','שעה']])}</div>
@@ -120,7 +137,8 @@ window.Q={
   reload(){const c=JSON.parse(N.chat());cid=c.id;view=c.view||[];openTool.clear();S=JSON.parse(N.state());live=S.busy&&S.runChat==cid?{text:'',th:''}:null;go('chat');drawChat();pull()},
   back(){if(!$('#sheet').hidden){close();return true}if(tab!='chat'){go('chat');return true}return false},
   fill(t){go('chat');$('#t').value=t;grow()},talk(){go('chat');mic()},toast,image(u){pics.push(u);if(pics.length>3)pics.shift();drawPics()},
-  mcp(ok,e){if(ok){toast('מחובר');pull();drawLink()}else{toast(e);const b=$('#mA');if(b)b.textContent='חבר'}},
+  wait(){const e=$('#mW');if(e)e.textContent='נפתח דף כניסה בדפדפן. אחרי שמאשרים שם, חוזרים לכאן.'},
+  mcp(ok,e){const n=joining;joining='';if(ok){close();toast(n+' מחובר');pull();drawLink()}else{drawLink();if(n){sheet(`<h1>לא התחבר</h1><p>${esc(e)}</p><button class="btn q" id="mX">סגור</button>`);$('#mX').onclick=close}}},
   update(u,v){updUrl=u;const b=$('#upd');b.hidden=false;b.textContent='יש גרסה חדשה ('+v+'). הורד';b.onclick=()=>N.link(u)},
   level(v){const m=$('#mic');if(talking)m.style.transform=`scale(${1+Math.max(0,Math.min(10,v))/40})`},
   heard(t,end,err){if(t){$('#t').value=t;grow()}if(end){talking=false;$('#mic').classList.remove('on');$('#mic').style.transform='';if(err)toast(err);else if(t){spoke=true;send()}}},

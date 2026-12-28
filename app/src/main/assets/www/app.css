@@ -76,3 +76,5 @@ p{margin:0 0 12px}.dim{color:var(--dim)}.sm{font-size:14px;line-height:1.5}.num{
 #toast{position:fixed;bottom:150px;right:24px;left:24px;background:var(--text);color:var(--ink);padding:12px 16px;border-radius:12px;z-index:9;text-align:center;font-weight:500}
 #upd{width:calc(100% - 24px);margin:0 12px 8px;background:var(--lift);border-radius:12px;min-height:46px;font-weight:500}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.add{color:var(--go);font-weight:700;flex:none;min-width:52px;text-align:left}
+.item b.ltr{direction:ltr;unicode-bidi:isolate;font-size:15px}

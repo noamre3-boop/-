@@ -11,6 +11,11 @@ android {
         versionName "1." + run
     }
     signingConfigs { fixed { storeFile file("q4.keystore"); storePassword "qwen4agent"; keyAlias "q4"; keyPassword "qwen4agent" } }
+    flavorDimensions "kind"
+    productFlavors {
+        full { dimension "kind"; buildConfigField "boolean", "LITE", "false" }
+        lite { dimension "kind"; buildConfigField "boolean", "LITE", "true" } // same app id and key, so either one installs over the other
+    }
     buildTypes { release { minifyEnabled false; signingConfig signingConfigs.fixed } }
     buildFeatures { buildConfig true }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }

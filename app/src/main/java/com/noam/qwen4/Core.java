@@ -30,6 +30,7 @@ public class Core {
 
     static void init(Context x) {
         c = x;
+        Specs.lite = BuildConfig.LITE;
         prefs = x.getSharedPreferences("q", 0);
         models = new Models(x);
         llm = new Llm();
@@ -60,6 +61,14 @@ public class Core {
         return o;
     }
     static JSONObject connector(String n) { JSONArray a = activeConnectors(); for (int i = 0; i < a.length(); i++) if (a.optJSONObject(i).optString("name").equalsIgnoreCase(n)) return a.optJSONObject(i); return null; }
+    static synchronized void saveConnector(JSONObject s) { // keeps the renewed sign-in; does nothing if it was removed meanwhile
+        JSONArray a = list("mcp");
+        for (int i = 0; i < a.length(); i++) if (a.optJSONObject(i).optString("name").equalsIgnoreCase(s.optString("name"))) {
+            try { s.put("on", a.optJSONObject(i).optBoolean("on", true)); a.put(i, s); } catch (JSONException ignored) {}
+            saveList("mcp", a);
+            return;
+        }
+    }
     static JSONObject connectorTool(String s, String t) {
         JSONObject o = connector(s);
         JSONArray a = o == null ? null : o.optJSONArray("tools");

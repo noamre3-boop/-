@@ -26,7 +26,8 @@ public class Mcp {
         if (!notify) req.put("id", 1);
         c.getOutputStream().write(req.toString().getBytes(StandardCharsets.UTF_8));
         int code = c.getResponseCode();
-        if (code == 401 || code == 403) throw new IOException("השירות דורש מפתח גישה תקין");
+        if (code == 401) throw new Login.Needed(c.getHeaderField("WWW-Authenticate"));
+        if (code == 403) throw new IOException("לחשבון הזה אין הרשאה לפעולה");
         if (code >= 300) throw new IOException("HTTP " + code);
         String s = c.getHeaderField("Mcp-Session-Id");
         if (s != null) srv.put("session", s);
@@ -62,7 +63,7 @@ public class Mcp {
                 for (java.util.Iterator<String> k = p.keys(); k.hasNext(); ) {
                     String n = k.next();
                     a.append(a.length() > 0 ? ", " : "").append(n).append(req.contains("\"" + n + "\"") ? "*" : "")
-                     .append(':').append(p.optJSONObject(n) == null ? "any" : p.getJSONObject(n).optString("type", "any"));
+                     .append(':').append(kind(p.optJSONObject(n)));
                 }
             }
             JSONObject an = o.optJSONObject("annotations");
@@ -72,7 +73,22 @@ public class Mcp {
         srv.put("tools", out);
     }
 
+    static String kind(JSONObject p) { // allowed values help the model more than the word "string"
+        if (p == null) return "any";
+        JSONArray e = p.optJSONArray("enum");
+        if (e != null && e.length() > 0 && e.length() <= 8) try { return e.join("/").replace("\"", ""); } catch (JSONException ignored) {}
+        return p.optString("type", "any");
+    }
+
     static String call(JSONObject srv, String tool, JSONObject args) throws Exception {
+        if (srv.optLong("expires") > 0 && srv.optLong("expires") < System.currentTimeMillis() + 60000) Login.renew(srv);
+        try { return call0(srv, tool, args); }
+        catch (Login.Needed e) { // a refused request did nothing, so it is safe to repeat after renewing
+            if (Login.renew(srv)) return call0(srv, tool, args);
+            throw new IOException("the sign-in to " + srv.optString("name") + " expired. Tell the user to connect it again in the app: חיבורים.");
+        } finally { Core.saveConnector(srv); }
+    }
+    private static String call0(JSONObject srv, String tool, JSONObject args) throws Exception {
         JSONObject p = new JSONObject().put("name", tool).put("arguments", args == null ? new JSONObject() : args), r;
         try {
             if (srv.optString("session").isEmpty()) connect(srv);

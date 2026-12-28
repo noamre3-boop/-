@@ -98,7 +98,8 @@ public class PhoneTools implements Agent.Tools {
     @Override public String dynamicContext() {
         StringBuilder b = new StringBuilder("Phone: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL)
             .append(", language ").append(Locale.getDefault().getLanguage()).append(", time zone ").append(TimeZone.getDefault().getID()).append('\n');
-        if (Eye.me == null) b.append("Screen control is off, so screen tools will not work until the user turns it on.\n");
+        if (BuildConfig.LITE) b.append("This is the light version: it cannot see or touch the screen or read notifications. Messages and calls open ready and the user presses send.\n");
+        else if (Eye.me == null) b.append("Screen control is off, so screen tools will not work until the user turns it on.\n");
         JSONArray m = Core.list("memory");
         if (m.length() > 0) {
             b.append("Facts to remember about the user:\n");
@@ -145,8 +146,9 @@ public class PhoneTools implements Agent.Tools {
             case "contacts": return contacts(str(a, "query"));
             case "send_message": return message(str(a, "to"), a.getString("text"), str(a, "via"));
             case "call": {
-                need(Manifest.permission.CALL_PHONE, "שיחות");
                 String[] p = person(str(a, "to"));
+                if (BuildConfig.LITE) { start(new Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", p[1], null))); return new Agent.Result("The dialer is open with " + p[0] + " " + p[1] + ". The user has to press call."); }
+                need(Manifest.permission.CALL_PHONE, "שיחות");
                 start(new Intent(Intent.ACTION_CALL, Uri.fromParts("tel", p[1], null)));
                 return new Agent.Result("Calling " + p[0] + " " + p[1] + ".");
             }
@@ -285,8 +287,9 @@ public class PhoneTools implements Agent.Tools {
         String[] p = person(to);
         if (via.equals("whatsapp")) {
             String num = p[1].startsWith("+") ? p[1].substring(1) : p[1].startsWith("0") ? "972" + p[1].substring(1) : p[1];
-            Eye e = eye();
+            Eye e = BuildConfig.LITE ? null : eye();
             start(new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + num + "?text=" + Web.enc(text).replace("+", "%20"))).setPackage("com.whatsapp"));
+            if (e == null) return new Agent.Result("WhatsApp is open with the text ready for " + p[0] + " " + p[1] + ". Not sent yet: the user has to press send.");
             for (int i = 0; i < 12; i++) { // the chat opens with the text ready; approval was already given for exactly this text
                 SystemClock.sleep(600);
                 for (android.view.accessibility.AccessibilityNodeInfo r : e.roots())
@@ -296,6 +299,7 @@ public class PhoneTools implements Agent.Tools {
             }
             return seen(e, "The chat is open with the text ready but it was not sent yet.\n", 1500);
         }
+        if (BuildConfig.LITE) { start(new Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", p[1], null)).putExtra("sms_body", text)); return new Agent.Result("The SMS is open and ready for " + p[0] + " " + p[1] + ". Not sent yet: the user has to press send."); }
         need(Manifest.permission.SEND_SMS, "SMS");
         SmsManager m = c.getSystemService(SmsManager.class);
         CompletableFuture<Integer> done = new CompletableFuture<>();
