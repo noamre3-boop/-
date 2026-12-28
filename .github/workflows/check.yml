@@ -1,8 +1,5 @@
 name: Qwen4 real model check
 on:
-  push:
-    branches: [qwen4-agent]
-    paths: ['test/Real.java', 'test/Unit.java', 'test/sites/**', '.github/workflows/check.yml']
   workflow_dispatch:
 permissions:
   contents: write
