@@ -129,6 +129,7 @@ final class Browser {
         if (act.isEmpty()) act = url.isEmpty() ? "see" : "open";
         ui(() -> { make(); place(); return null; }, 8);
         acted = SystemClock.uptimeMillis(); said = "";
+        if (act.matches("read|find|choose|look|see") && !url.isEmpty() && elsewhere(url, ui(() -> w.getUrl(), 5))) { JSONObject go = new JSONObject().put("action", "open").put("url", url); Agent.Result o = run(go); if (act.equals("see")) return o; }
         if (!act.equals("open") && ui(() -> w.getUrl() == null, 5)) throw new Exception("no page is open yet. Start with action open.");
         JSONObject id = new JSONObject().put("id", a.optInt("id")).put("text", text);
         String note = "";
@@ -170,8 +171,8 @@ final class Browser {
             case "scroll": if (!page("scroll", id.put("text", text.isEmpty() ? "down" : text)).optBoolean("moved")) note = "(Already at the " + (text.equals("up") ? "top" : "end") + " of the page.)\n"; Thread.sleep(250); settle(2500); break;
             case "back": { boolean ok = ui(() -> { if (!w.canGoBack()) return false; w.goBack(); return true; }, 5); if (!ok) throw new Exception("there is no page to go back to"); Thread.sleep(300); settle(8000); break; }
             case "find": { String x = page("find", id).optString("x"); return new Agent.Result(x.isEmpty() ? "Not found on this page. Scroll, or look on another page." : x); }
-            case "choose": { String x = page("choose", id).optString("x"); shot(); return new Agent.Result(x); }
-            case "read": { JSONObject r = page("read", id); shot(); return new Agent.Result("Text of " + r.optString("t") + " (" + r.optString("u") + "):\n" + r.optString("x")); }
+            case "choose": return new Agent.Result(choose(id));
+            case "read": { JSONObject r = page("read", id.put("all", true)); shot(); return new Agent.Result("Text of " + r.optString("t") + " (" + r.optString("u") + "):\n" + Research.focus(r.optString("x"), text, 5400)); }
             case "look": { Bitmap b = picture(); shot(); return new Agent.Result("Picture of the page.", Eye.jpeg(b, 900)); }
             case "user": {
                 if (!hand(text.isEmpty() ? "צריך אותך בדף הזה" : text)) throw new Exception("the user did not finish this step. Do not retry; tell them what is needed.");
@@ -179,6 +180,30 @@ final class Browser {
             }
         }
         return new Agent.Result(note + see());
+    }
+    static boolean elsewhere(String url, String now) {
+        if (now == null) return true;
+        String a = url.replaceFirst("(?i)^https?://", "").replaceFirst("^www\\.", "").replaceFirst("[#?].*$", "").replaceFirst("/$", ""), b = now.replaceFirst("(?i)^https?://", "").replaceFirst("^www\\.", "").replaceFirst("[#?].*$", "").replaceFirst("/$", "");
+        return !a.equalsIgnoreCase(b);
+    }
+    /** Compares over all pages of a list, not only the one in front. */
+    static String choose(JSONObject id) throws Exception {
+        StringBuilder b = new StringBuilder();
+        double top = 0; String best = null; int at = 0, n = 1;
+        for (; n <= 5; n++) {
+            JSONObject r = page("choose", id);
+            JSONObject k = r.optJSONObject("best");
+            if (k != null && (best == null || k.optDouble("k") < top)) { best = k.optString("t"); top = k.optDouble("k"); at = n; }
+            int next = r.optInt("next");
+            if (n > 1 || next > 0) b.append("Page ").append(n).append(" of the list:\n");
+            b.append(r.optString("x")).append('\n');
+            if (next == 0 || n == 5) break;
+            JSONObject click = new JSONObject().put("action", "click").put("id", next);
+            run(click);
+        }
+        if (n > 1 && best != null) b.append("BEST of all pages: ").append(best).append(" (page ").append(at).append(at == n ? ", open now)" : ", now page " + n + " is open; go back to it to press it)");
+        shot();
+        return b.toString().trim();
     }
     static String see() throws Exception {
         JSONObject r = page("snap", new JSONObject());
@@ -188,7 +213,7 @@ final class Browser {
         b.append("Page: ").append(r.optString("t")).append("\n").append(Web.cut(r.optString("u"), 160)).append('\n').append(r.optString("x"));
         if (r.optString("x").trim().length() < 20) b.append("(almost empty. It may still be loading: action see. Or use action look.)");
         if (r.optBoolean("up")) b.append("\n(more above: scroll up)");
-        if (r.optBoolean("more")) b.append("\n(more below: scroll down, or find)");
+        if (r.optBoolean("more")) { b.append("\n(more below: scroll down, or find)"); try { b.append(Research.below(r.optString("x"), page("read", new JSONObject().put("all", true)).optString("x"))); } catch (Exception ignored) {} }
         if (r.optBoolean("secret")) b.append("\n(To sign in or pay: action user. The user fills it, then you go on.)");
         return b.toString();
     }

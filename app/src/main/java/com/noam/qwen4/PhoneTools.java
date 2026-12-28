@@ -205,7 +205,8 @@ public class PhoneTools implements Agent.Tools {
             }
             case "memory": return memory(a);
             case "automation": return Sched.tool(c, a);
-            case "create_app": return new Agent.Result(Core.saveApp(str(a, "name"), a.getString("html")));
+            case "create_app": { String x = Specs.phoneIssues(a.getString("html")); if (x != null) throw new Exception(x); }
+                return new Agent.Result(Core.saveApp(str(a, "name"), a.getString("html")));
             case "code": case "calculate": return new Agent.Result(Code.run(a.getString("code")));
             case "connector": {
                 JSONObject s = Core.connector(str(a, "server"));
@@ -261,24 +262,7 @@ public class PhoneTools implements Agent.Tools {
         }
         if (p == null) throw new Exception("the site did not answer. Try another result, or open_url.");
         String t = p.getString("text");
-        if (t.length() > 5000 && !find.isEmpty()) {
-            List<String> parts = new ArrayList<>();
-            for (int i = 0; i < t.length(); i += 700) parts.add(t.substring(i, Math.min(t.length(), i + 800)));
-            String[] w = find.toLowerCase().split("\\s+");
-            Integer[] ord = new Integer[parts.size()];
-            int[] sc = new int[parts.size()];
-            for (int i = 0; i < ord.length; i++) {
-                ord[i] = i;
-                String l = parts.get(i).toLowerCase();
-                for (String x : w) if (x.length() > 1 && l.contains(x)) sc[i] += 2;
-            }
-            Arrays.sort(ord, (x, y) -> sc[y] - sc[x]);
-            TreeSet<Integer> keep = new TreeSet<>(Arrays.asList(ord).subList(0, Math.min(6, ord.length)));
-            StringBuilder b = new StringBuilder();
-            for (int i : keep) b.append(parts.get(i)).append("\n…\n");
-            t = b.toString();
-        }
-        return new Agent.Result(p.getString("title") + "\n" + p.getString("url") + "\n" + Web.cut(t, 5000));
+        return new Agent.Result((p.optString("title").isEmpty() ? "" : p.getString("title") + "\n") + p.getString("url") + "\n\n" + Research.focus(t, find, 5000));
     }
 
     Agent.Result notification(JSONObject a) throws Exception {

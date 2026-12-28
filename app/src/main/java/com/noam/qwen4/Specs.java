@@ -58,6 +58,21 @@ public class Specs {
         return out;
     }
 
+    /** What would make a page useless on a phone, or null. */
+    public static String phoneIssues(String html) {
+        String h = html.toLowerCase();
+        if (h.contains("keydown") && !h.matches("(?s).*(touchstart|touchend|touchmove|pointerdown|pointerup|onclick|<button|'click'|\"click\").*"))
+            return "it can only be played with a keyboard, and a phone has none. Add touch control: touchstart and touchend swipes, or buttons on the screen. Send the whole page again.";
+        if (h.contains("<canvas") && !h.contains("getcontext")) return "the canvas is never drawn on. Send the whole page again with the missing script.";
+        if (h.contains("<script") && !h.contains("</script>")) return "the page was cut in the middle. Send a shorter, complete page.";
+        return null;
+    }
+    /** A picture of a real thing made of two or three shapes is not what people mean by a drawing. */
+    public static String svgNote(String asked, String svg) {
+        int n = svg.toLowerCase().split("<(circle|ellipse|path|polygon|rect|line|polyline|text)\\b").length - 1;
+        return n >= 7 || asked.matches("(?isu).*(עיגול|ריבוע|קו |משולש|נקודה|מלבן|פשוט|circle|square|line|triangle|dot|simple).*") ? null
+            : "the drawing has only " + n + " shapes, so nobody will recognize it. Draw it again properly: the background, then every part of each thing (for an animal: body, head, ears, eyes, nose, legs, tail) as its own shape, in the right place and color.";
+    }
     /** Small slips that have only one sensible meaning are repaired instead of sent back. */
     public static void repair(String name, JSONObject a) throws JSONException {
         if (name.equals("calendar") && "add".equals(a.optString("action")) && a.optString("from").trim().isEmpty() && !a.optString("to").trim().isEmpty()) { a.put("from", a.getString("to")); a.remove("to"); }

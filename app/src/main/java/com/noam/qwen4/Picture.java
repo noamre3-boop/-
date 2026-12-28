@@ -14,6 +14,7 @@ import java.util.regex.*;
 
 /** Pictures: finding, looking, editing and drawing. Boxes are "top,left,bottom,right" from 0 to 1000, the way Gemma points at things. */
 final class Picture {
+    static String lastThin = "";
     static volatile List<String> attached = new ArrayList<>(); // pictures the user put in this chat, newest last
     static File dir() { File d = new File(Core.c.getFilesDir(), "pics"); d.mkdirs(); return d; }
 
@@ -71,6 +72,9 @@ final class Picture {
             case "draw": {
                 String svg = a.isNull("svg") ? "" : a.optString("svg");
                 if (!svg.contains("<svg")) throw new Exception("svg is missing. Write one complete <svg> with a viewBox.");
+                String thin = Specs.svgNote(Research.question, svg);
+                if (name.isEmpty() && thin != null && !thin.equals(lastThin)) { lastThin = thin; throw new Exception(thin); } // sent back once, not forever
+                lastThin = "";
                 Bitmap base = name.isEmpty() ? null : get(name, 2000);
                 return save(svg(svg, base));
             }

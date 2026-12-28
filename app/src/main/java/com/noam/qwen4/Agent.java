@@ -53,6 +53,7 @@ public class Agent {
     public String run(JSONArray history, String userText, List<String> images, String effort) throws Exception {
         stop = false;
         llm.arm();
+        Research.question = userText;
         String stamped = "[" + host.now() + "]\n" + userText;
         if (images != null && !images.isEmpty() && userText.matches("(?s).*(טשטש|סמן|הקף|חתוך|חתכ|כתוב|ערוך|צייר|תוסיף|תשים|תמחק|תסתיר|blur|circle|crop|mark|draw|edit).*")) stamped += "\n(To change this picture: picture edit, name attached" + (userText.matches("(?isu).*(^|[\\s\"'])(x|איקס|אקס)([\\s\"'.,]|$).*") ? ". An X on a thing is the step: cross THE THING red" : "") + ")";
         if (DAY.matcher(userText).find()) stamped += "\n(" + days(host.now()) + ")";
@@ -73,7 +74,7 @@ public class Agent {
         String system = Specs.system() + "\n<cwd>phone</cwd>\n" + tools.dynamicContext();
         int empty = 0, stuck = 0, used = 0, asks = 0, pushes = 0, saves = 0, deals = 0;
         Map<String, Integer> bad = new LinkedHashMap<>(); // tools that only failed so far
-        Set<String> done = new HashSet<>();
+        Set<String> done = new HashSet<>(), warned = new HashSet<>();
         boolean checked = false, made = false, refused = false; // after a "no" from the user nothing pushes the model on
         Map<String, Integer> seen = new HashMap<>();
 
@@ -105,7 +106,7 @@ public class Agent {
                 if (lie != null) push = lie;
                 if (push == null && !refused && !checked && used > 0 && parts(userText) > 1) { // several requests in one message: one look back before the answer
                     checked = true;
-                    push = "(Check before you answer. The request was: \"" + Web.cut(userText, 400) + "\". If a part of it was not really done with a tool, do it now. If all of it is done, write the full answer to the user, with every detail they asked for.)";
+                    push = "(Check before you answer. The request was: \"" + Web.cut(userText, 400) + "\". If a part of it was not really done with a tool, do it now. If all of it is done, write the answer for the user with every detail they asked for. Do not mention this check.)";
                 }
                 if (push != null && !last && pushes < 4) { // it only talked, gave up early, or reported something that did not happen: a reminder the user does not see
                     pushes++;
@@ -137,6 +138,7 @@ public class Agent {
                     r = new Result("Error: there is no tool named " + name + ".");
                 } else {
                     Specs.repair(name, args);
+                    order(name, args, userText);
                     List<String> many = null;
                     try { many = tools.options(name, args); } catch (Exception ignored) {}
                     if (many != null && many.size() > 1) args.put("to", pick(many, host.ask(which(args.optString("to"), many))));
@@ -146,9 +148,11 @@ public class Agent {
                     host.event("tool", ev);
                     int lv = Policy.level(name, args, target);
                     level = lv;
+                    String clock;
                     boolean nobuy = lv == Policy.ALWAYS_ASK && name.matches("browse|tap|tap_at") && PAY.matcher(target).find() && !BUY.matcher(asked(history)).find();
                     boolean go = nobuy || !Policy.needsApproval(lv, host.autoMode()) || host.approve(name, args, target, lv == Policy.ALWAYS_ASK);
                     if (stop) r = new Result("Stopped by the user before this ran.");
+                    else if ((clock = wrongTime(name, args, history)) != null && warned.add(clock)) r = new Result("Error: " + clock);
                     else if (nobuy) r = new Result("Not pressed: the user did not ask to buy or pay. Go on with the task without it.");
                     else if (!go) { refused = true; r = new Result("The user refused this step. It was not done. Do not try it again another way."); }
                     else if (name.equals("ask_user") && asks++ >= 1) r = new Result("Do not ask again. Decide by yourself, continue, and say in the answer what you chose.");
@@ -193,8 +197,32 @@ public class Agent {
     }
 
     static final java.util.regex.Pattern TASK = java.util.regex.Pattern.compile("(?iu)((^|[\\s,.])ו?ת(?!ודה|מיד|סביר|נסח|כתוב|ספר|רגם|קציר|אריך|שובה|וכל|רצה|מונה|ור[ \\s])[א-ת]{3,}|(^|\\s)כל (בוקר|יום|ערב|לילה|שעה|שבוע)|(^|\\s)(open|find|search|book|order|draw|make|check|send|compare|fill|edit|create|remember|remind|turn)\\s)");
-    static final java.util.regex.Pattern BACK = java.util.regex.Pattern.compile("(?iu)(אני צריך לדעת|אצטרך לדעת|אנא (לחץ|ציין|אשר|ספק|תן|בחר|כתוב|הזן)|תוכל לומר|תוכל לציין|איזה מהם|איזו מהן|באיזה (עיר|אזור)|could you (please )?(tell|provide|specify)|please (tell|provide|specify|confirm)|let me know which)");
+    static final java.util.regex.Pattern BACK = java.util.regex.Pattern.compile("(?iu)(עליך (ללחוץ|להיכנס|לבצע|להמשיך)|אני צריך לדעת|אצטרך לדעת|אנא (לחץ|ציין|אשר|ספק|תן|בחר|כתוב|הזן)|תוכל לומר|תוכל לציין|איזה מהם|איזו מהן|באיזה (עיר|אזור)|could you (please )?(tell|provide|specify)|please (tell|provide|specify|confirm)|let me know which)");
     static final java.util.regex.Pattern CANNOT = java.util.regex.Pattern.compile("(?iu)(אני לא (יכול|מסוגל)|אין לי (אפשרות|גישה|יכולת)|לא ניתן לי|אינני יכול|i can(no|')t|i am unable|i'm unable|i do not have|i don't have)");
+    static final Pattern PROMISE = Pattern.compile("(?iu)(^|[\\s.,])(אני )?(אנסה|אחפש|אבדוק|אבצע|אמשיך|אפתח|מנסה עכשיו|מבצע (חיפוש|בדיקה)|i will (now )?(try|search|check|look)|i'll (try|search|check|look)|let me (try|search|check|look))(\\s|[.,!]|$)");
+    /** "The cheapest" in the request and no order in the comparison: put it in. */
+    static void order(String name, JSONObject a, String user) throws JSONException {
+        if (!name.equals("browse") || !a.optString("action").equals("choose")) return;
+        String t = a.optString("text");
+        if (t.matches("(?isu).*(cheap|lowest|expens|highest|best|top|earliest|latest|soonest|first|last|זול|יקר|מוקדם|מאוחר|הכי).*")) return;
+        String add = user.matches("(?su).*(הכי זול|הזול|cheapest).*") ? "cheapest" : user.matches("(?su).*(הכי מוקדם|הראשון|הבא |earliest|next ).*") ? "earliest" : user.matches("(?su).*(דירוג הכי גבוה|הדירוג הכי|הכי מומלץ|best rated).*") ? "best rated" : user.matches("(?su).*(הכי יקר|most expensive).*") ? "most expensive" : "";
+        if (!add.isEmpty()) a.put("text", t.isEmpty() ? add : t + "; " + add);
+    }
+    /** An hour that nobody said and that no page showed is a slip of the model. It gets one chance to look again. */
+    static String wrongTime(String name, JSONObject a, JSONArray h) {
+        String v = name.equals("calendar") && a.optString("action").equals("add") ? a.optString("from") : name.equals("clock") || name.equals("automation") ? a.optString("time") : "";
+        java.util.regex.Matcher m = Pattern.compile("(\\d{1,2}):(\\d{2})").matcher(v);
+        if (!m.find()) return null;
+        int want = Integer.parseInt(m.group(1)) * 60 + Integer.parseInt(m.group(2));
+        Set<String> said = new LinkedHashSet<>();
+        for (int i = 0; i < h.length(); i++) {
+            JSONObject o = h.optJSONObject(i);
+            if (o == null || "assistant".equals(o.optString("role"))) continue;
+            java.util.regex.Matcher k = Pattern.compile("(?<![\\d:])(\\d{1,2}):(\\d{2})(?![\\d:])").matcher(plain(o.opt("content")).replaceFirst("^\\[[^\\]]*\\]", "")); // not the time stamp
+            while (k.find()) { int x = Integer.parseInt(k.group(1)) * 60 + Integer.parseInt(k.group(2)); if (x == want || x + 720 == want) return null; if (said.size() < 6 && "user".equals(o.optString("role"))) said.add(k.group()); }
+        }
+        return said.isEmpty() ? null : "the user said " + String.join(", ", said) + ", but you wrote " + m.group() + ". Fix the time and call again.";
+    }
     static final Pattern PAY = Pattern.compile("(?iu)(\\bpay\\b|\\bbuy\\b|purchase|place (your )?order|checkout|שלם|תשלום|קנה|קנו|קנייה|רכוש|רכישה|הזמן עכשיו|בצע הזמנה|ביצוע הזמנה)");
     static final Pattern BUY = Pattern.compile("(?iu)(\\b(buy|order|pay|purchase|book)\\b|קנה|תקנ|לקנות|קנייה|תזמין|להזמין|תזמיני|הזמנה|תשלם|לשלם|תרכוש|לרכוש|תשלים את)");
     static final Pattern DAY = Pattern.compile("(?u)(מחר|יום |ימי |שבוע|ב?(ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת)(\\s|[,.?]|$)|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday)");
@@ -239,7 +267,7 @@ public class Agent {
     }
     static final java.util.regex.Pattern HEB = java.util.regex.Pattern.compile("[\\u05d0-\\u05ea]{2,}");
     static final java.util.regex.Pattern READS = java.util.regex.Pattern.compile("web_search|web_read|web_research|screen|look|wait|ask_user|contacts|location|calculate|code");
-    static final java.util.regex.Pattern CLAIM = java.util.regex.Pattern.compile("(?iu)(^|[\\s,.:])(ו?(הצלחתי|סיימתי|הופעל|הופעלה|הושלם|הושלמה|עודכן|עודכנה|הוגדר|הוגדרה|מוכן|מוכנה|עברה עריכה|בוצע|בוצעה|שמרתי|אשמור|נשמר|נשמרה|הוספתי|שלחתי|נשלח|נשלחה|קבעתי|נקבע|יצרתי|נוצר|נוצרה|הזמנתי|קניתי|הפעלתי|הדלקתי|כיביתי|שיניתי|ציירתי|ערכתי|סימנתי|הקפתי|טשטשתי|חתכתי|הכנתי|הגדרתי|אזכור|מחקתי|פתחתי|הנה התמונה)|(i )?(have )?(successfully|saved|added|sent|booked|created|scheduled|made|edited|drew|drawn))(\\s|[.,!:]|$)");
+    static final java.util.regex.Pattern CLAIM = java.util.regex.Pattern.compile("(?iu)(^|[\\s,.:])(ו?(הצלחתי|סיימתי|הופעל|הופעלה|הושלם|הושלמה|עודכן|עודכנה|הוגדר|הוגדרה|מוכן|מוכנה|עברה עריכה|בוצע|בוצעה|אני זוכר|אני אזכור|רשמתי|שמרתי|אשמור|נשמר|נשמרה|הוספתי|שלחתי|נשלח|נשלחה|קבעתי|נקבע|יצרתי|נוצר|נוצרה|הזמנתי|קניתי|הפעלתי|הדלקתי|כיביתי|שיניתי|ציירתי|ערכתי|סימנתי|הקפתי|טשטשתי|חתכתי|הכנתי|הגדרתי|אזכור|מחקתי|פתחתי|הנה התמונה)|(i )?(have )?(successfully|saved|added|sent|booked|created|scheduled|made|edited|drew|drawn))(\\s|[.,!:]|$)");
     static final java.util.regex.Pattern DEAL = java.util.regex.Pattern.compile("(?iu)(^|[\\s,.])ו?(הזמנתי|קניתי|רכשתי|שילמתי|קבעתי (לך )?תור|ההזמנה (בוצעה|הושלמה)|התור נקבע)(\\s|[.,!]|$)");
     static final java.util.regex.Pattern ADMITS = java.util.regex.Pattern.compile("(?iu)(^|\\s)(לא|נכשל|נכשלה|אי אפשר|בעיה|שגיאה|צריך|not|failed|unable|couldn.t|can.t|error)(\\s|[.,!]|$)");
     static boolean claims(String answer) { return CLAIM.matcher(answer.replaceAll("(?u)(^|\\s)(עוד |עדיין )?(לא|not) \\p{L}+", " ")).find(); }
@@ -247,7 +275,7 @@ public class Agent {
     public static String untrue(String user, String answer, Map<String, Integer> bad, int saves, int deals) {
         if (!bad.isEmpty() && (claims(answer) || !ADMITS.matcher(answer).find())) return "(That is not true: " + String.join(", ", bad.keySet()) + " failed every time, so nothing was changed and the user got nothing. Read the error, fix the call and do it now. If it really cannot work, say plainly that it did not work.)";
         if (saves == 0 && TASK.matcher(user).find() && claims(answer)) return "(Nothing was done yet: no tool was used for it. Do it now with the right tool: picture for pictures, skill to save a way of working, memory for a fact, automation for something that repeats, browse for a site.)";
-        if (deals == 0 && DEAL.matcher(answer.replaceAll("(?u)(^|\\s)(עוד |עדיין )?לא \\p{L}+", " ")).find()) return "(Nothing was ordered or booked: the last button on the site was not pressed. Go on until the site confirms it, or say exactly how far you got.)";
+        if (deals == 0 && DEAL.matcher(answer.replaceAll("(?u)(^|\\s)(עוד |עדיין )?לא \\p{L}+", " ")).find()) return "(Nothing was ordered or booked: the last button on the site was not pressed. Go on until the site confirms it, The user asked for it, so press the next button yourself, up to the last one: the app asks the user for approval by itself. If something really blocks you, say how far you got.)";
         return null;
     }
     static String truth(Set<String> bad) {
@@ -270,6 +298,8 @@ public class Agent {
         if (!task) return null;
         if (Pattern.compile("(?iu)(סיסמה|סיסמא|password|קוד האימות)").matcher(answer).find() && Pattern.compile("(?iu)(אנא|ספק|תן לי|שלח|provide|give me|להתחבר|log ?in|sign ?in)").matcher(answer).find()) return "(Never ask for a password in the chat. Call browse with action user now: the page opens for the user, they sign in there, and you go on.)";
         if (used == 0 && (SITE.matcher(user).find() && !answer.contains("```") || dodge(user, answer) || BACK.matcher(answer).find())) return "(You have tools for this. Do it now with a tool, without asking and without explaining. Choose missing details yourself. If it is a task you must refuse, or no tool fits at all, repeat your answer.)";
+        if (used > 0 && used < 14 && PROMISE.matcher(answer).find()) return "(Do not announce what you are going to do. Do it now with a tool, and answer only with the result.)";
+        if (used > 0 && used < 14 && Pattern.compile("(?iu)(נניח|בהנחה ש|לא צוין|לא מצוין|לא צוינה|לא מצאתי (מידע|את)|assum(e|ing)|not (stated|specified))").matcher(answer).find()) return "(Do not assume, and do not leave it open. The missing detail is usually one step further: open the item's own page with browse click, read folded parts, or find on the page. Get it and then answer. If you already looked there and it is not there, say so.)";
         if (answer.matches("(?is).*(pdf|מסמך).*") && user.matches("(?is).*(תכין|תכיני|צור|תיצור|הכן|תעשה|make|create)\\s.*pdf.*") && !made) return "(The PDF was not made yet. Make it now with the document tool, with what you already know, then answer.)";
         if (used > 0 && used < 8 && BACK.matcher(answer).find()) return "(Do not hand this back to the user. Choose what fits best, continue with a tool, and say what you chose. Only if nobody could guess it, call ask_user.)";
         if (used > 0 && CANNOT.matcher(answer).find() && OFFER.matcher(answer).find() || used > 0 && used < 6 && answer.length() < 350 && CANNOT.matcher(answer).find()) return "(Do not stop yet. Try a different way with a tool: browse the site itself, read the page again with browse see, scroll, find, or another site. If the user refused a step, or the password or payment is the only thing left, answer now.)";

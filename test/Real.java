@@ -49,7 +49,7 @@ public class Real {
     static String skills() { try { JSONArray a = new JSONArray(new String(java.nio.file.Files.readAllBytes(java.nio.file.Path.of("app/src/main/assets/skills.json")), "UTF-8")); StringBuilder b = new StringBuilder("Skills (when a task fits one, first call the skill tool with action use):\n"); for (int i = 0; i < a.length(); i++) b.append("- ").append(a.getJSONObject(i).getString("name")).append(": ").append(a.getJSONObject(i).getString("when")).append("\n"); return b.toString(); } catch (Exception e) { return ""; } }
     static String skill(String n) throws Exception { JSONArray a = new JSONArray(new String(java.nio.file.Files.readAllBytes(java.nio.file.Path.of("app/src/main/assets/skills.json")), "UTF-8")); for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).getString("name").equals(n)) return "How to do this:\n" + a.getJSONObject(i).getString("text") + "\nStart now."; throw new Exception("no skill named " + n); }
     /** A drawn street with a car. The number plate is at top 700, left 400, bottom 760, right 600 out of 1000. */
-    static String shown = ""; static Agent agent;
+    static String shown = "", thin = ""; static Agent agent;
     static java.awt.image.BufferedImage open(String url) throws Exception { return javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(Base64.getDecoder().decode(url.substring(url.indexOf(',') + 1)))); }
     static String crop(String url, float[] v) {
         try {
@@ -112,7 +112,7 @@ public class Real {
                     for (int i = 0; i < r.length(); i++) b.append(i + 1).append(". ").append(r.getJSONObject(i).getString("title")).append('\n').append(r.getJSONObject(i).getString("url")).append('\n').append(r.getJSONObject(i).getString("snippet")).append('\n');
                     return new Agent.Result(b.length() == 0 ? "No results." : b.toString());
                 }
-                case "web_read": { if (Specs.lite) { String x = site("/run", new JSONObject().put("action", "open").put("url", a.getString("url")).toString()); if (x.startsWith("Error: ")) throw new Exception(x.substring(7)); return new Agent.Result(site("/run", "{\"action\":\"read\"}")); } JSONObject p = Web.read(a.getString("url")); String t = p.getString("text"); return new Agent.Result(p.getString("title") + "\n" + t.substring(0, Math.min(4000, t.length()))); }
+                case "web_read": { if (Specs.lite) { String x = site("/run", new JSONObject().put("action", "open").put("url", a.getString("url")).toString()); if (x.startsWith("Error: ")) throw new Exception(x.substring(7)); return run("browse", new JSONObject().put("action", "read").put("text", a.optString("find"))); } JSONObject p = Web.read(a.getString("url")); String t = p.getString("text"); return new Agent.Result(p.getString("title") + "\n" + t.substring(0, Math.min(4000, t.length()))); }
                 case "open_app": {
                     String x = a.getString("name").toLowerCase();
                     scr = x.matches(".*(הגדרות|settings).*") ? "settings" : x.matches(".*(whatsapp|וואטסאפ|ווטסאפ).*") ? "wa" : x.matches(".*(wolt|וולט).*") ? "wolt" : x.matches(".*(chrome|כרום).*") ? "form" : "none";
@@ -148,11 +148,17 @@ public class Real {
                     return new Agent.Result(a.optString("setting").equals("status") ? "Battery 77%, 31°C. Free storage 88 GB of 256. Network: Wi-Fi. Media volume 40%." : a.optString("setting") + " is now " + a.optString("value") + ".");
                 case "location": return new Agent.Result("31.89421, 34.81199 רחובות, ישראל");
                 case "code": case "calculate": { String r = site("/code", a.getString("code")); System.out.println("    code said: " + cutLog(r)); return new Agent.Result(r); }
-                case "browse": { String r = site("/run", a.toString()); if (r.startsWith("Error: ")) throw new Exception(r.substring(7)); return new Agent.Result(r); }
+                case "browse": {
+                    String r = site("/run", a.toString()); if (r.startsWith("Error: ")) throw new Exception(r.substring(7));
+                    if (r.startsWith("Text of ")) { int k = r.indexOf('\n') + 1; r = r.substring(0, k) + Research.focus(r.substring(k), a.optString("text"), 5400); }
+                    if (r.contains("(more below: ")) r += Research.below(r, site("/text", ""));
+                    return new Agent.Result(r);
+                }
                 case "web_research": if (!a.optString("questions").matches("(?s).*(מסעד|restaurant).*")) return new Agent.Result("(nothing found)"); return new Agent.Result("## " + a.optString("questions") + "\n- מדריך מסעדות רחובות (https://example.org/rest)\nקפה נטו, הרצל 100, פתוח עד 23:00, מנה עיקרית 62 ₪. פסטה בסטה, יעקב 12, פתוח עד 24:00, מנה עיקרית 48 ₪.\n");
-                case "picture": if (a.optString("action").equals("see")) return new Agent.Result("The picture. Positions in it are 0-1000.", car()); if (a.optString("action").equals("edit") && a.optString("steps").isEmpty()) throw new Exception("steps is missing"); if (a.optString("action").equals("edit")) { Llm l = new Llm(); l.base = "http://127.0.0.1:8080"; String z = Finder.steps(a.getString("steps"), w -> { List<float[]> q = Finder.find(l, v -> car(v), w); System.out.println("    found " + w + ": " + q.size()); return q; }); did.add("STEPS " + z); System.out.println("    steps " + z); } if (a.optString("action").equals("draw") && !a.optString("svg").contains("<svg")) throw new Exception("svg is missing"); return new Agent.Result("Done. The user sees the picture. It is saved in the gallery as qiu-1.jpg (1000x1000).");
+                case "picture": if (a.optString("action").equals("see")) return new Agent.Result("The picture. Positions in it are 0-1000.", car()); if (a.optString("action").equals("edit") && a.optString("steps").isEmpty()) throw new Exception("steps is missing"); if (a.optString("action").equals("edit")) { Llm l = new Llm(); l.base = "http://127.0.0.1:8080"; String z = Finder.steps(a.getString("steps"), w -> { List<float[]> q = Finder.find(l, v -> car(v), w); System.out.println("    found " + w + ": " + q.size()); return q; }); did.add("STEPS " + z); System.out.println("    steps " + z); } if (a.optString("action").equals("draw") && !a.optString("svg").contains("<svg")) throw new Exception("svg is missing"); if (a.optString("action").equals("draw")) { String t = Specs.svgNote(Research.question, a.optString("svg")); if (t != null && !t.equals(thin)) { thin = t; throw new Exception(t); } thin = ""; } return new Agent.Result("Done. The user sees the picture. It is saved in the gallery as qiu-1.jpg (1000x1000).");
                 case "document": return new Agent.Result("Saved Download/" + a.optString("name") + ".pdf, 1 pages. The user has a button to open it.");
                 case "skill": return new Agent.Result(a.optString("action").equals("use") ? skill(a.optString("name")) : "Saved. It works from the next message.");
+                case "create_app": { String t = Specs.phoneIssues(a.getString("html")); if (t != null) throw new Exception(t); return new Agent.Result("Saved and opens without errors. The user has a button to open it."); }
                 case "ask_user": return new Agent.Result("");
                 default: return new Agent.Result("Done.");
             }
