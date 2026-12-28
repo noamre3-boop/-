@@ -36,7 +36,7 @@ public class Web {
             c.setInstanceFollowRedirects(false);
             c.setConnectTimeout(10000);
             c.setReadTimeout(15000);
-            c.setRequestProperty("User-Agent", UA);
+            c.setRequestProperty("User-Agent", u.getHost().endsWith("wikipedia.org") ? "Qiu/1.0 (https://github.com/noamre3-boop/-)" : UA); // Wikipedia asks apps to say who they are
             c.setRequestProperty("Accept", "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.5");
             c.setRequestProperty("Accept-Language", "he,en;q=0.8");
             c.setRequestProperty("Accept-Encoding", "gzip");
@@ -81,6 +81,7 @@ public class Web {
         JSONArray r;
         try { r = ddg(q); if (r.length() > 0) return r; } catch (Exception e) { last = e; }
         try { r = bing(q); if (r.length() > 0) return r; } catch (Exception e) { last = e; }
+        try { r = mojeek(q); if (r.length() > 0) return r; } catch (Exception e) { last = e; }
         try { r = exa(q); if (r.length() > 0) return r; } catch (Exception e) { last = e; }
         if (last != null) throw last;
         return new JSONArray();
@@ -99,6 +100,17 @@ public class Web {
             if (next > 0) rest = rest.substring(0, next);
             Matcher s = Pattern.compile("class=\"result__snippet\"[^>]*>(.*?)</a>", Pattern.DOTALL).matcher(rest);
             out.put(new JSONObject().put("title", strip(m.group(2))).put("url", url).put("snippet", s.find() ? cut(strip(s.group(1)), 260) : ""));
+        }
+        return out;
+    }
+
+    static JSONArray mojeek(String q) throws Exception {
+        String h = get("https://www.mojeek.com/search?q=" + enc(q), null)[2];
+        JSONArray out = new JSONArray();
+        Matcher m = Pattern.compile("<h2><a[^>]+href=\"(https?://[^\"]+)\"[^>]*>(.*?)</a></h2>(.*?)</li>", Pattern.DOTALL).matcher(h);
+        while (m.find() && out.length() < 7) {
+            Matcher p = Pattern.compile("<p class=\"s\">(.*?)</p>", Pattern.DOTALL).matcher(m.group(3));
+            out.put(new JSONObject().put("title", strip(m.group(2))).put("url", unescape(m.group(1))).put("snippet", p.find() ? cut(strip(p.group(1)), 260) : ""));
         }
         return out;
     }

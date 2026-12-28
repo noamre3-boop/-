@@ -29,7 +29,7 @@ public class MainActivity extends Activity implements Core.Ui {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         w = new WebView(this);
-        w.setBackgroundColor(0xFF08191C);
+        w.setBackgroundColor(0xFF000000);
         WebSettings s = w.getSettings();
         s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setTextZoom(100);
         s.setAllowFileAccess(true); s.setAllowContentAccess(false);

@@ -47,7 +47,7 @@ for _ in range(60):
 time.sleep(3); alive("import"); shot("4-ready")
 check("import finished", any("מה לעשות" in t for t in texts()))
 def talk(n, text, limit, want):
-    tap("מה לעשות", 8) if not tap("הודעה", 5) else None
+    tap("הודעה", 8)
     sh("shell", "input", "text", text.replace(" ", "%s")); time.sleep(1); tap("שלח", 8)
     t0 = time.time(); time.sleep(4); shot(n + "-thinking")
     while time.time() - t0 < limit:
@@ -58,7 +58,7 @@ def talk(n, text, limit, want):
     check(f"{n} answered in {s}s", re.search(want, tx, re.S) is not None and "im_start" not in tx and "<|" not in tx)
 talk("5-hello", "hi who are you", 420, r"(?i)qiu|קיו")
 talk("6-battery", "what is my battery level", 300, r"\d+ ?%")
-for i, t in enumerate(["עדכונים", "משימות", "חיבורים", "הגדרות", "שיחה"]):
+for i, t in enumerate(["עדכונים", "משימות", "הגדרות", "שיחה"]):
     if any(t == x for x in texts()): tap(t, 5); time.sleep(1); shot(f"7-tab-{i}"); alive(t)
 sh("shell", "am", "force-stop", P); time.sleep(1); t0 = time.time()
 sh("shell", "am", "start", "-W", "-n", P + "/.MainActivity"); time.sleep(5); alive("second open")

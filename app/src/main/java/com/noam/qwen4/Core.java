@@ -158,7 +158,7 @@ public class Core {
 
     static String setting(String s) {
         switch (s) {
-            case "volume": return "עוצמת קול"; case "brightness": return "בהירות"; case "flashlight": return "פנס"; case "dnd": return "נא לא להפריע"; case "ringer": return "צלצול";
+            case "volume": return "עוצמת קול"; case "brightness": return "בהירות"; case "dark_mode": return "מצב כהה"; case "flashlight": return "פנס"; case "dnd": return "נא לא להפריע"; case "ringer": return "צלצול";
             case "wifi": return "Wi-Fi"; case "bluetooth": return "בלוטות'"; case "airplane": return "מצב טיסה"; case "hotspot": return "נקודה חמה"; default: return "חיסכון בסוללה";
         }
     }
