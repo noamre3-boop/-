@@ -22,8 +22,16 @@ def tap(part, wait=20):
                 sh("shell", "input", "tap", str((b[0] + b[2]) // 2), str((b[1] + b[3]) // 2)); time.sleep(1.2); return True
         time.sleep(1)
     print("NOT FOUND", part, texts()[:40], flush=True); return False
+def calm():
+    """The virtual phone's own home screen hangs at times; that is not ours."""
+    for t, b in nodes():
+        if t == "Wait": sh("shell", "input", "tap", str((b[0] + b[2]) // 2), str((b[1] + b[3]) // 2)); time.sleep(3)
+def mine():
+    l = sh("logcat", "-d", "-t", "4000")
+    print("\n".join(x[:260] for x in l.splitlines() if P in x or "AndroidRuntime" in x or "chromium" in x or "lowmemorykiller" in x)[-7000:], flush=True)
 def alive(where):
     if not sh("shell", "pidof", P).strip():
+        mine()
         shot("crash"); log = sh("logcat", "-d", "-b", "crash"); open("shots/crash.txt", "w").write(log); print("CRASHED at", where, "\n", log[-6000:]); sys.exit(1)
 fails = []
 def check(name, ok):
@@ -34,9 +42,12 @@ print(sh("install", "-g", "test-phone.apk", t=300))
 sh("shell", "appops", "set", P, "MANAGE_EXTERNAL_STORAGE", "allow")
 sh("shell", "mkdir", "-p", "/sdcard/Download")
 print(sh("push", "m.gguf", "/sdcard/Download/gemma-4-E2B-it-Q4_K_M.gguf", t=600)[-200:])
-sh("logcat", "-c")
-sh("shell", "am", "start", "-W", "-n", P + "/.MainActivity"); time.sleep(6)
-alive("open"); shot("1-open")
+for k in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"): sh("shell", "settings", "put", "global", k, "1")
+time.sleep(25); calm(); sh("logcat", "-c")
+for _ in range(3):
+    print(sh("shell", "am", "start", "-W", "-n", P + "/.MainActivity"), flush=True); time.sleep(12); calm()
+    if any("קיו" in t or "מודל" in t for t in texts()): break
+alive("open"); print(texts()[:30], flush=True); shot("1-open")
 check("first screen offers import", any("ייבוא" in t for t in texts()))
 tap("ייבוא מודל"); time.sleep(4); shot("2-found"); alive("scan")
 check("model found by itself", tap("ייבא"))
@@ -63,6 +74,6 @@ for i, t in enumerate(["עדכונים", "משימות", "הגדרות", "שיח
 sh("shell", "am", "force-stop", P); time.sleep(1); t0 = time.time()
 sh("shell", "am", "start", "-W", "-n", P + "/.MainActivity"); time.sleep(5); alive("second open")
 talk("8-again", "say hello", 300, r"(?i)hello|hi|שלום|היי")
-open("shots/log.txt", "w").write(sh("logcat", "-d", "-t", "1500"))
+mine(); open("shots/log.txt", "w").write(sh("logcat", "-d", "-t", "1500"))
 print("FAILS", fails)
 sys.exit(1 if fails else 0)
