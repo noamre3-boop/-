@@ -87,7 +87,7 @@ public class Engine {
             "--mmproj", Core.models.file(Models.EYES).getPath()));
         if (Models.gguf(tier)) {
             a = new ArrayList<>(Arrays.asList(new File(lib, "libllama_server.so").getPath(), "--host", "127.0.0.1", "--port", "" + port, "-m", Core.models.weights(tier).getPath(), "--alias", "qwen4",
-                "-c", "" + ctx, "-t", "" + threads(Integer.parseInt(Core.pref("threads", "0"))), "-np", "1", "--jinja", "-fa", "on"));
+                "-c", "" + ctx, "-t", "" + threads(Integer.parseInt(Core.pref("threads", "0"))), "-tb", "" + Math.max(4, Math.min(8, Runtime.getRuntime().availableProcessors())), "-np", "1", "--jinja", "-fa", "on")); // reading uses every core, writing only the fast ones
             Library.Meta m = Library.read(Core.models.weights(tier));
             if (m != null && !m.hasTemplate) { // converted files often lose the conversation format; without it the engine assumes Qwen's
                 if (m.arch.equals("gemma4")) a.addAll(Arrays.asList("--chat-template-file", asset("templates/gemma4.jinja", work).getPath()));

@@ -5,3 +5,4 @@ local.properties
 node_modules
 app/src/main/jniLibs
 small/
+__pycache__/

@@ -61,7 +61,7 @@ public class Specs {
     static JSONObject one(String name, String desc, String params) throws JSONException {
         JSONObject props = new JSONObject();
         JSONArray req = new JSONArray();
-        if (!params.isEmpty()) for (String p : params.split(";")) {
+        if (!params.isEmpty()) for (String p : params.split(";(?=\\w+:)")) {
             int c = p.indexOf(':');
             String n = p.substring(0, c), rest = p.substring(c + 1), d = "";
             int sp = rest.indexOf(' ');
