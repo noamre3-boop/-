@@ -73,6 +73,13 @@ public class PhoneTools implements Agent.Tools {
         return seen(e, what + "\n", 4000);
     }
 
+    @Override public List<String> options(String name, JSONObject a) {
+        if (!name.equals("send_message") && !name.equals("call") || resolve(str(a, "to")) != null) return null;
+        if (c.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return null;
+        List<String> o = new ArrayList<>();
+        for (String[] p : find(str(a, "to"), 6)) o.add(p[0] + " " + p[1]);
+        return o;
+    }
     @Override public String target(String name, JSONObject a) {
         Eye e = Eye.me;
         switch (name) {
@@ -300,6 +307,8 @@ public class PhoneTools implements Agent.Tools {
     }
     String[] resolve(String to) {
         if (to.matches("[+\\d][\\d\\s()-]{2,}")) return new String[]{"", to.replaceAll("[^+\\d]", "")};
+        java.util.regex.Matcher both = java.util.regex.Pattern.compile("^(.*\\D)\\s+([+\\d][\\d\\s()-]{6,})$").matcher(to.trim()); // chosen from a list: name and number
+        if (both.matches()) return new String[]{both.group(1).trim(), both.group(2).replaceAll("[^+\\d]", "")};
         List<String[]> l = find(to, 8);
         for (String[] p : l) if (p[0].equalsIgnoreCase(to)) return p;
         return l.size() == 1 ? l.get(0) : null;

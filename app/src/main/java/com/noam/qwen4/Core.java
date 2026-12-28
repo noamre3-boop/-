@@ -71,7 +71,7 @@ public class Core {
     static String pref(String k, String d) { return prefs.getString(k, d); }
     static String tier() { // a new user starts with Gemma, someone who already has Qwen4 keeps it
         String t = prefs.getString("tier", "");
-        return !t.isEmpty() ? t : models.have("M") > 0 ? "M" : models.have("G4") > 0 ? "G4" : "G5";
+        return !t.isEmpty() ? t : models.have("M") > 0 ? "M" : "G4";
     }
     static void setPref(String k, String v) { prefs.edit().putString(k, v).apply(); }
     static boolean flag(String k, boolean d) { return prefs.getBoolean("f_" + k, d); }
@@ -176,7 +176,7 @@ public class Core {
             case "automation": return a.optString("action").equals("add") ? "יוצר אוטומציה: " + a.optString("title") : "אוטומציות";
             case "email": return a.optString("action").equals("send") ? "מייל אל " + a.optString("to") + ": " + a.optString("subject") + "\n" + a.optString("text") : a.optString("action").equals("read") ? "קורא מייל" : a.optString("query").isEmpty() ? "בודק את המייל" : "מחפש במייל: " + a.optString("query");
             case "service": return a.optString("app") + ": " + (a.optString("step").equals("do") ? a.optString("action").replace('_', ' ').toLowerCase() + (Hub.reads(a.optString("action")) ? "" : "\n" + Hub.shown(a.opt("args"))) : a.optString("task"));
-            case "browse": { String x = a.optString("action"); return x.equals("click") ? "לוחץ באתר" + (target.isEmpty() ? "" : " על " + Web.cut(target, 50)) : x.equals("type") ? "ממלא באתר: " + Web.cut(a.optString("text"), 80) : x.equals("scroll") ? "גולל בדף" : x.equals("user") ? "מחכה לך בדפדפן" : x.equals("open") || !a.optString("url").isEmpty() ? "נכנס ל-" + a.optString("url").replaceAll("^https?://", "").replaceAll("^(www\\.)?([^/]+).*$", "$2") : "קורא את הדף"; }
+            case "browse": { String x = a.optString("action"); return x.equals("click") ? "לוחץ באתר" + (target.isEmpty() ? "" : " על " + Web.cut(target, 50)) : x.equals("type") ? "ממלא באתר: " + Web.cut(a.optString("text"), 80) : x.equals("scroll") ? "גולל בדף" : x.equals("choose") ? "משווה את האפשרויות" : x.equals("user") ? "מחכה לך בדפדפן" : x.equals("open") || !a.optString("url").isEmpty() ? "נכנס ל-" + a.optString("url").replaceAll("^https?://", "").replaceAll("^(www\\.)?([^/]+).*$", "$2") : "קורא את הדף"; }
             case "web_research": return "חוקר: " + Web.cut(a.optString("questions").replace("|", ", "), 90);
             case "picture": return a.optString("action").equals("draw") ? "מצייר" : a.optString("action").equals("see") ? "מסתכל על התמונה" : a.optString("action").equals("list") ? "מחפש תמונות" : "עורך תמונה";
             case "document": return "מכין PDF: " + a.optString("name");

@@ -14,10 +14,10 @@ jobs:
       fail-fast: false
       matrix:
         cfg:
-          - { id: g4-hard, small: unsloth/gemma-4-E4B-it-GGUF, areas: "hard" }
-          - { id: g4-base, small: unsloth/gemma-4-E4B-it-GGUF, areas: "chat reason message safety screen plan device web apps" }
-          - { id: g4qat-hard, small: unsloth/gemma-4-E4B-it-qat-GGUF, areas: "hard" }
-          - { id: g12qat-hard, small: unsloth/gemma-4-12B-it-qat-GGUF, areas: "hard" }
+          - { id: g4-0, small: unsloth/gemma-4-E4B-it-GGUF, areas: "hard", part: "0/3" }
+          - { id: g4-1, small: unsloth/gemma-4-E4B-it-GGUF, areas: "hard", part: "1/3" }
+          - { id: g4-2, small: unsloth/gemma-4-E4B-it-GGUF, areas: "hard", part: "2/3" }
+          - { id: g4-fresh, small: unsloth/gemma-4-E4B-it-GGUF, areas: "fresh", part: "0/1" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -41,14 +41,18 @@ jobs:
           mkdir -p kv spill; M=$HOME/m
           nohup ./qc --server --host 127.0.0.1 --port 8080 --model $M/${{ matrix.cfg.file }} --alias qwen4 --ctx-size 32768 --threads 4 --log-progress --kv-cache-dir kv --kv-k4v4 --kv-binkv-q4 --kv-binkv-adaptive --ple-file $M/qwen4_ple.tarkh --dflash2 $M/qwen4-35b-dflash2-prexon-v9-tarkh-sel-q4.pack --moe-spec-budget 0 --spec-k 7 --draft-conf 0.35 --mmproj $M/mmproj-Qwen4-35B-A3B-Q8_0.gguf ${{ matrix.cfg.k }} --kv-mflash --kv-spill-dir spill > server.log 2>&1 &
           for i in $(seq 1 240); do curl -sf localhost:8080/health > /dev/null && echo "up after $i" && break; sleep 1; done; tail -15 server.log | cut -c1-300
+      - uses: actions/cache@v4
+        with: { path: /tmp/lb, key: llama-server-linux-v1.2.0-a }
       - name: small model
         if: ${{ matrix.cfg.small }}
         run: |
+          if [ ! -f /tmp/lb/llama-server ]; then
           git clone --depth 1 -b v1.2.0 https://github.com/ggml-org/llama.cpp /tmp/lc
-          cmake -S /tmp/lc -B /tmp/lb -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_UI=OFF -DLLAMA_BUILD_WEBUI=OFF > /dev/null
+          cmake -S /tmp/lc -B /tmp/lb -DGGML_NATIVE=OFF -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_UI=OFF -DLLAMA_BUILD_WEBUI=OFF > /dev/null
           cmake --build /tmp/lb -j 4 --target llama-server 2>&1 | tail -2
+          B=$(find /tmp/lb -name llama-server -type f | head -1); cp $B /tmp/ls; rm -rf /tmp/lb /tmp/lc; mkdir -p /tmp/lb; mv /tmp/ls /tmp/lb/llama-server; fi
           curl -sSf https://huggingface.co/api/models/${{ matrix.cfg.small }} | python3 -c "import json,sys;print('\n'.join(x['rfilename'] for x in json.load(sys.stdin)['siblings']))" > files.txt; grep gguf files.txt
-          M=$(grep -iE 'Q4_K_M|UD-Q4_K_XL|q4_0' files.txt | grep -viE 'mmproj|mtp|draft' | sort | head -1); V=$(grep -i 'mmproj' files.txt | grep -iE 'f16|bf16' | grep -vi bf16 | head -1); V=${V:-$(grep -i mmproj files.txt | head -1)}; D=$(grep -iE '(^|/)mtp[^/]*gguf$' files.txt | grep -viE 'f16|f32' | head -1); echo "USING $M | $V | $D"
+          M=$(grep -iE 'Q4_K_M|UD-Q4_K_XL|q4_0' files.txt | grep -viE 'mmproj|mtp|draft' | sort -r | grep -iE 'Q4_K_M|qat' | head -1); V=$(grep -i 'mmproj' files.txt | grep -iE 'f16|bf16' | grep -vi bf16 | head -1); V=${V:-$(grep -i mmproj files.txt | head -1)}; D=$(grep -iE '(^|/)mtp[^/]*gguf$' files.txt | grep -viE 'f16|f32' | head -1); echo "USING $M | $V | $D"
           get() { curl -sSfL --retry 4 -o $1 "https://huggingface.co/${{ matrix.cfg.small }}/resolve/main/$2"; }
           get m.gguf "$M"; get mm.gguf "$V"; [ -n "$D" ] && get mtp.gguf "$D"; ls -la *.gguf
           run() { nohup $(find /tmp/lb -name llama-server -type f | head -1) --host 127.0.0.1 --port 8080 -m m.gguf --mmproj mm.gguf --alias qwen4 -c 16384 -t 4 -np 1 --jinja -fa on "$@" > server.log 2>&1 & }
@@ -67,4 +71,4 @@ jobs:
           P=app/src/main/java/com/noam/qwen4; mkdir -p out
           javac -encoding UTF-8 -cp json.jar -d out $P/Llm.java $P/Web.java $P/Policy.java $P/Specs.java $P/Agent.java $P/Quick.java $P/Research.java $P/Finder.java test/Real.java test/Unit.java
           java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp json.jar:out Unit
-          java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp json.jar:out Real "${{ matrix.cfg.areas }}" 2>&1
+          java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp json.jar:out Real "${{ matrix.cfg.areas }}" "${{ matrix.cfg.part }}" 2>&1

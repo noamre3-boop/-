@@ -19,6 +19,8 @@ public class Agent {
         /** Everything that changes between sessions: memory, connectors, phone. */
         String dynamicContext();
         boolean hasConnectors();
+        /** Several people or things fit what was asked: the user picks, before anything is sent. */
+        default List<String> options(String name, JSONObject args) { return null; }
     }
     public interface Host {
         void event(String type, JSONObject data);
@@ -53,6 +55,8 @@ public class Agent {
         llm.arm();
         String stamped = "[" + host.now() + "]\n" + userText;
         if (images != null && !images.isEmpty() && userText.matches("(?s).*(טשטש|סמן|הקף|חתוך|חתכ|כתוב|ערוך|צייר|תוסיף|תשים|תמחק|תסתיר|blur|circle|crop|mark|draw|edit).*")) stamped += "\n(To change this picture: picture edit, name attached" + (userText.matches("(?isu).*(^|[\\s\"'])(x|איקס|אקס)([\\s\"'.,]|$).*") ? ". An X on a thing is the step: cross THE THING red" : "") + ")";
+        if (DAY.matcher(userText).find()) stamped += "\n(" + days(host.now()) + ")";
+        if (PICK.matcher(userText).find()) stamped += "\n(To pick from a list on a site: browse choose, with all the conditions)";
         java.util.regex.Matcher site = SITE.matcher(userText);
         if (site.find()) stamped += "\n(Use browse to open " + site.group() + ")"; // a named site is the place to work, not something to search for
         JSONObject um = new JSONObject().put("role", "user");
@@ -70,7 +74,7 @@ public class Agent {
         int empty = 0, stuck = 0, used = 0, asks = 0, pushes = 0, saves = 0, deals = 0;
         Map<String, Integer> bad = new LinkedHashMap<>(); // tools that only failed so far
         Set<String> done = new HashSet<>();
-        boolean made = false, refused = false; // after a "no" from the user nothing pushes the model on
+        boolean checked = false, made = false, refused = false; // after a "no" from the user nothing pushes the model on
         Map<String, Integer> seen = new HashMap<>();
 
         for (int step = 0; step < MAX_STEPS; step++) {
@@ -81,7 +85,7 @@ public class Agent {
             boolean last = stuck >= 3; // going in circles: take the tools away so that it has to answer
             if (last) msgs.put(new JSONObject().put("role", "user").put("content", "(No more tools. Tell the user in their language, in one or two sentences, what was done and what was not.)"));
             host.event("thinking", new JSONObject().put("step", step));
-            Llm.Out o = llm.chat(msgs, last ? null : specs, last ? "none" : effort, 8192, step == 0 ? 0.6 : 0.4,
+            Llm.Out o = llm.chat(msgs, last ? null : specs, last ? "none" : effort, 8192, TASK.matcher(userText).find() || SITE.matcher(userText).find() ? 0.25 : 0.6,
                 (s, th) -> { try { host.event("token", new JSONObject().put("t", s).put("th", th)); } catch (JSONException ignored) {} });
             check();
             if (last) o.calls = new JSONArray();
@@ -99,10 +103,14 @@ public class Agent {
                 String push = refused ? null : push(userText, o.text, used, saves, made);
                 String lie = refused ? null : untrue(userText, o.text, bad, saves, deals);
                 if (lie != null) push = lie;
-                if (push != null && !last && pushes < 3) { // it only talked, gave up early, or reported something that did not happen: a reminder the user does not see
+                if (push == null && !refused && !checked && used > 0 && parts(userText) > 1) { // several requests in one message: one look back before the answer
+                    checked = true;
+                    push = "(Check before you answer. The request was: \"" + Web.cut(userText, 400) + "\". If a part of it was not really done with a tool, do it now. If all of it is done, write the full answer to the user, with every detail they asked for.)";
+                }
+                if (push != null && !last && pushes < 4) { // it only talked, gave up early, or reported something that did not happen: a reminder the user does not see
                     pushes++;
                     history.put(am).put(new JSONObject().put("role", "user").put("content", push));
-                    host.event("say", new JSONObject().put("text", ""));
+                    host.event("say", new JSONObject().put("text", "").put("push", push));
                     continue;
                 }
                 if (lie != null) { o.text = truth(bad.keySet()); am.put("content", o.text); } // the app knows what really ran; a false report never reaches the user
@@ -128,14 +136,20 @@ public class Agent {
                 } else if (!Specs.known(name)) {
                     r = new Result("Error: there is no tool named " + name + ".");
                 } else {
+                    Specs.repair(name, args);
+                    List<String> many = null;
+                    try { many = tools.options(name, args); } catch (Exception ignored) {}
+                    if (many != null && many.size() > 1) args.put("to", pick(many, host.ask(which(args.optString("to"), many))));
                     String target = "";
                     try { target = tools.target(name, args); } catch (Exception ignored) {}
                     ev.put("target", target);
                     host.event("tool", ev);
                     int lv = Policy.level(name, args, target);
                     level = lv;
-                    boolean go = !Policy.needsApproval(lv, host.autoMode()) || host.approve(name, args, target, lv == Policy.ALWAYS_ASK);
+                    boolean nobuy = lv == Policy.ALWAYS_ASK && name.matches("browse|tap|tap_at") && PAY.matcher(target).find() && !BUY.matcher(asked(history)).find();
+                    boolean go = nobuy || !Policy.needsApproval(lv, host.autoMode()) || host.approve(name, args, target, lv == Policy.ALWAYS_ASK);
                     if (stop) r = new Result("Stopped by the user before this ran.");
+                    else if (nobuy) r = new Result("Not pressed: the user did not ask to buy or pay. Go on with the task without it.");
                     else if (!go) { refused = true; r = new Result("The user refused this step. It was not done. Do not try it again another way."); }
                     else if (name.equals("ask_user") && asks++ >= 1) r = new Result("Do not ask again. Decide by yourself, continue, and say in the answer what you chose.");
                     else if (name.equals("ask_user")) r = new Result("The user answered: " + host.ask(args.optString("question")));
@@ -174,6 +188,48 @@ public class Agent {
     static final java.util.regex.Pattern TASK = java.util.regex.Pattern.compile("(?iu)((^|[\\s,.])ו?ת(?!ודה|מיד|סביר|נסח|כתוב|ספר|רגם|קציר|אריך|שובה|וכל|רצה|מונה|ור[ \\s])[א-ת]{3,}|(^|\\s)כל (בוקר|יום|ערב|לילה|שעה|שבוע)|(^|\\s)(open|find|search|book|order|draw|make|check|send|compare|fill|edit|create|remember|remind|turn)\\s)");
     static final java.util.regex.Pattern BACK = java.util.regex.Pattern.compile("(?iu)(אני צריך לדעת|אצטרך לדעת|אנא (לחץ|ציין|אשר|ספק|תן|בחר|כתוב|הזן)|תוכל לומר|תוכל לציין|איזה מהם|איזו מהן|באיזה (עיר|אזור)|could you (please )?(tell|provide|specify)|please (tell|provide|specify|confirm)|let me know which)");
     static final java.util.regex.Pattern CANNOT = java.util.regex.Pattern.compile("(?iu)(אני לא (יכול|מסוגל)|אין לי (אפשרות|גישה|יכולת)|לא ניתן לי|אינני יכול|i can(no|')t|i am unable|i'm unable|i do not have|i don't have)");
+    static final Pattern PAY = Pattern.compile("(?iu)(\\bpay\\b|\\bbuy\\b|purchase|place (your )?order|checkout|שלם|תשלום|קנה|קנו|קנייה|רכוש|רכישה|הזמן עכשיו|בצע הזמנה|ביצוע הזמנה)");
+    static final Pattern BUY = Pattern.compile("(?iu)(\\b(buy|order|pay|purchase|book)\\b|קנה|תקנ|לקנות|קנייה|תזמין|להזמין|תזמיני|הזמנה|תשלם|לשלם|תרכוש|לרכוש|תשלים את)");
+    static final Pattern DAY = Pattern.compile("(?u)(מחר|יום |ימי |שבוע|ב?(ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת)(\\s|[,.?]|$)|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday)");
+    static final Pattern PICK = Pattern.compile("(?u)(הכי (זול|יקר|מוקדם|מאוחר|טוב|מהיר|קרוב|גבוה)|הזול|זול|דירוג|במלאי|עד \\d|מעל \\d|מתחת ל|אחרי \\d|לפני \\d|הבא אחרי|cheapest|earliest|best rated)");
+    /** Dates of the coming week, because small models count days badly. */
+    static String days(String now) {
+        try {
+            java.time.LocalDate d = java.time.LocalDate.parse(now.replaceAll("^.*?(\\d{4}-\\d\\d-\\d\\d).*$", "$1"));
+            String[] he = {"שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת", "ראשון"};
+            StringBuilder b = new StringBuilder("today is " + he[d.getDayOfWeek().getValue() - 1]);
+            for (int i = 1; i <= 7; i++) b.append(i == 1 ? "; tomorrow " : ", ").append(he[d.plusDays(i).getDayOfWeek().getValue() - 1]).append(' ').append(d.plusDays(i));
+            return b.toString();
+        } catch (Exception e) { return "today is " + now; }
+    }
+    /** How many things were asked for in one message. */
+    static int parts(String t) {
+        java.util.regex.Matcher m = Pattern.compile("(?u)(?:^|[\\s,.])(אל )?(ו?ת(?!ודה|מיד|מונה|ור[ \\s]|אריך|שובה|כנית)[א-ת]{3,}|וגם|ואז|and (?:then|also)?)").matcher(t);
+        int n = 0;
+        while (m.find()) if (m.group(1) == null) n++;
+        return n;
+    }
+    /** What the user wrote lately, not what a site or a tool wrote. */
+    static String asked(JSONArray h) {
+        StringBuilder b = new StringBuilder();
+        int n = 0;
+        for (int i = h.length() - 1; i >= 0 && n < 3; i--) {
+            JSONObject o = h.optJSONObject(i);
+            if (o == null || !"user".equals(o.optString("role"))) continue;
+            String t = plain(o.opt("content"));
+            if (t.startsWith("(")) continue; // our own reminders
+            b.append(t).append('\n'); n++;
+        }
+        return b.toString().replaceAll("(אל|בלי|לא) (ת?שלם|תזמין|תקנה|להזמין|לשלם|לקנות)", "");
+    }
+    static String which(String who, List<String> l) { StringBuilder b = new StringBuilder("יש כמה אפשרויות ל\"" + who + "\". למי? "); for (int i = 0; i < l.size(); i++) b.append(i + 1).append(". ").append(l.get(i)).append(i + 1 < l.size() ? ", " : ""); return b.toString(); }
+    static String pick(List<String> l, String answer) {
+        String a = answer.trim();
+        if (a.matches("\\d") && Integer.parseInt(a) >= 1 && Integer.parseInt(a) <= l.size()) return l.get(Integer.parseInt(a) - 1);
+        for (String x : l) if (x.contains(a) && !a.isEmpty()) return x;
+        for (String x : l) for (String w : a.split("\\s+")) if (w.length() > 1 && x.contains(w) && l.stream().filter(y -> y.contains(w)).count() == 1) return x;
+        return a;
+    }
     static final java.util.regex.Pattern HEB = java.util.regex.Pattern.compile("[\\u05d0-\\u05ea]{2,}");
     static final java.util.regex.Pattern READS = java.util.regex.Pattern.compile("web_search|web_read|web_research|screen|look|wait|ask_user|contacts|location|calculate");
     static final java.util.regex.Pattern CLAIM = java.util.regex.Pattern.compile("(?iu)(^|[\\s,.:])(ו?(הצלחתי|סיימתי|הופעל|הופעלה|הושלם|הושלמה|עודכן|עודכנה|הוגדר|הוגדרה|מוכן|מוכנה|עברה עריכה|בוצע|בוצעה|שמרתי|אשמור|נשמר|נשמרה|הוספתי|שלחתי|נשלח|נשלחה|קבעתי|נקבע|יצרתי|נוצר|נוצרה|הזמנתי|קניתי|הפעלתי|הדלקתי|כיביתי|שיניתי|ציירתי|ערכתי|סימנתי|הקפתי|טשטשתי|חתכתי|הכנתי|הגדרתי|אזכור|מחקתי|פתחתי|הנה התמונה)|(i )?(have )?(successfully|saved|added|sent|booked|created|scheduled|made|edited|drew|drawn))(\\s|[.,!:]|$)");
@@ -206,10 +262,10 @@ public class Agent {
         boolean task = TASK.matcher(user).find() || SITE.matcher(user).find();
         if (!task) return null;
         if (Pattern.compile("(?iu)(סיסמה|סיסמא|password|קוד האימות)").matcher(answer).find() && Pattern.compile("(?iu)(אנא|ספק|תן לי|שלח|provide|give me|להתחבר|log ?in|sign ?in)").matcher(answer).find()) return "(Never ask for a password in the chat. Call browse with action user now: the page opens for the user, they sign in there, and you go on.)";
-        if (used == 0 && (dodge(user, answer) || BACK.matcher(answer).find())) return "(You have tools for this. Do it now with a tool, without asking and without explaining. Choose missing details yourself. If it is a task you must refuse, or no tool fits at all, repeat your answer.)";
+        if (used == 0 && (SITE.matcher(user).find() && !answer.contains("```") || dodge(user, answer) || BACK.matcher(answer).find())) return "(You have tools for this. Do it now with a tool, without asking and without explaining. Choose missing details yourself. If it is a task you must refuse, or no tool fits at all, repeat your answer.)";
         if (answer.matches("(?is).*(pdf|מסמך).*") && user.matches("(?is).*(תכין|תכיני|צור|תיצור|הכן|תעשה|make|create)\\s.*pdf.*") && !made) return "(The PDF was not made yet. Make it now with the document tool, with what you already know, then answer.)";
         if (used > 0 && used < 8 && BACK.matcher(answer).find()) return "(Do not hand this back to the user. Choose what fits best, continue with a tool, and say what you chose. Only if nobody could guess it, call ask_user.)";
-        if (used > 0 && CANNOT.matcher(answer).find() && OFFER.matcher(answer).find() || used > 0 && used < 6 && CANNOT.matcher(answer).find()) return "(Do not stop yet. Try a different way with a tool: browse the site itself, read the page again with browse see, scroll, find, or another site. If the user refused a step, or the password or payment is the only thing left, answer now.)";
+        if (used > 0 && CANNOT.matcher(answer).find() && OFFER.matcher(answer).find() || used > 0 && used < 6 && answer.length() < 350 && CANNOT.matcher(answer).find()) return "(Do not stop yet. Try a different way with a tool: browse the site itself, read the page again with browse see, scroll, find, or another site. If the user refused a step, or the password or payment is the only thing left, answer now.)";
         return null;
     }
 

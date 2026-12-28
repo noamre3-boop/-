@@ -18,7 +18,7 @@ public class Specs {
         {"wait", "Wait for something to load, then see the screen.", "seconds:i!"},
         {"web_search", "Search the web. Fast, does not use the screen.", "query:s!"},
         {"web_read", "Read a web page's text. Fast, does not use the screen.", "url:s!;find:s words to look for in a long page"},
-{"browse", "Use a website in your own browser: open it, then click, type and scroll. Returns the page as text with numbered elements. The user stays signed in there. user = the user signs in, pays or solves a check, then you go on.", "action:open/click/type/scroll/back/find/read/look/see/user!;url:s for open;id:i element number;text:s to type, words to find, up/down, or what the user has to do;submit:b press enter after typing"},
+{"browse", "Use a website in your own browser: open it, then click, type and scroll. Returns the page as text with numbered elements. The user stays signed in there. choose = picks from the list on the page by conditions (price, rating, stock, hour) and compares for you. user = the user signs in, pays or solves a check, then you go on.", "action:open/click/type/scroll/back/find/choose/read/look/see/user!;url:s for open;id:i element number;text:s to type, words to find, conditions for choose like rating>4; in stock; cheapest or time>16:00; earliest, up/down, or what the user has to do;submit:b press enter after typing"},
         {"web_research", "Research: up to 4 searches at once, and reads the best pages of each. Prefer it over web_search when more than one fact is needed.", "questions:s! separated by |"},
         {"open_url", "Open a site or a link in the user's own browser, for the user to use.", "url:s!"},
         {"notification", "The phone's notifications.", "action:list/open/reply/dismiss!;id:i;text:s reply text;app:s filter"},
@@ -32,7 +32,7 @@ public class Specs {
         {"device", "Phone status, or change a setting. value: 0-100, on or off.", "setting:status/volume/brightness/dark_mode/flashlight/dnd/ringer/wifi/bluetooth/airplane/hotspot/battery_saver!;value:s"},
         {"media", "Control music or video that is playing.", "action:play/pause/next/previous!"},
         {"file", "Files in the phone's storage. path like Download/a.txt.", "action:list/read/write/search!;path:s;text:s;query:s"},
-        {"picture", "Pictures. list = newest or by name. see = look at one. edit = crop, mark, write on it, blur, filters. draw = your own svg drawing, alone or on top of a picture. The result is shown and saved.", "action:list/see/edit/draw!;name:s attached, latest, screenshot, page or a file name;steps:s for edit, separated by semicolons. Name the thing and it is found for you: blur the license plate / circle the dog red / cross the face red (an X on it) / arrow the door red / highlight the price / crop the face / text top white big WORDS / text bottom WORDS / gray / bright / rotate 90;svg:s for draw, a full svg with viewBox"},
+        {"picture", "Pictures. list = newest or by name. see = look at one. edit = crop, mark, write on it, blur, filters. draw = your own svg drawing, alone or on top of a picture. The result is shown and saved.", "action:list/see/edit/draw!;name:s attached, latest, screenshot, page or a file name;steps:s for edit, separated by semicolons. Name the thing and it is found for you: blur the license plate / circle the dog red / cross the face red (an X on it) / arrow the door red / highlight the price / crop the face / text top white big WORDS / text bottom WORDS / gray / bright / rotate 90;svg:s for draw, a full svg with viewBox=\"0 0 1000 1000\": background, then each thing from at least 8 shapes with its real parts and colors"},
         {"document", "Make a designed PDF the user keeps: report, letter, CV, table.", "name:s!;html:s! body html, may include style"},
         {"share", "Open the share window with a text or a picture.", "text:s;name:s picture name"},
         {"skill", "Extensions. use = read how to do a task listed under Skills. save = keep a new way of working the user taught you.", "action:use/save!;name:s!;when:s for save;text:s for save, the steps"},
@@ -58,6 +58,13 @@ public class Specs {
         return out;
     }
 
+    /** Small slips that have only one sensible meaning are repaired instead of sent back. */
+    public static void repair(String name, JSONObject a) throws JSONException {
+        if (name.equals("calendar") && "add".equals(a.optString("action")) && a.optString("from").trim().isEmpty() && !a.optString("to").trim().isEmpty()) { a.put("from", a.getString("to")); a.remove("to"); }
+        if (name.equals("browse") && a.optString("action").equals("find") && a.optString("text").matches("(?isu).*(זול|יקר|cheapest|rating ?[<>]|price ?[<>]|הכי מוקדם|earliest).*")) a.put("action", "choose");
+        if (name.equals("picture") && !a.optString("steps").isEmpty() && !a.optString("action").equals("edit")) a.put("action", "edit");
+        if (name.equals("picture") && a.optString("svg").contains("<svg")) a.put("action", "draw");
+    }
     static JSONObject one(String name, String desc, String params) throws JSONException {
         JSONObject props = new JSONObject();
         JSONArray req = new JSONArray();
@@ -104,7 +111,8 @@ public class Specs {
       + "- Prefer the direct tool (send_message, calendar, clock, device, navigate, picture) over a site or an app.\n"
       + "- One fact: web_search. Comparing, researching or several facts: web_research. Doing something on a site: browse. Never guess current facts, prices, news or hours. Give links to the pages you used.\n"
       + "- browse: element numbers stay the same while you are on a page. Fill several fields in one turn, with one browse call for each. After a click, read the new page before the next step. Refuse optional cookies.\n"
-      + "- Choosing by conditions (cheapest, rating, in stock, a day or an hour): first write one line with every option that meets all the conditions and its number, then act on the right one. Do not ask which.\n"
+      + "- Choosing by a condition (cheapest, best rated, in stock, up to a price, after an hour): open the list and use browse choose with all the conditions, then click the BEST one. Do not compare numbers yourself.\n"
+      + "- Never press a pay or order button unless the user asked to buy. Delivery cost and small print are usually on the product's own page.\n"
       + "- If a step did not work, try another way: find, scroll, another button, another site. Do not repeat the same step.\n"
       + "- \"Remember that...\" means the memory tool. \"Every day...\" or \"when a message comes...\" means the automation tool. \"Build me...\" an app or a game means create_app, right away; saving data with localStorage works there. A drawing means picture with draw. A file to keep means document.\n"
       + "- Several requests in one message: do all of them, then answer about all of them.\n"

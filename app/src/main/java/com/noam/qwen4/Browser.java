@@ -170,6 +170,7 @@ final class Browser {
             case "scroll": if (!page("scroll", id.put("text", text.isEmpty() ? "down" : text)).optBoolean("moved")) note = "(Already at the " + (text.equals("up") ? "top" : "end") + " of the page.)\n"; Thread.sleep(250); settle(2500); break;
             case "back": { boolean ok = ui(() -> { if (!w.canGoBack()) return false; w.goBack(); return true; }, 5); if (!ok) throw new Exception("there is no page to go back to"); Thread.sleep(300); settle(8000); break; }
             case "find": { String x = page("find", id).optString("x"); return new Agent.Result(x.isEmpty() ? "Not found on this page. Scroll, or look on another page." : x); }
+            case "choose": { String x = page("choose", id).optString("x"); shot(); return new Agent.Result(x); }
             case "read": { JSONObject r = page("read", id); shot(); return new Agent.Result("Text of " + r.optString("t") + " (" + r.optString("u") + "):\n" + r.optString("x")); }
             case "look": { Bitmap b = picture(); shot(); return new Agent.Result("Picture of the page.", Eye.jpeg(b, 900)); }
             case "user": {

@@ -13,6 +13,7 @@ async function run(a){const act=a.action||(a.url?'open':'see'),id={id:a.id,text:
   else if(act=='scroll'){await J('scroll',{text:a.text||'down'});await w(200)}
   else if(act=='back'){await p.goBack();await settle()}
   else if(act=='find')return(await J('find',id)).x||'Not found on this page.';
+  else if(act=='choose')return(await J('choose',id)).x;
   else if(act=='read'){const r=await J('read',id);return `Text of ${r.t} (${r.u}):\n${r.x}`}
   else if(act=='user'){state.user=(state.user||0)+1;if(await p.$('#p')){await p.fill('#u','noam@example.org');await p.fill('#p','x');await p.click('#i')}await w(200);return '(The user did their part.)\n'+await see()}
   return see()}
