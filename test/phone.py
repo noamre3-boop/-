@@ -7,14 +7,15 @@ def sh(*a, t=120):
 def shot(n):
     open(f"shots/{n}.png", "wb").write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True, timeout=60).stdout); print("shot", n, flush=True)
 def nodes():
-    for _ in range(4):
+    for _ in range(6):
+        sh("shell", "rm", "-f", "/sdcard/u.xml")  # the reader itself can crash; an old picture must not pass for a new one
         sh("shell", "uiautomator", "dump", "/sdcard/u.xml")
         x = subprocess.run(["adb", "exec-out", "cat", "/sdcard/u.xml"], capture_output=True).stdout.decode("utf8", "replace")
         if ">Wait<" in x or 'text="Wait"' in x:
             m = re.search(r'text="Wait"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)
             if m: a = list(map(int, m.groups())); sh("shell", "input", "tap", str((a[0] + a[2]) // 2), str((a[1] + a[3]) // 2)); time.sleep(2); continue
         try: return [("הודעה" if n.get("class") == "android.widget.EditText" and not n.get("text") else n.get("text") or n.get("content-desc") or "", list(map(int, re.findall(r"\d+", n.get("bounds"))))) for n in ET.fromstring(x).iter("node")]
-        except ET.ParseError: time.sleep(1)
+        except ET.ParseError: time.sleep(3)
     return []
 def texts(): return [t for t, _ in nodes() if t]
 def tap(part, wait=20):
@@ -78,6 +79,19 @@ talk("5-hello", "hi who are you", 420, r"(?i)qiu|קיו")
 talk("6-battery", "what is my battery level", 300, r"\d+ ?%")
 for i, t in enumerate(["עדכונים", "משימות", "הגדרות", "שיחה"]):
     if any(t == x for x in texts()): tap(t, 5); time.sleep(1); shot(f"7-tab-{i}"); alive(t)
+# connections: up to the sign-in page, without an account
+if any(t == "הגדרות" for t in texts()):
+    tap("הגדרות", 5); tap("חיבורים", 8); shot("9-connections"); tap("Gmail", 8); shot("9-explain"); tap("להמשיך", 8)
+    page = ""
+    for _ in range(12):
+        time.sleep(5); alive("connect")
+        top = sh("shell", "dumpsys", "activity", "activities"); page = " | ".join(texts())
+        if re.search(r"(topResumedActivity|mResumedActivity).*chrome", top) or "לא התחבר" in page: break
+    time.sleep(12); shot("9-signin"); page = " | ".join(texts()); print("SIGN-IN", page[:1200], flush=True)
+    for x in ("Use without an account", "Accept & continue", "No thanks"):
+        if any(x in t for t in texts()): tap(x, 4); time.sleep(6)
+    shot("9-signin-2"); page = " | ".join(texts()); print("SIGN-IN 2", page[:1500], flush=True)
+    check("sign-in page opened", "composio" in page.lower())
 sh("shell", "am", "force-stop", P); time.sleep(1); t0 = time.time()
 sh("shell", "am", "start", "-W", "-n", P + "/.MainActivity"); time.sleep(5); alive("second open")
 talk("8-again", "say hello", 300, r"(?i)hello|hi|שלום|היי")
