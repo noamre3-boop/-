@@ -52,7 +52,7 @@ public class Agent {
         stop = false;
         llm.arm();
         String stamped = "[" + host.now() + "]\n" + userText;
-        if (images != null && !images.isEmpty() && userText.matches("(?s).*(טשטש|סמן|הקף|חתוך|כתוב על|ערוך|blur|circle|crop|mark).*")) stamped += "\n(To change this picture: picture edit, name attached)";
+        if (images != null && !images.isEmpty() && userText.matches("(?s).*(טשטש|סמן|הקף|חתוך|חתכ|כתוב|ערוך|צייר|תוסיף|תשים|תמחק|תסתיר|blur|circle|crop|mark|draw|edit).*")) stamped += "\n(To change this picture: picture edit, name attached" + (userText.matches("(?isu).*(^|[\\s\"'])(x|איקס|אקס)([\\s\"'.,]|$).*") ? ". An X on a thing is the step: cross THE THING red" : "") + ")";
         java.util.regex.Matcher site = SITE.matcher(userText);
         if (site.find()) stamped += "\n(Use browse to open " + site.group() + ")"; // a named site is the place to work, not something to search for
         JSONObject um = new JSONObject().put("role", "user");
@@ -176,12 +176,13 @@ public class Agent {
     static final java.util.regex.Pattern CANNOT = java.util.regex.Pattern.compile("(?iu)(אני לא (יכול|מסוגל)|אין לי (אפשרות|גישה|יכולת)|לא ניתן לי|אינני יכול|i can(no|')t|i am unable|i'm unable|i do not have|i don't have)");
     static final java.util.regex.Pattern HEB = java.util.regex.Pattern.compile("[\\u05d0-\\u05ea]{2,}");
     static final java.util.regex.Pattern READS = java.util.regex.Pattern.compile("web_search|web_read|web_research|screen|look|wait|ask_user|contacts|location|calculate");
-    static final java.util.regex.Pattern CLAIM = java.util.regex.Pattern.compile("(?iu)(^|[\\s,.:])(ו?(הצלחתי|סיימתי|בוצע|בוצעה|שמרתי|אשמור|נשמר|נשמרה|הוספתי|שלחתי|נשלח|נשלחה|קבעתי|נקבע|יצרתי|נוצר|נוצרה|הזמנתי|קניתי|הפעלתי|הדלקתי|כיביתי|שיניתי|ציירתי|ערכתי|סימנתי|הקפתי|טשטשתי|חתכתי|הכנתי|הגדרתי|אזכור|מחקתי|פתחתי|הנה התמונה)|(i )?(have )?(successfully|saved|added|sent|booked|created|scheduled|made|edited|drew|drawn))(\\s|[.,!:]|$)");
+    static final java.util.regex.Pattern CLAIM = java.util.regex.Pattern.compile("(?iu)(^|[\\s,.:])(ו?(הצלחתי|סיימתי|הופעל|הופעלה|הושלם|הושלמה|עודכן|עודכנה|הוגדר|הוגדרה|מוכן|מוכנה|עברה עריכה|בוצע|בוצעה|שמרתי|אשמור|נשמר|נשמרה|הוספתי|שלחתי|נשלח|נשלחה|קבעתי|נקבע|יצרתי|נוצר|נוצרה|הזמנתי|קניתי|הפעלתי|הדלקתי|כיביתי|שיניתי|ציירתי|ערכתי|סימנתי|הקפתי|טשטשתי|חתכתי|הכנתי|הגדרתי|אזכור|מחקתי|פתחתי|הנה התמונה)|(i )?(have )?(successfully|saved|added|sent|booked|created|scheduled|made|edited|drew|drawn))(\\s|[.,!:]|$)");
     static final java.util.regex.Pattern DEAL = java.util.regex.Pattern.compile("(?iu)(^|[\\s,.])ו?(הזמנתי|קניתי|רכשתי|שילמתי|קבעתי (לך )?תור|ההזמנה (בוצעה|הושלמה)|התור נקבע)(\\s|[.,!]|$)");
+    static final java.util.regex.Pattern ADMITS = java.util.regex.Pattern.compile("(?iu)(^|\\s)(לא|נכשל|נכשלה|אי אפשר|בעיה|שגיאה|צריך|not|failed|unable|couldn.t|can.t|error)(\\s|[.,!]|$)");
     static boolean claims(String answer) { return CLAIM.matcher(answer.replaceAll("(?u)(^|\\s)(עוד |עדיין )?(לא|not) \\p{L}+", " ")).find(); }
     /** The answer says that something was done although every attempt failed, or nothing was tried. */
     public static String untrue(String user, String answer, Map<String, Integer> bad, int saves, int deals) {
-        if (!bad.isEmpty() && claims(answer)) return "(That is not true: " + String.join(", ", bad.keySet()) + " failed every time, so nothing was changed and the user got nothing. Read the error, fix the call and do it now. If it really cannot work, say plainly that it did not work.)";
+        if (!bad.isEmpty() && (claims(answer) || !ADMITS.matcher(answer).find())) return "(That is not true: " + String.join(", ", bad.keySet()) + " failed every time, so nothing was changed and the user got nothing. Read the error, fix the call and do it now. If it really cannot work, say plainly that it did not work.)";
         if (saves == 0 && TASK.matcher(user).find() && claims(answer)) return "(Nothing was done yet: no tool was used for it. Do it now with the right tool: picture for pictures, skill to save a way of working, memory for a fact, automation for something that repeats, browse for a site.)";
         if (deals == 0 && DEAL.matcher(answer.replaceAll("(?u)(^|\\s)(עוד |עדיין )?לא \\p{L}+", " ")).find()) return "(Nothing was ordered or booked: the last button on the site was not pressed. Go on until the site confirms it, or say exactly how far you got.)";
         return null;

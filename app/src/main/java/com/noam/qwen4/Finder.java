@@ -64,7 +64,11 @@ public class Finder {
             List<float[]> l = look.at(what);
             if (l.isEmpty()) throw new Exception("\"" + what + "\" was not found in the picture. Look at it with see and name something that is there.");
             for (float[] v : l) {
-                float pad = op.matches("blur|pixelate|fill|circle") ? 12 : 0;
+                if (op.matches("blur|pixelate|fill")) { // hiding: rather too wide than a readable edge
+                    float h = (v[2] - v[0]) * .3f + 14, w2 = (v[3] - v[1]) * .12f + 14;
+                    v = new float[]{Math.max(0, v[0] - h), Math.max(0, v[1] - w2), Math.min(1000, v[2] + h), Math.min(1000, v[3] + w2)};
+                }
+                float pad = op.equals("circle") ? 12 : 0;
                 String c = m.group(3) == null ? "" : " " + m.group(3);
                 if (op.equals("arrow")) { float y = (v[0] + v[2]) / 2, x = (v[1] + v[3]) / 2, fx = x > 500 ? Math.max(30, v[1] - 280) : Math.min(970, v[3] + 280), fy = Math.max(40, y - 160); b.append("arrow ").append(n(fy)).append(',').append(n(fx)).append(',').append(n(y)).append(',').append(n(x > 500 ? v[1] : v[3])).append(c).append("; "); }
                 else b.append(op).append(' ').append(n(Math.max(0, v[0] - pad))).append(',').append(n(Math.max(0, v[1] - pad))).append(',').append(n(Math.min(1000, v[2] + pad))).append(',').append(n(Math.min(1000, v[3] + pad))).append(c).append("; ");

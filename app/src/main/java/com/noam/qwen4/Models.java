@@ -17,7 +17,7 @@ public class Models {
     static final String S4 = "Qwen3.5-4B-Q4_K_M.gguf", S4E = "Qwen3.5-4B-mmproj-F16.gguf", S2 = "Qwen3.5-2B-Q4_K_M.gguf", S2E = "Qwen3.5-2B-mmproj-F16.gguf";
     static final String G4 = "gemma-4-E4B-it-Q4_K_M.gguf", G4E = "gemma-4-E4B-mmproj-F16.gguf", G2 = "gemma-4-E2B-it-Q4_K_M.gguf", G2E = "gemma-4-E2B-mmproj-F16.gguf";
     static final String G4T = "gemma-4-E4B-mtp.gguf", G2T = "gemma-4-E2B-mtp.gguf";
-    /** The same Gemma E4B, trained by Google to be squeezed to 4 bits: smaller, reads faster, and it did better in our own test. */
+    /** The same Gemma E4B, trained by Google to be squeezed to 4 bits: smaller, and about as good in our own test. */
     static final String G5 = "gemma-4-E4B-qat-Q4.gguf", G5E = "gemma-4-E4B-qat-mmproj-F16.gguf", G5T = "gemma-4-E4B-qat-mtp.gguf";
     static final int CHUNK = 16 << 20, LANES = 5;
 
