@@ -160,6 +160,7 @@ public class PhoneTools implements Agent.Tools {
             case "media": return media(str(a, "action"));
             case "file": return file(a);
             case "clipboard": return clipboard(a);
+            case "email": return new Agent.Result(Post.run(a));
             case "memory": return memory(a);
             case "automation": return Sched.tool(c, a);
             case "create_app": return new Agent.Result(Core.saveApp(str(a, "name"), a.getString("html")));
@@ -167,6 +168,9 @@ public class PhoneTools implements Agent.Tools {
             case "connector": {
                 JSONObject s = Core.connector(str(a, "server"));
                 if (s == null) throw new Exception("no connected service named " + str(a, "server"));
+                JSONObject t = Core.connectorTool(str(a, "server"), str(a, "tool"));
+                if (t == null) throw new Exception("this service has no action named " + str(a, "tool"));
+                if (s.optBoolean("readOnly") && !t.optBoolean("ro")) throw new Exception("the user allowed reading only for " + s.optString("name") + ". They can change it in the app: חיבורים.");
                 Object raw = a.opt("args");
                 return new Agent.Result(Mcp.call(s, str(a, "tool"), raw instanceof JSONObject ? (JSONObject) raw : new JSONObject(raw == null || raw == JSONObject.NULL ? "{}" : raw.toString())));
             }

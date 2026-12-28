@@ -102,6 +102,12 @@ final class Library {
 
     // ---------- scanning ----------
     /** Every .gguf in the shared storage and in the app's own folder. Hidden folders and app data are skipped. */
+    static List<Meta> scanOwn(File own) {
+        List<Meta> out = new ArrayList<>();
+        File[] fs = own.listFiles();
+        if (fs != null) for (File f : fs) if (f.getName().toLowerCase(Locale.ROOT).endsWith(".gguf")) { Meta m = read(f); if (m != null) out.add(m); }
+        return out;
+    }
     static List<Meta> scan(File own) {
         List<Meta> out = new ArrayList<>();
         java.util.HashSet<String> seen = new java.util.HashSet<>();

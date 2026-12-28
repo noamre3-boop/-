@@ -31,6 +31,7 @@ public class Core {
     static void init(Context x) {
         c = x;
         Specs.lite = BuildConfig.LITE;
+        Specs.mail = Post.on();
         prefs = x.getSharedPreferences("q", 0);
         models = new Models(x);
         llm = new Llm();
@@ -42,6 +43,10 @@ public class Core {
 
     // ---- small storage ----
     static String pref(String k, String d) { return prefs.getString(k, d); }
+    static String tier() { // a new user starts with Gemma, someone who already has Qwen4 keeps it
+        String t = prefs.getString("tier", "");
+        return !t.isEmpty() ? t : models.have("M") > 0 ? "M" : "G4";
+    }
     static void setPref(String k, String v) { prefs.edit().putString(k, v).apply(); }
     static boolean flag(String k, boolean d) { return prefs.getBoolean("f_" + k, d); }
     static void setFlag(String k, boolean v) { prefs.edit().putBoolean("f_" + k, v).apply(); }
@@ -64,7 +69,7 @@ public class Core {
     static synchronized void saveConnector(JSONObject s) { // keeps the renewed sign-in; does nothing if it was removed meanwhile
         JSONArray a = list("mcp");
         for (int i = 0; i < a.length(); i++) if (a.optJSONObject(i).optString("name").equalsIgnoreCase(s.optString("name"))) {
-            try { s.put("on", a.optJSONObject(i).optBoolean("on", true)); a.put(i, s); } catch (JSONException ignored) {}
+            try { s.put("on", a.optJSONObject(i).optBoolean("on", true)).put("readOnly", a.optJSONObject(i).optBoolean("readOnly")); a.put(i, s); } catch (JSONException ignored) {}
             saveList("mcp", a);
             return;
         }
@@ -143,6 +148,7 @@ public class Core {
             case "clipboard": return "לוח העתקה";
             case "memory": return a.optString("action").equals("forget") ? "שוכח" : "זוכר: " + a.optString("text");
             case "automation": return a.optString("action").equals("add") ? "יוצר אוטומציה: " + a.optString("title") : "אוטומציות";
+            case "email": return a.optString("action").equals("send") ? "מייל אל " + a.optString("to") + ": " + a.optString("subject") + "\n" + a.optString("text") : a.optString("action").equals("read") ? "קורא מייל" : a.optString("query").isEmpty() ? "בודק את המייל" : "מחפש במייל: " + a.optString("query");
             case "calculate": return "מחשב";
             case "create_app": return "בונה אפליקציה: " + a.optString("name");
             case "connector": return a.optString("server") + ": " + a.optString("tool") + (a.has("args") ? " " + Web.cut(String.valueOf(a.opt("args")), 200) : "");
@@ -173,6 +179,7 @@ public class Core {
     }
 
     static class Host implements Agent.Host {
+        String lastLine = "";
         long lastTok; final StringBuilder tok = new StringBuilder(), th = new StringBuilder();
         void flush() {
             try {
@@ -192,11 +199,17 @@ public class Core {
                     case "tool":
                         status = human(d.getString("tool"), d.getJSONObject("args"), d.optString("target"));
                         d.put("line", status);
+                        lastLine = status;
                         bar(status, false);
                         view(new JSONObject().put("k", "tool").put("id", d.getString("id")).put("tool", d.getString("tool")).put("line", status));
                         CoreService.refresh();
                         break;
                     case "result": {
+                        if (!lastLine.isEmpty() && !d.getString("tool").matches("screen|look|wait|calculate")) { // what was done, kept for the user to look back at
+                            JSONArray l = list("acts"), k = new JSONArray().put(new JSONObject().put("line", lastLine).put("ok", d.getBoolean("ok")).put("ts", System.currentTimeMillis()));
+                            for (int i = 0; i < Math.min(149, l.length()); i++) k.put(l.get(i));
+                            prefs.edit().putString("l_acts", k.toString()).apply();
+                        }
                         JSONArray v = running.getJSONArray("view");
                         for (int i = v.length() - 1; i >= 0; i--) if (d.getString("id").equals(v.getJSONObject(i).optString("id"))) { v.getJSONObject(i).put("ok", d.getBoolean("ok")).put("text", d.getString("text")); break; }
                         save(running);
@@ -337,10 +350,10 @@ public class Core {
     /** Loads the model ahead of time, so the first answer comes sooner. */
     static void warm() {
         if (busy || engine.state != Engine.S.OFF) return;
-        if (!models.ready(pref("tier", "M")) && pref("engineUrl", "").isEmpty()) return;
+        if (!models.ready(tier()) && pref("engineUrl", "").isEmpty()) return;
         stopping = false;
         CoreService.start(c);
-        work.submit(() -> { try { boolean cold = engine.state != Engine.S.ON; engine.ensure(); if (cold) agent.prime(); } catch (Exception ignored) {} main.removeCallbacks(idle); main.postDelayed(idle, Integer.parseInt(pref("idle", "10")) * 60000L); });
+        work.submit(() -> { try { boolean cold = engine.state != Engine.S.ON; engine.ensure(); if (cold) engine.prime(); } catch (Exception ignored) {} main.removeCallbacks(idle); main.postDelayed(idle, Integer.parseInt(pref("idle", "10")) * 60000L); });
     }
 
     static void download() {
@@ -348,13 +361,13 @@ public class Core {
         new Thread(() -> {
             long[] t = {0};
             for (int i = 0; i < 60; i++) { // a lost connection resumes by itself
-                models.download(pref("tier", "M"), () -> { changed(); CoreService s = CoreService.me; if (s != null && SystemClock.uptimeMillis() - t[0] > 1800) { t[0] = SystemClock.uptimeMillis(); s.hold(); CoreService.refresh(); } });
+                models.download(tier(), () -> { changed(); CoreService s = CoreService.me; if (s != null && SystemClock.uptimeMillis() - t[0] > 1800) { t[0] = SystemClock.uptimeMillis(); s.hold(); CoreService.refresh(); } });
                 if (models.stop || models.error.isEmpty() || !models.error.startsWith("החיבור")) break;
                 SystemClock.sleep(8000);
                 if (models.stop) break;
             }
             changed();
-            if (!busy && models.ready(pref("tier", "M"))) { alert(Models.title(pref("tier", "M")) + " ירד ומוכן", "אפשר להתחיל לדבר עם קיו."); warm(); }
+            if (!busy && models.ready(tier())) { alert(Models.title(tier()) + " ירד ומוכן", "אפשר להתחיל לדבר עם קיו."); warm(); }
             else if (!busy) CoreService.stop(c);
         }).start();
     }

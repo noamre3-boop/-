@@ -42,7 +42,7 @@ public class Engine {
             return;
         }
         if (state == S.ON && proc != null && proc.isAlive()) return;
-        String tier = Core.pref("tier", "M");
+        String tier = Core.tier();
         if (!Core.models.ready(tier)) throw new IOException(tier.equals("local") ? "קובץ המודל לא נמצא בטלפון. בחר מודל אחר בהגדרות." : "המודל עוד לא ירד לטלפון. ההורדה נמצאת בהגדרות.");
         boolean gpu = Core.flag("gpu", true);
         if (Models.gguf(tier)) { start(tier, false, true); return; }
@@ -83,6 +83,13 @@ public class Engine {
         if (Models.gguf(tier)) {
             a = new ArrayList<>(Arrays.asList(new File(lib, "libllama_server.so").getPath(), "--host", "127.0.0.1", "--port", "" + port, "-m", Core.models.weights(tier).getPath(), "--alias", "qwen4",
                 "-c", "" + ctx, "-t", "" + threads(Integer.parseInt(Core.pref("threads", "0"))), "-np", "1", "--jinja", "-fa", "on"));
+            Library.Meta m = Library.read(Core.models.weights(tier));
+            if (m != null && !m.hasTemplate) { // converted files often lose the conversation format; without it the engine assumes Qwen's
+                if (m.arch.equals("gemma4")) a.addAll(Arrays.asList("--chat-template-file", asset("templates/gemma4.jinja", work).getPath()));
+                else if (m.arch.startsWith("gemma")) a.addAll(Arrays.asList("--chat-template", "gemma"));
+                else if (m.arch.equals("llama")) a.addAll(Arrays.asList("--chat-template", "llama3"));
+            }
+            a.addAll(Arrays.asList("--slot-save-path", slots.getPath()));
             if (Core.models.eyes(tier).canRead()) a.addAll(Arrays.asList("--mmproj", Core.models.eyes(tier).getPath()));
         } else {
         if (!Core.pref("mode", "fast").equals("best")) a.addAll(Arrays.asList("--moe-eq4", "--k", "6"));
@@ -120,6 +127,38 @@ public class Engine {
         error = tail(4);
         Core.changed();
         throw new IOException("המנוע לא עלה. " + error);
+    }
+
+    private File asset(String name, File dir) throws IOException {
+        File f = new File(dir, name.replaceAll("^.*/", ""));
+        try (InputStream i = c.getAssets().open(name)) { Core.spit(f, Web.readAll(i, 1 << 20)); }
+        return f;
+    }
+
+    /** Reads the instructions ahead of the first question. For .gguf models the result is kept on disk, so next time it loads in a moment. */
+    void prime() throws Exception {
+        String tier = Core.tier();
+        if (!Models.gguf(tier) || !Core.pref("engineUrl", "").isEmpty()) { Core.agent.prime(); return; }
+        File w = Core.models.weights(tier), slots = new File(c.getFilesDir(), "engine/slots");
+        String id = "s" + Integer.toHexString((w.getPath() + w.length() + Core.pref("ctx", "") + BuildConfig.VERSION_CODE + Core.agent.fixedText()).hashCode()) + ".bin";
+        if (new File(slots, id).isFile() && slot("restore", id)) return;
+        File[] old = slots.listFiles();
+        if (old != null) for (File f : old) f.delete();
+        Core.agent.prime();
+        slot("save", id);
+    }
+    private boolean slot(String act, String file) {
+        try {
+            HttpURLConnection h = (HttpURLConnection) new URL(llm.base + "/slots/0?action=" + act).openConnection();
+            h.setConnectTimeout(1500); h.setReadTimeout(60000);
+            h.setRequestMethod("POST"); h.setDoOutput(true);
+            h.setRequestProperty("Content-Type", "application/json");
+            h.setRequestProperty("Authorization", "Bearer " + llm.key);
+            h.getOutputStream().write(("{\"filename\":\"" + file + "\"}").getBytes());
+            boolean ok = h.getResponseCode() == 200;
+            h.disconnect();
+            return ok;
+        } catch (IOException e) { return false; }
     }
 
     String tail(int n) {

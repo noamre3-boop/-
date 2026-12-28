@@ -99,3 +99,4 @@ nav button.on svg{fill:color-mix(in srgb,var(--go) 22%,transparent)}
 .post{margin:18px 0 26px}.post>button{display:flex;width:100%;justify-content:space-between;align-items:baseline;gap:12px;padding:4px 6px 8px;text-align:right}.post .ans{max-width:100%;width:auto;border-radius:20px}
 body.kb #face{width:46px;height:46px}body.kb #pill{display:none}
 .pick i{width:22px;height:22px;border-radius:50%;border:3px solid var(--line);flex:none}.pick.on i{border:7px solid var(--go)}
+.pick i.plus{border:0;background:none;color:var(--go);display:grid;place-items:center}.pick i.plus:after,.pick i.plus:before{display:none}#hM{margin:0 0 14px;width:fit-content}#hM svg{fill:none}

@@ -18,11 +18,11 @@ public class CoreService extends Service {
         Notification.Builder b = new Notification.Builder(c, "run").setSmallIcon(R.drawable.ic_stat).setColor(0xFF4FD1B5).setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true);
         Models m = Core.models;
         if (m.running) {
-            b.setContentTitle(m.phase.equals("verify") ? "בודק את הקובץ שירד" : "מוריד את " + Models.title(Core.pref("tier", "M"))).setContentText(String.format(java.util.Locale.US, "%.1f מתוך %.1f ג'יגה", m.done.get() / 1e9, m.total / 1e9))
+            b.setContentTitle(m.phase.equals("verify") ? "בודק את הקובץ שירד" : "מוריד את " + Models.title(Core.tier())).setContentText(String.format(java.util.Locale.US, "%.1f מתוך %.1f ג'יגה", m.done.get() / 1e9, m.total / 1e9))
              .setProgress(1000, (int) (m.done.get() * 1000 / Math.max(1, m.total)), false)
              .addAction(new Notification.Action.Builder(null, "השהה", stop).build());
         } else {
-            b.setContentTitle(Core.busy ? "קיו עובד על משימה" : Models.title(Core.pref("tier", "M")) + " טעון ומוכן").setContentText(Core.busy ? Core.status : "ייסגר לבד אחרי זמן בלי שימוש")
+            b.setContentTitle(Core.busy ? "קיו עובד על משימה" : Models.title(Core.tier()) + " טעון ומוכן").setContentText(Core.busy ? Core.status : "ייסגר לבד אחרי זמן בלי שימוש")
              .addAction(new Notification.Action.Builder(null, Core.busy ? "עצור" : "סגור", stop).build());
         }
         return b.build();

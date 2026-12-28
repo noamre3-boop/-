@@ -19,6 +19,7 @@ public class Policy {
         switch (tool) {
             case "send_message": case "call": return ASK;
             case "notification": return "reply".equals(a.optString("action")) ? ASK : OK;
+            case "email": return "send".equals(a.optString("action")) ? ASK : OK;
             case "calendar": return "delete".equals(a.optString("action")) ? ALWAYS_ASK : OK;
             case "file": return "write".equals(a.optString("action")) && label.equals("exists") ? ASK : OK;
             case "connector": return label.equals("readonly") ? OK : ASK;

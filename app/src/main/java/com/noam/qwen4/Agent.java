@@ -39,6 +39,7 @@ public class Agent {
     public boolean stopped() { return stop; }
 
     /** Reads the fixed instructions once ahead of time, so the first real question starts sooner. */
+    public String fixedText() { return Specs.SYSTEM + tools.dynamicContext() + Specs.tools(tools.hasConnectors()); }
     public void prime() throws Exception {
         llm.arm();
         llm.chat(new JSONArray().put(new JSONObject().put("role", "system").put("content", Specs.SYSTEM + "\n<cwd>phone</cwd>\n" + tools.dynamicContext()))

@@ -10,6 +10,9 @@ import java.util.*;
 public class Llm {
     public interface Sink { void token(String text, boolean thinking); }
 
+    /** Marks of a conversation format. Seen as plain text they mean that the model went on to write the user's side. */
+    static final java.util.regex.Pattern MARK = java.util.regex.Pattern.compile("<\\|im_(start|end)\\|>|<(start|end)_of_turn>|<\\|turn>|<turn\\|>|<\\|(start|end)_header_id\\|>|<\\|eot_id\\|>");
+
     public static class Out {
         public String text = "", think = "", finish = "";
         public JSONArray calls = new JSONArray();
@@ -33,6 +36,7 @@ public class Llm {
         req.put("model", "qwen4").put("messages", messages).put("stream", true).put("max_tokens", maxTokens)
            .put("temperature", temperature).put("top_p", 0.9).put("reasoning_effort", effort)
            .put("chat_template_kwargs", new JSONObject().put("enable_thinking", !effort.equals("none")))
+           .put("stop", new JSONArray().put("<|im_start|>").put("<|im_end|>").put("<start_of_turn>").put("<|turn>"))
            .put("stream_options", new JSONObject().put("include_usage", true));
         if (tools != null && tools.length() > 0) req.put("tools", tools);
         HttpURLConnection c = (HttpURLConnection) new URL(base + "/v1/chat/completions").openConnection();
@@ -108,6 +112,8 @@ public class Llm {
                 }
             }
             if (cancelled) throw new InterruptedIOException("cancelled");
+            java.util.regex.Matcher mark = MARK.matcher(text);
+            if (mark.find()) text.setLength(mark.start());
             out.text = text.toString();
             out.think = think.toString();
             int n = 0;

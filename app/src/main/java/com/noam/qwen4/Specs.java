@@ -38,13 +38,14 @@ public class Specs {
         {"ask_user", "Ask the user something you cannot find out yourself.", "question:s!"},
     };
 
-    public static boolean lite;
+    public static boolean lite, mail;
     static final String FULL_ONLY = "screen|look|tap|long_press|tap_at|type_text|scroll|press|wait|notification";
 
     public static JSONArray tools(boolean connectors) {
         JSONArray out = new JSONArray();
         try {
             for (String[] t : T) if (!lite || !t[0].matches(FULL_ONLY)) out.put(one(t[0], t[1], t[2]));
+            if (mail) out.put(one("email", "The user's mailbox. list = newest, unread = only unread, read = one mail by id.", "action:list/unread/search/read/send!;query:s;id:i;to:s;subject:s;text:s"));
             if (connectors) out.put(one("connector", "Call a tool of a connected service listed under Connectors.", "server:s!;tool:s!;args:o!"));
         } catch (JSONException e) { throw new RuntimeException(e); }
         return out;
@@ -78,7 +79,7 @@ public class Specs {
 
     public static boolean known(String n) {
         for (String[] t : T) if (t[0].equals(n)) return !lite || !n.matches(FULL_ONLY);
-        return n.equals("connector");
+        return n.equals("connector") || n.equals("email") && mail;
     }
 
     public static final String SYSTEM =
