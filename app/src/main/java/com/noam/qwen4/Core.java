@@ -231,6 +231,7 @@ public class Core {
                     case "thinking": status = "חושב"; bar(status, false); break;
                     case "speed": tps = d.optDouble("tps"); ctxUsed = d.optInt("ctx"); break;
                     case "tool":
+                        if (android.util.Log.isLoggable("Qiu", android.util.Log.DEBUG)) android.util.Log.d("Qiu", d.getString("tool") + " " + d.getJSONObject("args"));
                         status = human(d.getString("tool"), d.getJSONObject("args"), d.optString("target"));
                         d.put("line", status);
                         lastLine = status;
@@ -239,6 +240,7 @@ public class Core {
                         CoreService.refresh();
                         break;
                     case "result": {
+                        if (android.util.Log.isLoggable("Qiu", android.util.Log.DEBUG)) android.util.Log.d("Qiu", d.getString("tool") + " -> " + d.getString("text").replace('\n', ' ')); // only when a developer turned it on over a cable
                         if (!lastLine.isEmpty() && !d.getString("tool").matches("screen|look|wait|calculate|code")) { // what was done, kept for the user to look back at
                             JSONArray l = list("acts"), k = new JSONArray().put(new JSONObject().put("line", lastLine).put("ok", d.getBoolean("ok")).put("ts", System.currentTimeMillis()));
                             for (int i = 0; i < Math.min(149, l.length()); i++) k.put(l.get(i));

@@ -49,6 +49,7 @@ print(sh("push", "m.gguf", "/sdcard/Download/gemma-4-E2B-it-Q4_K_M.gguf", t=600)
 sh("shell", "settings", "put", "global", "hide_error_dialogs", "1")
 for k in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"): sh("shell", "settings", "put", "global", k, "0")  # still pictures: the reader of the screen waits for all motion to stop
 time.sleep(25); calm(); sh("logcat", "-c")
+sh("shell", "setprop", "log.tag.Qiu", "DEBUG")
 for _ in range(3):
     print(sh("shell", "am", "start", "-W", "-n", P + "/.MainActivity"), flush=True); time.sleep(12); calm()
     if any("קיו" in t or "מודל" in t for t in texts()): break
@@ -77,6 +78,7 @@ def talk(n, text, limit, want):
         if x and not any(t == "עצור" for t in x): break
         time.sleep(3)
     s = int(time.time() - t0); shot(n + "-answer"); tx = " | ".join(texts()); print(n, s, "s:", tx[:900], flush=True)
+    print("\n".join("   LOG " + x[31:900] for x in sh("logcat", "-d", "-s", "Qiu:D").splitlines() if " Qiu" in x), flush=True); sh("logcat", "-c")
     check(f"{n} answered in {s}s", re.search(want, tx, re.S) is not None and "im_start" not in tx and "<|" not in tx)
 talk("5-hello", "hi who are you", 420, r"(?i)qiu|קיו")
 talk("6-battery", "what is my battery level", 300, r"\d+ ?%")

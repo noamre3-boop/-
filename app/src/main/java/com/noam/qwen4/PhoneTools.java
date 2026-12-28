@@ -205,7 +205,7 @@ public class PhoneTools implements Agent.Tools {
             }
             case "memory": return memory(a);
             case "automation": return Sched.tool(c, a);
-            case "create_app": { String x = Specs.phoneIssues(a.getString("html")); if (x != null) throw new Exception(x); }
+            case "create_app": { String x = Specs.phoneIssues(a.getString("html"), Research.question); if (x != null) throw new Exception(x); }
                 return new Agent.Result(Core.saveApp(str(a, "name"), a.getString("html")));
             case "code": case "calculate": return new Agent.Result(Code.run(a.getString("code")));
             case "connector": {

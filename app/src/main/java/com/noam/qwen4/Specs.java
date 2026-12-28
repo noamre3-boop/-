@@ -59,8 +59,10 @@ public class Specs {
     }
 
     /** What would make a page useless on a phone, or null. */
-    public static String phoneIssues(String html) {
+    public static String phoneIssues(String html, String asked) {
         String h = html.toLowerCase();
+        if (asked.matches("(?isu).*(החלק|swipe).*") && !h.matches("(?s).*(touchstart|touchmove|touchend|pointerdown|pointermove).*")) return "the user asked for swipes and there are none. Add touchstart and touchend: compare the two points and turn that way. Send the whole page again.";
+        if (asked.matches("(?isu).*(שנשמר|שמירה|לשמור|שיא|high ?score|save).*") && !h.contains("localstorage")) return "the user asked for something to be kept and nothing is saved. Use localStorage. Send the whole page again.";
         if (h.contains("keydown") && !h.matches("(?s).*(touchstart|touchend|touchmove|pointerdown|pointerup|onclick|<button|'click'|\"click\").*"))
             return "it can only be played with a keyboard, and a phone has none. Add touch control: touchstart and touchend swipes, or buttons on the screen. Send the whole page again.";
         if (h.contains("<canvas") && !h.contains("getcontext")) return "the canvas is never drawn on. Send the whole page again with the missing script.";

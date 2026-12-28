@@ -55,6 +55,8 @@ public class Finder {
                 for (float[] v : l) b.append(words.trim().equalsIgnoreCase("x") ? "cross " + n(v[0]) + "," + n(v[1]) + "," + n(v[2]) + "," + n(v[3]) + " " + (c.isEmpty() ? "red" : c.trim()) : "text " + n((v[0] + v[2]) / 2) + "," + n((v[1] + v[3]) / 2) + " " + c + words).append("; ");
                 continue;
             }
+            String first = s.split("[\\s,]")[0].toLowerCase();
+            if (!READY.contains(first) || first.equals("line") && !s.matches("(?i)line\\s+[\\d.]+,.*")) throw new Exception("picture has no ready step for \"" + Web.cut(s, 60) + "\". Write it yourself with the code tool: " + EXAMPLE);
             Matcher t = Pattern.compile("(?i)^text\\s+(?:at\\s+)?(?:the\\s+)?(top|bottom|middle|center)\\b[,:]?\\s*(.*)$").matcher(s);
             if (t.matches()) { b.append("text ").append(t.group(1).equalsIgnoreCase("top") ? "90,500 " : t.group(1).equalsIgnoreCase("bottom") ? "910,500 " : "500,500 ").append(t.group(2)).append("; "); continue; }
             Matcher m = Pattern.compile("(?i)^(" + BOXED + ")\\s+(?!all$)(?![\\d.]+,)(.+?)(?:\\s+(?:in\\s+)?(" + COLOR + "))?$").matcher(s);
@@ -88,5 +90,8 @@ public class Finder {
         for (String[] x : a) { Matcher m = Pattern.compile("(?iu)^" + x[0]).matcher(s); if (m.find()) return (x[1] + s.substring(m.end())).trim(); }
         return s;
     }
+    static final Set<String> READY = new HashSet<>(Arrays.asList("crop", "rotate", "flip", "resize", "circle", "cross", "box", "underline", "fill", "highlight", "line", "arrow", "blur", "pixelate", "text", "gray", "invert", "bright", "dark", "contrast", "warm", "cool", "sepia", "vivid"));
+    /** The shape of code that works on a picture. */
+    public static final String EXAMPLE = "const c = await picture('attached'); const f = await find('the thing'); c.ctx.strokeStyle='gold'; c.ctx.lineWidth=c.width/200; c.ctx.strokeRect(f.x,f.y,f.w,f.h); await show(c);";
     static String n(float v) { return String.valueOf(Math.round(v)); }
 }

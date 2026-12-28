@@ -158,7 +158,7 @@ public class Real {
                 case "picture": if (a.optString("action").equals("see")) return new Agent.Result("The picture. Positions in it are 0-1000.", car()); if (a.optString("action").equals("edit") && a.optString("steps").isEmpty()) throw new Exception("steps is missing"); if (a.optString("action").equals("edit")) { Llm l = new Llm(); l.base = "http://127.0.0.1:8080"; String z = Finder.steps(a.getString("steps"), w -> { List<float[]> q = Finder.find(l, v -> car(v), w); System.out.println("    found " + w + ": " + q.size()); return q; }); did.add("STEPS " + z); System.out.println("    steps " + z); } if (a.optString("action").equals("draw") && !a.optString("svg").contains("<svg")) throw new Exception("svg is missing"); if (a.optString("action").equals("draw")) { String t = Specs.svgNote(Research.question, a.optString("svg")); if (t != null && !t.equals(thin)) { thin = t; throw new Exception(t); } thin = ""; } return new Agent.Result("Done. The user sees the picture. It is saved in the gallery as qiu-1.jpg (1000x1000).");
                 case "document": return new Agent.Result("Saved Download/" + a.optString("name") + ".pdf, 1 pages. The user has a button to open it.");
                 case "skill": return new Agent.Result(a.optString("action").equals("use") ? skill(a.optString("name")) : "Saved. It works from the next message.");
-                case "create_app": { String t = Specs.phoneIssues(a.getString("html")); if (t != null) throw new Exception(t); return new Agent.Result("Saved and opens without errors. The user has a button to open it."); }
+                case "create_app": { String t = Specs.phoneIssues(a.getString("html"), Research.question); if (t != null) throw new Exception(t); return new Agent.Result("Saved and opens without errors. The user has a button to open it."); }
                 case "ask_user": return new Agent.Result("");
                 default: return new Agent.Result("Done.");
             }
@@ -318,5 +318,6 @@ public class Real {
         for (var e : score.entrySet()) System.out.println("SCORE " + e.getKey() + " " + e.getValue()[0] + "/" + e.getValue()[1]);
         for (String f : failed) System.out.println("FAILED " + f);
         System.out.printf("SPEED %.1f tok/s average%n", tps.stream().mapToDouble(x -> x).average().orElse(0));
+        System.out.flush(); System.exit(0); // the little server would keep it alive
     }
 }
