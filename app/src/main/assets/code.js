@@ -33,6 +33,8 @@ Object.assign(window,{
   show:async(c,name)=>{c=canvasOf(await c);kept=true;if(!c)throw new Error('nothing to show: pass a canvas');const o=made('canvas');o.width=c.width;o.height=c.height;const x=o.getContext('2d');x.fillStyle='white';x.fillRect(0,0,o.width,o.height);x.drawImage(c,0,0);shows++;const s=await ask('show',{image:o.toDataURL('image/jpeg',.93),name:name||''});say(s);return s},
   /* a straight line, and words that stay readable on anything */
   line:(c,x1,y1,x2,y2,color='gold',width)=>{c=canvasOf(c);const x=c.ctx;x.save();x.strokeStyle=color;x.lineWidth=width||Math.max(2,c.width/170);x.beginPath();x.moveTo(x1,y1);x.lineTo(x2,y2);x.stroke();x.restore();return c},
+  /* the outline of a box; with no box, a frame around the whole picture */
+  box:(c,b,color='red',width)=>{c=canvasOf(c);const x=c.ctx,w=width||Math.max(3,c.width/(b?140:28));x.save();x.strokeStyle=color;x.lineWidth=w;b?x.strokeRect(b.x,b.y,b.w,b.h):x.strokeRect(w/2,w/2,c.width-w,c.height-w);x.restore();return c},
   label:(c,text,px,py,size,color='black')=>{c=canvasOf(c);const x=c.ctx;x.save();x.font='bold '+(size||Math.round(c.width/25))+'px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillStyle=color;x.fillText(String(text),px,py);x.restore();return c},
   save:async(name,text)=>{kept=true;text=await text;const s=await ask('save',text instanceof HTMLCanvasElement?{name:String(name),image:text.toDataURL('image/png')}:{name:String(name),text:typeof text=='string'?text:JSON.stringify(text,null,1)});say(s);return s},
   /* any other tool, by the names and arguments the model already knows */
@@ -43,6 +45,9 @@ window.read=url=>window.tool('web_read',{url});window.search=q=>window.tool('web
 console.log=console.info=console.warn=console.error=say;
 window.__run=async code=>{
   let ok=true;
+  /* const canvas = canvas(...) would hide the helper from itself */
+  const soon='picture|find|findAll|show|save|tool|read|search|sleep';
+  code=code.replace(/\b(const|let|var)(\s+)([A-Za-z]\w*)\s*=\s*(?:await\s+)?\3\s*\(/g,(m,k,g,x)=>typeof window[x]=='function'?`${k}${g}${x} = ${soon.split('|').includes(x)?'await ':''}window.${x}(`:m);
   const awaited=code.replace(/(^|[^\w.$])(?<!await\s)(?<!function\s)(picture|find|findAll|show|save|tool|read|search|sleep)\s*\(/g,(m,a,b)=>`${a}await ${b}(`).replace(/await\s+await/g,'await'),lines=code.split('\n');
   try{
     const F=Object.getPrototypeOf(async function(){}).constructor;let f;

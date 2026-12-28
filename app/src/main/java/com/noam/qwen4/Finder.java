@@ -63,6 +63,20 @@ public class Finder {
             if (s.matches("(?i)text\\s+(?![\\d.]+,).+")) { b.append("text 910,500 ").append(s.substring(5)).append("; "); continue; } // no place given: at the bottom
             if (!m.matches()) { b.append(s).append("; "); continue; }
             String op = m.group(1).toLowerCase(), what = m.group(2).replaceAll("(?i)^(to|around|on|over|at|את|על|סביב)\\s+", "").replaceAll("^[\"']|[\"']$", "");
+            if (op.matches("blur|pixelate|fill")) { // all but one thing: the four strips around it
+                Matcher x = REST.matcher(what);
+                if (x.find()) {
+                    List<float[]> k = look.at(what.substring(x.end()).trim());
+                    if (k.isEmpty()) throw new Exception("\"" + what.substring(x.end()).trim() + "\" was not found in the picture. Name something that is there.");
+                    float[] v = k.get(0).clone();
+                    for (float[] o : k) v = new float[]{Math.min(v[0], o[0]), Math.min(v[1], o[1]), Math.max(v[2], o[2]), Math.max(v[3], o[3])};
+                    String c = m.group(3) == null ? "" : " " + m.group(3);
+                    float[][] r = {{0, 0, v[0], 1000}, {v[2], 0, 1000, 1000}, {v[0], 0, v[2], v[1]}, {v[0], v[3], v[2], 1000}};
+                    for (float[] q : r) if (q[2] - q[0] >= 1 && q[3] - q[1] >= 1) b.append(op).append(' ').append(n(q[0])).append(',').append(n(q[1])).append(',').append(n(q[2])).append(',').append(n(q[3])).append(c).append("; ");
+                    continue;
+                }
+                if (what.matches("(?iu)(the )?(whole )?(background|surroundings|everything|הרקע|רקע|הכול|הכל)")) throw new Exception("Say what stays as it is, in one step: " + op + " everything except the car (with the real thing instead of the car).");
+            }
             List<float[]> l = look.at(what);
             if (l.isEmpty()) throw new Exception("\"" + what + "\" was not found in the picture. Name something that is there, or measure and draw it yourself with the code tool.");
             for (float[] v : l) {
@@ -93,5 +107,6 @@ public class Finder {
     static final Set<String> READY = new HashSet<>(Arrays.asList("crop", "rotate", "flip", "resize", "circle", "cross", "box", "underline", "fill", "highlight", "line", "arrow", "blur", "pixelate", "text", "gray", "invert", "bright", "dark", "contrast", "warm", "cool", "sepia", "vivid"));
     /** The shape of code that works on a picture. */
     public static final String EXAMPLE = "const c = await picture('attached'); const f = await find('the thing'); /* f.at(a,b) is a point inside it: a from 0 left to 1 right, b from 0 top to 1 bottom */ const p = f.at(0.5,0), q = f.at(0.5,1); line(c,p.x,p.y,q.x,q.y,'gold'); label(c,'words',f.cx,f.top); await show(c); Also ready: effect(c,'grayscale(1)') and mirror(c) give new canvases; paste(to,from,f) copies the box f from one canvas to the same place in another, so paste(effect(c,'blur(9px)'),c,f) changes everything except the thing; canvas(w,h) is an empty white one.";
+    static final Pattern REST = Pattern.compile("(?iu)^(?:the )?(?:all|everything|everything else|whole picture|whole image|background|picture|image|entire \\w+|rest|(?:את )?(?:כל )?(?:הכול|הכל|התמונה|הרקע|השאר))\\s*(?:around|except(?: for)?|but|apart from|besides|other than|outside|חוץ|מלבד|למעט|סביב)\\s*(?:the |מ(?=ה)|את )?");
     static String n(float v) { return String.valueOf(Math.round(v)); }
 }
