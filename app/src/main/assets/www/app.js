@@ -2,8 +2,10 @@
 const $=(s,r=document)=>r.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const I={chat:'<path d="M4 5h16v11H9l-5 4z"/>',auto:'<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M5 3 2.5 5.5M19 3l2.5 2.5"/>',link:'<path d="M9 7V3M15 7V3M6 7h12v4a6 6 0 0 1-12 0zM12 17v4"/>',set:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
 hist:'<path d="M4 6h16M4 12h16M4 18h10"/>',plus:'<path d="M12 5v14M5 12h14"/>',mic:'<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',up:'<path d="M12 19V5M6 11l6-6 6 6"/>',halt:'<rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor"/>',pic:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 17 5-5 4 4 3-3 4 4"/>',
-copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 5H5v11"/>',say:'<path d="M4 10v4h4l5 4V6L8 10zM17 9a4 4 0 0 1 0 6"/>',x:'<path d="M6 6l12 12M18 6 6 18"/>'};
+feed:'<rect x="6" y="4" width="15" height="16" rx="2.5"/><path d="M6 9H4.5A1.5 1.5 0 0 0 3 10.500V18a2 2 0 0 0 2 2h3M10 9h7M10 13h7M10 16.500h4"/>',idea:'<path d="M8.500 15.500a6.500 6.500 0 1 1 7 0V18h-7zM10 21h4"/>',play:'<path d="M8 5v14l11-7z"/>',copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 5H5v11"/>',say:'<path d="M4 10v4h4l5 4V6L8 10zM17 9a4 4 0 0 1 0 6"/>',x:'<path d="M6 6l12 12M18 6 6 18"/>'};
 const ic=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${I[n]}</svg>`;
+/* our own character: a round Q whose tail is its arm. Its face shows what the model is doing */
+const FACE=`<svg viewBox="0 0 100 100" aria-hidden="true"><path class="tail" d="M66 66 84 88"/><circle class="body" cx="50" cy="48" r="38"/><ellipse class="mask" cx="50" cy="47" rx="27" ry="20"/><g class="eyes"><circle cx="40" cy="46" r="4.500"/><circle cx="60" cy="46" r="4.500"/></g><path class="mouth" d="M45 55q5 4 10 0"/></svg>`;
 let S={},view=[],cid='',pics=[],deep=false,talking=false,live=null,tab='chat',updUrl='',openTool=new Set();
 const gb=n=>(n/1e9).toFixed(1);
 
@@ -31,19 +33,19 @@ function drawChat(){
   if(!view.length&&!live){g.innerHTML=S.ready?`<div class="hello"><h1>מה לעשות בשבילך?</h1><p class="dim">Qwen4 רץ כאן בטלפון. לכתוב, לדבר או לבחור:</p><div>${TRY.map(t=>`<button class="try">${t}</button>`).join('')}</div></div>`:setupHtml();bindSetup();
     g.querySelectorAll('.try').forEach(b=>b.onclick=()=>{$('#t').value=b.textContent;grow();$('#t').focus()});return}
   let h='';view.forEach((v,i)=>{h+=item(v,i)});
-  g.innerHTML=h+'<div id="live"></div>';drawLive();g.scrollTop=g.scrollHeight}
+  {const t=view[view.length-1],o=live&&t&&/^(tool|say)$/.test(t.k);g.innerHTML=h+(o?'<div id="live"></div></div>':'<div id="live"></div>')};drawLive();g.scrollTop=g.scrollHeight}
 function item(v,i){
+  const p=view[i-1],n=view[i+1],T=x=>x&&/^(tool|say)$/.test(x.k),now=v.ok===undefined&&live;
   if(v.k=='user')return `<div class="me">${(v.images||[]).map(s=>`<img src="${esc(s)}" alt="">`).join('')}${esc(v.text)}</div>`;
-  if(v.k=='tool'){const p=view[i-1],n=view[i+1],T=x=>x&&(x.k=='tool'||x.k=='say');const now=v.ok===undefined&&live;
-    return `<div class="stop ${T(p)?'':'first'} ${T(n)||live&&i==view.length-1&&!now?'':'last'} ${v.ok===false?'fail':''} ${now?'live':''}"><button class="l" data-i="${i}">${esc(v.line)}</button>${openTool.has(i)&&v.text?`<pre>${esc(v.text)}</pre>`:''}</div>`}
-  if(v.k=='say')return `<div class="stop ${view[i-1]&&/tool|say/.test(view[i-1].k)?'':'first'}">${esc(v.text)}</div>`;
+  if(T(v))return `${T(p)?'':'<div class="steps">'}<div class="stop ${T(p)?'':'first'} ${T(n)||live&&!n&&!now?'':'last'} ${v.ok===false?'fail':''} ${v.k=='tool'&&now?'live':''}">${v.k=='say'?esc(v.text):`<button class="l" data-i="${i}">${esc(v.line)}</button>${openTool.has(i)&&v.text?`<pre>${esc(v.text)}</pre>`:''}`}</div>${T(n)||live&&!n?'':'</div>'}`;
+  if(v.k=='app')return `<button class="made" data-a="${esc(v.id)}" data-n="${esc(v.name)}">${ic('play')}<span><b>${esc(v.name)}</b><span class="sm">לפתוח את האפליקציה</span></span></button>`;
   if(v.k=='answer')return `<div class="ans">${md(v.text)}</div><div class="acts"><button data-c="${i}" aria-label="העתק">${ic('copy')}</button><button data-s="${i}" aria-label="הקרא">${ic('say')}</button>${v.tps>0?`<span class="num">${(+v.tps).toFixed(0)} tok/s</span>`:''}</div>`;
-  if(v.k=='stopped')return `<div class="dim sm" style="margin:8px 0">${esc(v.text)}</div>`;
+  if(v.k=='stopped')return `<div class="dim sm" style="margin:8px 6px">${esc(v.text)}</div>`;
   return `<div class="err">${esc(v.text)}</div>`}
 function drawLive(){const e=$('#live');if(!e)return;if(!live){e.innerHTML='';return}
   const last=view[view.length-1],tool=last&&last.k=='tool';
   if(tool&&last.ok===undefined){e.innerHTML='';return}
-  e.innerHTML=live.text&&!/^\s*<tool/.test(live.text)?`<div class="ans">${md(live.text.replace(/<tool_call>[\s\S]*$/,''))}</div>`:`<div class="stop live last ${tool?'':'first'}">${live.th?`<div class="think">${esc(live.th.slice(-260))}</div>`:S.engine=='ON'||S.engineUrl?'חושב':'מעיר את המודל. בפעם הראשונה זה לוקח עד דקה'}</div>`}
+  e.innerHTML=live.text&&!/^\s*<tool/.test(live.text)?`<div class="ans">${md(live.text.replace(/<tool_call>[\s\S]*$/,''))}</div>`:`${/^(tool|say)$/.test((last||{}).k)?'':'<div class="steps">'}<div class="stop live last ${/^(tool|say)$/.test((last||{}).k)?'':'first'}">${live.th?`<div class="think">${esc(live.th.slice(-260))}</div>`:S.engine=='ON'||S.engineUrl?'חושב':'מעיר את המודל. בפעם הראשונה זה לוקח עד דקה'}</div>`+(/^(tool|say)$/.test((last||{}).k)?'':'</div>')}
 const near=()=>{const g=$('#log');return g.scrollHeight-g.scrollTop-g.clientHeight<140},down=()=>{const g=$('#log');g.scrollTop=g.scrollHeight};
 function need(p){const n=$('#need');if(!p){n.hidden=true;return}n.hidden=false;
   if(p.ask){n.innerHTML=`<b>קיו שואל</b><div class="t">${esc(p.ask)}</div><input id="na" placeholder="התשובה שלך"><div class="row"><button class="y">ענה</button></div>`;const go=()=>{const v=$('#na').value.trim();if(v){N.answer(v);need(null)}};$('.y',n).onclick=go;$('#na').onkeydown=e=>{if(e.key=='Enter')go()}}
@@ -70,11 +72,11 @@ function bindSetup(){const a=$('#dlG'),b=$('#dlP');if(a)a.onclick=()=>{if(S.perm
 /* ---------- automations ---------- */
 const DAYS=['א','ב','ג','ד','ה','ו','ש'],WH={once:'פעם אחת',daily:'כל יום',weekly:'בימים קבועים',every:'כל כמה זמן',notification:'כשמגיעה התראה'};
 function when(a){return a.when=='every'?`כל ${a.minutes||60} דקות`:a.when=='notification'?`כשמגיעה התראה${a.app?' מ-'+esc(a.app):''}${a.contains?' עם "'+esc(a.contains)+'"':''}`:a.when=='weekly'?`ימים ${String(a.days||'0').split(',').map(d=>DAYS[+d]).join(', ')} ב-${esc(a.time)}`:`${WH[a.when]} ב-${esc(a.time)}`}
-function drawAuto(){const l=S.autos||[];$('#pAuto').innerHTML=`<h1>אוטומציות</h1><p class="dim">קיו עושה את זה לבד ושולח לך התראה עם התוצאה. שליחה, קנייה ומחיקה עדיין מחכות לאישור.</p>${l.map(a=>`<div class="item"><div data-e="${a.id}"><b>${esc(a.title)}</b><span class="dim sm">${when(a)}</span></div><button class="sw ${a.on!==false?'on':''}" data-o="${a.id}" role="switch" aria-checked="${a.on!==false}" aria-label="${esc(a.title)}"></button></div>`).join('')||'<p style="margin-top:26px">אין עדיין אוטומציות. אפשר גם לבקש בשיחה: "כל בוקר ב-8 תגיד לי מה החדשות".</p>'}<button class="btn" id="aN">אוטומציה חדשה</button>`;
+function drawAuto(){const l=S.autos||[];$('#pAuto').innerHTML=`<h1>משימות</h1><p class="dim">קיו עושה את זה לבד ושולח לך עדכון. שליחה, קנייה ומחיקה עדיין מחכות לאישור.</p>${l.map(a=>`<div class="item"><div data-e="${a.id}"><b>${esc(a.title)}</b><span class="dim sm">${when(a)}</span></div><button class="sw ${a.on!==false?'on':''}" data-o="${a.id}" role="switch" aria-checked="${a.on!==false}" aria-label="${esc(a.title)}"></button></div>`).join('')||'<p style="margin-top:26px">אין עדיין משימות. אפשר גם לבקש בשיחה: "כל בוקר ב-8 תגיד לי מה החדשות".</p>'}<button class="btn" id="aN">משימה חדשה</button>`;
   $('#aN').onclick=()=>editAuto({when:'daily',time:'08:00',days:'0,1,2,3,4'});
   document.querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>editAuto({...l.find(a=>a.id==b.dataset.e)}));
   document.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{N.autoOn(+b.dataset.o,!b.classList.contains('on'));pull()})}
-function editAuto(a){const draw=()=>{sheet(`<h1>${a.id?'עריכה':'אוטומציה חדשה'}</h1><div class="f"><label>מה לעשות</label><textarea id="fP" rows="3" placeholder="תבדוק את היומן ואת מזג האוויר ותסכם לי את היום">${esc(a.prompt||'')}</textarea></div>
+function editAuto(a){const draw=()=>{sheet(`<h1>${a.id?'עריכה':'משימה חדשה'}</h1><div class="f"><label>מה לעשות</label><textarea id="fP" rows="3" placeholder="תבדוק את היומן ואת מזג האוויר ותסכם לי את היום">${esc(a.prompt||'')}</textarea></div>
   <div class="f"><label>מתי</label><select id="fW">${Object.entries(WH).map(([k,v])=>`<option value="${k}" ${a.when==k?'selected':''}>${v}</option>`).join('')}</select></div>
   ${a.when=='weekly'?`<div class="seg">${DAYS.map((d,i)=>`<button data-d="${i}" class="${String(a.days||'').split(',').includes(''+i)?'on':''}">${d}</button>`).join('')}</div>`:''}
   ${/daily|weekly/.test(a.when)?`<div class="f"><label>שעה</label><input id="fT" type="time" value="${esc((a.time||'08:00').slice(-5))}"></div>`:''}${a.when=='once'?`<div class="f"><label>תאריך ושעה</label><input id="fT" type="datetime-local" value="${esc((a.time||'').replace(' ','T'))}"></div>`:''}
@@ -83,6 +85,18 @@ function editAuto(a){const draw=()=>{sheet(`<h1>${a.id?'עריכה':'אוטומ�
   const grab=()=>{a.prompt=$('#fP').value;if($('#fT'))a.time=$('#fT').value.replace('T',' ');if($('#fM'))a.minutes=+$('#fM').value;if($('#fA')){a.app=$('#fA').value;a.contains=$('#fC').value}};
   $('#fW').onchange=e=>{grab();a.when=e.target.value;draw()};document.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{grab();const s=new Set(String(a.days||'').split(',').filter(Boolean));s.has(b.dataset.d)?s.delete(b.dataset.d):s.add(b.dataset.d);a.days=[...s].sort().join(',');draw()});
   $('#fS').onclick=()=>{grab();a.title=a.prompt.slice(0,40);delete a.next;const e=N.autoSave(JSON.stringify(a));if(e)toast(e);else{close();pull()}};if(a.id){$('#fR').onclick=()=>{N.autoRun(a.id);close();toast('רץ ברקע. התוצאה תגיע בהתראה')};$('#fD').onclick=()=>{N.autoDel(a.id);close();pull()}}};draw()}
+
+/* ---------- updates and ideas ---------- */
+const ago=t=>{const m=Math.round((Date.now()-t)/60000);return m<1?'עכשיו':m<60?`לפני ${m} דקות`:m<1440?new Date(t).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'}):new Date(t).toLocaleDateString('he-IL',{day:'numeric',month:'long'})};
+function drawFeed(){const l=S.feed||[];$('#pFeed').innerHTML=`<h1>עדכונים</h1>${l.map((f,i)=>`<article class="post"><button data-w="${esc(f.chat)}"><b>${esc(f.title)}</b><span class="dim sm">${ago(f.ts)}</span></button><div class="ans">${md(f.text)}</div></article>`).join('')||'<p>כאן קיו כותב לך מיוזמתו: סיכום בוקר, הודעות חשובות, מעקב מחירים.</p><button class="btn" id="fI">לבחור מה הוא ישלח</button>'}`;
+  if($('#fI'))$('#fI').onclick=()=>go('idea');document.querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>{N.open(b.dataset.w);Q.reload()});if(S.fresh){S.fresh=false;N.flag('fresh',false)}}
+const PRO=[['סיכום בוקר','כל יום ב-7:30','daily','07:30','תסכם לי את היום: מה יש ביומן היום, מה מזג האוויר אצלי, ושלוש כותרות חשובות מהחדשות עם מקור. קצר.'],['מה פספסתי','כל יום ב-20:00','daily','20:00','תעבור על ההתראות שלי. מה חשוב ומחכה לתשובה שלי? תתעלם מפרסומות.',1],['מחר ביומן','כל יום ב-21:30','daily','21:30','תבדוק מה יש לי מחר ביומן, ומתי אני צריך לצאת מהבית. אם אין כלום, תגיד במשפט אחד.'],['חדשות AI','ימי ראשון ב-9:00','weekly','09:00','תחפש את חדשות ה-AI הכי חשובות מהשבוע האחרון ותסכם חמש, עם קישור לכל אחת.']];
+const ASK=['תבנה לי משחק סנייק עם שיא שנשמר','תבנה לי מחשבון טיפים','תשווה מחירים של אוזניות Sony WH-1000XM6 בישראל','תכין לי תוכנית לימודים לשבוע ותכניס ליומן','מה הקבצים הכי חדשים בתיקיית ההורדות?'];
+function drawIdea(){const au=S.autos||[],ap=S.apps||[],ls=PRO.filter(p=>!p[5]||!S.lite);$('#pIdea').innerHTML=`<h1>רעיונות</h1><h2>שיכתוב לך לבד</h2>${ls.map((p,i)=>{const on=au.find(a=>a.title==p[0]&&a.on!==false);return `<button class="item" data-p2="${i}"><div><b>${p[0]}</b><span class="dim sm">${p[1]}</span></div><span class="sw ${on?'on':''}"></span></button>`}).join('')}
+  <h2>האפליקציות שבנית</h2>${ap.map(a=>`<div class="item"><div data-a="${esc(a.id)}" data-n="${esc(a.name)}"><b>${esc(a.name)}</b></div><button class="ic" data-ad="${esc(a.id)}" aria-label="מחק את ${esc(a.name)}">${ic('x')}</button><button class="ic" data-a="${esc(a.id)}" data-n="${esc(a.name)}" aria-label="פתח את ${esc(a.name)}">${ic('play')}</button></div>`).join('')||'<p class="dim sm">מבקשים בשיחה "תבנה לי..." והאפליקציה נשמרת כאן.</p>'}
+  <h2>לנסות בשיחה</h2>${ASK.map(t=>`<button class="item" data-tr="${t}"><div>${t}</div></button>`).join('')}`;
+  document.querySelectorAll('[data-p2]').forEach(b=>b.onclick=()=>{const p=ls[b.dataset.p2],a=au.find(x=>x.title==p[0]);if(a)N.autoOn(a.id,a.on===false);else{const e=N.autoSave(JSON.stringify({title:p[0],when:p[2],time:p[3],days:'0',prompt:p[4]}));if(e)toast(e)}pull();drawIdea()});
+  document.querySelectorAll('#pIdea [data-a]').forEach(b=>b.onclick=()=>N.app(b.dataset.a,b.dataset.n));document.querySelectorAll('[data-ad]').forEach(b=>b.onclick=()=>{N.appDel(b.dataset.ad);pull();drawIdea()});document.querySelectorAll('[data-tr]').forEach(b=>b.onclick=()=>Q.fill(b.dataset.tr))}
 
 /* ---------- connections ---------- */
 // how: open = works at once, login = sign in in the browser, key = paste one key, google = needs a client of your own
@@ -126,9 +140,9 @@ function sheet(h){const s=$('#sheet');s.innerHTML=`<div>${h}</div>`;s.hidden=fal
 function close(){$('#sheet').hidden=true}
 let tT;function toast(t){const e=$('#toast');e.textContent=t;e.hidden=false;clearTimeout(tT);tT=setTimeout(()=>e.hidden=true,3200)}
 function go(t){tab=t;document.querySelectorAll('.page').forEach(p=>p.classList.toggle('on',p.id=='p'+t[0].toUpperCase()+t.slice(1)));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==t));draw()}
-function draw(){({chat:()=>{},auto:drawAuto,link:drawLink,set:drawSet})[tab]()}
-function head(){const e=$('#state'),d=S.dl||{};let c='',t='ישן';if(S.pending){c='wait';t='מחכה לך'}else if(S.busy){c='busy';t=S.status||'חושב'}else if(d.on){c='busy';t=d.phase=='verify'?'בודק את הקובץ':'מוריד '+Math.floor(d.done/d.total*100)+'%'}else if(S.engine=='ON'||S.ready&&S.engineUrl){c='on';t='Qwen4 מוכן'}else if(S.engine=='STARTING'){c='busy';t='מתעורר'}else if(!S.ready){t='המודל עוד לא ירד'}else if(S.engine=='FAILED'){c='bad';t='המודל לא עלה'}
-  e.className=c;$('span',e).textContent=t.length>30?t.slice(0,30)+'…':t}
+function draw(){({chat:()=>{},feed:drawFeed,idea:drawIdea,auto:drawAuto,link:drawLink,set:drawSet})[tab]()}
+function head(){const d=S.dl||{};let c='sleep',t='קיו ישן';if(S.pending){c='wait';t='מחכה לך'}else if(S.busy){c='work';t=S.status||'חושב'}else if(d.on){c='work';t=d.phase=='verify'?'בודק את הקובץ':'מוריד '+Math.floor(d.done/d.total*100)+'%'}else if(S.engine=='ON'||S.ready&&S.engineUrl){c='';t='קיו'}else if(S.engine=='STARTING'){c='work';t='מתעורר'}else if(!S.ready)t='עוד לא ירד';else if(S.engine=='FAILED'){c='bad';t='לא עלה'}
+  $('#face').className=c;$('#pill').textContent=t.length>26?t.slice(0,26)+'…':t;document.querySelector('nav [data-t=feed]').classList.toggle('dot',!!S.fresh)}
 function pull(){const was=S.ready;S=JSON.parse(N.state());head();goBtn();need(S.pending);if(!view.length&&!live&&(!S.ready||was!==S.ready))drawChat();if(tab!='chat'&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){if(tab!='link')draw()}}
 function hist(){const l=JSON.parse(N.chats());sheet(`<h1>שיחות</h1>${l.map(c=>`<div class="item"><div data-h="${esc(c.id)}"><b>${esc(c.title||'בלי שם')}</b><span class="dim sm">${new Date(c.ts).toLocaleString('he-IL',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})}</span></div><button class="ic" data-q="${esc(c.id)}" aria-label="מחק שיחה">${ic('x')}</button></div>`).join('')||'<p class="dim">עוד לא היו שיחות.</p>'}`);
   document.querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>{N.open(b.dataset.h);close();Q.reload()});document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{N.drop(b.dataset.q);hist();if(b.dataset.q==cid)Q.reload()})}
@@ -149,6 +163,7 @@ window.Q={
     const n=near();
     switch(e.type){
       case 'begin':view.push(e.item);live={text:'',th:''};S.busy=true;goBtn();drawChat();return;
+      case 'app':view=view.filter(v=>!(v.k=='app'&&v.id==e.id));view.push({k:'app',id:e.id,name:e.name});drawChat();return;
       case 'thinking':live={text:'',th:''};S.engine='ON';S.status='חושב';head();break;
       case 'token':if(live){live[e.th?'th':'text']+=e.t}break;
       case 'say':if(e.text.trim())view.push({k:'say',text:e.text});live={text:'',th:''};drawChat();return;
@@ -162,12 +177,12 @@ window.Q={
 let spoke=false;
 function mic(){if(talking){N.hush();return}talking=true;$('#mic').classList.add('on');N.listen()}
 
-$('#pages').innerHTML=`<section class="page on" id="pChat"><div id="log"></div><div id="need" hidden></div><button id="upd" hidden></button><div id="box"><div id="in"><div id="pics" hidden></div><textarea id="t" rows="1" placeholder="מה לעשות?" aria-label="הודעה"></textarea><div class="row"><button class="ic" id="pic" aria-label="הוסף תמונה">${ic('pic')}</button><button id="deep">חשיבה מעמיקה</button><span class="sp"></span><button class="ic" id="mic" aria-label="דבר">${ic('mic')}</button><button class="ic" id="go"></button></div></div></div></section><section class="page" id="pAuto"></section><section class="page" id="pLink"></section><section class="page" id="pSet"></section>`;
-$('#nav').innerHTML=[['chat','שיחה','chat'],['auto','אוטומציות','auto'],['link','חיבורים','link'],['set','הגדרות','set']].map(([t,n,i])=>`<button data-t="${t}">${ic(i)}${n}</button>`).join('');
+$('#pages').innerHTML=`<section class="page on" id="pChat"><div id="log"></div><div id="need" hidden></div><button id="upd" hidden></button><div id="box"><div id="in"><div id="pics" hidden></div><textarea id="t" rows="1" placeholder="מה לעשות?" aria-label="הודעה"></textarea><div class="row"><button class="ic" id="pic" aria-label="הוסף תמונה">${ic('pic')}</button><button id="deep">חשיבה מעמיקה</button><span class="sp"></span><button class="ic" id="mic" aria-label="דבר">${ic('mic')}</button><button class="ic" id="go"></button></div></div></div></section><section class="page" id="pFeed"></section><section class="page" id="pIdea"></section><section class="page" id="pAuto"></section><section class="page" id="pLink"></section><section class="page" id="pSet"></section>`;
+$('#nav').innerHTML=[['chat','שיחה','chat'],['feed','עדכונים','feed'],['idea','רעיונות','idea'],['auto','משימות','auto'],['link','חיבורים','link'],['set','הגדרות','set']].map(([t,n,i])=>`<button data-t="${t}">${ic(i)}<span>${n}</span></button>`).join('');
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.t));
-$('#bHist').innerHTML=ic('hist');$('#bNew').innerHTML=ic('plus');$('#bHist').onclick=hist;$('#bNew').onclick=()=>{N.fresh();Q.reload()};$('#state').onclick=()=>go('set');
+$('#face').innerHTML=FACE;$('#bHist').innerHTML=ic('hist');$('#bNew').innerHTML=ic('plus');$('#bHist').onclick=hist;$('#bNew').onclick=()=>{N.fresh();Q.reload()};$('#state').onclick=()=>go('set');
 $('#go').onclick=send;$('#mic').onclick=mic;$('#pic').onclick=()=>N.pick();$('#deep').onclick=()=>{deep=!deep;$('#deep').classList.toggle('on',deep);$('#deep').setAttribute('aria-pressed',deep)};
 $('#t').oninput=grow;$('#pics').onclick=e=>{const b=e.target.closest('[data-p]');if(b){pics.splice(+b.dataset.p,1);drawPics()}};
-$('#log').onclick=e=>{const l=e.target.closest('.l');if(l){const i=+l.dataset.i;openTool.has(i)?openTool.delete(i):openTool.add(i);const g=$('#log'),y=g.scrollTop;drawChat();g.scrollTop=y;return}const c=e.target.closest('[data-c]');if(c){N.copy(view[+c.dataset.c].text);toast('הועתק')}const s=e.target.closest('[data-s]');if(s)N.speak(view[+s.dataset.s].text)};
+$('#log').onclick=e=>{const ap=e.target.closest('.made');if(ap){N.app(ap.dataset.a,ap.dataset.n);return}const l=e.target.closest('.l');if(l){const i=+l.dataset.i;openTool.has(i)?openTool.delete(i):openTool.add(i);const g=$('#log'),y=g.scrollTop;drawChat();g.scrollTop=y;return}const c=e.target.closest('[data-c]');if(c){N.copy(view[+c.dataset.c].text);toast('הועתק')}const s=e.target.closest('[data-s]');if(s)N.speak(view[+s.dataset.s].text)};
 let H=innerHeight;addEventListener('resize',()=>{H=Math.max(H,innerHeight);document.body.classList.toggle('kb',innerHeight<H-140);if(near())down()});
 if(window.N)Q.reload();

@@ -70,7 +70,7 @@ public class Agent {
             JSONArray msgs = new JSONArray().put(new JSONObject().put("role", "system").put("content", system));
             for (int i = 0; i < history.length(); i++) msgs.put(history.get(i));
             host.event("thinking", new JSONObject().put("step", step));
-            Llm.Out o = llm.chat(msgs, specs, effort, effort.equals("none") ? 2048 : 6144, step == 0 ? 0.6 : 0.4,
+            Llm.Out o = llm.chat(msgs, specs, effort, 8192, step == 0 ? 0.6 : 0.4,
                 (s, th) -> { try { host.event("token", new JSONObject().put("t", s).put("th", th)); } catch (JSONException ignored) {} });
             check();
             host.event("speed", new JSONObject().put("tps", o.tps).put("pps", o.pps).put("ctx", o.promptTokens + o.outTokens).put("max", ctx));

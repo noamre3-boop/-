@@ -78,3 +78,23 @@ p{margin:0 0 12px}.dim{color:var(--dim)}.sm{font-size:14px;line-height:1.5}.num{
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .add{color:var(--go);font-weight:700;flex:none;min-width:52px;text-align:left}
 .item b.ltr{direction:ltr;unicode-bidi:isolate;font-size:15px}
+
+/* bubbles, floating header and the character */
+#top{position:absolute;top:0;left:0;right:0;z-index:3;align-items:flex-start;padding:10px 14px;pointer-events:none;background:linear-gradient(var(--ink) 35%,transparent)}
+#top>button{pointer-events:auto}#top>button:not(#state){background:var(--deep);border-radius:50%;color:var(--text)}
+#state{flex-direction:column;gap:0;padding:0;color:var(--text)}#face{width:78px;height:78px;display:block}#face svg{width:100%;height:100%;stroke:none}
+#face .body{fill:var(--go);stroke:none}#face .tail{stroke:var(--gold);stroke-width:13;stroke-linecap:round}#face .mask{fill:#f3fbf7}#face .eyes{fill:var(--ink);animation:blink 5s infinite}#face .mouth{stroke:var(--ink);stroke-width:2.600;fill:none}
+#pill{background:var(--deep);border-radius:14px;padding:3px 13px;margin-top:-10px;position:relative;font-weight:500;font-size:14px;line-height:1.5;max-width:56vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#face .eyes,#face .tail{transform-box:fill-box;transform-origin:center}
+#face.sleep .eyes{transform:scaleY(.12);animation:none}#face.sleep .body{fill:#3a8f82}#face.work .eyes{animation:look 1.8s infinite}#face.work .tail{transform-origin:0 0;animation:wave .7s infinite alternate}#face.wait .body{fill:var(--gold)}#face.wait .tail{stroke:var(--go)}#face.bad .body{fill:var(--stop)}
+@keyframes blink{0%,94%,100%{transform:none}97%{transform:scaleY(.1)}}@keyframes look{0%,100%{transform:translateX(-5px)}50%{transform:translateX(5px)}}@keyframes wave{to{transform:rotate(-22deg)}}
+.page{padding-top:122px}#log{padding:122px 14px 12px}
+.me{margin:14px auto 14px 0;margin-inline:0 auto;width:fit-content;max-width:84%;background:#1f6a60;border-radius:24px 24px 24px 7px;padding:11px 17px;font-size:17px;line-height:1.45;font-weight:400;margin-right:auto;margin-left:0}
+.ans{background:var(--deep);border-radius:24px 24px 7px 24px;padding:13px 17px;width:fit-content;max-width:92%;font-size:17px}.ans>*:last-child{margin-bottom:0}.ans code,.ans pre{background:var(--ink)}
+.steps{padding:4px 8px 2px}.acts{margin:0 0 6px}.hello .try{padding-top:11px;padding-bottom:11px}
+.made{display:flex;align-items:center;gap:14px;background:var(--gold);color:var(--ink);border-radius:18px;padding:13px 18px;margin:8px 0;text-align:right;min-width:62%}.made svg{fill:currentColor;width:28px;height:28px}.made b{display:block}
+nav{border-top:0;padding:0 6px env(safe-area-inset-bottom)}nav button{position:relative;padding:9px 0 10px;font-size:11px}nav button.dot:before{content:"";position:absolute;top:7px;left:calc(50% + 9px);width:9px;height:9px;border-radius:50%;background:var(--gold)}
+nav button.on svg{fill:color-mix(in srgb,var(--go) 22%,transparent)}
+#in{border:0;border-radius:26px}#in:focus-within{box-shadow:0 0 0 2px var(--go)}
+.post{margin:18px 0 26px}.post>button{display:flex;width:100%;justify-content:space-between;align-items:baseline;gap:12px;padding:4px 6px 8px;text-align:right}.post .ans{max-width:100%;width:auto;border-radius:20px}
+body.kb #face{width:46px;height:46px}body.kb #pill{display:none}

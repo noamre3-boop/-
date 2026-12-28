@@ -144,6 +144,7 @@ public class Core {
             case "memory": return a.optString("action").equals("forget") ? "שוכח" : "זוכר: " + a.optString("text");
             case "automation": return a.optString("action").equals("add") ? "יוצר אוטומציה: " + a.optString("title") : "אוטומציות";
             case "calculate": return "מחשב";
+            case "create_app": return "בונה אפליקציה: " + a.optString("name");
             case "connector": return a.optString("server") + ": " + a.optString("tool") + (a.has("args") ? " " + Web.cut(String.valueOf(a.opt("args")), 200) : "");
         }
         return tool;
@@ -291,6 +292,12 @@ public class Core {
         }
         save(ch);
         if (auto != null && answer != null) {
+            try {
+                JSONArray f = list("feed"), k = new JSONArray().put(new JSONObject().put("title", auto.optString("title")).put("text", Web.cut(answer, 3000)).put("ts", System.currentTimeMillis()).put("chat", ch.optString("id")));
+                for (int i = 0; i < Math.min(49, f.length()); i++) k.put(f.get(i));
+                setFlag("fresh", true);
+                saveList("feed", k);
+            } catch (JSONException ignored) {}
             Intent i = new Intent(c, MainActivity.class).putExtra("chat", ch.optString("id")).setAction("open" + ch.optString("id"));
             c.getSystemService(NotificationManager.class).notify(100 + auto.optInt("id"), new Notification.Builder(c, "done").setSmallIcon(R.drawable.ic_stat).setColor(0xFF4FD1B5).setAutoCancel(true)
                 .setContentTitle(auto.optString("title")).setContentText(Web.cut(answer, 120)).setStyle(new Notification.BigTextStyle().bigText(Web.cut(answer, 700)))
@@ -376,6 +383,38 @@ public class Core {
         catch (TimeoutException e) { throw new Exception("the calculation took too long"); }
         finally { main.post(() -> { if (h[0] != null) h[0].destroy(); }); }
     }
+    /** Saves a made app and opens it once out of sight, so that the model hears about its own mistakes. */
+    static String saveApp(String name, String html) throws Exception {
+        if (name.isEmpty()) throw new Exception("name is missing");
+        if (!html.toLowerCase().contains("<") || html.length() < 80) throw new Exception("html must be a complete page");
+        if (!html.toLowerCase().contains("viewport")) html = "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>" + html.replaceFirst("(?i)<!doctype[^>]*>", "");
+        JSONArray a = list("apps"), k = new JSONArray();
+        String id = "a" + System.currentTimeMillis();
+        for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).optString("name").equalsIgnoreCase(name)) id = a.getJSONObject(i).getString("id"); else k.put(a.get(i));
+        spit(AppActivity.file(id), html);
+        saveList("apps", k.put(new JSONObject().put("id", id).put("name", name).put("ts", System.currentTimeMillis())));
+        emit("app", new JSONObject().put("id", id).put("name", name));
+        view(new JSONObject().put("k", "app").put("id", id).put("name", name));
+        String page = html;
+        List<String> errs = Collections.synchronizedList(new ArrayList<>());
+        CompletableFuture<String> f = new CompletableFuture<>();
+        WebView[] h = new WebView[1];
+        main.post(() -> {
+            WebView w = h[0] = web();
+            w.getSettings().setDomStorageEnabled(true);
+            w.layout(0, 0, 1080, 2300);
+            w.setWebChromeClient(new WebChromeClient() {
+                @Override public boolean onConsoleMessage(ConsoleMessage m) { if (m.messageLevel() == ConsoleMessage.MessageLevel.ERROR && errs.size() < 6) errs.add("line " + m.lineNumber() + ": " + Web.cut(m.message(), 200)); return true; }
+            });
+            w.loadDataWithBaseURL("https://check.qiu.invalid/", page, "text/html", "utf-8", null);
+            main.postDelayed(() -> w.evaluateJavascript("document.body?document.body.innerText.length+document.querySelectorAll('canvas,button,input,svg,img').length:0", v -> f.complete(v)), 2500);
+        });
+        String shown = "0";
+        try { shown = f.get(9, TimeUnit.SECONDS); } catch (TimeoutException e) { errs.add("the page froze"); } finally { main.post(() -> { if (h[0] != null) h[0].destroy(); }); }
+        if ("0".equals(shown) && errs.isEmpty()) errs.add("the page is empty");
+        return errs.isEmpty() ? "Saved and opens without errors. The user has a button to open it." : "Error: saved, but it has problems. Fix them and call create_app again:\n" + String.join("\n", errs);
+    }
+
     static String render(String url) {
         if (!url.matches("(?i)^https?://.*")) url = "https://" + url;
         final String u = url;

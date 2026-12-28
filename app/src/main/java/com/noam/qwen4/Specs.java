@@ -34,6 +34,7 @@ public class Specs {
         {"memory", "Remember a lasting fact about the user, or forget one.", "action:save/forget!;text:s!"},
         {"automation", "Run a prompt later, on repeat, or when a notification arrives.", "action:add/list/delete!;title:s;prompt:s what to do then;when:once/daily/weekly/every/notification;time:s HH:MM or YYYY-MM-DD HH:MM;minutes:i for every;days:s like 0,1,2 Sunday is 0;app:s;contains:s;id:i"},
         {"calculate", "Run JavaScript and get the result. For math, dates and data.", "code:s!"},
+        {"create_app", "Make a small app or game that the user keeps on the phone. html is one complete page with its CSS and JavaScript inside, made for a phone screen and touch, working offline, no libraries. Same name replaces the old one. The result lists errors to fix.", "name:s!;html:s!"},
         {"ask_user", "Ask the user something you cannot find out yourself.", "question:s!"},
     };
 

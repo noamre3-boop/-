@@ -210,7 +210,7 @@ public class MainActivity extends Activity implements Core.Ui {
                     .put("runChat", Core.running == null ? "" : Core.running.optString("id")).put("tps", Core.tps).put("used", Core.ctxUsed)
                     .put("perms", perms()).put("auto", Core.flag("auto", false)).put("speak", Core.flag("speak", false)).put("gpu", Core.flag("gpu", true))
                     .put("mode", Core.pref("mode", "fast")).put("ctx", Core.pref("ctx", "32768")).put("threads", Core.pref("threads", "0")).put("idle", Core.pref("idle", "10")).put("engineUrl", Core.pref("engineUrl", ""))
-                    .put("setup", Core.flag("setup", false)).put("memory", Core.list("memory")).put("autos", Core.list("autos")).put("mcp", mcpSafe()).put("version", BuildConfig.VERSION_NAME).put("lite", BuildConfig.LITE)
+                    .put("setup", Core.flag("setup", false)).put("memory", Core.list("memory")).put("autos", Core.list("autos")).put("mcp", mcpSafe()).put("version", BuildConfig.VERSION_NAME).put("lite", BuildConfig.LITE).put("feed", Core.list("feed")).put("apps", Core.list("apps")).put("fresh", Core.flag("fresh", false))
                     .put("pending", Core.pending == null ? JSONObject.NULL : Core.pending).toString();
             } catch (JSONException e) { return "{}"; }
         }
@@ -247,7 +247,7 @@ public class MainActivity extends Activity implements Core.Ui {
             Core.changed();
         }
         @JavascriptInterface public void flag(String k, boolean v) {
-            if (!k.matches("auto|speak|gpu|setup")) return;
+            if (!k.matches("auto|speak|gpu|setup|fresh")) return;
             Core.setFlag(k, v);
             if (k.equals("gpu") && !Core.busy) new Thread(Core.engine::kill).start();
             Core.changed();
@@ -283,6 +283,14 @@ public class MainActivity extends Activity implements Core.Ui {
         @JavascriptInterface public void mcpCancel() { Login.cancel(); }
         @JavascriptInterface public void mcpOn(int i, boolean on) { JSONArray a = Core.list("mcp"); try { a.getJSONObject(i).put("on", on); } catch (JSONException ignored) {} Core.saveList("mcp", a); }
         @JavascriptInterface public void mcpDel(int i) { JSONArray a = Core.list("mcp"); a.remove(i); Core.saveList("mcp", a); }
+        @JavascriptInterface public void app(String id, String name) { runOnUiThread(() -> startActivity(new Intent(MainActivity.this, AppActivity.class).putExtra("app", id).putExtra("name", name))); }
+        @JavascriptInterface public void appDel(String id) {
+            if (!id.matches("a\\d+")) return;
+            AppActivity.file(id).delete();
+            JSONArray a = Core.list("apps"), k = new JSONArray();
+            for (int i = 0; i < a.length(); i++) if (!a.optJSONObject(i).optString("id").equals(id)) k.put(a.opt(i));
+            Core.saveList("apps", k);
+        }
         @JavascriptInterface public void copy(String t) { runOnUiThread(() -> getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("Qiu", t))); }
         @JavascriptInterface public void link(String u) { if (u.matches("(?i)^https?://.*")) runOnUiThread(() -> { try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); } catch (Exception ignored) {} }); }
         @JavascriptInterface public String log() { return Core.engine.tail(120); }

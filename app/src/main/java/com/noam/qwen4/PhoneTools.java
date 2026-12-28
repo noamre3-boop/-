@@ -162,6 +162,7 @@ public class PhoneTools implements Agent.Tools {
             case "clipboard": return clipboard(a);
             case "memory": return memory(a);
             case "automation": return Sched.tool(c, a);
+            case "create_app": return new Agent.Result(Core.saveApp(str(a, "name"), a.getString("html")));
             case "calculate": return new Agent.Result(Core.js(a.getString("code")));
             case "connector": {
                 JSONObject s = Core.connector(str(a, "server"));
