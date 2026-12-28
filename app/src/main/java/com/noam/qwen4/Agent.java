@@ -115,6 +115,7 @@ public class Agent {
                     continue;
                 }
                 if (lie != null) { o.text = truth(bad.keySet()); am.put("content", o.text); } // the app knows what really ran; a false report never reaches the user
+                if (o.text.trim().isEmpty()) { o.text = !bad.isEmpty() || saves == 0 && used > 0 && deals == 0 ? truth(bad.keySet()) : "מוכן."; am.put("content", o.text); } // never an empty bubble
                 history.put(am);
                 host.event("answer", new JSONObject().put("text", o.text));
                 return o.text;
