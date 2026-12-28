@@ -206,7 +206,7 @@ public class PhoneTools implements Agent.Tools {
             case "memory": return memory(a);
             case "automation": return Sched.tool(c, a);
             case "create_app": return new Agent.Result(Core.saveApp(str(a, "name"), a.getString("html")));
-            case "calculate": return new Agent.Result(Core.js(a.getString("code")));
+            case "code": case "calculate": return new Agent.Result(Code.run(a.getString("code")));
             case "connector": {
                 JSONObject s = Core.connector(str(a, "server"));
                 if (s == null) throw new Exception("no connected service named " + str(a, "server"));
@@ -573,6 +573,18 @@ public class PhoneTools implements Agent.Tools {
                 return new Agent.Result(l.length == 0 ? "Empty folder." : b + (l.length > 60 ? "and " + (l.length - 60) + " more\n" : ""));
             }
         }
+    }
+    /** A new text file in Download; needs no permission. */
+    static String download(String name, String text) throws Exception {
+        String n = name.replaceAll("[\\\\/:*?\"<>|]", " ").trim();
+        if (n.isEmpty() || n.toLowerCase().matches(".*\\.(apk|dex|jar|sh)$")) throw new Exception("this file name is not allowed");
+        String mime = n.endsWith(".html") ? "text/html" : n.endsWith(".csv") ? "text/csv" : n.endsWith(".json") ? "application/json" : n.endsWith(".svg") ? "image/svg+xml" : "text/plain";
+        ContentValues v = new ContentValues();
+        v.put(MediaStore.Downloads.DISPLAY_NAME, n); v.put(MediaStore.Downloads.MIME_TYPE, mime);
+        Uri u = Core.c.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+        try (OutputStream o = Core.c.getContentResolver().openOutputStream(u)) { o.write(text.getBytes(StandardCharsets.UTF_8)); }
+        Core.card(new JSONObject().put("k", "file").put("uri", u.toString()).put("mime", mime).put("name", n));
+        return "Saved Download/" + n + ". The user has a button to open it.";
     }
     Agent.Result clipboard(JSONObject a) throws Exception {
         ClipboardManager m = c.getSystemService(ClipboardManager.class);

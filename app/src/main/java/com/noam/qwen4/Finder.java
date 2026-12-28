@@ -62,7 +62,7 @@ public class Finder {
             if (!m.matches()) { b.append(s).append("; "); continue; }
             String op = m.group(1).toLowerCase(), what = m.group(2).replaceAll("(?i)^(to|around|on|over|at|את|על|סביב)\\s+", "").replaceAll("^[\"']|[\"']$", "");
             List<float[]> l = look.at(what);
-            if (l.isEmpty()) throw new Exception("\"" + what + "\" was not found in the picture. Look at it with see and name something that is there.");
+            if (l.isEmpty()) throw new Exception("\"" + what + "\" was not found in the picture. Name something that is there, or measure and draw it yourself with the code tool.");
             for (float[] v : l) {
                 if (op.matches("blur|pixelate|fill")) { // hiding: rather too wide than a readable edge
                     float h = (v[2] - v[0]) * .3f + 14, w2 = (v[3] - v[1]) * .12f + 14;

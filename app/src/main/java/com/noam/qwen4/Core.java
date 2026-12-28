@@ -182,6 +182,7 @@ public class Core {
             case "document": return "מכין PDF: " + a.optString("name");
             case "share": return "משתף";
             case "skill": return a.optString("action").equals("save") ? "לשמור הרחבה חדשה: " + a.optString("name") + "\n" + a.optString("text") : "לפי ההרחבה " + a.optString("name");
+            case "code": return a.optString("code").contains("picture(") || a.optString("code").contains("canvas(") ? "כותב קוד לתמונה" : "כותב קוד ומריץ";
             case "calculate": return "מחשב";
             case "create_app": return "בונה אפליקציה: " + a.optString("name");
             case "connector": return a.optString("server") + ": " + a.optString("tool") + (a.has("args") ? " " + Web.cut(String.valueOf(a.opt("args")), 200) : "");
@@ -238,7 +239,7 @@ public class Core {
                         CoreService.refresh();
                         break;
                     case "result": {
-                        if (!lastLine.isEmpty() && !d.getString("tool").matches("screen|look|wait|calculate")) { // what was done, kept for the user to look back at
+                        if (!lastLine.isEmpty() && !d.getString("tool").matches("screen|look|wait|calculate|code")) { // what was done, kept for the user to look back at
                             JSONArray l = list("acts"), k = new JSONArray().put(new JSONObject().put("line", lastLine).put("ok", d.getBoolean("ok")).put("ts", System.currentTimeMillis()));
                             for (int i = 0; i < Math.min(149, l.length()); i++) k.put(l.get(i));
                             prefs.edit().putString("l_acts", k.toString()).apply();

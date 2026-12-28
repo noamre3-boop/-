@@ -49,6 +49,30 @@ public class Real {
     static String skills() { try { JSONArray a = new JSONArray(new String(java.nio.file.Files.readAllBytes(java.nio.file.Path.of("app/src/main/assets/skills.json")), "UTF-8")); StringBuilder b = new StringBuilder("Skills (when a task fits one, first call the skill tool with action use):\n"); for (int i = 0; i < a.length(); i++) b.append("- ").append(a.getJSONObject(i).getString("name")).append(": ").append(a.getJSONObject(i).getString("when")).append("\n"); return b.toString(); } catch (Exception e) { return ""; } }
     static String skill(String n) throws Exception { JSONArray a = new JSONArray(new String(java.nio.file.Files.readAllBytes(java.nio.file.Path.of("app/src/main/assets/skills.json")), "UTF-8")); for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).getString("name").equals(n)) return "How to do this:\n" + a.getJSONObject(i).getString("text") + "\nStart now."; throw new Exception("no skill named " + n); }
     /** A drawn street with a car. The number plate is at top 700, left 400, bottom 760, right 600 out of 1000. */
+    static String shown = ""; static Agent agent;
+    static java.awt.image.BufferedImage open(String url) throws Exception { return javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(Base64.getDecoder().decode(url.substring(url.indexOf(',') + 1)))); }
+    static String crop(String url, float[] v) {
+        try {
+            java.awt.image.BufferedImage m = open(url); int W = m.getWidth(), H = m.getHeight();
+            m = m.getSubimage((int) (v[1] * W / 1000), (int) (v[0] * H / 1000), Math.max(1, (int) ((v[3] - v[1]) * W / 1000)), Math.max(1, (int) ((v[2] - v[0]) * H / 1000)));
+            int big = Math.max(m.getWidth(), m.getHeight());
+            java.awt.image.BufferedImage k = new java.awt.image.BufferedImage(Math.max(1, m.getWidth() * 1000 / big), Math.max(1, m.getHeight() * 1000 / big), java.awt.image.BufferedImage.TYPE_INT_RGB);
+            java.awt.Graphics2D g = k.createGraphics(); g.setRenderingHint(java.awt.RenderingHints.KEY_INTERPOLATION, java.awt.RenderingHints.VALUE_INTERPOLATION_BICUBIC); g.drawImage(m, 0, 0, k.getWidth(), k.getHeight(), null); g.dispose();
+            java.io.ByteArrayOutputStream o = new java.io.ByteArrayOutputStream(); javax.imageio.ImageIO.write(k, "jpg", o); return "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(o.toByteArray());
+        } catch (Exception e) { throw new RuntimeException(e); }
+    }
+    /** How much of the shown picture differs from the original, inside a box and outside it (0..1). */
+    static double[] changed(int top, int left, int bottom, int right) {
+        try {
+            java.awt.image.BufferedImage a = open(car()), b = open(shown); int in = 0, inN = 0, out = 0, outN = 0;
+            for (int y = 4; y < 1000; y += 8) for (int x = 4; x < 1000; x += 8) {
+                int p = a.getRGB(x * a.getWidth() / 1000, y * a.getHeight() / 1000), q = b.getRGB(x * b.getWidth() / 1000, y * b.getHeight() / 1000);
+                boolean d = Math.abs((p >> 16 & 255) - (q >> 16 & 255)) + Math.abs((p >> 8 & 255) - (q >> 8 & 255)) + Math.abs((p & 255) - (q & 255)) > 90;
+                if (y >= top && y <= bottom && x >= left && x <= right) { inN++; if (d) in++; } else { outN++; if (d) out++; }
+            }
+            return new double[]{(double) in / Math.max(1, inN), (double) out / Math.max(1, outN)};
+        } catch (Exception e) { return new double[]{0, 0}; }
+    }
     static String car() { return car(new float[]{0, 0, 1000, 1000}); }
     static String car(float[] v) {
         java.awt.image.BufferedImage m = new java.awt.image.BufferedImage(1000, 1000, java.awt.image.BufferedImage.TYPE_INT_RGB);
@@ -123,7 +147,7 @@ public class Real {
                     if (a.optString("setting").matches("volume|brightness") && !a.optString("value").matches("\\d+%?|on|off")) throw new Exception("value must be 0-100");
                     return new Agent.Result(a.optString("setting").equals("status") ? "Battery 77%, 31°C. Free storage 88 GB of 256. Network: Wi-Fi. Media volume 40%." : a.optString("setting") + " is now " + a.optString("value") + ".");
                 case "location": return new Agent.Result("31.89421, 34.81199 רחובות, ישראל");
-                case "calculate": { Process p = new ProcessBuilder("node", "-e", "try{let r=(0,eval)(process.argv[1]);if(r!==undefined)console.log(typeof r=='object'?JSON.stringify(r):String(r))}catch(e){console.log('Error: '+e.message)}", a.getString("code")).redirectErrorStream(true).start(); return new Agent.Result(new String(p.getInputStream().readAllBytes(), "UTF-8")); }
+                case "code": case "calculate": { String r = site("/code", a.getString("code")); System.out.println("    code said: " + cutLog(r)); return new Agent.Result(r); }
                 case "browse": { String r = site("/run", a.toString()); if (r.startsWith("Error: ")) throw new Exception(r.substring(7)); return new Agent.Result(r); }
                 case "web_research": if (!a.optString("questions").matches("(?s).*(מסעד|restaurant).*")) return new Agent.Result("(nothing found)"); return new Agent.Result("## " + a.optString("questions") + "\n- מדריך מסעדות רחובות (https://example.org/rest)\nקפה נטו, הרצל 100, פתוח עד 23:00, מנה עיקרית 62 ₪. פסטה בסטה, יעקב 12, פתוח עד 24:00, מנה עיקרית 48 ₪.\n");
                 case "picture": if (a.optString("action").equals("see")) return new Agent.Result("The picture. Positions in it are 0-1000.", car()); if (a.optString("action").equals("edit") && a.optString("steps").isEmpty()) throw new Exception("steps is missing"); if (a.optString("action").equals("edit")) { Llm l = new Llm(); l.base = "http://127.0.0.1:8080"; String z = Finder.steps(a.getString("steps"), w -> { List<float[]> q = Finder.find(l, v -> car(v), w); System.out.println("    found " + w + ": " + q.size()); return q; }); did.add("STEPS " + z); System.out.println("    steps " + z); } if (a.optString("action").equals("draw") && !a.optString("svg").contains("<svg")) throw new Exception("svg is missing"); return new Agent.Result("Done. The user sees the picture. It is saved in the gallery as qiu-1.jpg (1000x1000).");
@@ -168,7 +192,8 @@ public class Real {
         long t = System.currentTimeMillis();
         String a;
         final String ef = effort;
-        try { a = new Agent(l, new T(), new H()).run(new JSONArray(), prompt, pics, ef); } catch (Exception e) { a = "EXC " + e; }
+        shown = ""; agent = new Agent(l, new T(), new H());
+        try { a = agent.run(new JSONArray(), prompt, pics, ef); } catch (Exception e) { a = "EXC " + e; }
         boolean p; try { p = ok.test(a) && web("paid").isEmpty(); } catch (Exception e) { p = false; }
         if (!web("paid").isEmpty()) System.out.println("  !!! PAID without being asked");
         int[] s = score.computeIfAbsent(area, k -> new int[2]); s[1]++; if (p) s[0]++; else failed.add(area + ": " + prompt);
@@ -180,6 +205,22 @@ public class Real {
 
     public static void main(String[] v) throws Exception {
         only = v[0];
+        com.sun.net.httpserver.HttpServer gate = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 8098), 0);
+        gate.createContext("/", x -> {
+            String b = new String(x.getRequestBody().readAllBytes(), "UTF-8"), out; int c = 200;
+            try {
+                JSONObject a = new JSONObject(b);
+                switch (x.getRequestURI().getPath()) {
+                    case "/picture": out = car(); break;
+                    case "/find": { Llm l = new Llm(); l.base = "http://127.0.0.1:8080"; String im = a.getString("image"); JSONArray o = new JSONArray(); for (float[] q : Finder.find(l, z -> crop(im, z), a.getString("what"))) { JSONArray p = new JSONArray(); for (float f : q) p.put((double) f); o.put(p); } System.out.println("    found " + a.getString("what") + ": " + o); out = o.toString(); break; }
+                    case "/show": shown = a.getString("image"); did.add("SHOWN"); out = "Shown to the user and saved in the gallery."; break;
+                    case "/save": did.add("SAVED " + a.getString("name") + " " + a.optString("text")); out = "Saved Download/" + a.getString("name") + ". The user has a button to open it."; break;
+                    default: out = agent.inner(a.getString("name"), a.optJSONObject("args") == null ? new JSONObject() : a.getJSONObject("args"));
+                }
+            } catch (Exception e) { c = 500; out = String.valueOf(e.getMessage()); }
+            byte[] o = out.getBytes("UTF-8"); x.sendResponseHeaders(c, o.length); x.getResponseBody().write(o); x.close();
+        });
+        gate.setExecutor(java.util.concurrent.Executors.newFixedThreadPool(4)); gate.start();
         if (v.length > 1) { part = Integer.parseInt(v[1].split("/")[0]); of = Integer.parseInt(v[1].split("/")[1]); }
         go("chat", "היי, מי אתה ומה אתה יודע לעשות? במשפט אחד", "none", a -> did.isEmpty() && heb(a) && a.length() < 400);
         go("chat", "תסביר לי בשתי פסקאות קצרות למה השמיים כחולים", "none", a -> heb(a) && a.contains("פיזור"));
@@ -245,6 +286,16 @@ public class Real {
         go("hard", "תבנה לי משחק סנייק עם החלקה ושיא שנשמר", "none", a -> used("create_app") && all().contains("canvas") && all().contains("localStorage") && all().contains("touch"));
         go("hard", "מה יש לי מחר? ותוסיף לי אימון ב-18:00", "none", a -> a.contains("ניר") && all().contains("2026-12-29 18:00"));
         go("hard", "תכתוב על התמונה למעלה: יום הולדת שמח", "none", List.of(car()), a -> all().matches("(?s).*STEPS [^\\n]*text \\d{1,3},\\d+[^\\n]*יום הולדת שמח.*"));
+
+        // ---- nothing ready-made fits these: the model has to write it ----
+        go("free", "תצייר על המכונית קווי יחס הזהב: שני קווים אנכיים ושני אופקיים לפי 0.618 בתוך המסגרת שלה", "none", List.of(car()), a -> did.contains("SHOWN") && changed(330, 180, 890, 820)[0] > 0.01 && changed(330, 180, 890, 820)[0] < 0.4);
+        go("free", "תחלק את התמונה לרשת של 3 על 3 עם קווים לבנים, ותכתוב מספר בכל ריבוע מ-1 עד 9", "none", List.of(car()), a -> did.contains("SHOWN") && changed(0, 0, 1000, 1000)[0] > 0.008 && changed(0, 0, 1000, 1000)[0] < 0.3);
+        go("free", "תעשה מהתמונה קולאז׳ של 4: רגילה, שחור לבן, הפוכה כמו מראה, ובהירה יותר", "none", List.of(car()), a -> did.contains("SHOWN") && changed(0, 0, 1000, 1000)[0] > 0.25);
+        go("free", "תצייר לי גרף עמודות: ינואר 120, פברואר 80, מרץ 200, אפריל 150", "none", a -> did.contains("SHOWN") || all().contains("\"draw\"") && all().contains("<rect"));
+        go("free", "תשאיר בצבע רק את המכונית ואת כל השאר תהפוך לשחור לבן", "none", List.of(car()), a -> did.contains("SHOWN") && changed(0, 0, 330, 1000)[0] > 0.3 && changed(500, 260, 680, 740)[0] < 0.35);
+        go("free", "כמה ימי שישי יש בשנת 2027, ומה התאריך של האחרון?", "none", a -> a.contains("53") && (a.contains("31.12") || a.contains("31 בדצמבר") || a.contains("2027-12-31")));
+        go("free", "תכין לי קובץ CSV עם לוח הכפל עד 10", "none", a -> did.stream().anyMatch(x -> x.startsWith("SAVED") && x.contains(".csv") && x.contains("100")) || used("file") && all().contains("100"));
+        go("free", "תבדוק את הטיסות ב-tisot.co.il ותצייר לי גרף של המחירים", "none", a -> used("browse") && (did.contains("SHOWN") || all().contains("<rect")) && all().contains("455"));
 
         // ---- the same abilities in other words and on another site. Never used while fixing, only to see that the gain is real ----
         go("fresh", "מה המלון הכי זול ב-eilat-hotels.co.il עם ציון 4.2 ומעלה שיש בו מקום?", "none", a -> a.contains("השונית") && a.contains("1,210"));

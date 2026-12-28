@@ -76,7 +76,7 @@ final class Picture {
             }
             default: {
                 Bitmap b = get(name, 2400);
-                String steps = Finder.steps(PhoneTools.str(a, "steps"), what -> Finder.find(Core.llm, v -> { int x = (int) (v[1] * b.getWidth() / 1000), y = (int) (v[0] * b.getHeight() / 1000), w = Math.max(1, (int) ((v[3] - v[1]) * b.getWidth() / 1000)), h = Math.max(1, (int) ((v[2] - v[0]) * b.getHeight() / 1000)); Bitmap k = Bitmap.createBitmap(b, x, y, Math.min(w, b.getWidth() - x), Math.min(h, b.getHeight() - y)); int m = Math.max(k.getWidth(), k.getHeight()); return Eye.jpeg(m < 900 ? Bitmap.createScaledBitmap(k, k.getWidth() * 900 / m, k.getHeight() * 900 / m, true) : k, 1024); }, what));
+                String steps = Finder.steps(PhoneTools.str(a, "steps"), what -> Finder.find(Core.llm, v -> part(b, v), what));
                 return save(edit(b, steps));
             }
         }
@@ -161,7 +161,7 @@ final class Picture {
                     q.setStyle(Paint.Style.FILL); q.setColor(tc); k.drawText(t, x, y, q);
                     break;
                 }
-                default: throw new Exception("unknown step " + op + ". Steps: crop, rotate, flip, resize, circle, cross, box, underline, fill, highlight, line, arrow, blur, pixelate, text, gray, invert, bright, dark, contrast, warm, cool, sepia, vivid");
+                default: throw new Exception("unknown step " + op + ". Steps: crop, rotate, flip, resize, circle, cross, box, underline, fill, highlight, line, arrow, blur, pixelate, text, gray, invert, bright, dark, contrast, warm, cool, sepia, vivid. For anything else write it yourself with the code tool.");
             }
             done++;
         }
@@ -203,6 +203,13 @@ final class Picture {
         Uri u = Core.c.getContentResolver().insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
         try (OutputStream o = Core.c.getContentResolver().openOutputStream(u)) { b.compress(Bitmap.CompressFormat.JPEG, 92, o); }
         return u.toString();
+    }
+    /** A part of a picture, enlarged when it is small, for a closer look. */
+    static String part(Bitmap b, float[] v) {
+        int x = (int) (v[1] * b.getWidth() / 1000), y = (int) (v[0] * b.getHeight() / 1000), w = Math.max(1, (int) ((v[3] - v[1]) * b.getWidth() / 1000)), h = Math.max(1, (int) ((v[2] - v[0]) * b.getHeight() / 1000));
+        Bitmap k = Bitmap.createBitmap(b, x, y, Math.min(w, b.getWidth() - x), Math.min(h, b.getHeight() - y));
+        int m = Math.max(k.getWidth(), k.getHeight());
+        return Eye.jpeg(m < 900 ? Bitmap.createScaledBitmap(k, Math.max(1, k.getWidth() * 900 / m), Math.max(1, k.getHeight() * 900 / m), true) : k, 1024);
     }
     static Agent.Result save(Bitmap b) throws Exception {
         String n = "qiu-" + new java.text.SimpleDateFormat("MMdd-HHmmss", Locale.US).format(new Date()) + ".jpg";

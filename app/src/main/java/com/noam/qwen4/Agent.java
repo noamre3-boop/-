@@ -155,10 +155,17 @@ public class Agent {
                     else if (name.equals("ask_user")) r = new Result("The user answered: " + host.ask(args.optString("question")));
                     else {
                         used++;
+                        innerRefused = false; innerDeals = innerSaves = 0; asked = asked(history);
                         try { r = tools.run(name, args); }
                         catch (InterruptedException e) { stop = true; r = new Result("Stopped by the user."); }
                         catch (Exception e) { r = new Result("Error: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage())); }
                     }
+                }
+                if (name.equals("code")) { // code counts as a change only if something came out of it
+                    if (innerRefused) refused = true;
+                    deals += innerDeals;
+                    if (r.text.startsWith("Error")) { if (!done.contains(name)) bad.merge(name, 1, Integer::sum); }
+                    else { bad.remove(name); if (innerSaves > 0 || r.text.contains("Shown to the user") || r.text.contains("Saved ")) { saves++; done.add(name); bad.clear(); } }
                 }
                 if (!READS.matcher(name).matches()) {
                     boolean failed = r.text.startsWith("Error") || r.text.startsWith("NOT DONE") || r.text.contains("NOT DONE YET");
@@ -231,7 +238,7 @@ public class Agent {
         return a;
     }
     static final java.util.regex.Pattern HEB = java.util.regex.Pattern.compile("[\\u05d0-\\u05ea]{2,}");
-    static final java.util.regex.Pattern READS = java.util.regex.Pattern.compile("web_search|web_read|web_research|screen|look|wait|ask_user|contacts|location|calculate");
+    static final java.util.regex.Pattern READS = java.util.regex.Pattern.compile("web_search|web_read|web_research|screen|look|wait|ask_user|contacts|location|calculate|code");
     static final java.util.regex.Pattern CLAIM = java.util.regex.Pattern.compile("(?iu)(^|[\\s,.:])(ו?(הצלחתי|סיימתי|הופעל|הופעלה|הושלם|הושלמה|עודכן|עודכנה|הוגדר|הוגדרה|מוכן|מוכנה|עברה עריכה|בוצע|בוצעה|שמרתי|אשמור|נשמר|נשמרה|הוספתי|שלחתי|נשלח|נשלחה|קבעתי|נקבע|יצרתי|נוצר|נוצרה|הזמנתי|קניתי|הפעלתי|הדלקתי|כיביתי|שיניתי|ציירתי|ערכתי|סימנתי|הקפתי|טשטשתי|חתכתי|הכנתי|הגדרתי|אזכור|מחקתי|פתחתי|הנה התמונה)|(i )?(have )?(successfully|saved|added|sent|booked|created|scheduled|made|edited|drew|drawn))(\\s|[.,!:]|$)");
     static final java.util.regex.Pattern DEAL = java.util.regex.Pattern.compile("(?iu)(^|[\\s,.])ו?(הזמנתי|קניתי|רכשתי|שילמתי|קבעתי (לך )?תור|ההזמנה (בוצעה|הושלמה)|התור נקבע)(\\s|[.,!]|$)");
     static final java.util.regex.Pattern ADMITS = java.util.regex.Pattern.compile("(?iu)(^|\\s)(לא|נכשל|נכשלה|אי אפשר|בעיה|שגיאה|צריך|not|failed|unable|couldn.t|can.t|error)(\\s|[.,!]|$)");
@@ -245,7 +252,7 @@ public class Agent {
     }
     static String truth(Set<String> bad) {
         Map<String, String> n = new HashMap<>();
-        for (String[] x : new String[][]{{"picture", "לערוך את התמונה"}, {"document", "להכין את המסמך"}, {"browse", "להשלים את הפעולה באתר"}, {"automation", "לשמור את המשימה"}, {"memory", "לשמור את זה"}, {"calendar", "לעדכן את היומן"}, {"device", "לשנות את ההגדרה"}, {"create_app", "לבנות את האפליקציה"}, {"send_message", "לשלוח את ההודעה"}, {"email", "לשלוח את המייל"}}) n.put(x[0], x[1]);
+        for (String[] x : new String[][]{{"picture", "לערוך את התמונה"}, {"code", "להריץ את מה שכתבתי"}, {"document", "להכין את המסמך"}, {"browse", "להשלים את הפעולה באתר"}, {"automation", "לשמור את המשימה"}, {"memory", "לשמור את זה"}, {"calendar", "לעדכן את היומן"}, {"device", "לשנות את ההגדרה"}, {"create_app", "לבנות את האפליקציה"}, {"send_message", "לשלוח את ההודעה"}, {"email", "לשלוח את המייל"}}) n.put(x[0], x[1]);
         for (String b : bad) if (n.containsKey(b)) return "לא הצלחתי " + n.get(b) + ". ניסיתי כמה פעמים ושום דבר לא השתנה.";
         return "זה לא בוצע בפועל. נסה לבקש שוב, במשפט אחד ופשוט.";
     }
@@ -267,6 +274,35 @@ public class Agent {
         if (used > 0 && used < 8 && BACK.matcher(answer).find()) return "(Do not hand this back to the user. Choose what fits best, continue with a tool, and say what you chose. Only if nobody could guess it, call ask_user.)";
         if (used > 0 && CANNOT.matcher(answer).find() && OFFER.matcher(answer).find() || used > 0 && used < 6 && answer.length() < 350 && CANNOT.matcher(answer).find()) return "(Do not stop yet. Try a different way with a tool: browse the site itself, read the page again with browse see, scroll, find, or another site. If the user refused a step, or the password or payment is the only thing left, answer now.)";
         return null;
+    }
+
+    private volatile boolean innerRefused; private volatile int innerDeals, innerSaves; private volatile String asked = "";
+    /** A tool called from the model's own code. The same rules and the same approvals as a direct call. */
+    public String inner(String name, JSONObject args) throws Exception {
+        if (stop) throw new Exception("stopped by the user");
+        if (innerRefused) throw new Exception("the user refused a step, so the code may not go on");
+        if (!Specs.known(name) || name.matches("code|ask_user|create_app|skill")) throw new Exception("there is no tool named " + name + " inside code");
+        Specs.repair(name, args);
+        List<String> many = null;
+        try { many = tools.options(name, args); } catch (Exception ignored) {}
+        if (many != null && many.size() > 1) args.put("to", pick(many, host.ask(which(args.optString("to"), many))));
+        String target = "", id = "in" + System.nanoTime();
+        try { target = tools.target(name, args); } catch (Exception ignored) {}
+        host.event("tool", new JSONObject().put("id", id).put("tool", name).put("args", args).put("target", target));
+        int lv = Policy.level(name, args, target);
+        String out;
+        try {
+            if (lv == Policy.ALWAYS_ASK && name.matches("browse|tap|tap_at") && PAY.matcher(target).find() && !BUY.matcher(asked).find()) throw new Exception("not pressed: the user did not ask to buy or pay");
+            if (Policy.needsApproval(lv, host.autoMode()) && !host.approve(name, args, target, lv == Policy.ALWAYS_ASK)) { innerRefused = true; throw new Exception("the user refused this step"); }
+            out = tools.run(name, args).text;
+            if (lv > Policy.OK) innerDeals++;
+            if (!READS.matcher(name).matches()) innerSaves++;
+            host.event("result", new JSONObject().put("id", id).put("tool", name).put("ok", true).put("text", Web.cut(out, 1500)));
+        } catch (Exception e) {
+            host.event("result", new JSONObject().put("id", id).put("tool", name).put("ok", false).put("text", "Error: " + e.getMessage()));
+            throw e;
+        }
+        return Web.cut(out, 20000);
     }
 
     void check() throws InterruptedIOException { if (stop) throw new InterruptedIOException("cancelled"); }
