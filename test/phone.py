@@ -89,7 +89,7 @@ talk("13-edit", "edit picture latest: text top white big HELLO", 400, r"התמו
 talk("14-code", "use code to draw a blue square on a white canvas", 400, r"פתח את התמונה")
 tap("רמת המאמץ" if any("רמת המאמץ" == t for t in texts()) else "בינוני", 6); shot("15-levels")
 check("levels open", any("כמה להתאמץ" in t for t in texts())); tap("גבוה", 6)
-talk("15-high", "is 91 a prime number", 500, r"חשב|פעול")
+talk("15-high", "is 91 a prime number", 500, r"(?i)אינו|איננו|לא |not |7")
 n_made = len(re.findall(r"\.jpg", sh("shell", "ls", "/sdcard/Pictures/Qiu"))); check(f"edited picture really exists ({n_made})", n_made >= 3)
 for d in ("Pictures/Qiu", "Download"):
     for n in sh("shell", "ls", "/sdcard/" + d).split():

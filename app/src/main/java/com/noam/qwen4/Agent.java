@@ -90,6 +90,7 @@ public class Agent {
         }
         if (images != null && !images.isEmpty() && userText.matches("(?isu).*(hex|קוד (ה)?צבע|צבע (ה)?מדויק|הצבע המדויק).*")) stamped += "\n(Exact colors: code with const c = await picture('attached'); await look(c); then print(pixel(c, x, y)).)";
         if (userText.matches("(?isu).*(csv|אקסל|excel|קובץ|txt|json).*") && TASK.matcher(userText).find() && !userText.matches("(?isu).*pdf.*") && (images == null || images.isEmpty())) stamped += "\n(A file: code with await save('name.csv', text). Printing it is not a file.)";
+        if ((images == null || images.isEmpty()) && EDIT.matcher(userText).find() && userText.matches("(?isu).*(תמונה|צילום|picture|photo|image).*") && userText.matches("(?isu).*(אחרונה|האחרון|latest|last|newest).*")) stamped += "\n(The newest picture on the phone: picture edit, name last. Do not ask which one.)";
         if (DAY.matcher(userText).find()) stamped += "\n(" + days(host.now()) + ")";
         if (PICK.matcher(userText).find()) stamped += "\n(To pick from a list on a site: browse choose, with all the conditions)";
         if (userText.matches("(?su).*(משלוח|delivery|shipping).*")) stamped += "\n(The delivery cost of a shop is usually written on the product's own page: click the product there.)";
@@ -149,7 +150,7 @@ public class Agent {
                 String push = refused ? null : push(userText, o.text, used, saves, made);
                 String lie = refused ? null : untrue(userText, o.text, bad, saves, deals);
                 if (lie != null) push = lie;
-                if (push == null && !refused && !checked && used > 0 && (lv0.checks > 0 && parts(userText) > 1 || lv0.checks > 1)) { // several requests in one message: one look back before the answer
+                if (push == null && !refused && !checked && (used > 0 && (lv0.checks > 0 && parts(userText) > 1 || lv0.checks > 1) || lv0.checks > 1 && o.think.isEmpty() && HARD.matcher(userText).find())) { // several requests in one message: one look back before the answer
                     checked = true;
                     push = "(Check before you answer. The request was: \"" + Web.cut(userText, 400) + "\". If a part of it was not really done with a tool, do it now. If all of it is done, write the answer for the user with every detail they asked for. Do not mention this check.)";
                 }
@@ -258,7 +259,7 @@ public class Agent {
     /** A stray English word in front of a Hebrew answer. */
     static String clean(String t) { return HEB.matcher(t).find() ? t.replaceFirst("^\\s*(?:I|The|A|In|It|Here|To)\\s+(?=[\\u05d0-\\u05ea])", "") : t; }
     /** Something to work out: numbers or a puzzle. Here several independent attempts are worth their time. */
-    static final Pattern HARD = Pattern.compile("(?isu)(\\d.*(כמה|מה |מתי|איזה|באיזו|בכמה|how|what|when|which)|(כמה|מה |בכמה|how|what|which).*\\d|מי (מהם|ה)|חידה|תוכיח|היגיון|puzzle|riddle|prove|solve|תפתור|חשב)");
+    static final Pattern HARD = Pattern.compile("(?isu)(\\d.*(כמה|מה |מתי|איזה|באיזו|בכמה|how|what|when|which)|(כמה|מה |בכמה|how|what|which).*\\d|מי (מהם|ה)|חידה|תוכיח|היגיון|puzzle|riddle|prove|solve|prime|תפתור|חשב)");
     /** Several independent solutions; the answer most of them reach wins. Stops as soon as two agree. */
     Llm.Out vote(JSONArray msgs, JSONArray specs, Level l) throws Exception {
         List<Llm.Out> all = new ArrayList<>();
@@ -296,7 +297,7 @@ public class Agent {
     }
 
     static final java.util.regex.Pattern TASK = java.util.regex.Pattern.compile("(?iu)((^|[\\s,.])ו?ת(?!ודה|מיד|סביר|נסח|כתוב|ספר|רגם|קציר|אריך|שובה|וכל|רצה|מונה|ור[ \\s])[א-ת]{3,}|(^|\\s)כל (בוקר|יום|ערב|לילה|שעה|שבוע)|(^|\\s)(open|find|search|book|order|draw|make|check|send|compare|fill|edit|create|remember|remind|turn)\\s)");
-    static final java.util.regex.Pattern BACK = java.util.regex.Pattern.compile("(?iu)(עליך (ללחוץ|להיכנס|לבצע|להמשיך)|אני צריך לדעת|אצטרך לדעת|אנא (לחץ|ציין|אשר|ספק|תן|בחר|כתוב|הזן)|תוכל לומר|תוכל לציין|איזה מהם|איזו מהן|באיזה (עיר|אזור)|could you (please )?(tell|provide|specify)|please (tell|provide|specify|confirm)|let me know which)");
+    static final java.util.regex.Pattern BACK = java.util.regex.Pattern.compile("(?iu)((צריך|צריכה|אשמח|בבקשה|אנא) ש?(תציין|ציין|תגיד|תשלח|תבחר|תבהיר|תפרט|תספק|צפה)|ציין באיזו|באיזו תמונה|which (picture|image|photo)|עליך (ללחוץ|להיכנס|לבצע|להמשיך)|אני צריך לדעת|אצטרך לדעת|אנא (לחץ|ציין|אשר|ספק|תן|בחר|כתוב|הזן)|תוכל לומר|תוכל לציין|איזה מהם|איזו מהן|באיזה (עיר|אזור)|could you (please )?(tell|provide|specify)|please (tell|provide|specify|confirm)|let me know which)");
     static final java.util.regex.Pattern CANNOT = java.util.regex.Pattern.compile("(?iu)(אני לא (יכול|מסוגל)|אין לי (אפשרות|גישה|יכולת)|לא ניתן לי|אינני יכול|i can(no|')t|i am unable|i'm unable|i do not have|i don't have)");
     static final Pattern EDIT = Pattern.compile("(?isu)(טשטש|סמן|הקף|חתוך|חתכ|כתוב|ערוך|צייר|תוסיף|תשים|שים|תמחק|תסתיר|תחלק|תעשה|תהפוך|תשאיר|קולאז|מסגרת|רשת|קווים|קווי|מדוד|תמדוד|blur|circle|crop|mark|draw|edit|collage|grid)");
     static final Pattern READY = Pattern.compile("(?isu)(טשטש|הקף|חתוך|חתכ|כתוב|חץ|סמן|(^|[\\s\"'])(x|איקס|אקס)([\\s\"'.,]|$)|שחור.?לבן|בהיר|blur|circle|crop|arrow|mark)");
