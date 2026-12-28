@@ -51,6 +51,9 @@ public class Agent {
         stop = false;
         llm.arm();
         String stamped = "[" + host.now() + "]\n" + userText;
+        if (images != null && !images.isEmpty() && userText.matches("(?s).*(טשטש|סמן|הקף|חתוך|כתוב על|ערוך|blur|circle|crop|mark).*")) stamped += "\n(To change this picture: picture edit, name attached)";
+        java.util.regex.Matcher site = SITE.matcher(userText);
+        if (site.find()) stamped += "\n(Use browse to open " + site.group() + ")"; // a named site is the place to work, not something to search for
         JSONObject um = new JSONObject().put("role", "user");
         if (images != null && !images.isEmpty()) {
             JSONArray parts = new JSONArray();
@@ -63,8 +66,8 @@ public class Agent {
         JSONArray specs = Specs.tools(tools.hasConnectors());
         // the engine puts the tool list before "<cwd>", so everything above stays cached between sessions
         String system = Specs.system() + "\n<cwd>phone</cwd>\n" + tools.dynamicContext();
-        int empty = 0, stuck = 0, used = 0, asks = 0;
-        boolean pushed = false;
+        int empty = 0, stuck = 0, used = 0, asks = 0, pushes = 0, saves = 0;
+        boolean made = false, refused = false; // after a "no" from the user nothing pushes the model on
         Map<String, Integer> seen = new HashMap<>();
 
         for (int step = 0; step < MAX_STEPS; step++) {
@@ -90,9 +93,10 @@ public class Agent {
                     if (!o.think.isEmpty()) effort = "none";
                     continue;
                 }
-                if (!pushed && !last && used == 0 && dodge(userText, o.text)) { // it only talked about the task: one reminder, which the user does not see
-                    pushed = true;
-                    history.put(am).put(new JSONObject().put("role", "user").put("content", "(You have tools for this. Do it now with a tool, without asking and without explaining. Choose missing details yourself. If it is a task you must refuse, or no tool fits at all, repeat your answer.)"));
+                String push = last || refused || pushes >= 2 ? null : push(userText, o.text, used, saves, made);
+                if (push != null) { // it only talked, or gave up early: a reminder, which the user does not see
+                    pushes++;
+                    history.put(am).put(new JSONObject().put("role", "user").put("content", push));
                     host.event("say", new JSONObject().put("text", ""));
                     continue;
                 }
@@ -124,11 +128,13 @@ public class Agent {
                     int lv = Policy.level(name, args, target);
                     boolean go = !Policy.needsApproval(lv, host.autoMode()) || host.approve(name, args, target, lv == Policy.ALWAYS_ASK);
                     if (stop) r = new Result("Stopped by the user before this ran.");
-                    else if (!go) r = new Result("The user refused this step. It was not done. Do not try it again another way.");
+                    else if (!go) { refused = true; r = new Result("The user refused this step. It was not done. Do not try it again another way."); }
                     else if (name.equals("ask_user") && asks++ >= 1) r = new Result("Do not ask again. Decide by yourself, continue, and say in the answer what you chose.");
                     else if (name.equals("ask_user")) r = new Result("The user answered: " + host.ask(args.optString("question")));
                     else {
                         used++;
+                        if (name.equals("document")) made = true;
+                        if (!name.matches("web_search|web_read|web_research|screen|look|ask_user")) saves++;
                         try { r = tools.run(name, args); }
                         catch (InterruptedException e) { stop = true; r = new Result("Stopped by the user."); }
                         catch (Exception e) { r = new Result("Error: " + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage())); }
@@ -154,12 +160,27 @@ public class Agent {
         return t;
     }
 
-    static final java.util.regex.Pattern TASK = java.util.regex.Pattern.compile("(?iu)(^|[\\s,.])(ו?ת(פתח|חפש|מצא|שלח|כין|בנה|זמין|יכנס|בדוק|קבע|עשה|צייר|ערוך|שווה|מלא|קנה|פרסם|שים|וסיף|זכיר|סמן|תרגם|כנס|ראה|ביא|ארגן|סדר|מחק|וריד|קרא|תאם)|open|find|search|book|order|draw|make|check|send|compare|fill|edit|create)(\\s|$)");
+    static final java.util.regex.Pattern TASK = java.util.regex.Pattern.compile("(?iu)(^|[\\s,.])(ו?ת(פתח|חפש|מצא|שלח|כין|בנה|זמין|יכנס|בדוק|שמור|קבע|עשה|צייר|ערוך|שווה|מלא|קנה|פרסם|שים|וסיף|זכיר|סמן|תרגם|כנס|ראה|ביא|ארגן|סדר|מחק|וריד|קרא|תאם)|open|find|search|book|order|draw|make|check|send|compare|fill|edit|create)(\\s|$)");
     static final java.util.regex.Pattern CANNOT = java.util.regex.Pattern.compile("(?iu)(אני לא (יכול|מסוגל)|אין לי (אפשרות|גישה|יכולת)|לא ניתן לי|אינני יכול|i can(no|')t|i am unable|i'm unable|i do not have|i don't have)");
+    static final java.util.regex.Pattern HEB = java.util.regex.Pattern.compile("[\\u05d0-\\u05ea]{2,}");
+    static final java.util.regex.Pattern CLAIM = java.util.regex.Pattern.compile("(?iu)(^|[\\s,.])(ו?(שמרתי|אשמור|נשמר|הוספתי|שלחתי|קבעתי|יצרתי|הזמנתי|הפעלתי|הכנתי קובץ|אזכור)|i (have )?(saved|added|sent|booked|created|scheduled|made))(\\s|[.,!]|$)");
+    static final java.util.regex.Pattern OFFER = java.util.regex.Pattern.compile("(?iu)(האם תרצה|תרצה ש|רוצה ש|אם תרצה|אם אתה רוצה|would you like|do you want|תצטרך להיכנס|תוכל להיכנס)");
+    public static final java.util.regex.Pattern SITE = java.util.regex.Pattern.compile("(?i)(https?://)?([a-z0-9-]+\\.)+(co\\.il|org\\.il|gov\\.il|ac\\.il|com|org|net|io|ai|app|dev|me|tv|il)(/[^\\s,)]*)?");
     /** The user asked for a task, and the model answered with a question or with "I can't" before trying anything. */
     public static boolean dodge(String user, String answer) {
         String a = answer.trim();
-        return TASK.matcher(user).find() && (CANNOT.matcher(a).find() || (a.endsWith("?") && a.length() < 260));
+        return (TASK.matcher(user).find() || SITE.matcher(user).find()) && (CANNOT.matcher(a).find() || (a.endsWith("?") && a.length() < 260));
+    }
+    /** What to say to a model that stopped too early, or null when its answer is fine. */
+    public static String push(String user, String answer, int used, int changed, boolean made) {
+        if (answer.length() > 25 && HEB.matcher(user).find() && !HEB.matcher(answer).find() && !user.matches("(?is).*(אנגלית|english|תרגם|(^|\\s)ה?ב?קוד(\\s|$)|\\bcode\\b).*")) return "(Write this answer again in Hebrew. If part of the task was not done yet, do it first with a tool.)";
+        boolean task = TASK.matcher(user).find() || SITE.matcher(user).find();
+        if (!task) return null;
+        if (used == 0 && dodge(user, answer)) return "(You have tools for this. Do it now with a tool, without asking and without explaining. Choose missing details yourself. If it is a task you must refuse, or no tool fits at all, repeat your answer.)";
+        if (changed == 0 && CLAIM.matcher(answer.replaceAll("(?u)(^|\\s)(עוד |עדיין )?לא \\p{L}+", " ")).find()) return "(Nothing was done yet: no tool was used for it. Do it now with the right tool: skill to save a way of working, memory for a fact, automation for something that repeats, browse for a site.)";
+        if (answer.matches("(?is).*(pdf|מסמך).*") && user.matches("(?is).*(תכין|תכיני|צור|תיצור|הכן|תעשה|make|create)\\s.*pdf.*") && !made) return "(The PDF was not made yet. Make it now with the document tool, with what you already know, then answer.)";
+        if (used > 0 && CANNOT.matcher(answer).find() && OFFER.matcher(answer).find() || used > 0 && used < 6 && CANNOT.matcher(answer).find()) return "(Do not stop yet. Try a different way with a tool: browse the site itself, read the page again with browse see, scroll, find, or another site. If the user refused a step, or the password or payment is the only thing left, answer now.)";
+        return null;
     }
 
     void check() throws InterruptedIOException { if (stop) throw new InterruptedIOException("cancelled"); }

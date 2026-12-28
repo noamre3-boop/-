@@ -74,7 +74,11 @@ final class Picture {
                 Bitmap base = name.isEmpty() ? null : get(name, 2000);
                 return save(svg(svg, base));
             }
-            default: return save(edit(get(name, 2400), PhoneTools.str(a, "steps")));
+            default: {
+                Bitmap b = get(name, 2400);
+                String steps = Finder.steps(PhoneTools.str(a, "steps"), what -> Finder.find(Core.llm, Eye.jpeg(b, 1024), what));
+                return save(edit(b, steps));
+            }
         }
     }
 

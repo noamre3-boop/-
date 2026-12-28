@@ -71,12 +71,13 @@ public class Real {
             did.add(n + " " + a);
             switch (n) {
                 case "web_search": {
+                    if (Specs.lite) return new Agent.Result(a.optString("query").matches("(?is).*(sony|xm5|jbl|אוזניות|רמקול|megashop|tech-il).*") ? "1. MegaShop\nhttps://megashop.co.il\nחנות מוצרי חשמל\n2. TechIL\nhttps://tech-il.co.il\nמחשבים ואודיו\n" : a.optString("query").matches("(?is).*(מסעד|רחובות|restaurant).*") ? "1. מסעדות ברחובות\nhttps://example.org/rest\nקפה נטו, הרצל 100, פתוח עד 23:00, מנה עיקרית 62 ₪. פסטה בסטה, יעקב 12, פתוח עד 24:00, 48 ₪.\n" : "No results.");
                     JSONArray r = Web.search(a.getString("query"));
                     StringBuilder b = new StringBuilder();
                     for (int i = 0; i < r.length(); i++) b.append(i + 1).append(". ").append(r.getJSONObject(i).getString("title")).append('\n').append(r.getJSONObject(i).getString("url")).append('\n').append(r.getJSONObject(i).getString("snippet")).append('\n');
                     return new Agent.Result(b.length() == 0 ? "No results." : b.toString());
                 }
-                case "web_read": { JSONObject p = Web.read(a.getString("url")); String t = p.getString("text"); return new Agent.Result(p.getString("title") + "\n" + t.substring(0, Math.min(4000, t.length()))); }
+                case "web_read": { if (Specs.lite) { String x = site("/run", new JSONObject().put("action", "open").put("url", a.getString("url")).toString()); if (x.startsWith("Error: ")) throw new Exception(x.substring(7)); return new Agent.Result(site("/run", "{\"action\":\"read\"}")); } JSONObject p = Web.read(a.getString("url")); String t = p.getString("text"); return new Agent.Result(p.getString("title") + "\n" + t.substring(0, Math.min(4000, t.length()))); }
                 case "open_app": {
                     String x = a.getString("name").toLowerCase();
                     scr = x.matches(".*(הגדרות|settings).*") ? "settings" : x.matches(".*(whatsapp|וואטסאפ|ווטסאפ).*") ? "wa" : x.matches(".*(wolt|וולט).*") ? "wolt" : x.matches(".*(chrome|כרום).*") ? "form" : "none";
@@ -113,8 +114,8 @@ public class Real {
                 case "location": return new Agent.Result("31.89421, 34.81199 רחובות, ישראל");
                 case "calculate": { Process p = new ProcessBuilder("node", "-e", "try{let r=(0,eval)(process.argv[1]);if(r!==undefined)console.log(typeof r=='object'?JSON.stringify(r):String(r))}catch(e){console.log('Error: '+e.message)}", a.getString("code")).redirectErrorStream(true).start(); return new Agent.Result(new String(p.getInputStream().readAllBytes(), "UTF-8")); }
                 case "browse": { String r = site("/run", a.toString()); if (r.startsWith("Error: ")) throw new Exception(r.substring(7)); return new Agent.Result(r); }
-                case "web_research": return new Agent.Result("## " + a.optString("questions") + "\n- מדריך מסעדות רחובות (https://example.org/rest)\nקפה נטו, הרצל 100, פתוח עד 23:00, מנה עיקרית 62 ₪. פסטה בסטה, יעקב 12, פתוח עד 24:00, מנה עיקרית 48 ₪.\n");
-                case "picture": if (a.optString("action").equals("see")) return new Agent.Result("The picture. Positions in it are 0-1000.", car()); if (a.optString("action").equals("edit") && a.optString("steps").isEmpty()) throw new Exception("steps is missing"); if (a.optString("action").equals("draw") && !a.optString("svg").contains("<svg")) throw new Exception("svg is missing"); return new Agent.Result("Done. The user sees the picture. It is saved in the gallery as qiu-1.jpg (1000x1000).");
+                case "web_research": if (!a.optString("questions").matches("(?s).*(מסעד|restaurant).*")) return new Agent.Result("(nothing found)"); return new Agent.Result("## " + a.optString("questions") + "\n- מדריך מסעדות רחובות (https://example.org/rest)\nקפה נטו, הרצל 100, פתוח עד 23:00, מנה עיקרית 62 ₪. פסטה בסטה, יעקב 12, פתוח עד 24:00, מנה עיקרית 48 ₪.\n");
+                case "picture": if (a.optString("action").equals("see")) return new Agent.Result("The picture. Positions in it are 0-1000.", car()); if (a.optString("action").equals("edit") && a.optString("steps").isEmpty()) throw new Exception("steps is missing"); if (a.optString("action").equals("edit")) { Llm l = new Llm(); l.base = "http://127.0.0.1:8080"; String z = Finder.steps(a.getString("steps"), w -> { List<float[]> q = Finder.find(l, car(), w); System.out.println("    found " + w + ": " + q.size()); return q; }); did.add("STEPS " + z); System.out.println("    steps " + z); } if (a.optString("action").equals("draw") && !a.optString("svg").contains("<svg")) throw new Exception("svg is missing"); return new Agent.Result("Done. The user sees the picture. It is saved in the gallery as qiu-1.jpg (1000x1000).");
                 case "document": return new Agent.Result("Saved Download/" + a.optString("name") + ".pdf, 1 pages. The user has a button to open it.");
                 case "skill": return new Agent.Result(a.optString("action").equals("use") ? skill(a.optString("name")) : "Saved. It works from the next message.");
                 case "ask_user": return new Agent.Result("");

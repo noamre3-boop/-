@@ -65,7 +65,7 @@ const OPS={
   ready(){const de=document.body;return{r:document.readyState,n:de?de.innerText.length+'/'+de.getElementsByTagName('*').length:'0'}},
   label(){const e=get(a.id);return{label:name(e),secret:secret(e),search:searchy(e),file:e.type=='file'}},
   /* where to touch. ok=false: something covers it, or it is too small, so a scripted click is used */
-  aim(){const e=get(a.id);if(e.disabled)throw new Error('this button is disabled. Something on the page has to be filled or chosen first.');if(e.target=='_blank')e.target='_self';
+  aim(){const e=get(a.id);if(e.tagName=='SELECT')throw new Error('this is a choice list. Use action type with one of: '+[...e.options].slice(0,40).map(x=>cl(x.text)).join(', '));if(e.disabled)throw new Error('this button is disabled. Something on the page has to be filled or chosen first.');if(e.target=='_blank')e.target='_self';
     e.scrollIntoView({block:'center',inline:'center',behavior:'instant'});const b=box(e),x=b.x+b.w/2,y=b.y+b.h/2,v=W.visualViewport||{offsetLeft:0,offsetTop:0,scale:1};
     let t=document.elementFromPoint(x,y),ok=e.ownerDocument==document&&b.w>3&&b.h>3&&!!t;while(ok&&t&&t.shadowRoot){const k=t.shadowRoot.elementFromPoint(x,y);if(!k||k==t)break;t=k}ok=ok&&(e.contains(t)||t.contains(e)&&css(t).cursor=='pointer'||!!(t.closest&&t.closest('label')&&t.closest('label').control==e));
     Q.hit=false;W.addEventListener('click',()=>Q.hit=true,{capture:true,once:true});
