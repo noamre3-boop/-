@@ -75,7 +75,7 @@ function grow(){const t=$('#t');t.style.height='auto';t.style.height=Math.min(15
 function drawPics(){$('#pics').innerHTML=pics.map((p,i)=>`<button data-p="${i}" aria-label="הסר תמונה"><img src="${p}" alt=""></button>`).join('');$('#pics').hidden=!pics.length;goBtn()}
 
 /* ---------- choosing a model ---------- */
-const MOD=[['G4','Gemma 4 E4B','מומלץ. עברית טובה, עם ראייה','6.0'],['G2','Gemma 4 E2B','קטן ומהיר יותר, עם ראייה','4.1'],['S4','Qwen3.5 4B','קטן, עם ראייה','3.4'],['M','Qwen4 35B','ניסיוני. דחוס מאוד, ונתקע לפעמים','14.8']];
+const MOD=[['G5','Gemma 4 E4B QAT','מומלץ. קטן ומהיר יותר מהרגיל, עם ראייה','5.3'],['G4','Gemma 4 E4B','הגרסה הרגילה, עם ראייה','6.0'],['G2','Gemma 4 E2B','קטן ומהיר יותר, עם ראייה','4.1'],['S4','Qwen3.5 4B','קטן, עם ראייה','3.4'],['M','Qwen4 35B','ניסיוני. דחוס מאוד, ונתקע לפעמים','14.8']];
 let found;
 const modList=()=>`${(S.mine||[]).map((m,i)=>`<div class="item pick ${S.tier=='local'&&S.localPath==m.path?'on':''}"><i data-mi="${i}"></i><div data-mi="${i}"><b>${esc(m.name)}</b><span class="dim sm">מיובא, ${m.gb.toFixed(1)} ג׳יגה${m.eyes?', עם ראייה':''}</span></div><button class="ic" data-mx="${i}" aria-label="מחק את ${esc(m.name)}">${ic('x')}</button></div>`).join('')}
   <button class="item pick" data-md="local"><i class="plus">${ic('plus')}</i><div><b>ייבוא מודל מהטלפון</b><span class="dim sm">קיו מוצא לבד את הקבצים ומעתיק אליו</span></div></button>

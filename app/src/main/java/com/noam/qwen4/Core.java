@@ -71,7 +71,7 @@ public class Core {
     static String pref(String k, String d) { return prefs.getString(k, d); }
     static String tier() { // a new user starts with Gemma, someone who already has Qwen4 keeps it
         String t = prefs.getString("tier", "");
-        return !t.isEmpty() ? t : models.have("M") > 0 ? "M" : "G4";
+        return !t.isEmpty() ? t : models.have("M") > 0 ? "M" : models.have("G4") > 0 ? "G4" : "G5";
     }
     static void setPref(String k, String v) { prefs.edit().putString(k, v).apply(); }
     static boolean flag(String k, boolean d) { return prefs.getBoolean("f_" + k, d); }

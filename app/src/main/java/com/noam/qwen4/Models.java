@@ -17,6 +17,8 @@ public class Models {
     static final String S4 = "Qwen3.5-4B-Q4_K_M.gguf", S4E = "Qwen3.5-4B-mmproj-F16.gguf", S2 = "Qwen3.5-2B-Q4_K_M.gguf", S2E = "Qwen3.5-2B-mmproj-F16.gguf";
     static final String G4 = "gemma-4-E4B-it-Q4_K_M.gguf", G4E = "gemma-4-E4B-mmproj-F16.gguf", G2 = "gemma-4-E2B-it-Q4_K_M.gguf", G2E = "gemma-4-E2B-mmproj-F16.gguf";
     static final String G4T = "gemma-4-E4B-mtp.gguf", G2T = "gemma-4-E2B-mtp.gguf";
+    /** The same Gemma E4B, trained by Google to be squeezed to 4 bits: smaller, reads faster, and it did better in our own test. */
+    static final String G5 = "gemma-4-E4B-qat-Q4.gguf", G5E = "gemma-4-E4B-qat-mmproj-F16.gguf", G5T = "gemma-4-E4B-qat-mtp.gguf";
     static final int CHUNK = 16 << 20, LANES = 5;
 
     final File dir;
@@ -28,21 +30,22 @@ public class Models {
 
     Models(Context c) { dir = new File(c.getFilesDir(), "model"); dir.mkdirs(); }
 
-    static String main(String tier) { switch (tier) { case "L": return L; case "G4": return G4; case "G2": return G2; case "S4": return S4; case "S2": return S2; default: return M; } }
+    static String main(String tier) { switch (tier) { case "L": return L; case "G5": return G5; case "G4": return G4; case "G2": return G2; case "S4": return S4; case "S2": return S2; default: return M; } }
     /** Qwen4 runs on its own engine, every .gguf file runs on llama.cpp. */
     static boolean gguf(String tier) { return tier.matches("[SG]\\d") || tier.equals("local"); }
-    static String title(String tier) { switch (tier) { case "G4": return "Gemma 4 E4B"; case "G2": return "Gemma 4 E2B"; case "S4": return "Qwen3.5 4B"; case "S2": return "Qwen3.5 2B"; case "local": return Core.pref("localName", "מודל מהטלפון"); default: return "Qwen4 35B"; } }
+    static String title(String tier) { switch (tier) { case "G5": return "Gemma 4 E4B QAT"; case "G4": return "Gemma 4 E4B"; case "G2": return "Gemma 4 E2B"; case "S4": return "Qwen3.5 4B"; case "S2": return "Qwen3.5 2B"; case "local": return Core.pref("localName", "מודל מהטלפון"); default: return "Qwen4 35B"; } }
     File weights(String tier) { return tier.equals("local") ? new File(Core.pref("localPath", "/none")) : file(main(tier)); }
-    File eyes(String tier) { return tier.equals("local") ? new File(Core.pref("localEyes", "/none")) : file(tier.equals("G4") ? G4E : tier.equals("G2") ? G2E : tier.equals("S4") ? S4E : tier.equals("S2") ? S2E : EYES); }
+    File eyes(String tier) { return tier.equals("local") ? new File(Core.pref("localEyes", "/none")) : file(tier.equals("G5") ? G5E : tier.equals("G4") ? G4E : tier.equals("G2") ? G2E : tier.equals("S4") ? S4E : tier.equals("S2") ? S2E : EYES); }
     static long size(String f) { // to show progress before the server is asked; the real size comes from the server
         switch (f) {
-            case M: return 8544550912L; case L: return 12160714432L; case PLE: return 5443871211L; case DRAFT: return 222718361L; case G4: return 4980000000L; case G4T: return 98700000L; case G2T: return 97800000L; case G4E: return 990000000L; case G2: return 3110000000L; case G2E: return 986000000L; case S4: return 2740000000L; case S4E: return 672000000L; case S2: return 1280000000L; case S2E: return 668000000L; default: return 614151782L;
+            case M: return 8544550912L; case L: return 12160714432L; case PLE: return 5443871211L; case DRAFT: return 222718361L; case G5: return 4215695776L; case G5E: return 990372672L; case G5T: return 59678016L; case G4: return 4980000000L; case G4T: return 98700000L; case G2T: return 97800000L; case G4E: return 990000000L; case G2: return 3110000000L; case G2E: return 986000000L; case S4: return 2740000000L; case S4E: return 672000000L; case S2: return 1280000000L; case S2E: return 668000000L; default: return 614151782L;
         }
     }
     static List<String> files(String tier) {
-        switch (tier) { case "local": return Collections.emptyList(); case "G4": return Arrays.asList(G4, G4E, G4T); case "G2": return Arrays.asList(G2, G2E, G2T); case "S4": return Arrays.asList(S4, S4E); case "S2": return Arrays.asList(S2, S2E); default: return Arrays.asList(DRAFT, main(tier), PLE, EYES); }
+        switch (tier) { case "local": return Collections.emptyList(); case "G5": return Arrays.asList(G5, G5E, G5T); case "G4": return Arrays.asList(G4, G4E, G4T); case "G2": return Arrays.asList(G2, G2E, G2T); case "S4": return Arrays.asList(S4, S4E); case "S2": return Arrays.asList(S2, S2E); default: return Arrays.asList(DRAFT, main(tier), PLE, EYES); }
     }
     static String url(String f) {
+        if (f.startsWith("gemma-4-E4B-qat")) return "https://huggingface.co/unsloth/gemma-4-E4B-it-qat-GGUF/resolve/main/" + (f.equals(G5E) ? "mmproj-F16.gguf" : f.equals(G5T) ? "mtp-gemma-4-E4B-it.gguf" : "gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf");
         if (f.startsWith("gemma-4-")) return "https://huggingface.co/unsloth/" + f.substring(0, 11) + "-it-GGUF/resolve/main/" + (f.contains("mmproj") ? "mmproj-F16.gguf" : f.contains("-mtp") ? "mtp-" + f.substring(0, 11) + "-it.gguf" : f);
         if (f.startsWith("Qwen3.5-")) return "https://huggingface.co/unsloth/Qwen3.5-" + f.substring(8, 10) + "-GGUF/resolve/main/" + (f.contains("mmproj") ? "mmproj-F16.gguf" : f);
         return (f.equals(EYES) ? V1 : V2) + f;
@@ -50,6 +53,7 @@ public class Models {
     File file(String f) { return new File(dir, f); }
     /** The small helper model that guesses ahead and makes the big one faster, or null. */
     File helper(String tier) {
+        if (tier.equals("G5")) return file(G5T);
         if (tier.equals("G4")) return file(G4T);
         if (tier.equals("G2")) return file(G2T);
         if (!tier.equals("local")) return null;

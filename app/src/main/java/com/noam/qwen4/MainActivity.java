@@ -323,7 +323,7 @@ public class MainActivity extends Activity implements Core.Ui {
                     .put("pending", Core.pending == null ? JSONObject.NULL : Core.pending).toString();
             } catch (JSONException e) { return "{}"; }
         }
-        JSONArray haveTiers() { JSONArray a = new JSONArray(); for (String t : new String[]{"G4", "G2", "S4", "S2", "M", "L"}) if (Core.models.ready(t)) a.put(t); return a; }
+        JSONArray haveTiers() { JSONArray a = new JSONArray(); for (String t : new String[]{"G5", "G4", "G2", "S4", "S2", "M", "L"}) if (Core.models.ready(t)) a.put(t); return a; }
         JSONArray mcpSafe() throws JSONException { // the page never needs the keys
             JSONArray a = Core.list("mcp");
             for (int i = 0; i < a.length(); i++) { a.getJSONObject(i).put("hasKey", !a.getJSONObject(i).optString("token").isEmpty()); for (String k : new String[]{"token", "session", "refresh", "clientSecret", "clientId", "tokenUrl"}) a.getJSONObject(i).remove(k); }
@@ -409,7 +409,7 @@ public class MainActivity extends Activity implements Core.Ui {
         @JavascriptInterface public void wipe() { if (!Core.models.running && !Core.busy) new Thread(() -> { Core.engine.kill(); Core.models.delete(Core.tier()); Core.changed(); }).start(); }
         @JavascriptInterface public void set(String k, String v) {
             if (!k.matches("tier|mode|ctx|threads|idle|engineUrl") || (k.matches("ctx|threads|idle") && !v.matches("\\d{1,6}"))) return;
-            if (k.equals("tier") && (!v.matches("M|L|S2|S4|G4|G2") || Core.models.running || Core.busy)) return;
+            if (k.equals("tier") && (!v.matches("M|L|S2|S4|G5|G4|G2") || Core.models.running || Core.busy)) return;
             Core.setPref(k, v);
             if (!k.equals("idle") && !Core.busy) new Thread(() -> { Core.engine.kill(); Core.changed(); }).start(); // takes effect on the next load
             Core.changed();
