@@ -13,7 +13,7 @@ def nodes():
         if ">Wait<" in x or 'text="Wait"' in x:
             m = re.search(r'text="Wait"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', x)
             if m: a = list(map(int, m.groups())); sh("shell", "input", "tap", str((a[0] + a[2]) // 2), str((a[1] + a[3]) // 2)); time.sleep(2); continue
-        try: return [(n.get("text") or n.get("content-desc") or "", list(map(int, re.findall(r"\d+", n.get("bounds"))))) for n in ET.fromstring(x).iter("node")]
+        try: return [("הודעה" if n.get("class") == "android.widget.EditText" and not n.get("text") else n.get("text") or n.get("content-desc") or "", list(map(int, re.findall(r"\d+", n.get("bounds"))))) for n in ET.fromstring(x).iter("node")]
         except ET.ParseError: time.sleep(1)
     return []
 def texts(): return [t for t, _ in nodes() if t]
@@ -63,7 +63,7 @@ for _ in range(60):
 time.sleep(3); alive("import"); shot("4-ready")
 check("import finished", any("מה לעשות" in t for t in texts()))
 def talk(n, text, limit, want):
-    if not any("הודעה" == t for t in texts()): check(n + " (no message box)", False); return
+    if not any("הודעה" == t for t in texts()): print(texts(), flush=True); check(n + " (no message box)", False); return
     tap("הודעה", 8)
     sh("shell", "input", "text", text.replace(" ", "%s")); time.sleep(1); tap("שלח", 8)
     t0 = time.time(); time.sleep(4); shot(n + "-thinking")
