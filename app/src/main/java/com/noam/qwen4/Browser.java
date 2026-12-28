@@ -116,6 +116,7 @@ final class Browser {
             JSONObject r;
             try { r = page("ready", new JSONObject()); } catch (Exception e) { continue; }
             String now = r.optString("n");
+            if (r.optBoolean("wait")) { still = 0; was = now; continue; } // the page says that it is still loading
             boolean ready = !loading && r.optString("r").equals("complete") || r.optString("r").equals("interactive") && still >= 4;
             still = now.equals(was) && now.length() > 2 && !now.startsWith("0/") ? still + 1 : 0;
             was = now;
@@ -147,10 +148,13 @@ final class Browser {
             }
             case "click": {
                 JSONObject p = page("aim", id);
+                String before = page("ready", id).optString("n");
                 if (p.optBoolean("ok")) { touch((float) p.getDouble("x"), (float) p.getDouble("y")); Thread.sleep(220); }
                 if (!loading) { JSONObject h = page("hit", id); if (h.has("hit") && !h.optBoolean("hit")) page("press", id); }
                 Thread.sleep(150);
                 settle(9000);
+                for (int i = 0; i < 9 && !loading && page("ready", id).optString("n").equals(before); i++) Thread.sleep(200); // slow buttons
+                settle(3000);
                 break;
             }
             case "type": {

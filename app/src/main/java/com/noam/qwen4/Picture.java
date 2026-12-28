@@ -76,7 +76,7 @@ final class Picture {
             }
             default: {
                 Bitmap b = get(name, 2400);
-                String steps = Finder.steps(PhoneTools.str(a, "steps"), what -> Finder.find(Core.llm, Eye.jpeg(b, 1024), what));
+                String steps = Finder.steps(PhoneTools.str(a, "steps"), what -> Finder.find(Core.llm, v -> { int x = (int) (v[1] * b.getWidth() / 1000), y = (int) (v[0] * b.getHeight() / 1000), w = Math.max(1, (int) ((v[3] - v[1]) * b.getWidth() / 1000)), h = Math.max(1, (int) ((v[2] - v[0]) * b.getHeight() / 1000)); Bitmap k = Bitmap.createBitmap(b, x, y, Math.min(w, b.getWidth() - x), Math.min(h, b.getHeight() - y)); int m = Math.max(k.getWidth(), k.getHeight()); return Eye.jpeg(m < 900 ? Bitmap.createScaledBitmap(k, k.getWidth() * 900 / m, k.getHeight() * 900 / m, true) : k, 1024); }, what));
                 return save(edit(b, steps));
             }
         }

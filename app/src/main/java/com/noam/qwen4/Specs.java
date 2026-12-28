@@ -18,7 +18,7 @@ public class Specs {
         {"wait", "Wait for something to load, then see the screen.", "seconds:i!"},
         {"web_search", "Search the web. Fast, does not use the screen.", "query:s!"},
         {"web_read", "Read a web page's text. Fast, does not use the screen.", "url:s!;find:s words to look for in a long page"},
-{"browse", "Use a website in your own browser: open it, then click, type and scroll. Returns the page as text with numbered elements. The user stays signed in there. user = the user signs in, pays or solves a check, then you go on.", "action:open/click/type/scroll/back/find/read/look/see/user!;url:s for open;id:i element number;text:s to type, an option of a choice, words to find, up/down, or what the user has to do;submit:b press enter after typing"},
+{"browse", "Use a website in your own browser: open it, then click, type and scroll. Returns the page as text with numbered elements. The user stays signed in there. user = the user signs in, pays or solves a check, then you go on.", "action:open/click/type/scroll/back/find/read/look/see/user!;url:s for open;id:i element number;text:s to type, words to find, up/down, or what the user has to do;submit:b press enter after typing"},
         {"web_research", "Research: up to 4 searches at once, and reads the best pages of each. Prefer it over web_search when more than one fact is needed.", "questions:s! separated by |"},
         {"open_url", "Open a site or a link in the user's own browser, for the user to use.", "url:s!"},
         {"notification", "The phone's notifications.", "action:list/open/reply/dismiss!;id:i;text:s reply text;app:s filter"},

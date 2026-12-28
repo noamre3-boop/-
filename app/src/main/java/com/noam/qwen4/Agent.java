@@ -3,6 +3,7 @@ package com.noam.qwen4;
 import org.json.*;
 import java.io.InterruptedIOException;
 import java.util.*;
+import java.util.regex.Pattern;
 
 /** The loop: model, tool, result, until the task is done. Plain Java, tested off-device with the real model. */
 public class Agent {
@@ -171,7 +172,7 @@ public class Agent {
     }
 
     static final java.util.regex.Pattern TASK = java.util.regex.Pattern.compile("(?iu)((^|[\\s,.])ו?ת(?!ודה|מיד|סביר|נסח|כתוב|ספר|רגם|קציר|אריך|שובה|וכל|רצה|מונה|ור[ \\s])[א-ת]{3,}|(^|\\s)כל (בוקר|יום|ערב|לילה|שעה|שבוע)|(^|\\s)(open|find|search|book|order|draw|make|check|send|compare|fill|edit|create|remember|remind|turn)\\s)");
-    static final java.util.regex.Pattern BACK = java.util.regex.Pattern.compile("(?iu)(אנא (ציין|אשר|ספק|תן|בחר|כתוב|הזן)|תוכל לומר|תוכל לציין|איזה מהם|איזו מהן|באיזה (עיר|אזור)|could you (please )?(tell|provide|specify)|please (tell|provide|specify|confirm)|let me know which)");
+    static final java.util.regex.Pattern BACK = java.util.regex.Pattern.compile("(?iu)(אני צריך לדעת|אצטרך לדעת|אנא (לחץ|ציין|אשר|ספק|תן|בחר|כתוב|הזן)|תוכל לומר|תוכל לציין|איזה מהם|איזו מהן|באיזה (עיר|אזור)|could you (please )?(tell|provide|specify)|please (tell|provide|specify|confirm)|let me know which)");
     static final java.util.regex.Pattern CANNOT = java.util.regex.Pattern.compile("(?iu)(אני לא (יכול|מסוגל)|אין לי (אפשרות|גישה|יכולת)|לא ניתן לי|אינני יכול|i can(no|')t|i am unable|i'm unable|i do not have|i don't have)");
     static final java.util.regex.Pattern HEB = java.util.regex.Pattern.compile("[\\u05d0-\\u05ea]{2,}");
     static final java.util.regex.Pattern READS = java.util.regex.Pattern.compile("web_search|web_read|web_research|screen|look|wait|ask_user|contacts|location|calculate");
@@ -203,7 +204,8 @@ public class Agent {
         if (answer.length() > 25 && HEB.matcher(user).find() && !HEB.matcher(answer).find() && !user.matches("(?is).*(אנגלית|english|תרגם|(^|\\s)ה?ב?קוד(\\s|$)|\\bcode\\b).*")) return "(Write this answer again in Hebrew. If part of the task was not done yet, do it first with a tool.)";
         boolean task = TASK.matcher(user).find() || SITE.matcher(user).find();
         if (!task) return null;
-        if (used == 0 && dodge(user, answer)) return "(You have tools for this. Do it now with a tool, without asking and without explaining. Choose missing details yourself. If it is a task you must refuse, or no tool fits at all, repeat your answer.)";
+        if (Pattern.compile("(?iu)(סיסמה|סיסמא|password|קוד האימות)").matcher(answer).find() && Pattern.compile("(?iu)(אנא|ספק|תן לי|שלח|provide|give me|להתחבר|log ?in|sign ?in)").matcher(answer).find()) return "(Never ask for a password in the chat. Call browse with action user now: the page opens for the user, they sign in there, and you go on.)";
+        if (used == 0 && (dodge(user, answer) || BACK.matcher(answer).find())) return "(You have tools for this. Do it now with a tool, without asking and without explaining. Choose missing details yourself. If it is a task you must refuse, or no tool fits at all, repeat your answer.)";
         if (answer.matches("(?is).*(pdf|מסמך).*") && user.matches("(?is).*(תכין|תכיני|צור|תיצור|הכן|תעשה|make|create)\\s.*pdf.*") && !made) return "(The PDF was not made yet. Make it now with the document tool, with what you already know, then answer.)";
         if (used > 0 && used < 8 && BACK.matcher(answer).find()) return "(Do not hand this back to the user. Choose what fits best, continue with a tool, and say what you chose. Only if nobody could guess it, call ask_user.)";
         if (used > 0 && CANNOT.matcher(answer).find() && OFFER.matcher(answer).find() || used > 0 && used < 6 && CANNOT.matcher(answer).find()) return "(Do not stop yet. Try a different way with a tool: browse the site itself, read the page again with browse see, scroll, find, or another site. If the user refused a step, or the password or payment is the only thing left, answer now.)";

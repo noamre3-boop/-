@@ -20,7 +20,7 @@ function decodeURIComponentSafe(s){try{return decodeURIComponent(s)}catch(x){ret
 function kind(e){const r=e.getAttribute('role'),t=e.tagName;if(t=='SELECT')return'choice';if(t=='TEXTAREA'||e.isContentEditable||r=='textbox'||r=='searchbox')return'field';if(t=='INPUT')return/^(checkbox|radio)$/.test(e.type)?e.type:/^(submit|button|reset|image)$/.test(e.type)?'button':e.type=='file'?'file':'field';if(r&&/checkbox|radio|switch|tab|option/.test(r))return r;return t=='A'||r=='link'?'link':'button'}
 function line(e){const k=kind(e);let s=`[${id(e)}] ${k}: ${name(e)}`;
   if(k=='field')s=`[${id(e)}] field (${name(e)})`+(secret(e)?' (secret, only the user fills it)':cl(e.value||(e.isContentEditable?e.innerText:''))?`: ${cut(cl(e.value||e.innerText),80)}`:' empty');
-  if(k=='choice'){const o=[...e.options];s=`[${id(e)}] choice (${name(e)}): ${cl((e.selectedOptions[0]||{}).text)} | options: ${o.slice(0,14).map(x=>cl(x.text)).join(', ')}${o.length>14?', and '+(o.length-14)+' more':''}`}
+  if(k=='choice'){const o=[...e.options];s=`[${id(e)}] choice (${name(e)}) now: ${cl((e.selectedOptions[0]||{}).text)}`+o.slice(0,16).filter(x=>!x.disabled&&!x.selected).map(x=>`\n  [${id(x)}] option: ${cl(x.text)}`).join('')+(o.length>16?`\n  (${o.length-16} more: action type with the option's name)`:'')}
   if(/checkbox|radio|switch/.test(k))s+=(e.checked||e.getAttribute('aria-checked')=='true')?' [on]':' [off]';
   if(e.getAttribute('aria-selected')=='true'||e.getAttribute('aria-current')&&e.getAttribute('aria-current')!='false')s+=' [selected]';
   if(e.getAttribute('aria-expanded')=='true')s+=' [open]';
@@ -62,16 +62,16 @@ const setv=(e,v)=>{const p=e.tagName=='TEXTAREA'?e.ownerDocument.defaultView.HTM
 const searchy=e=>/search|חיפוש|חפש|query|^q$/i.test([e.type,e.name,e.id,e.getAttribute('role'),e.placeholder,e.getAttribute('aria-label')].join(' '))||!!(e.form&&(e.form.getAttribute('role')=='search'||/search/i.test(e.form.action||'')));
 const OPS={
   snap:()=>snap(a.max||4600),
-  ready(){const de=document.body;return{r:document.readyState,n:de?de.innerText.length+'/'+de.getElementsByTagName('*').length:'0'}},
-  label(){const e=get(a.id);return{label:name(e),secret:secret(e),search:searchy(e),file:e.type=='file'}},
+  ready(){const de=document.body,sp=[...document.querySelectorAll('[aria-busy=true],[class*=spinner],[class*=loading],[class*=skeleton],progress')].some(x=>{const b=box(x);return b.w>8&&b.h>8&&b.y<innerHeight&&css(x).visibility!='hidden'&&+css(x).opacity>.1})||!!de&&/(^|\n)\s*(טוען|מחפש|מעבד|loading|please wait|searching)[ .…]*(\n|$)/i.test(de.innerText.slice(0,6000));return{wait:sp,r:document.readyState,n:de?de.innerText.length+'/'+de.getElementsByTagName('*').length:'0'}},
+  label(){const e=get(a.id);if(e.tagName=='OPTION')return{label:'',secret:false,search:false};return{label:name(e),secret:secret(e),search:searchy(e),file:e.type=='file'}},
   /* where to touch. ok=false: something covers it, or it is too small, so a scripted click is used */
-  aim(){const e=get(a.id);if(e.tagName=='SELECT')throw new Error('this is a choice list. Use action type with one of: '+[...e.options].slice(0,40).map(x=>cl(x.text)).join(', '));if(e.disabled)throw new Error('this button is disabled. Something on the page has to be filled or chosen first.');if(e.target=='_blank')e.target='_self';
+  aim(){const e=get(a.id);Q.hit=false;if(e.tagName=='OPTION')return{ok:false,option:true};if(e.tagName=='SELECT')throw new Error('to choose, click one of its options: '+[...e.options].slice(0,40).map(x=>`[${id(x)}] ${cl(x.text)}`).join(', '));if(e.disabled)throw new Error('this button is disabled. Something on the page has to be filled or chosen first.');if(e.target=='_blank')e.target='_self';
     e.scrollIntoView({block:'center',inline:'center',behavior:'instant'});const b=box(e),x=b.x+b.w/2,y=b.y+b.h/2,v=W.visualViewport||{offsetLeft:0,offsetTop:0,scale:1};
     let t=document.elementFromPoint(x,y),ok=e.ownerDocument==document&&b.w>3&&b.h>3&&!!t;while(ok&&t&&t.shadowRoot){const k=t.shadowRoot.elementFromPoint(x,y);if(!k||k==t)break;t=k}ok=ok&&(e.contains(t)||t.contains(e)&&css(t).cursor=='pointer'||!!(t.closest&&t.closest('label')&&t.closest('label').control==e));
     Q.hit=false;W.addEventListener('click',()=>Q.hit=true,{capture:true,once:true});
     return{ok,x:(x-v.offsetLeft)*v.scale*devicePixelRatio,y:(y-v.offsetTop)*v.scale*devicePixelRatio}},
   hit:()=>({hit:Q.hit}),
-  press(){const e=get(a.id);e.focus&&e.focus();e.click();return{}},
+  press(){const e=get(a.id);if(e.tagName=='OPTION'){const s=e.closest('select');s.value=e.value;e.selected=true;s.dispatchEvent(new Event('input',{bubbles:true}));s.dispatchEvent(new Event('change',{bubbles:true}));return{}}e.focus&&e.focus();e.click();return{}},
   type(){const e=get(a.id);if(secret(e))throw new Error('only the user may fill this field. Use action user.');const v=String(a.text);
     if(e.tagName=='SELECT'){const w=cl(v).toLowerCase(),o=[...e.options].find(x=>cl(x.text).toLowerCase()==w||x.value.toLowerCase()==w)||[...e.options].find(x=>cl(x.text).toLowerCase().includes(w));if(!o)throw new Error('no such option. Options: '+[...e.options].slice(0,60).map(x=>cl(x.text)).join(', '));e.value=o.value;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));return{now:cl(o.text),page:true}}
     e.scrollIntoView({block:'center',behavior:'instant'});e.focus();

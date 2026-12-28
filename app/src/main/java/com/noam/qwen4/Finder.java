@@ -6,6 +6,22 @@ import java.util.regex.*;
 
 /** Finds a named thing in a picture. Gemma was trained to answer exactly this question with boxes, so it hits far better than when it writes numbers by itself. */
 public class Finder {
+    /** Gives a part of the picture (top,left,bottom,right 0-1000), enlarged, as a data URL. */
+    public interface Zoom { String part(float[] box); }
+    /** Two looks: a wide one, then a close one around each hit, which is what makes small things exact. */
+    public static List<float[]> find(Llm llm, Zoom z, String what) throws Exception {
+        List<float[]> wide = find(llm, z.part(new float[]{0, 0, 1000, 1000}), what);
+        if (wide.size() != 1) return wide;
+        float[] w = wide.get(0);
+        float mh = Math.max(170, (w[2] - w[0]) * .8f), mw = Math.max(170, (w[3] - w[1]) * .8f);
+        float[] a = {Math.max(0, w[0] - mh), Math.max(0, w[1] - mw), Math.min(1000, w[2] + mh), Math.min(1000, w[3] + mw)};
+        if (a[2] - a[0] > 850 && a[3] - a[1] > 850) return wide; // it already fills the picture
+        List<float[]> near = find(llm, z.part(a), what);
+        if (near.size() != 1) return wide;
+        float[] n = near.get(0), o = new float[4];
+        for (int i = 0; i < 4; i++) { float lo = a[i % 2], hi = a[i % 2 + 2]; o[i] = lo + n[i] * (hi - lo) / 1000; }
+        return new ArrayList<>(Collections.singletonList(o));
+    }
     public static List<float[]> find(Llm llm, String image, String what) throws Exception {
         JSONArray m = new JSONArray().put(new JSONObject().put("role", "user").put("content", new JSONArray()
             .put(new JSONObject().put("type", "image_url").put("image_url", new JSONObject().put("url", image)))
