@@ -79,16 +79,23 @@ final class Own {
         phase = ""; Pc.changed();
     }
 
+    /** What the graphics card has and what other programs left of it. */
+    static Device.Plan plan() {
+        String name = ""; long all = -1, free = -1;
+        try { Process p = new ProcessBuilder(new File(System.getenv("SystemRoot"), "System32/nvidia-smi.exe").getPath(), "--query-gpu=name,memory.total,memory.free", "--format=csv,noheader,nounits").redirectErrorStream(true).start(); String o = new String(p.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).trim(); p.waitFor(6, TimeUnit.SECONDS); String[] x = o.split("\n")[0].split(","); if (x.length == 3) { name = x[0].trim().replace("NVIDIA GeForce ", ""); all = Long.parseLong(x[1].trim()); free = Long.parseLong(x[2].trim()); } } catch (Exception e) { Pc.log("nvidia-smi " + e); }
+        long ram = ((com.sun.management.OperatingSystemMXBean) java.lang.management.ManagementFactory.getOperatingSystemMXBean()).getTotalMemorySize() >> 20; return Device.pc(name, all, free, ram);
+    }
+    static volatile Device.Plan now;
     static boolean alive() { return engine != null && engine.isAlive(); }
     static void kill() { Process p = engine; engine = null; if (p != null) { p.destroy(); try { if (!p.waitFor(4, TimeUnit.SECONDS)) p.destroyForcibly(); } catch (InterruptedException ignored) {} } }
     /** Starts it: everything on the card with the helper, then without the helper, then on the processor. */
     static synchronized String ensure() throws Exception {
         if (alive()) return "http://127.0.0.1:" + port;
         if (!ready()) throw new IOException("המודל עוד לא ירד. ההורדה ממשיכה, ואפשר לראות אותה במסך הראשון.");
-        String why = "";
+        String why = ""; Device.Plan plan = now = plan(); Pc.log("plan " + plan.say());
         for (int way = 0; way < 3; way++) {
             try (ServerSocket s = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) { port = s.getLocalPort(); }
-            List<String> a = new ArrayList<>(List.of(new File(dir, "bin/llama-server.exe").getPath(), "--host", "127.0.0.1", "--port", "" + port, "-m", have(MEGA).getPath(), "--mmproj", have(EYES).getPath(), "-c", "24576", "-np", "2", "--kv-unified", "--no-cache-idle-slots", "--jinja", "-fa", "on", "-ngl", way < 2 ? "99" : "0", "--cache-ram", "1500"));
+            List<String> a = new ArrayList<>(List.of(new File(dir, "bin/llama-server.exe").getPath(), "--host", "127.0.0.1", "--port", "" + port, "-m", have(MEGA).getPath(), "--mmproj", have(EYES).getPath(), "-c", "" + plan.ctx, "-np", "2", "--kv-unified", "--no-cache-idle-slots", "--jinja", "-fa", "on", "--cache-ram", "1500")); if (way == 2) a.addAll(List.of("-ngl", "0")); else if (!plan.layers.isEmpty()) a.addAll(List.of("-ngl", plan.layers)); if (plan.packed) a.addAll(List.of("-ctk", "q8_0", "-ctv", "q8_0")); if (!plan.eyesOnCard) a.add("--no-mmproj-offload"); if (way == 0 && !plan.helper) continue;
             if (way == 0) a.addAll(List.of("-md", have(AHEAD).getPath(), "-ngld", "99", "--spec-type", "ngram-mod,draft-dflash2", "--spec-draft-n-max", "7", "--spec-draft-p-min", "0")); else a.addAll(List.of("--spec-type", "ngram-mod"));
             File log = new File(dir, "engine.log"); Process p = engine = new ProcessBuilder(a).directory(new File(dir, "bin")).redirectErrorStream(true).redirectOutput(log).start(); p.getOutputStream().close();
             for (int i = 0; i < 480 && p.isAlive(); i++) { Thread.sleep(250); try { Pc.get("http://127.0.0.1:" + port + "/health", 1500); ahead = way == 0; for (String l : Pc.slurp(log).split("\n")) if (l.matches(".*(CUDA0|Vulkan0).*(RTX|GTX|Intel|Radeon|NVIDIA).*")) { card = l.replaceAll("^.*?((NVIDIA |Intel|AMD )[^,\\[(]*).*$", "$1").trim(); break; } Pc.log("engine on, way " + way + " " + card); return "http://127.0.0.1:" + port; } catch (IOException ignored) {} }

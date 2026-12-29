@@ -51,7 +51,7 @@ jobs:
           think|fast) (sudo apt-get update; sudo apt-get install -y hspell) > /dev/null 2>&1; which hspell; python3 test/speed/quiz.py m.gguf ${{ matrix.t }} "${{ matrix.sets }}" 14;;
           tasks) nohup node test/sites/server.js > sites.log 2>&1 & sleep 5
             nohup /tmp/b/bin/llama-server --host 127.0.0.1 --port 8080 -m m.gguf --mmproj mm.gguf --alias qwen4 -c 16384 -t 4 -np 2 --kv-unified --no-cache-idle-slots --jinja -fa on --ctx-checkpoints 6 > server.log 2>&1 & for i in $(seq 1 90); do curl -sf localhost:8080/health > /dev/null && break; sleep 1; done
-            curl -sSfLo j.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar; mkdir -p o; P=app/src/main/java/com/noam/qwen4; javac -encoding UTF-8 -cp j.jar -d o $P/{Llm,Web,Policy,Specs,Agent,Team,Fact,Quick,Research,Finder,Level,Ideas,Instant,Shop,Live,Opening,Light,Gamer}.java test/Real.java
+            curl -sSfLo j.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar; mkdir -p o; P=app/src/main/java/com/noam/qwen4; javac -encoding UTF-8 -cp j.jar -d o $P/{Llm,Web,Policy,Specs,Agent,Team,Fact,Quick,Research,Finder,Level,Ideas,Instant,Shop,Live,Opening,Light,Gamer,Recall}.java test/Real.java
             EFFORT=low java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp j.jar:o Real "hard fresh" "${{ matrix.part }}" 2>&1;;
           *) python3 test/speed/mega.py ${{ matrix.t }} ${{ matrix.n }};; esac; rm -f made/three.js; ls -la made
       - uses: softprops/action-gh-release@v2

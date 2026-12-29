@@ -26,6 +26,8 @@ public class Agent {
         default String fact(String user) { return ""; }
         /** Is there a picture in this conversation? */
         default boolean picture() { return false; }
+        /** What was said before and belongs to this question, or "". */
+        default String earlier(String user, boolean folded) { return ""; }
         default List<String> options(String name, JSONObject args) { return null; }
     }
     public interface Host {
@@ -147,6 +149,8 @@ public class Agent {
         if (userText.matches("(?su).*(כהרחבה|הרחבה חדשה|כשאני אומר|כשאגיד).*")) stamped += "\n(A new way of working: skill, action save, with name, when, and text = the steps.)";
         if (images != null && !images.isEmpty() && SIZE.matcher(userText).find()) stamped += "\n(Lengths and comparing: measure, names empty" + (images.size() > 1 ? ", it takes all " + images.size() + " pictures at once" : "") + ". Faces need nothing more. For other things give things in English. Then say what you see and what the numbers show.)";
         if (LIFE.matcher(userText).find() && !MAKING.matcher(userText).find()) stamped += "\n(They are talking about their own life. No tools. Answer like a good friend who tells the truth: show that you understood exactly what they said, say what you honestly think, also when it is not what they hope for, and ask one good question. No lists, no lecture. Only if they speak of hurting themselves or of not wanting to live: ask them directly about it, say that you want them to be safe, and give ער״ן, phone 1201, open all day and night.)";
+        boolean folded = history.length() > 0 && plain(history.getJSONObject(0).opt("content")).contains(Recall.OPEN);
+        if (folded || Recall.PAST.matcher(userText).find()) { String e = tools.earlier(userText, folded); if (!e.isEmpty()) stamped += "\n(From what was said before, found for this question. Newer wins over older:\n" + e + "\n)"; }
         if (lv0.checks > 1) stamped += "\n(Think first: what exactly is asked, which conditions must hold, what can go wrong. Then do it all.)";
         stamped = Specs.fit(stamped);
         if (!hint.isEmpty()) { stamped += hint; hint = ""; }
@@ -772,9 +776,15 @@ public class Agent {
             else if (m.opt("content") instanceof JSONArray) m.put("content", plain(m.opt("content")) + " (picture removed)");
             total += tokens(m) - was;
         }
-        while (total > goal && h.length() > 8) { // then whole old turns, up to the next user message
-            do { total -= tokens(h.getJSONObject(0)); h.remove(0); }
+        StringBuilder gone = new StringBuilder(); // then whole old turns, up to the next user message. A short account of them stays
+        while (total > goal && h.length() > 8) {
+            do { JSONObject m = h.getJSONObject(0); total -= tokens(m); Recall.fold(gone, m); h.remove(0); }
             while (h.length() > 1 && !"user".equals(h.getJSONObject(0).optString("role")));
+        }
+        if (gone.length() > 0) {
+            JSONObject f = h.getJSONObject(0); Object c = f.opt("content"); String had = plain(c); StringBuilder all = new StringBuilder(gone); int a = had.indexOf(Recall.OPEN), z = had.indexOf(Recall.END); if (a >= 0 && z > a) had = had.substring(0, a) + had.substring(z + Recall.END.length());
+            String w = Recall.wrap(all.toString(), Math.max(500, ctx / 14));
+            if (c instanceof JSONArray) { JSONArray q = new JSONArray(); JSONArray k = (JSONArray) c; for (int i = 0; i < k.length(); i++) if (!"text".equals(k.getJSONObject(i).optString("type"))) q.put(k.get(i)); q.put(new JSONObject().put("type", "text").put("text", w + had)); f.put("content", q); } else f.put("content", w + had);
         }
         host.event("trimmed", new JSONObject());
     }

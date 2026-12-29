@@ -101,11 +101,12 @@ public final class Studio {
 
     private String page = "", sys = "";
     private JSONObject put(String h) throws Exception { page = h; at.write("index.html", watched(h)); return at.play(); }
-    static final String CHANGES = "Answer only with the changes, as many as needed, each exactly in this form:\n<<<<\nthe old lines, copied exactly from the page\n====\nthe new lines\n>>>>\nTo add something, take one or two old lines at the right place and give them back with the addition.";
+    static final String CHANGES = "Answer only with what changes, as whole pieces in code blocks:\n```js\nevery function that changes or is new, complete from its first line to its last, and every new variable\n```\n```css\nnew styles\n```\n```html\nnew elements for the body\n```\nA function you give takes the place of the function with the same name. Leave out blocks you do not need. Never write ... or comments that stand for code.";
     /** Takes the changes a helper wrote into the page. Returns how many fitted. */
     private int apply(String t, String[] h) {
         int n = 0; hunks = new JSONArray(); Matcher m = Pattern.compile("<{3,}[^\\n]*\\n([\\s\\S]*?)\\n={3,}[^\\n]*\\n([\\s\\S]*?)\\n?>{3,}").matcher(t);
         while (m.find()) try { h[0] = Patch.edit(h[0], m.group(1), Specs.straight(m.group(2))); n++; hunks.put(new JSONObject().put("a", Web.cut(m.group(1), 3000)).put("b", Web.cut(m.group(2), 6000))); } catch (Exception ignored) {}
+        if (n == 0) { List<String[]> l = new ArrayList<>(); String now = Patch.merge(h[0], t, l); if (!now.equals(h[0])) { h[0] = now; n = l.size(); for (String[] x : l) try { hunks.put(new JSONObject().put("a", Web.cut(x[0], 3000)).put("b", Web.cut(x[1], 6000))); } catch (JSONException ignored) {} } }
         return n;
     }
     private String where(JSONObject r) { StringBuilder b = new StringBuilder(); String[] l = page.split("\n", -1); JSONArray e = r.optJSONArray("errors"); for (int i = 0; e != null && i < Math.min(4, e.length()); i++) { int n = e.optJSONObject(i).optInt("line"); if (n > 0 && n <= l.length) b.append("Line ").append(n).append(" is: ").append(l[n - 1].trim()).append('\n'); } return b.toString(); }

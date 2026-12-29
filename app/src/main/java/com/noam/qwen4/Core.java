@@ -131,6 +131,13 @@ public class Core {
         for (int k = 0; k < 2; k++) for (int i = 0; i < o.length(); i++) if (o.optJSONObject(i).optBoolean("pin") == (k == 0)) s.put(o.opt(i));
         return s;
     }
+    /** Every conversation that is kept, the running one as it is now. */
+    static List<JSONObject> said() {
+        List<JSONObject> o = new ArrayList<>(); JSONObject r = running; if (r != null) o.add(r); File[] l = dir().listFiles((d, n) -> n.endsWith(".json")); if (l == null) return o;
+        Arrays.sort(l, (a, b) -> Long.compare(b.lastModified(), a.lastModified())); long room = 24_000_000;
+        for (File f : l) { if ((room -= f.length()) < 0) break; if (r != null && f.getName().equals(r.optString("id") + ".json")) continue; try { o.add(new JSONObject(slurp(f))); } catch (JSONException ignored) {} }
+        return o;
+    }
     static JSONArray seek(String q) {
         File[] l = dir().listFiles((d, n) -> n.endsWith(".json"));
         JSONArray o = new JSONArray();
@@ -185,6 +192,13 @@ public class Core {
         } catch (JSONException ignored) {}
     }
 
+    /** Hot, nearly empty or saving power: less thinking, unless the user chose the level. */
+    static String calm(String want, String[] why) {
+        try {
+            Intent b = c.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED)); int at = b == null ? -1 : b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) * 100 / Math.max(1, b.getIntExtra(BatteryManager.EXTRA_SCALE, 100)); boolean plug = b != null && b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
+            PowerManager p = c.getSystemService(PowerManager.class); return Device.effort(want, at, plug, p.isPowerSaveMode(), p.getCurrentThermalStatus(), why);
+        } catch (Exception e) { return want; }
+    }
     static void taskState(JSONObject ch, String status, String phase, int step) {
         try { TaskJournal.update(ch, status, phase, step, System.currentTimeMillis()); } catch (JSONException ignored) {}
     }
@@ -234,6 +248,7 @@ public class Core {
             case "media": return "שולט במוזיקה";
             case "file": return (a.optString("action").equals("write") ? "שומר קובץ: " : a.optString("action").equals("read") ? "קורא קובץ: " : "מחפש בקבצים ") + a.optString("path");
             case "clipboard": return "לוח העתקה";
+            case "recall": return "נזכר: " + a.optString("query");
             case "memory": return a.optString("action").equals("forget") ? "שוכח" : "זוכר: " + a.optString("text");
             case "automation": return a.optString("action").equals("add") ? "יוצר אוטומציה: " + a.optString("title") : "אוטומציות";
             case "email": return a.optString("action").equals("send") ? "מייל אל " + a.optString("to") + ": " + a.optString("subject") + "\n" + a.optString("text") : a.optString("action").equals("read") ? "קורא מייל" : a.optString("query").isEmpty() ? "בודק את המייל" : "מחפש במייל: " + a.optString("query");
@@ -479,7 +494,7 @@ public class Core {
                 }
             }
             if (ch.getString("title").isEmpty()) ch.put("title", Web.cut(text.replaceAll("\\s+", " "), 46));
-            if (effort == null || effort.equals("auto")) effort = Level.fit(request, images != null && !images.isEmpty());
+            if (effort == null || effort.equals("auto")) { String[] why = {""}; effort = calm(Level.fit(request, images != null && !images.isEmpty()), why); if (!why[0].isEmpty()) emit("toast", new JSONObject().put("text", why[0])); }
             tps = 0; began = System.currentTimeMillis(); level = Level.of(effort).name().toLowerCase(Locale.US);
             JSONObject u = new JSONObject().put("k", "user").put("text", text).put("ts", began);
             if (images != null && !images.isEmpty()) u.put("images", new JSONArray(images));

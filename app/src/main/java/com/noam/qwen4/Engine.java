@@ -33,7 +33,9 @@ public class Engine {
         for (long v : f) if (v * 10 >= max * 6) n++; // skip only the slow efficiency cores
         return Math.max(2, Math.min(6, Math.min(n == 0 ? all - 2 : n, all - 2)));
     }
-    static int ctx(String tier) { return Integer.parseInt(Core.pref("ctx", Models.gguf(tier) ? "16384" : "32768")); }
+    static int ctx(String tier) { return Integer.parseInt(Core.pref("ctx", Models.gguf(tier) ? "" + plan().ctx : "32768")); }
+    /** How this phone is set up, from its own numbers. */
+    static Device.Plan plan() { ActivityManager.MemoryInfo m = new ActivityManager.MemoryInfo(); Core.c.getSystemService(ActivityManager.class).getMemoryInfo(m); return Device.phone(m.totalMem >> 20); }
 
     synchronized void ensure() throws Exception {
         String remote = Core.pref("engineUrl", "");
@@ -189,7 +191,8 @@ public class Engine {
             a = new ArrayList<>(Arrays.asList(new File(lib, gpu ? "libllama_gpu.so" : way.equals("arm") ? "libllama_arm.so" : "libllama_server.so").getPath(), "--host", "127.0.0.1", "--port", "" + port, "-m", Core.models.weights(tier).getPath(), "--alias", "qwen4",
                 "-c", "" + ctx, "-t", "" + (held > 0 ? held : threads(Integer.parseInt(Core.pref("threads", "0")))), "-tb", "" + Math.max(held, Math.max(2, Math.min(7, Runtime.getRuntime().availableProcessors() - 2))), "-np", "2", "--kv-unified", "--no-cache-idle-slots", "--jinja", "-fa", "on",
                 // memory: the engine may otherwise keep gigabytes of old conversations and 32 snapshots, and Android starts closing apps
-                "--cache-ram", mib > 11000 ? "1000" : "500", "--ctx-checkpoints", "6", "--prio", "-1", "--poll", "50"));
+                "--cache-ram", mib > 11000 ? "1000" : "500", "--ctx-checkpoints", "6", "--prio", "0", "--poll", "50"));
+            if (fast && ctx > 16384) a.addAll(Arrays.asList("-ctk", "q8_0", "-ctv", "q8_0")); // twice the conversation in the same memory
             Library.Meta m = Library.read(Core.models.weights(tier));
             if (m != null && !m.hasTemplate) { // converted files often lose the conversation format; without it the engine assumes Qwen's
                 if (m.arch.equals("gemma4")) a.addAll(Arrays.asList("--chat-template-file", asset("templates/gemma4.jinja", work).getPath()));

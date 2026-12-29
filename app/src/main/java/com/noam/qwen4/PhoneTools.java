@@ -106,6 +106,7 @@ public class PhoneTools implements Agent.Tools {
     @Override public String fact(String user) { return Fact.look(user); }
     @Override public boolean picture() { return !Picture.attached.isEmpty(); }
     @Override public String guide(String user) { try { return Skills.match(user) + Learn.hint(user) + Project.context(Core.running, user); } catch (Exception e) { return ""; } }
+    @Override public String earlier(String user, boolean folded) { JSONObject r = Core.running; if (r == null) return ""; boolean past = Recall.PAST.matcher(user).find(); return Recall.find(past ? Core.said() : Collections.singletonList(r), r.optString("id"), user, past ? 3200 : 1800, 3); }
     @Override public boolean hasConnectors() { return Core.activeConnectors().length() > 0; }
     @Override public String dynamicContext() {
         StringBuilder b = new StringBuilder("Phone: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL)
@@ -216,6 +217,7 @@ public class PhoneTools implements Agent.Tools {
                 }
             }
             case "memory": return memory(a);
+            case "recall": { String t = Recall.find(Core.said(), Core.running == null ? "" : Core.running.optString("id"), str(a, "query"), 5000, 1); return new Agent.Result(t.isEmpty() ? "Nothing like this was said before." : t); }
             case "automation": return Sched.tool(c, a);
             case "create_app": if (str(a, "html").length() < 80 && !str(a, "find").isEmpty()) return new Agent.Result(Core.patchApp(str(a, "name"), str(a, "find"), a.optString("put")));
                 { String x = Specs.phoneIssues(a.getString("html"), Research.question); if (x != null) throw new Exception(x); }

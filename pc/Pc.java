@@ -30,6 +30,7 @@ public final class Pc {
     static File chats() { File d = new File(data, "chats"); d.mkdirs(); return d; }
     static JSONObject fresh() { return new JSONObject().put("id", "c" + System.currentTimeMillis()).put("title", "").put("ts", System.currentTimeMillis()).put("msgs", new JSONArray()).put("view", new JSONArray()); }
     static void save(JSONObject c) { synchronized (c) { spit(new File(chats(), c.getString("id") + ".json"), c.put("ts", System.currentTimeMillis()).toString()); } }
+    static List<JSONObject> said() { List<JSONObject> o = new ArrayList<>(); JSONObject r = running; if (r != null) o.add(r); File[] l = new File(data, "chats").listFiles((d, n) -> n.endsWith(".json")); if (l == null) return o; Arrays.sort(l, (a, b) -> Long.compare(b.lastModified(), a.lastModified())); long room = 60_000_000; for (File f : l) { if ((room -= f.length()) < 0) break; if (r != null && f.getName().equals(r.optString("id") + ".json")) continue; try { o.add(new JSONObject(slurp(f))); } catch (Exception ignored) {} } return o; }
     static JSONArray history(String q) {
         File[] l = chats().listFiles((d, n) -> n.endsWith(".json")); JSONArray o = new JSONArray(); if (l == null) return o;
         Arrays.sort(l, (a, b) -> Long.compare(b.lastModified(), a.lastModified())); String w = q.trim().toLowerCase();
@@ -48,7 +49,7 @@ public final class Pc {
         return new JSONObject().put("ready", !own || Own.ready()).put("lite", true).put("hub", false).put("hubApps", new JSONArray()).put("tier", "local").put("localPath", use).put("model", name.isEmpty() ? "אין מודל" : name).put("ram", 16).put("have", new JSONArray()).put("mine", mine)
             .put("dl", own && !Own.ready() ? Own.state() : new JSONObject().put("on", false).put("done", 0).put("total", 0)).put("free", 9e10).put("engine", engine).put("engineError", error).put("prep", 100).put("busy", busy).put("status", status).put("runChat", running == null ? "" : running.optString("id")).put("tps", tps).put("used", 0)
             .put("perms", new JSONArray()).put("auto", prefs.optBoolean("auto")).put("speak", false).put("ideas", prefs.optBoolean("ideas", true)).put("level", pref("level", "auto")).put("way", "").put("wayNote", "").put("canGpu", false).put("boost", "").put("pics", "").put("about", pref("about", "")).put("tone", pref("tone", ""))
-            .put("mode", "fast").put("ctx", "16384").put("threads", "0").put("idle", "20").put("autos", new JSONArray()).put("mcp", new JSONArray()).put("memory", list("memory")).put("feed", new JSONArray()).put("apps", list("apps")).put("version", "PC 2").put("mail", new JSONObject().put("user", "")).put("imp", new JSONObject().put("name", ""))
+            .put("mode", "fast").put("ctx", "" + (own && Own.now != null ? Own.now.ctx : 16384)).put("plan", own && Own.now != null ? Own.now.say() : "").put("threads", "0").put("idle", "20").put("autos", new JSONArray()).put("mcp", new JSONArray()).put("memory", list("memory")).put("feed", new JSONArray()).put("apps", list("apps")).put("version", "PC 3").put("mail", new JSONObject().put("user", "")).put("imp", new JSONObject().put("name", ""))
             .put("pending", pending == null ? JSONObject.NULL : pending).put("setup", true).put("duo", false).put("second", false).put("pc", true).put("folder", home.getPath()).put("megamix", true);
     }
     static boolean has(String w) { for (int i = 0; i < models.length(); i++) if (models.getJSONObject(i).getString("id").toLowerCase().contains(w)) return true; return false; }
@@ -86,7 +87,7 @@ public final class Pc {
     static synchronized void ensure() throws Exception {
         if (own()) {
             if (!Own.alive()) { engine = "STARTING"; status = "מעלה את Megamix על כרטיס המסך"; changed(); }
-            llm.base = Own.ensure(); llm.model = ""; llm.sides = true; llm.calm = true; agent.ctx = 24576; engine = "ON"; error = ""; return;
+            llm.base = Own.ensure(); llm.model = ""; llm.sides = true; llm.calm = true; agent.ctx = Own.now == null ? 24576 : Own.now.ctx; engine = "ON"; error = ""; return;
         }
         Own.kill(); llm.sides = false;
         if (!look()) {
@@ -147,7 +148,7 @@ public final class Pc {
     static String human(String t, JSONObject a) {
         switch (t) {
             case "web_search": return "מחפש: " + a.optString("query"); case "web_read": return "קורא את " + a.optString("url").replaceAll("^https?://(www\\.)?([^/]+).*$", "$2"); case "web_research": return "חוקר: " + Web.cut(a.optString("questions").replace("|", ", "), 90);
-            case "game": return "בונה משחק מאפס";
+            case "game": return "בונה משחק מאפס"; case "recall": return "נזכר: " + a.optString("query");
             case "shop": return "משווה מחירים: " + a.optString("product"); case "team": return "מחלק לסוכנים"; case "open_url": return "פותח בדפדפן"; case "document": return "מכין PDF: " + a.optString("name"); case "memory": return a.optString("action").equals("forget") ? "שוכח" : "זוכר: " + a.optString("text");
             case "create_app": return a.optString("html").length() < 80 ? "מתקן את " + a.optString("name") : "כתב את " + a.optString("name") + ", " + a.optString("html").split("\n").length + " שורות";
             case "file": return (a.optString("action").equals("write") ? "שומר קובץ: " : a.optString("action").equals("read") ? "קורא קובץ: " : "מחפש בקבצים ") + a.optString("path"); default: return t;
@@ -188,6 +189,7 @@ public final class Pc {
         @Override public String target(String n, JSONObject a) { try { return n.equals("file") && str(a, "action").equals("write") && inside(str(a, "path")).exists() ? "exists" : ""; } catch (IOException e) { return ""; } }
         @Override public boolean hasConnectors() { return false; }
         @Override public String fact(String user) { return Fact.look(user); }
+        @Override public String earlier(String user, boolean folded) { JSONObject r = running; if (r == null) return ""; boolean past = Recall.PAST.matcher(user).find(); return Recall.find(past ? said() : List.of(r), r.optString("id"), user, past ? 3200 : 1800, 3); }
         @Override public String dynamicContext() {
             StringBuilder b = new StringBuilder("Computer: Windows, language he, time zone ").append(TimeZone.getDefault().getID()).append(". The user's files for you are in Documents/Qiu.\n"); JSONArray m = list("memory");
             if (m.length() > 0) { b.append("Facts to remember about the user:\n"); for (int i = Math.max(0, m.length() - 40); i < m.length(); i++) b.append("- ").append(m.optString(i)).append('\n'); }
@@ -209,6 +211,7 @@ public final class Pc {
                     { String x = Specs.phoneIssues(a.getString("html"), Research.question); if (x != null) throw new Exception(x); } return new Agent.Result(page(str(a, "name"), a.getString("html")));
                 case "game": return game(a);
                 case "document": return document(str(a, "name"), a.getString("html"));
+                case "recall": { String t = Recall.find(said(), running == null ? "" : running.optString("id"), str(a, "query"), 5000, 1); return new Agent.Result(t.isEmpty() ? "Nothing like this was said before." : t); }
                 case "memory": { String t = str(a, "text"); JSONArray m = list("memory"), k = new JSONArray(); boolean had = false; for (int i = 0; i < m.length(); i++) { boolean hit = str(a, "action").equals("forget") ? m.getString(i).toLowerCase().contains(t.toLowerCase()) : m.getString(i).equals(t); had |= hit; if (!hit) k.put(m.get(i)); } if (!str(a, "action").equals("forget")) k.put(t); setPref("memory", k); changed(); return new Agent.Result(str(a, "action").equals("forget") ? had ? "Forgotten." : "Nothing matched. Saved facts: " + m : "Saved."); }
                 case "file": return file(a);
                 default: throw new Exception("there is no tool named " + n + " on the computer");
@@ -327,10 +330,17 @@ public final class Pc {
     static boolean ours(HttpExchange x, int port) { return ("127.0.0.1:" + port).equals(x.getRequestHeaders().getFirst("Host")); }
     static String type(String n) { return n.endsWith(".js") ? "text/javascript; charset=utf-8" : n.endsWith(".css") ? "text/css; charset=utf-8" : n.endsWith(".html") ? "text/html; charset=utf-8" : n.endsWith(".woff2") ? "font/woff2" : n.endsWith(".png") ? "image/png" : n.endsWith(".svg") ? "image/svg+xml" : "application/octet-stream"; }
 
+    /** One Qiu at a time: two engines on one graphics card slow each other down. Only what was started from Qiu's own files is closed. */
+    static void older() {
+        try {
+            ProcessHandle me = ProcessHandle.current(); String mine = me.info().command().orElse(""); if (!mine.toLowerCase().contains("runtime")) return; File e = new File(System.getenv("LOCALAPPDATA"), "Qiu"); String eng = e.getPath().toLowerCase();
+            ProcessHandle.allProcesses().filter(p -> p.pid() != me.pid()).forEach(p -> { String c = p.info().command().orElse("").toLowerCase(); if (c.equals(mine.toLowerCase()) || c.startsWith(eng) && c.endsWith("llama-server.exe")) p.destroyForcibly(); });
+        } catch (Exception x) { log("older " + x); }
+    }
     public static void main(String[] z) throws Exception {
         String root = System.getProperty("qiu.home", ""), app = System.getenv("APPDATA"); File me = new File(System.getProperty("qiu.dir", "."));
         data = root.isEmpty() ? new File(app == null ? System.getProperty("user.home") : app, "Qiu") : new File(root, "data"); home = root.isEmpty() ? new File(System.getProperty("user.home"), "Documents/Qiu") : new File(root, "Qiu"); www = new File(me, "www"); data.mkdirs(); home.mkdirs();
-        String big = System.getenv("LOCALAPPDATA"); Own.dir = new File(root.isEmpty() && big != null ? new File(big, "Qiu") : data, "engine"); Runtime.getRuntime().addShutdownHook(new Thread(Own::kill));
+        older(); String big = System.getenv("LOCALAPPDATA"); Own.dir = new File(root.isEmpty() && big != null ? new File(big, "Qiu") : data, "engine"); Runtime.getRuntime().addShutdownHook(new Thread(Own::kill));
         try { prefs = new JSONObject(slurp(new File(data, "settings.json"))); } catch (JSONException ignored) {}
         Specs.lite = true; Specs.pc = true; chat = fresh(); agent = new Agent(llm, tools, host); look(); Own.count();
         HttpServer s = HttpServer.create(new InetSocketAddress("127.0.0.1", Integer.getInteger("qiu.port", 0)), 0), g = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0); ui = s.getAddress().getPort(); pages = g.getAddress().getPort();
