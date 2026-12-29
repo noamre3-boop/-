@@ -58,10 +58,22 @@ public final class Pc {
     static File lms() { File f = new File(System.getProperty("user.home"), ".lmstudio/bin/lms.exe"); if (f.isFile()) return f; f = new File(System.getProperty("user.home"), ".cache/lm-studio/bin/lms.exe"); return f.isFile() ? f : null; }
     static String get(String u, int wait) throws IOException { HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection(); c.setConnectTimeout(1500); c.setReadTimeout(wait); if (c.getResponseCode() != 200) throw new IOException("HTTP " + c.getResponseCode()); return Web.readAll(c.getInputStream(), 4_000_000); }
     static int lms(int wait, String... a) { File f = lms(); if (f == null) return -1; try { List<String> l = new ArrayList<>(); l.add(f.getPath()); l.addAll(Arrays.asList(a)); Process p = new ProcessBuilder(l).redirectErrorStream(true).redirectOutput(new File(data, "lms.log")).start(); p.getOutputStream().close(); if (!p.waitFor(wait, TimeUnit.SECONDS)) { p.destroy(); return -2; } log("lms " + String.join(" ", a) + " -> " + p.exitValue() + " " + Web.cut(slurp(new File(data, "lms.log")).replaceAll("\\s+", " "), 300)); return p.exitValue(); } catch (Exception e) { log("lms " + e); return -3; } }
+    /** Which models are there. Versions of LM Studio answer at different addresses. */
     static boolean look() {
         try {
             JSONArray a = new JSONObject(get(LM + "/api/v0/models", 6000)).getJSONArray("data"), k = new JSONArray();
             for (int i = 0; i < a.length(); i++) if (!a.getJSONObject(i).optString("type").equals("embeddings")) k.put(a.getJSONObject(i));
+            models = k; return true;
+        } catch (Exception ignored) {}
+        try {
+            JSONArray a = new JSONObject(get(LM + "/api/v1/models", 6000)).getJSONArray("models"), k = new JSONArray();
+            for (int i = 0; i < a.length(); i++) { JSONObject m = a.getJSONObject(i); if (m.optString("type").startsWith("embed")) continue; JSONArray on = m.optJSONArray("loaded_instances"); JSONObject cap = m.optJSONObject("capabilities"), q = m.optJSONObject("quantization"), c = on == null || on.length() == 0 || on.optJSONObject(0) == null ? null : on.getJSONObject(0).optJSONObject("config");
+                k.put(new JSONObject().put("id", m.optString("key", m.optString("id"))).put("type", cap != null && cap.optBoolean("vision") ? "vlm" : "llm").put("quantization", q == null ? "" : q.optString("name")).put("state", on != null && on.length() > 0 ? "loaded" : "not-loaded").put("loaded_context_length", c == null ? 0 : c.optInt("context_length"))); }
+            models = k; return true;
+        } catch (Exception ignored) {}
+        try {
+            JSONArray a = new JSONObject(get(LM + "/v1/models", 6000)).getJSONArray("data"), k = new JSONArray();
+            for (int i = 0; i < a.length(); i++) if (!a.getJSONObject(i).optString("id").contains("embed")) k.put(new JSONObject().put("id", a.getJSONObject(i).getString("id")).put("type", "vlm").put("state", "loaded"));
             models = k; return true;
         } catch (Exception e) { return false; }
     }
