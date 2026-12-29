@@ -117,7 +117,7 @@ public class Agent {
         if (shape && MAKE.matcher(userText).find()) stamped += "\n(Exact shapes: picture, action draw, svg = one full <svg viewBox=\"0 0 1000 1000\"> with a background. Not create_image.)";
         else if (MAKE.matcher(userText).find() && !userText.matches("(?isu).*(משחק|אתר|אפליקציה|game|app|site).*") && (images == null || images.isEmpty())) stamped += "\n(A new picture: create_image, prompt = one detailed English sentence: the subject, the place, the light, the style. shape tall, wide or square.)";
         if (only == null && userText.matches("(?isu).*(סוכנים|תת.?סוכ|sub.?agent|במקביל|מחקר (מעמיק|מקיף|גדול)|deep research).*")) stamped += "\n(Split it: team, tasks = 2 to 5 separate small tasks, each complete in itself, separated by |.)";
-        boolean own = OWN.matcher(userText).find() && MAKING.matcher(userText).find();
+        boolean own = MAKING.matcher(userText).find() && (OWN.matcher(userText).find() || Specs.pc && userText.matches("(?isu).*(משחק|אתר|אפליקציה|דף|game|site|app|page).*"));
         if (own) stamped += "\n(The user wants to see what you write yourself: create_app with one whole page, all the code by you, not the game tool. For 3D write <script src=\"three.js\"></script>: it gives the global THREE, r147, without add-ons. Draw textures on a canvas. Touch control, a score, and it starts at once.)";
         if (!own && only == null && userText.matches("(?isu).*(משחק|game).*") && MAKING.matcher(userText).find()) stamped += "\n(A game: when it is one of these, game makes all of it at once: runner (jumping, running), fly (flappy), catch, shooter (space), bricks (breakout), puzzle (from a photo), maze3d (first person, 3D), snake, merge (2048), blocks (falling blocks, tetris), memory (pairs). In 3D: race3d (cars, a race), run3d (endless running, subway), shooter3d (first person, robots), build3d (a world of blocks, like Minecraft), ball3d (a rolling ball), fly3d (a plane)." + kind3(userText) + " hero, enemy, ground, wall, floor or photo = attached, or attached: the thing, or an English description. Another kind of game: create_app, or project for several files.)";
         if (Shop.ASK.matcher(userText).find()) stamped += "\n(Prices: shop. Then one clear answer: the cheapest fitting product, its price, the shop and the link. No questions back.)";
@@ -139,6 +139,7 @@ public class Agent {
         if (images != null && !images.isEmpty() && SIZE.matcher(userText).find()) stamped += "\n(Lengths and comparing: measure, names empty" + (images.size() > 1 ? ", it takes all " + images.size() + " pictures at once" : "") + ". Faces need nothing more. For other things give things in English. Then say what you see and what the numbers show.)";
         if (LIFE.matcher(userText).find() && !MAKING.matcher(userText).find()) stamped += "\n(They are talking about their own life. No tools. Answer like a good friend who tells the truth: show that you understood exactly what they said, say what you honestly think, also when it is not what they hope for, and ask one good question. No lists, no lecture. Only if they speak of hurting themselves or of not wanting to live: ask them directly about it, say that you want them to be safe, and give ער״ן, phone 1201, open all day and night.)";
         if (lv0.checks > 1) stamped += "\n(Think first: what exactly is asked, which conditions must hold, what can go wrong. Then do it all.)";
+        stamped = Specs.fit(stamped);
         if (!hint.isEmpty()) { stamped += hint; hint = ""; }
         JSONObject um = new JSONObject().put("role", "user");
         if (images != null && !images.isEmpty()) {
@@ -428,6 +429,7 @@ public class Agent {
     /** The first step, when a named site or a day in the calendar leaves only one. It saves a whole round of the model. */
     static Llm.Out ahead(String user, String now) { return ahead(user, now, ""); }
     static Llm.Out ahead(String user, String now, String open) {
+        if (Specs.pc) return null; // these shortcuts lead to tools of the phone
         try {
             JSONObject a = Gamer.of(user); String tool = null;
             if (a != null) return one("game", a);

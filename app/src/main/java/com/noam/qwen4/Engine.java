@@ -188,7 +188,8 @@ public class Engine {
             a.addAll(gpu ? Arrays.asList("-ngl", "99", "--no-mmproj-offload") : Arrays.asList("-ngl", "0"));
             a.addAll(Arrays.asList("--slot-save-path", slots.getPath()));
             File h = Core.models.helper(tier);
-            if (fast && h != null && h.canRead()) a.addAll(Arrays.asList("-md", h.getPath(), "--spec-type", "draft-mtp", "--spec-draft-n-max", "3", "-ngld", gpu ? "99" : "0"));
+            if (fast && h != null && h.canRead()) a.addAll(Arrays.asList("-md", h.getPath(), "--spec-type", "ngram-mod,draft-mtp", "--spec-draft-n-max", "3", "-ngld", gpu ? "99" : "0"));
+            else if (fast) a.addAll(Arrays.asList("--spec-type", "ngram-mod")); // changing a page repeats most of it: what was already written once is guessed for free, twice as fast
             if (Core.models.eyes(tier).canRead()) a.addAll(Arrays.asList("--mmproj", Core.models.eyes(tier).getPath()));
         } else {
         if (!mine && !Core.pref("mode", "fast").equals("best")) a.addAll(Arrays.asList("--moe-eq4", "--k", "6"));

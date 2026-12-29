@@ -60,10 +60,16 @@ public class Specs {
             if (mail) out.put(one("email", "The user's mailbox. list = newest, unread = only unread, read = one mail by id.", "action:list/unread/search/read/send!;query:s;id:s;to:s;subject:s;text:s"));
             if (hub) out.put(one("service", "Work in a connected online service (listed under Services). First find: says which actions exist. Then do: runs one.", "step:find/do!;app:s! service name;task:s for find, what to do, in English;action:s for do, the action name from find;args:o for do"));
             if (connectors) out.put(one("connector", "Call a tool of a connected service listed under Connectors.", "server:s!;tool:s!;args:o!"));
+            if (pc) { JSONArray k = new JSONArray(); for (int i = 0; i < out.length(); i++) if (out.getJSONObject(i).getJSONObject("function").getString("name").matches(PC_TOOLS)) k.put(new JSONObject(out.getJSONObject(i).toString().replace("that the user keeps on the phone", "that the user keeps on the computer").replace("made for a phone screen and touch, working offline", "for a computer window, with mouse and keyboard, working offline").replace("Files in the phone's storage. path like Download/a.txt.", "Files in the folder Documents/Qiu on the computer. path like notes.txt."))); return k; }
         } catch (JSONException e) { throw new RuntimeException(e); }
         return out;
     }
 
+    /** Hints that send the model to a tool that is not here are taken out. */
+    static String fit(String s) {
+        if (!pc) return s;
+        return s.replaceAll("\\n\\((?=[^\\n]*\\b(picture (edit|draw)|create_image|the code tool|browse|automation|calendar|skill, action|measure, names|when it is one of these, game)\\b)[^\\n]*\\)", "").replace("and it starts at once.)", "keyboard and mouse too, and it starts at once.)");
+    }
     /** Some models write code with the curly quotes of a book, and then nothing runs. Only quotes that open and close a piece of code are made straight; an apostrophe inside a text stays. */
     public static String straight(String code) {
         if (code == null || !code.matches("(?s).*[\\u2018\\u2019\\u201c\\u201d].*")) return code;
@@ -72,6 +78,7 @@ public class Specs {
     }
     /** What would make a page useless on a phone, or null. */
     public static String phoneIssues(String html, String asked) {
+        if (pc) return asked.matches("(?isu).*(שנשמר|שמירה|לשמור|שיא|high ?score|save).*") && !html.toLowerCase().contains("localstorage") ? "the user asked for something to be kept and nothing is saved. Use localStorage. Send the whole page again." : null;
         String h = html.toLowerCase();
         if (asked.matches("(?isu).*(החלק|swipe).*") && !h.matches("(?s).*(touchstart|touchmove|touchend|pointerdown|pointermove).*")) return "the user asked for swipes and there are none. Add touchstart and touchend: compare the two points and turn that way. Send the whole page again.";
         if (asked.matches("(?isu).*(שנשמר|שמירה|לשמור|שיא|high ?score|save).*") && !h.contains("localstorage")) return "the user asked for something to be kept and nothing is saved. Use localStorage. Send the whole page again.";
@@ -177,5 +184,12 @@ public class Specs {
     /** Only for the version that can touch the screen. */
     public static final String SCREEN =
         "Using apps on the screen: open_app, then tap, type_text and scroll. Every screen action returns the new screen as text: names, messages, prices and switch states are all in it. Element numbers change each time, so use only numbers from the latest screen, one screen action per turn.\n";
-    public static String system() { return lite ? SYSTEM : SYSTEM + SCREEN; }
+    /** The version for a computer: fewer tools, a big screen, a keyboard. */
+    public static boolean pc;
+    static final String PC_TOOLS = "web_search|web_read|web_research|shop|team|create_app|file|memory|open_url|document|ask_user";
+    static final String PC_SYSTEM = SYSTEM.replace("lives on the user's Android phone and does things with tools. You run fully on the phone.", "runs fully on the user's own Windows computer and does things with tools.")
+        .replaceAll("(?m)^- (Prefer the direct tool|browse:|Choosing by a condition|Never press a pay|Never type passwords).*\n", "").replace(" Doing something on a site: browse.", "").replace(" \"Every day...\" or \"when a message comes...\" means the automation tool.", "")
+        .replace("If there is no ready tool for it, write it yourself with code. If the code fails, read the error, fix it and run it again.", "If there is no ready tool for it, build a small page that does it with create_app.")
+        + "Pages you build open in a window beside the conversation: use the whole width, mouse and keyboard, and touch too.\n";
+    public static String system() { if (pc) return PC_SYSTEM; return lite ? SYSTEM : SYSTEM + SCREEN; }
 }

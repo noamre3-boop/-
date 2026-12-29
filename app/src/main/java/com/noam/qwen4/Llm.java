@@ -19,6 +19,10 @@ public class Llm {
     }
     /** Models that wander when they are too free: less chance, and no words that are hardly likely. */
     public volatile boolean calm;
+    /** What the engine calls the model. LM Studio wants the exact name. */
+    public volatile String model = "qwen4";
+    /** An engine that knows only the ordinary fields. Found out by itself when it refuses the others. */
+    public volatile boolean bare;
 
     /** Marks of a conversation format. Seen as plain text they mean that the model went on to write the user's side. */
     static final java.util.regex.Pattern MARK = java.util.regex.Pattern.compile("<\\|im_(start|end)\\|>|<(start|end)_of_turn>|<\\|turn>|<turn\\|>|<\\|(start|end)_header_id\\|>|<\\|eot_id\\|>");
@@ -52,11 +56,12 @@ public class Llm {
         if (sides && sink != null) req.put("return_progress", true);
         if (deep) req.put("reasoning_budget_tokens", budget).put("reasoning_budget_message", "\nThat is enough thinking. Now the answer.\n");
         if (!mayCall && tools != null && tools.length() > 0) req.put("tool_choice", "none");
-        req.put("model", "qwen4").put("messages", messages).put("stream", true).put("max_tokens", maxTokens)
-           .put("temperature", calm ? temperature * 0.55 : temperature).put("top_p", 0.9).put("min_p", calm ? 0.08 : 0.02).put("reasoning_effort", effort)
-           .put("chat_template_kwargs", new JSONObject().put("enable_thinking", !effort.equals("none")))
+        req.put("model", model).put("messages", messages).put("stream", true).put("max_tokens", maxTokens)
+           .put("temperature", calm ? temperature * 0.55 : temperature).put("top_p", 0.9)
            .put("stop", new JSONArray().put("<|im_start|>").put("<|im_end|>").put("<start_of_turn>").put("<|turn>"))
            .put("stream_options", new JSONObject().put("include_usage", true));
+        if (!bare) req.put("min_p", calm ? 0.08 : 0.02).put("reasoning_effort", effort).put("chat_template_kwargs", new JSONObject().put("enable_thinking", !effort.equals("none")));
+        else for (String k : new String[]{"reasoning_budget_tokens", "reasoning_budget_message", "id_slot", "return_progress"}) req.remove(k);
         if (tools != null && tools.length() > 0) req.put("tools", tools);
         HttpURLConnection c = (HttpURLConnection) new URL(base + "/v1/chat/completions").openConnection();
         live = c;
@@ -73,13 +78,14 @@ public class Llm {
             int code = c.getResponseCode();
             if (code != 200) {
                 InputStream es = c.getErrorStream();
+                if ((code == 400 || code == 422) && !bare && !sides) { String why = es == null ? "" : Web.readAll(es, 4000); if (!why.matches("(?is).*(context|too long|exceed|not found|no models?|load).*")) { bare = true; return chat(messages, tools, deep, budget, mayCall, maxTokens, temperature, sink); } throw new IOException("engine " + code + ": " + why); }
                 throw new IOException("engine " + code + ": " + (es == null ? "" : Web.readAll(es, 4000)));
             }
             Out out = new Out();
             StringBuilder text = new StringBuilder(), think = new StringBuilder();
             Bytes tb = new Bytes(), hb = new Bytes();
             TreeMap<Integer, JSONObject> calls = new TreeMap<>();
-            Bytes cb = new Bytes(); int made = 0; long first = 0, told = 0;
+            Bytes cb = new Bytes(); int made = 0; long first = 0, told = 0, last = 0;
             try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.ISO_8859_1))) {
                 String line;
                 while ((line = r.readLine()) != null) {
@@ -102,10 +108,10 @@ public class Llm {
                     if (!c0.isNull("finish_reason")) out.finish = c0.optString("finish_reason", "");
                     JSONObject delta = c0.optJSONObject("delta");
                     if (delta == null) continue;
-                    if (sink != null && (!delta.isNull("content") || !delta.isNull("reasoning_content") || delta.has("tool_calls"))) {
-                        long now = System.nanoTime();
+                    if (!delta.isNull("content") || !delta.isNull("reasoning_content") || delta.has("tool_calls")) {
+                        long now = last = System.nanoTime();
                         if (made++ == 0) first = now;
-                        else if (now - told > 400_000_000L && made > 3) { told = now; sink.pace(made, (made - 1) / ((now - first) / 1e9)); }
+                        else if (sink != null && now - told > 400_000_000L && made > 3) { told = now; sink.pace(made, (made - 1) / ((now - first) / 1e9)); }
                     }
                     if (!delta.isNull("reasoning_content")) {
                         String s = hb.add(delta.optString("reasoning_content", ""));
@@ -139,6 +145,7 @@ public class Llm {
                     }
                 }
             }
+            if (out.tps == 0 && made > 3 && last > first) out.tps = (made - 1) / ((last - first) / 1e9); // an engine that does not tell its speed
             if (cancelled) throw new InterruptedIOException("cancelled");
             java.util.regex.Matcher mark = MARK.matcher(text);
             if (mark.find()) text.setLength(mark.start());

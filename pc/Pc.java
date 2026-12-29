@@ -1,0 +1,302 @@
+package com.noam.qwen4;
+
+import com.sun.net.httpserver.*;
+import org.json.*;
+import java.io.*;
+import java.net.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.text.SimpleDateFormat;
+import java.util.*;
+import java.util.concurrent.*;
+
+/** Qiu on a computer: the same thinking and the same screen as on the phone, with LM Studio as the engine. Listens only on this computer. */
+public final class Pc {
+    static final String KEY = UUID.randomUUID().toString().replace("-", "");
+    static File data, home, www; static JSONObject prefs = new JSONObject(), chat, running; static int ui, pages;
+    static final Llm llm = new Llm(); static Agent agent; static final Host host = new Host(); static final Tools tools = new Tools();
+    static volatile boolean busy, stopping, starting; static volatile String status = "", engine = "OFF", error = "", level = "low"; static volatile double tps; static volatile long began, seen = System.currentTimeMillis();
+    static volatile JSONObject pending; static volatile CompletableFuture<Boolean> approval; static volatile CompletableFuture<String> question;
+    static final ExecutorService work = Executors.newSingleThreadExecutor(); static final List<BlockingQueue<String>> ears = new CopyOnWriteArrayList<>();
+    static volatile JSONArray models = new JSONArray();
+
+    // ---- files ----
+    static String slurp(File f) { try { return Files.readString(f.toPath()); } catch (IOException e) { return ""; } }
+    static synchronized void spit(File f, String s) { try { f.getParentFile().mkdirs(); Path t = Files.createTempFile(f.getParentFile().toPath(), "w", ".tmp"); Files.writeString(t, s); Files.move(t, f.toPath(), StandardCopyOption.REPLACE_EXISTING); } catch (IOException e) { log("save " + e); } }
+    static void log(String s) { System.out.println(new SimpleDateFormat("HH:mm:ss").format(new Date()) + " " + s); }
+    static String pref(String k, String d) { return prefs.optString(k, d); }
+    static void setPref(String k, Object v) { synchronized (prefs) { prefs.put(k, v); spit(new File(data, "settings.json"), prefs.toString()); } }
+    static JSONArray list(String k) { JSONArray a = prefs.optJSONArray(k); return a == null ? new JSONArray() : a; }
+    static File chats() { File d = new File(data, "chats"); d.mkdirs(); return d; }
+    static JSONObject fresh() { return new JSONObject().put("id", "c" + System.currentTimeMillis()).put("title", "").put("ts", System.currentTimeMillis()).put("msgs", new JSONArray()).put("view", new JSONArray()); }
+    static void save(JSONObject c) { synchronized (c) { spit(new File(chats(), c.getString("id") + ".json"), c.put("ts", System.currentTimeMillis()).toString()); } }
+    static JSONArray history(String q) {
+        File[] l = chats().listFiles((d, n) -> n.endsWith(".json")); JSONArray o = new JSONArray(); if (l == null) return o;
+        Arrays.sort(l, (a, b) -> Long.compare(b.lastModified(), a.lastModified())); String w = q.trim().toLowerCase();
+        for (int p = 0; p < 2; p++) for (File f : l) try { String s = slurp(f); JSONObject j = new JSONObject(s); if (j.optBoolean("pin") != (p == 0) || w.length() > 1 && !s.toLowerCase().contains(w) || o.length() > 80) continue; o.put(new JSONObject().put("id", j.getString("id")).put("title", j.optString("title")).put("ts", j.optLong("ts")).put("pin", j.optBoolean("pin"))); } catch (JSONException ignored) {}
+        return o;
+    }
+
+    // ---- events ----
+    static void emit(String t, JSONObject d) { try { d.put("type", t); if (!t.matches("state|approve|approved|ask|check|engine")) d.put("chat", running == null ? chat.optString("id") : running.optString("id")); String s = d.toString(); for (BlockingQueue<String> q : ears) q.offer(s); } catch (JSONException ignored) {} }
+    static void changed() { emit("state", new JSONObject().put("s", state())); }
+    static void view(JSONObject i) { JSONObject c = running == null ? chat : running; synchronized (c) { c.getJSONArray("view").put(i); } }
+    static JSONObject state() {
+        JSONArray mine = new JSONArray(); String use = pref("model", ""); String name = "";
+        for (int i = 0; i < models.length(); i++) { JSONObject m = models.getJSONObject(i); String id = m.getString("id"); if (id.equals(use)) name = title(id); mine.put(new JSONObject().put("name", title(id) + (m.optString("quantization").isEmpty() ? "" : " " + m.optString("quantization"))).put("path", id).put("eyes", m.optString("type").equals("vlm") ? "1" : "").put("gb", 0)); }
+        return new JSONObject().put("ready", true).put("lite", true).put("hub", false).put("hubApps", new JSONArray()).put("tier", "local").put("localPath", use).put("model", name.isEmpty() ? "אין מודל" : name).put("ram", 16).put("have", new JSONArray()).put("mine", mine)
+            .put("dl", new JSONObject().put("on", false).put("done", 0).put("total", 0)).put("free", 9e10).put("engine", engine).put("engineError", error).put("prep", 100).put("busy", busy).put("status", status).put("runChat", running == null ? "" : running.optString("id")).put("tps", tps).put("used", 0)
+            .put("perms", new JSONArray()).put("auto", prefs.optBoolean("auto")).put("speak", false).put("ideas", prefs.optBoolean("ideas", true)).put("level", pref("level", "low")).put("way", "").put("wayNote", "").put("canGpu", false).put("boost", "").put("pics", "").put("about", pref("about", "")).put("tone", pref("tone", ""))
+            .put("mode", "fast").put("ctx", "16384").put("threads", "0").put("idle", "20").put("autos", new JSONArray()).put("mcp", new JSONArray()).put("memory", list("memory")).put("feed", new JSONArray()).put("apps", list("apps")).put("version", "PC 1").put("mail", new JSONObject().put("user", "")).put("imp", new JSONObject().put("name", ""))
+            .put("pending", pending == null ? JSONObject.NULL : pending).put("setup", true).put("duo", false).put("second", false).put("pc", true).put("folder", home.getPath()).put("megamix", has("megamix"));
+    }
+    static boolean has(String w) { for (int i = 0; i < models.length(); i++) if (models.getJSONObject(i).getString("id").toLowerCase().contains(w)) return true; return false; }
+    static String title(String id) { String s = id.substring(id.lastIndexOf('/') + 1); return s.toLowerCase().contains("megamix") ? "Megamix 4B" : s; }
+
+    // ---- the engine: LM Studio ----
+    static final String LM = System.getProperty("qiu.engine", "http://127.0.0.1:1234");
+    static File lms() { File f = new File(System.getProperty("user.home"), ".lmstudio/bin/lms.exe"); if (f.isFile()) return f; f = new File(System.getProperty("user.home"), ".cache/lm-studio/bin/lms.exe"); return f.isFile() ? f : null; }
+    static String get(String u, int wait) throws IOException { HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection(); c.setConnectTimeout(1500); c.setReadTimeout(wait); if (c.getResponseCode() != 200) throw new IOException("HTTP " + c.getResponseCode()); return Web.readAll(c.getInputStream(), 4_000_000); }
+    static int lms(int wait, String... a) { File f = lms(); if (f == null) return -1; try { List<String> l = new ArrayList<>(); l.add(f.getPath()); l.addAll(Arrays.asList(a)); Process p = new ProcessBuilder(l).redirectErrorStream(true).redirectOutput(new File(data, "lms.log")).start(); p.getOutputStream().close(); if (!p.waitFor(wait, TimeUnit.SECONDS)) { p.destroy(); return -2; } log("lms " + String.join(" ", a) + " -> " + p.exitValue() + " " + Web.cut(slurp(new File(data, "lms.log")).replaceAll("\\s+", " "), 300)); return p.exitValue(); } catch (Exception e) { log("lms " + e); return -3; } }
+    static boolean look() {
+        try {
+            JSONArray a = new JSONObject(get(LM + "/api/v0/models", 6000)).getJSONArray("data"), k = new JSONArray();
+            for (int i = 0; i < a.length(); i++) if (!a.getJSONObject(i).optString("type").equals("embeddings")) k.put(a.getJSONObject(i));
+            models = k; return true;
+        } catch (Exception e) { return false; }
+    }
+    static JSONObject model(String id) { for (int i = 0; i < models.length(); i++) if (models.getJSONObject(i).getString("id").equals(id)) return models.getJSONObject(i); return null; }
+    static synchronized void ensure() throws Exception {
+        if (!look()) {
+            engine = "STARTING"; status = "מפעיל את LM Studio"; changed();
+            if (lms() == null) throw new IOException("LM Studio לא פועל. פתח אותו, היכנס ללשונית Developer והפעל את השרת (Start Server), ואז נסה שוב.");
+            lms(60, "server", "start"); for (int i = 0; i < 30 && !look(); i++) Thread.sleep(500);
+            if (!look()) throw new IOException("LM Studio לא ענה. פתח אותו, היכנס ללשונית Developer והפעל את השרת (Start Server).");
+        }
+        String use = pref("model", "");
+        if (model(use) == null) { // Megamix first, then what is already loaded, then whatever is there
+            use = ""; for (int i = 0; i < models.length(); i++) { String id = models.getJSONObject(i).getString("id"); if (id.toLowerCase().contains("megamix")) { use = id; break; } }
+            if (use.isEmpty()) for (int i = 0; i < models.length(); i++) if (models.getJSONObject(i).optString("state").equals("loaded")) use = models.getJSONObject(i).getString("id");
+            if (use.isEmpty() && models.length() > 0) use = models.getJSONObject(0).getString("id");
+            if (use.isEmpty()) throw new IOException("אין עדיין מודל ב-LM Studio. בהגדרות, תחת מודל, אפשר להוריד את Megamix בלחיצה.");
+            setPref("model", use);
+        }
+        JSONObject m = model(use); int room = m.optInt("loaded_context_length", 0);
+        if (!m.optString("state").equals("loaded") || room > 0 && room < 8000) {
+            engine = "STARTING"; status = "טוען את " + title(use); changed();
+            if (lms() != null) { lms(60, "unload", "--all"); int r = lms(240, "load", use, "--gpu", "max", "--context-length", "16384", "-y"); if (r != 0) lms(240, "load", use, "--context-length", "16384", "-y"); look(); m = model(use); }
+        }
+        room = m == null ? 0 : m.optInt("loaded_context_length", 0); agent.ctx = room > 0 ? Math.min(room, 32768) : 16384;
+        llm.base = LM; llm.model = use; llm.calm = use.toLowerCase().contains("qwen") || use.toLowerCase().contains("megamix"); engine = "ON"; error = "";
+    }
+    static void warm() { if (starting || busy) return; starting = true; new Thread(() -> { try { ensure(); } catch (Exception e) { engine = "FAILED"; error = String.valueOf(e.getMessage()); } finally { starting = false; if (!busy) status = ""; changed(); } }).start(); }
+
+    // ---- a question ----
+    static void send(String text, List<String> images, String effort) {
+        if (busy) return; busy = true; stopping = false; running = chat;
+        work.submit(() -> {
+            JSONObject c = running; String answer = null;
+            try {
+                if (c.getString("title").isEmpty()) c.put("title", Web.cut(text.replaceAll("\\s+", " "), 46));
+                tps = 0; began = System.currentTimeMillis(); level = effort; JSONObject u = new JSONObject().put("k", "user").put("text", text).put("ts", began); if (!images.isEmpty()) u.put("images", new JSONArray(images));
+                view(u); save(c); emit("begin", new JSONObject().put("item", u)); Research.question = text;
+                String quick = images.isEmpty() ? Instant.answer(text, java.time.ZonedDateTime.now()) : null;
+                if (quick == null && images.isEmpty() && Live.fits(text)) try { quick = Live.answer(text, () -> null); } catch (Exception ignored) {}
+                if (quick != null) { answer = quick; c.getJSONArray("msgs").put(new JSONObject().put("role", "user").put("content", text)).put(new JSONObject().put("role", "assistant").put("content", quick)); host.event("answer", new JSONObject().put("text", quick)); }
+                else {
+                    ensure(); JSONObject m = model(llm.model); if (!images.isEmpty() && m != null && !m.optString("type").equals("vlm")) throw new IOException("המודל " + title(llm.model) + " לא רואה תמונות ב-LM Studio. בהגדרות, תחת מודל, אפשר לבחור מודל עם ראייה.");
+                    status = "חושב"; changed(); answer = agent.run(c.getJSONArray("msgs"), text, images.isEmpty() ? null : images, effort);
+                }
+            } catch (Exception e) {
+                boolean cut = stopping || e instanceof InterruptedIOException; String s = cut ? "נעצר." : e.getMessage() == null ? e.toString() : e.getMessage(); if (!cut) log("failed: " + e);
+                if (e instanceof ConnectException) s = "LM Studio נסגר באמצע. אפשר לשאול שוב, ואני אפעיל אותו.";
+                repair(c.getJSONArray("msgs")); view(new JSONObject().put("k", cut ? "stopped" : "error").put("text", s)); emit("error", new JSONObject().put("text", s).put("stopped", cut));
+            }
+            if (answer != null && !stopping && prefs.optBoolean("ideas", true)) ideas(c, text, answer);
+            save(c); emit("end", new JSONObject()); busy = false; running = null; status = ""; changed();
+        });
+    }
+    static void repair(JSONArray m) { for (int i = m.length() - 1; i >= 0; i--) { JSONObject o = m.getJSONObject(i); if (!"assistant".equals(o.optString("role"))) continue; JSONArray t = o.optJSONArray("tool_calls"); for (int k = m.length() - 1 - i; t != null && k < t.length(); k++) m.put(new JSONObject().put("role", "tool").put("tool_call_id", t.getJSONObject(k).optString("id")).put("content", "Stopped before a result.")); return; } }
+    static void ideas(JSONObject c, String user, String answer) {
+        List<String> used = new ArrayList<>(); JSONArray v = c.getJSONArray("view"); for (int i = v.length() - 1; i >= 0 && !v.getJSONObject(i).optString("k").equals("user"); i--) if (v.getJSONObject(i).optString("k").equals("tool")) used.add(v.getJSONObject(i).optString("tool"));
+        List<String> l = new ArrayList<>(Ideas.after(user, answer, used, false, false)); l.removeIf(x -> x.matches(".*(וואטסאפ|צילום מסך|יומן|כל בוקר|תודיע לי|תזכיר).*")); if (l.isEmpty()) return;
+        JSONObject it = new JSONObject().put("k", "ideas").put("l", new JSONArray(l)); view(it); emit("ideas", new JSONObject().put("item", it));
+    }
+    static String human(String t, JSONObject a) {
+        switch (t) {
+            case "web_search": return "מחפש: " + a.optString("query"); case "web_read": return "קורא את " + a.optString("url").replaceAll("^https?://(www\\.)?([^/]+).*$", "$2"); case "web_research": return "חוקר: " + Web.cut(a.optString("questions").replace("|", ", "), 90);
+            case "shop": return "משווה מחירים: " + a.optString("product"); case "team": return "מחלק לסוכנים"; case "open_url": return "פותח בדפדפן"; case "document": return "מכין PDF: " + a.optString("name"); case "memory": return a.optString("action").equals("forget") ? "שוכח" : "זוכר: " + a.optString("text");
+            case "create_app": return a.optString("html").length() < 80 ? "מתקן את " + a.optString("name") : "כתב את " + a.optString("name") + ", " + a.optString("html").split("\n").length + " שורות";
+            case "file": return (a.optString("action").equals("write") ? "שומר קובץ: " : a.optString("action").equals("read") ? "קורא קובץ: " : "מחפש בקבצים ") + a.optString("path"); default: return t;
+        }
+    }
+    static final class Host implements Agent.Host {
+        private final StringBuilder tok = new StringBuilder(), th = new StringBuilder(); private long last;
+        private void flush() { if (th.length() > 0) emit("token", new JSONObject().put("t", th.toString()).put("th", true)); if (tok.length() > 0) emit("token", new JSONObject().put("t", tok.toString()).put("th", false)); th.setLength(0); tok.setLength(0); last = System.currentTimeMillis(); }
+        @Override public synchronized void event(String type, JSONObject d) {
+            if (type.equals("token")) { (d.getBoolean("th") ? th : tok).append(d.getString("t")); if (System.currentTimeMillis() - last > 60) flush(); return; }
+            if (type.matches("writing|pace|reading")) { emit(type, d); return; }
+            flush();
+            switch (type) {
+                case "agent": { String t = d.optString("tool"); JSONObject x = d.optJSONObject("args"); String h = "סוכן " + d.getInt("n") + " מתוך " + d.getInt("of") + ": " + (t.isEmpty() ? Web.cut(d.optString("task"), 70) : human(t, x == null ? new JSONObject() : x)), id = "ag" + d.getInt("n") + (t.isEmpty() ? "" : "-" + System.nanoTime()); view(new JSONObject().put("k", "tool").put("id", id).put("line", h).put("ok", true)); emit("tool", new JSONObject().put("id", id).put("line", h)); emit("result", new JSONObject().put("id", id).put("ok", true).put("text", "")); return; }
+                case "thinking": status = "חושב"; break;
+                case "again": d.put("line", "פותר שוב כדי להשוות"); view(new JSONObject().put("k", "tool").put("id", "again" + d.getInt("n")).put("line", d.getString("line")).put("ok", true)); break;
+                case "thought": view(new JSONObject().put("k", "think").put("text", d.getString("text")).put("ms", d.getLong("ms"))); break;
+                case "speed": tps = d.optDouble("tps"); break;
+                case "tool": status = human(d.getString("tool"), d.getJSONObject("args")); d.put("line", status); view(new JSONObject().put("k", "tool").put("id", d.getString("id")).put("tool", d.getString("tool")).put("line", status).put("ts", System.currentTimeMillis())); break;
+                case "result": { JSONArray v = running.getJSONArray("view"); for (int i = v.length() - 1; i >= 0; i--) if (d.getString("id").equals(v.getJSONObject(i).optString("id"))) { JSONObject x = v.getJSONObject(i); long ms = System.currentTimeMillis() - x.optLong("ts"); x.put("ok", d.getBoolean("ok")).put("text", d.getString("text")).put("ms", ms); d.put("ms", ms); break; } break; }
+                case "say": if (!d.getString("text").trim().isEmpty()) view(new JSONObject().put("k", "say").put("text", d.getString("text"))); break;
+                case "answer": d.put("ms", System.currentTimeMillis() - began).put("level", level).put("tps", tps); view(new JSONObject().put("k", "answer").put("text", d.getString("text")).put("tps", tps).put("ms", d.getLong("ms")).put("level", level)); break;
+            }
+            emit(type, d);
+        }
+        @Override public boolean approve(String tool, JSONObject a, String target, boolean hard) { CompletableFuture<Boolean> f = new CompletableFuture<>(); approval = f; try { pending = new JSONObject().put("line", human(tool, a)).put("hard", hard); emit("approve", new JSONObject(pending.toString())); return f.get(10, TimeUnit.MINUTES); } catch (Exception e) { return false; } finally { approval = null; pending = null; emit("approved", new JSONObject()); } }
+        @Override public String ask(String q) { CompletableFuture<String> f = new CompletableFuture<>(); question = f; try { pending = new JSONObject().put("ask", q); emit("ask", new JSONObject().put("ask", q)); return f.get(10, TimeUnit.MINUTES); } catch (Exception e) { return "(no answer)"; } finally { question = null; pending = null; emit("approved", new JSONObject()); } }
+        @Override public boolean autoMode() { return prefs.optBoolean("auto"); }
+        @Override public String now() { return new SimpleDateFormat("EEE yyyy-MM-dd HH:mm", Locale.US).format(new Date()); }
+    }
+
+    // ---- tools ----
+    static String str(JSONObject a, String k) { return a.isNull(k) ? "" : a.optString(k).trim(); }
+    /** Only inside Documents/Qiu, whatever the model asks for. */
+    static File inside(String p) throws IOException { File f = new File(home, p.replace('\\', '/').replaceAll("^([A-Za-z]:)?/+", "")); if (!f.getCanonicalPath().equals(home.getCanonicalPath()) && !f.getCanonicalPath().startsWith(home.getCanonicalPath() + File.separator)) throw new IOException("only files inside Documents/Qiu"); return f; }
+    static final class Tools implements Agent.Tools {
+        @Override public String target(String n, JSONObject a) { try { return n.equals("file") && str(a, "action").equals("write") && inside(str(a, "path")).exists() ? "exists" : ""; } catch (IOException e) { return ""; } }
+        @Override public boolean hasConnectors() { return false; }
+        @Override public String fact(String user) { return Fact.look(user); }
+        @Override public String dynamicContext() {
+            StringBuilder b = new StringBuilder("Computer: Windows, language he, time zone ").append(TimeZone.getDefault().getID()).append(". The user's files for you are in Documents/Qiu.\n"); JSONArray m = list("memory");
+            if (m.length() > 0) { b.append("Facts to remember about the user:\n"); for (int i = Math.max(0, m.length() - 40); i < m.length(); i++) b.append("- ").append(m.optString(i)).append('\n'); }
+            String me = pref("about", "").trim(), tone = pref("tone", ""); if (!me.isEmpty()) b.append("The user asked you to always follow this when you answer: ").append(Web.cut(me, 1200)).append('\n');
+            if (!tone.isEmpty()) b.append("Tone: ").append(tone.equals("short") ? "as short as possible" : tone.equals("deep") ? "explain in depth, with examples" : tone.equals("pro") ? "professional and formal" : "friendly and light").append(".\n");
+            return b.toString();
+        }
+        @Override public Agent.Result run(String n, JSONObject a) throws Exception {
+            switch (n) {
+                case "web_search": { JSONArray r = Web.search(str(a, "query")); StringBuilder b = new StringBuilder(); for (int i = 0; i < r.length(); i++) { JSONObject o = r.getJSONObject(i); b.append(i + 1).append(". ").append(o.getString("title")).append('\n').append(o.getString("url")).append('\n').append(o.getString("snippet")).append('\n'); } return new Agent.Result(b.length() == 0 ? "No results. Try other words." : b.toString()); }
+                case "web_read": { JSONObject p = Web.read(str(a, "url")); return new Agent.Result(p.optString("title") + "\n" + p.getString("url") + "\n\n" + Research.focus(p.getString("text"), str(a, "find"), 6000)); }
+                case "web_research": return new Agent.Result(Research.run(str(a, "questions")));
+                case "shop": return new Agent.Result(Shop.run(str(a, "product"), a.optDouble("max", 0)));
+                case "team": return new Agent.Result(Team.run(str(a, "tasks"), llm, this, host));
+                case "open_url": { String u = str(a, "url"); if (!u.matches("(?i)^https?://.*")) u = "https://" + u; browser(u); return new Agent.Result("Opened " + u); }
+                case "create_app": if (str(a, "html").length() < 80 && !str(a, "find").isEmpty()) return new Agent.Result(patch(str(a, "name"), a.optString("find"), a.optString("put")));
+                    { String x = Specs.phoneIssues(a.getString("html"), Research.question); if (x != null) throw new Exception(x); } return new Agent.Result(page(str(a, "name"), a.getString("html")));
+                case "document": return document(str(a, "name"), a.getString("html"));
+                case "memory": { String t = str(a, "text"); JSONArray m = list("memory"), k = new JSONArray(); boolean had = false; for (int i = 0; i < m.length(); i++) { boolean hit = str(a, "action").equals("forget") ? m.getString(i).toLowerCase().contains(t.toLowerCase()) : m.getString(i).equals(t); had |= hit; if (!hit) k.put(m.get(i)); } if (!str(a, "action").equals("forget")) k.put(t); setPref("memory", k); changed(); return new Agent.Result(str(a, "action").equals("forget") ? had ? "Forgotten." : "Nothing matched. Saved facts: " + m : "Saved."); }
+                case "file": return file(a);
+                default: throw new Exception("there is no tool named " + n + " on the computer");
+            }
+        }
+        private Agent.Result file(JSONObject a) throws Exception {
+            File f = inside(str(a, "path"));
+            switch (str(a, "action")) {
+                case "write": { f.getParentFile().mkdirs(); Files.writeString(f.toPath(), a.optString("text")); view(card(f)); emit("card", new JSONObject().put("item", card(f))); return new Agent.Result("Saved in Documents/Qiu/" + home.toPath().relativize(f.toPath())); }
+                case "read": if (!f.isFile()) throw new Exception("no such file"); return new Agent.Result(Web.cut(Files.readString(f.toPath()), 9000));
+                default: { String q = str(a, "query").toLowerCase(); StringBuilder b = new StringBuilder(); try (java.util.stream.Stream<Path> s = Files.walk(home.toPath(), 5)) { s.filter(Files::isRegularFile).filter(p -> q.isEmpty() || p.getFileName().toString().toLowerCase().contains(q)).limit(60).forEach(p -> b.append(home.toPath().relativize(p)).append('\n')); } return new Agent.Result(b.length() == 0 ? "No files." : b.toString()); }
+            }
+        }
+    }
+    static JSONObject card(File f) { return new JSONObject().put("k", "file").put("uri", f.getPath()).put("mime", f.getName().endsWith(".pdf") ? "application/pdf" : "text/plain").put("name", f.getName()); }
+    static String safe(String n) { String s = n.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", " ").replaceAll("\\s+", " ").trim(); return s.isEmpty() ? "דף" : Web.cut(s, 60).replace("…", ""); }
+
+    // ---- pages that the model makes ----
+    static File appFile(String id) { JSONArray a = list("apps"); for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).getString("id").equals(id)) return new File(home, a.getJSONObject(i).getString("file")); return null; }
+    static String patch(String name, String find, String put) throws Exception { JSONArray a = list("apps"); File f = null; for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).optString("name").equalsIgnoreCase(name) || a.length() == 1) f = new File(home, a.getJSONObject(i).getString("file")); if (f == null || !f.isFile()) throw new Exception("there is no saved page named " + name + ". Send the whole page as html."); return page(name, Patch.edit(slurp(f), find, put)); }
+    static final Map<String, CompletableFuture<JSONObject>> checks = new ConcurrentHashMap<>();
+    static String page(String name, String html) throws Exception {
+        if (name.isEmpty()) throw new Exception("name is missing");
+        if (!html.contains("<") || html.length() < 80) throw new Exception("html must be a complete page");
+        html = Specs.straight(html); if (!html.toLowerCase().contains("charset")) html = html.toLowerCase().startsWith("<!doctype html>") ? html.substring(0, 15) + "<meta charset=utf-8>" + html.substring(15) : "<!doctype html><meta charset=utf-8>" + html;
+        if (html.contains("THREE.")) { // the 3D library stands beside the page, so that it works without the internet and in any browser
+            html = html.replaceAll("(?is)<script[^>]*src=[^>]*three[^>]*>\\s*</script>", "").replaceAll("(?is)<script[^>]*type=[\"']?importmap[^>]*>.*?</script>", "").replaceAll("(?m)^\\s*import .*three.*$", "").replaceAll("(?i)<script type=[\"']module[\"']>", "<script>");
+            int s = html.toLowerCase().indexOf("<script"); html = s < 0 ? html : html.substring(0, s) + "<script src=\"three.js\"></script>" + html.substring(s); Files.copy(new File(www, "three.js").toPath(), new File(home, "three.js").toPath(), StandardCopyOption.REPLACE_EXISTING);
+        }
+        JSONArray a = list("apps"), k = new JSONArray(); String id = "a" + System.currentTimeMillis(), file = safe(name) + ".html";
+        for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).optString("name").equalsIgnoreCase(name)) { id = a.getJSONObject(i).getString("id"); file = a.getJSONObject(i).getString("file"); } else k.put(a.get(i));
+        File f = new File(home, file); if (f.isFile() && slurp(f).equals(html)) throw new Exception("this is exactly the page that already failed. Change the lines that are wrong: call create_app with name, find and put.");
+        Files.writeString(f.toPath(), html); setPref("apps", k.put(new JSONObject().put("id", id).put("name", name).put("file", file).put("ts", System.currentTimeMillis())));
+        emit("app", new JSONObject().put("id", id).put("name", name)); view(new JSONObject().put("k", "app").put("id", id).put("name", name)); emit("stage", new JSONObject().put("t", "מריץ ומחפש שגיאות"));
+        if (ears.isEmpty()) return "Saved. It was not checked, because the window is closed.";
+        String c = UUID.randomUUID().toString(); CompletableFuture<JSONObject> w = new CompletableFuture<>(); checks.put(c, w); emit("check", new JSONObject().put("n", c).put("url", "http://127.0.0.1:" + pages + "/" + id + "?check=" + c)); JSONObject r;
+        List<String> e = new ArrayList<>(); String[] own = html.split("\n", -1);
+        try { r = w.get(12, TimeUnit.SECONDS); JSONArray l = r.getJSONArray("errors"); for (int i = 0; i < Math.min(6, l.length()); i++) { int n = l.getJSONObject(i).optInt("line"); String t = l.getJSONObject(i).optString("text"), line = "line " + n + ": " + Web.cut(t, 200) + (n > 0 && n <= own.length ? "   the code there: " + Web.cut(own[n - 1].trim(), 160) : ""); if (!e.contains(line)) e.add(line); } if (e.isEmpty() && r.optInt("shown") == 0) e.add("the page is empty"); }
+        catch (TimeoutException x) { e.add("the page froze"); } finally { checks.remove(c); }
+        return e.isEmpty() ? "Saved and opens without errors. It is open beside the conversation, and saved in Documents/Qiu." : "Error: saved, but it has problems:\n" + String.join("\n", e) + "\nFix only what is wrong. Do not write the whole page again: call create_app with the same name, find = the exact lines to change, put = the new lines.";
+    }
+    static final String SPY = "<script>(function(){var E=[],P=parent;function a(l,t){if(E.length<8)E.push({line:l,text:String(t)})}addEventListener('error',function(e){if(e.message)a(e.lineno,e.message);else if(e.target&&e.target.src)a(0,'did not load: '+e.target.src)},true);addEventListener('unhandledrejection',function(e){a(0,e.reason&&e.reason.message||e.reason)});addEventListener('load',function(){setTimeout(function(){var b=document.body;P.postMessage({qiu:'checked',n:'@N@',errors:E,shown:b?b.innerText.length+document.querySelectorAll('canvas,button,input,svg,img').length:0},'*')},2300)})})()</script>";
+    static File edge() { for (String p : new String[]{"ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA"}) for (String q : new String[]{"Microsoft/Edge/Application/msedge.exe", "Google/Chrome/Application/chrome.exe"}) { String r = System.getenv(p); if (r != null && new File(r, q).isFile()) return new File(r, q); } return null; }
+    static void browser(String u) throws IOException { if (File.separatorChar == '\\') new ProcessBuilder("rundll32", "url.dll,FileProtocolHandler", u).start(); else log("open " + u); }
+    static Agent.Result document(String name, String html) throws Exception {
+        File e = edge(), f = new File(home, safe(name) + ".pdf"), h = File.createTempFile("qiu", ".html"); if (e == null) throw new Exception("no browser on this computer can make a PDF");
+        Files.writeString(h.toPath(), "<!doctype html><html dir=rtl><meta charset=utf-8><style>body{font-family:'Segoe UI',Arial,sans-serif;line-height:1.5;margin:24px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:6px 9px;text-align:right}</style>" + html.replaceAll("(?is)<script.*?</script>", ""));
+        Process p = new ProcessBuilder(e.getPath(), "--headless", "--disable-gpu", "--no-pdf-header-footer", "--user-data-dir=" + new File(data, "print").getPath(), "--print-to-pdf=" + f.getPath(), h.toURI().toString()).redirectErrorStream(true).redirectOutput(new File(data, "print.log")).start();
+        p.waitFor(40, TimeUnit.SECONDS); h.delete(); if (!f.isFile() || f.length() < 500) throw new Exception("the PDF was not made"); view(card(f)); emit("card", new JSONObject().put("item", card(f))); return new Agent.Result("Done. The PDF is in Documents/Qiu as " + f.getName() + " and the user has a button to open it.");
+    }
+
+    // ---- what the screen asks for ----
+    static String call(String n, JSONArray a) throws Exception {
+        switch (n) {
+            case "state": return state().toString();
+            case "chat": return (running != null && running.optString("id").equals(chat.optString("id")) ? running : chat).toString();
+            case "chats": return history("").toString(); case "seek": return history(a.getString(0)).toString();
+            case "open": { String id = a.getString(0); if (id.matches("[a-z0-9]+")) chat = running != null && running.optString("id").equals(id) ? running : new JSONObject(slurp(new File(chats(), id + ".json"))); return ""; }
+            case "fresh": chat = fresh(); return "";
+            case "drop": { String id = a.getString(0); if (id.matches("[a-z0-9]+")) { new File(chats(), id + ".json").delete(); if (chat.optString("id").equals(id)) chat = fresh(); } return ""; }
+            case "name": case "pin": { String id = a.getString(0); if (!id.matches("[a-z0-9]+")) return ""; File f = new File(chats(), id + ".json"); JSONObject j = chat.optString("id").equals(id) ? chat : new JSONObject(slurp(f)); j.put(n.equals("pin") ? "pin" : "title", a.get(1)); spit(f, j.toString()); return ""; }
+            case "send": { JSONArray im = new JSONArray(a.optString(1, "[]").isEmpty() ? "[]" : a.optString(1, "[]")); List<String> l = new ArrayList<>(); for (int i = 0; i < im.length(); i++) l.add(im.getString(i)); send(a.getString(0), l, a.optString(2, "low").equals("duo") ? "max" : a.optString(2, "low")); return ""; }
+            case "stop": stopping = true; agent.stop(); Team.stop(); { CompletableFuture<Boolean> f = approval; if (f != null) f.complete(false); CompletableFuture<String> q = question; if (q != null) q.complete("(stopped)"); } return "";
+            case "approve": { CompletableFuture<Boolean> f = approval; if (f != null) f.complete(a.getBoolean(0)); return ""; } case "answer": { CompletableFuture<String> f = question; if (f != null) f.complete(a.getString(0)); return ""; }
+            case "set": if (a.getString(0).matches("level|about|tone")) { setPref(a.getString(0), a.get(1)); changed(); } return "";
+            case "flag": if (a.getString(0).matches("auto|ideas")) { setPref(a.getString(0), a.getBoolean(1)); changed(); } return "";
+            case "forget": { JSONArray m = list("memory"); m.remove(a.getInt(0)); setPref("memory", m); changed(); return ""; }
+            case "useLocal": if (busy) return ""; setPref("model", a.getString(0)); engine = "OFF"; warm(); return "";
+            case "megamix": new Thread(() -> { status = "LM Studio מוריד את Megamix, 2.8 ג׳יגה"; changed(); int r = lms(7200, "get", "https://huggingface.co/xtools-at/Qwen3.5-4B-MultiDistill-Megamix-8xMerge-GGUF@q4_k_m", "-y"); look(); status = ""; if (has("megamix")) { setPref("model", ""); warm(); } else error = "ההורדה לא הצליחה (" + r + "). אפשר לחפש Megamix 4B בתוך LM Studio ולהוריד משם."; changed(); }).start(); return "";
+            case "wake": warm(); return "";
+            case "appUrl": return "http://127.0.0.1:" + pages + "/" + a.getString(0);
+            case "appOut": { File f = appFile(a.getString(0)); if (f != null) browser(f.toURI().toString()); return ""; }
+            case "appDel": { JSONArray m = list("apps"), k = new JSONArray(); for (int i = 0; i < m.length(); i++) if (!m.getJSONObject(i).getString("id").equals(a.getString(0))) k.put(m.get(i)); setPref("apps", k); changed(); return ""; } // the file itself stays in Documents/Qiu
+            case "openFile": { File f = new File(a.getString(0)); if (f.getCanonicalPath().startsWith(home.getCanonicalPath() + File.separator) && f.getName().matches("(?i).*\\.(pdf|txt|md|csv|json|html)")) browser(f.toURI().toString()); return ""; }
+            case "folder": if (File.separatorChar == '\\') new ProcessBuilder("explorer", home.getPath()).start(); return "";
+            case "link": if (a.getString(0).matches("(?i)^https?://.*")) browser(a.getString(0)); return "";
+            case "checked": { CompletableFuture<JSONObject> f = checks.get(a.getString(0)); if (f != null) f.complete(new JSONObject(a.getString(1))); return ""; }
+            case "skills": case "lessons": case "projects": case "acts": return "[]";
+            default: return "";
+        }
+    }
+    static void reply(HttpExchange x, int code, String type, byte[] b) throws IOException { x.getResponseHeaders().set("Content-Type", type); x.getResponseHeaders().set("Cache-Control", "no-store"); x.getResponseHeaders().set("X-Content-Type-Options", "nosniff"); x.sendResponseHeaders(code, b.length == 0 ? -1 : b.length); if (b.length > 0) x.getResponseBody().write(b); x.close(); }
+    static byte[] bytes(String s) { return s.getBytes(StandardCharsets.UTF_8); }
+    /** Another site open in the browser must not reach this program: the address has to be this one, and the key has to be right. */
+    static boolean ours(HttpExchange x, int port) { return ("127.0.0.1:" + port).equals(x.getRequestHeaders().getFirst("Host")); }
+    static String type(String n) { return n.endsWith(".js") ? "text/javascript; charset=utf-8" : n.endsWith(".css") ? "text/css; charset=utf-8" : n.endsWith(".html") ? "text/html; charset=utf-8" : n.endsWith(".woff2") ? "font/woff2" : n.endsWith(".png") ? "image/png" : n.endsWith(".svg") ? "image/svg+xml" : "application/octet-stream"; }
+
+    public static void main(String[] z) throws Exception {
+        String root = System.getProperty("qiu.home", ""), app = System.getenv("APPDATA"); File me = new File(System.getProperty("qiu.dir", "."));
+        data = root.isEmpty() ? new File(app == null ? System.getProperty("user.home") : app, "Qiu") : new File(root, "data"); home = root.isEmpty() ? new File(System.getProperty("user.home"), "Documents/Qiu") : new File(root, "Qiu"); www = new File(me, "www"); data.mkdirs(); home.mkdirs();
+        try { prefs = new JSONObject(slurp(new File(data, "settings.json"))); } catch (JSONException ignored) {}
+        Specs.lite = true; Specs.pc = true; chat = fresh(); agent = new Agent(llm, tools, host); look();
+        HttpServer s = HttpServer.create(new InetSocketAddress("127.0.0.1", Integer.getInteger("qiu.port", 0)), 0), g = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0); ui = s.getAddress().getPort(); pages = g.getAddress().getPort();
+        ExecutorService many = Executors.newCachedThreadPool(r -> { Thread t = new Thread(r); t.setDaemon(true); return t; }); s.setExecutor(many); g.setExecutor(many);
+        s.createContext("/", x -> { try {
+            String p = x.getRequestURI().getPath(), q = String.valueOf(x.getRequestURI().getQuery()); if (!ours(x, ui)) { reply(x, 403, "text/plain", new byte[0]); return; }
+            if (p.equals("/")) { if (!q.contains("k=" + KEY)) { reply(x, 403, "text/plain; charset=utf-8", bytes("פתח את קיו מהקובץ Qiu.bat")); return; }
+                String h = slurp(new File(www, "index.html")).replaceAll("<meta http-equiv=\"Content-Security-Policy\"[^>]*>", "").replace("<script src=\"apps.js\">", "<script>window.KEY='" + KEY + "'</script><script src=\"shim.js\"></script><script src=\"apps.js\">").replace("</head>", "<link rel=\"stylesheet\" href=\"pc.css\"></head>").replace("</body>", "<script src=\"desk.js\"></script></body>");
+                x.getResponseHeaders().set("Content-Security-Policy", "default-src 'self' data:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-src http://127.0.0.1:" + pages + "; frame-ancestors 'none'"); reply(x, 200, "text/html; charset=utf-8", bytes(h)); return; }
+            if (p.startsWith("/n/")) { if (!KEY.equals(x.getRequestHeaders().getFirst("X-Key")) || !x.getRequestMethod().equals("POST")) { reply(x, 403, "text/plain", new byte[0]); return; }
+                seen = System.currentTimeMillis(); String b = new String(x.getRequestBody().readAllBytes(), StandardCharsets.UTF_8), r; try { r = call(p.substring(3), new JSONArray(b.isEmpty() ? "[]" : b)); } catch (Exception e) { log(p + " " + e); r = ""; } reply(x, 200, "text/plain; charset=utf-8", bytes(r)); return; }
+            if (p.equals("/events")) { if (!q.contains("k=" + KEY)) { reply(x, 403, "text/plain", new byte[0]); return; }
+                x.getResponseHeaders().set("Content-Type", "text/event-stream; charset=utf-8"); x.getResponseHeaders().set("Cache-Control", "no-store"); x.sendResponseHeaders(200, 0); BlockingQueue<String> l = new LinkedBlockingQueue<>(); ears.add(l); OutputStream o = x.getResponseBody();
+                try { while (true) { String e = l.poll(8, TimeUnit.SECONDS); seen = System.currentTimeMillis(); o.write(bytes(e == null ? ": \n\n" : "data: " + e + "\n\n")); o.flush(); } } catch (IOException | InterruptedException e) { ears.remove(l); x.close(); } return; }
+            File f = new File(www, p.substring(1)); if (!p.matches("/(fonts/)?[\\w.-]+") || !f.isFile()) { reply(x, 404, "text/plain", new byte[0]); return; } reply(x, 200, type(p), Files.readAllBytes(f.toPath()));
+        } catch (Throwable e) { log("screen " + e); x.close(); } });
+        // the pages that the model writes get an address of their own, so they cannot touch the program
+        g.createContext("/", x -> { try {
+            String p = x.getRequestURI().getPath().substring(1), q = String.valueOf(x.getRequestURI().getQuery()); if (!ours(x, pages)) { reply(x, 403, "text/plain", new byte[0]); return; }
+            if (p.equals("three.js")) { reply(x, 200, type(p), Files.readAllBytes(new File(www, p).toPath())); return; } File f = p.matches("a\\d+") ? appFile(p) : null; if (f == null || !f.isFile()) { reply(x, 404, "text/plain", new byte[0]); return; }
+            String h = slurp(f); if (q.matches("check=[\\w-]+")) { int i = h.toLowerCase().indexOf("<script"); String y = SPY.replace("@N@", q.substring(6)); h = i < 0 ? h + y : h.substring(0, i) + y + h.substring(i); }
+            reply(x, 200, "text/html; charset=utf-8", bytes(h));
+        } catch (Throwable e) { log("page " + e); x.close(); } });
+        s.start(); g.start(); String url = "http://127.0.0.1:" + ui + "/?k=" + KEY; log("open " + url); warm();
+        if (!Boolean.getBoolean("qiu.quiet")) { File e = edge(); if (e == null) browser(url); else new ProcessBuilder(e.getPath(), "--app=" + url, "--window-size=1320,880", "--user-data-dir=" + new File(data, "window").getPath(), "--no-first-run").start(); }
+        while (true) { Thread.sleep(5000); if (!Boolean.getBoolean("qiu.quiet") && ears.isEmpty() && !busy && System.currentTimeMillis() - seen > 45000) System.exit(0); } // the window was closed
+    }
+}
