@@ -186,7 +186,7 @@ public class Core {
             case "": return target;
             case "shop": return "משווה מחירים: " + a.optString("product");
             case "create_image": return "יוצר תמונה";
-            case "game": return "בונה משחק: " + a.optString("title");
+            case "game": return "בונה משחק מאפס";
             case "team": return "מחלק לסוכנים";
             case "project": { String x = a.optString("action"), p = a.optString("path"); return x.equals("write") ? "כותב " + p : x.equals("edit") ? "משנה את " + p : x.equals("run") ? "מריץ ובודק" : x.equals("sprite") ? "גוזר דמות מהתמונה" : x.equals("texture") ? "יוצק טקסטורה מהתמונה" : x.equals("undo") ? "מבטל שינוי" : x.equals("read") ? "קורא " + p : x.equals("delete") ? "מוחק " + p : "עובר על הקבצים"; }
             case "open_app": return "פותח את " + a.optString("name");
@@ -341,7 +341,7 @@ public class Core {
                     case "thinking": status = "חושב"; bar(status, false); break;
                     case "agent": { // what a helper is doing: the same line moves on
                         String t = d.optString("tool"); JSONObject x = d.optJSONObject("args");
-                        String h = "סוכן " + d.getInt("n") + " מתוך " + d.getInt("of") + ": " + (t.isEmpty() ? Web.cut(d.optString("task"), 70) : human(t, x == null ? new JSONObject() : x, ""));
+                        String h = (d.getInt("of") == 0 ? "" : "סוכן " + d.getInt("n") + " מתוך " + d.getInt("of") + ": ") + (t.isEmpty() ? Web.cut(d.optString("task"), 70) : human(t, x == null ? new JSONObject() : x, ""));
                         String id = "ag" + d.getInt("n") + (t.isEmpty() ? "" : "-" + System.nanoTime());
                         status = h; bar(status, false);
                         view(new JSONObject().put("k", "tool").put("id", id).put("line", h).put("ok", true));
@@ -435,6 +435,7 @@ public class Core {
         String answer = null;
         try {
             if (ch.getString("title").isEmpty()) ch.put("title", Web.cut(text.replaceAll("\\s+", " "), 46));
+            if (effort == null || effort.equals("auto")) effort = Level.fit(text, images != null && !images.isEmpty());
             tps = 0; began = System.currentTimeMillis(); level = Level.of(effort).name().toLowerCase(Locale.US);
             JSONObject u = new JSONObject().put("k", "user").put("text", text).put("ts", began);
             if (images != null && !images.isEmpty()) u.put("images", new JSONArray(images));
@@ -616,7 +617,7 @@ public class Core {
     static void stopAll() {
         turn++;
         stopping = true;
-        agent.stop(); engine.hurry(true);
+        agent.stop(); Studio.stop(); engine.hurry(true);
         Agent a = lighter; if (a != null) a.stop();
         answerApproval(false);
         answerQuestion("(stopped)");

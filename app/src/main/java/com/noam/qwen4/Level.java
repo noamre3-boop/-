@@ -10,6 +10,14 @@ public enum Level {
     public final int first, next, steps, reads, checks, votes;
     Level(int f, int n, int s, int r, int c, int v) { first = f; next = n; steps = s; reads = r; checks = c; votes = v; }
     public boolean thinks() { return first > 0; }
+    /** How much to think is decided from the question itself. Nobody has to choose. */
+    public static String fit(String t, boolean picture) {
+        if (t.matches("(?isu).*(תחשוב (טוב|לעומק|חזק)|קח את הזמן|think hard|לעומק).*")) return "max";
+        if (Gamer.fresh(t)) return "high";
+        if (Agent.hard(t)) return "high";
+        if (Agent.deep(t)) return "smart";
+        return t.length() > 500 || t.split("\\s+(ואז|וגם|ואחר כך|and then)\\s+").length > 2 ? "medium" : "low";
+    }
     public static Level of(String s) {
         switch (s == null ? "" : s) { case "low": return LOW; case "smart": return SMART; case "high": case "duo": return HIGH; case "max": return MAX; default: return MEDIUM; }
     }

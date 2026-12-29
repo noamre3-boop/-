@@ -23,6 +23,8 @@ public class Llm {
     public volatile String model = "qwen4";
     /** An engine that knows only the ordinary fields. Found out by itself when it refuses the others. */
     public volatile boolean bare;
+    /** The form the answer must have, as a JSON schema, or null. */
+    public volatile JSONObject shape;
 
     /** Marks of a conversation format. Seen as plain text they mean that the model went on to write the user's side. */
     static final java.util.regex.Pattern MARK = java.util.regex.Pattern.compile("<\\|im_(start|end)\\|>|<(start|end)_of_turn>|<\\|turn>|<turn\\|>|<\\|(start|end)_header_id\\|>|<\\|eot_id\\|>");
@@ -62,6 +64,7 @@ public class Llm {
            .put("stream_options", new JSONObject().put("include_usage", true));
         if (!bare) req.put("min_p", calm ? 0.08 : 0.02).put("reasoning_effort", effort).put("chat_template_kwargs", new JSONObject().put("enable_thinking", !effort.equals("none")));
         else for (String k : new String[]{"reasoning_budget_tokens", "reasoning_budget_message", "id_slot", "return_progress"}) req.remove(k);
+        if (shape != null) req.put("response_format", new JSONObject().put("type", "json_schema").put("json_schema", new JSONObject().put("name", "answer").put("strict", true).put("schema", shape)));
         if (tools != null && tools.length() > 0) req.put("tools", tools);
         HttpURLConnection c = (HttpURLConnection) new URL(base + "/v1/chat/completions").openConnection();
         live = c;

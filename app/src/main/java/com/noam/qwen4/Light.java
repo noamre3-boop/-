@@ -22,7 +22,6 @@ public final class Light {
         if (Agent.LIFE.matcher(text).find() && !Agent.MAKING.matcher(text).find()) return new JSONArray();
         if (Agent.SITE.matcher(text).find()) want.add("browse");
         for (Object[] m : MAP) if (Pattern.compile("(?iu)" + m[0]).matcher(text + " ").find()) want.addAll(Arrays.asList(((String) m[1]).split(",")));
-        if (Agent.OWN.matcher(text).find()) { want.remove("game"); want.add("create_app"); }
         if (want.contains("web_search")) want.add("web_read");
         if (want.isEmpty() && (Agent.TASK.matcher(text).find() || text.contains("?"))) want.addAll(Arrays.asList("web_search", "web_read"));
         JSONArray o = new JSONArray();
