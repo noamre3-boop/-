@@ -99,8 +99,8 @@ talk("14-code", "use code to draw a blue square on a white canvas", 400, r"פת�
 talk("16-game", "build me a snake game called Zigi", 500, r"called Zigi.*להפעיל")
 talk("18-game3d", "build me a 3d race game called Turbo with a red car", 500, r"called Turbo.*להפעיל")
 talk("17-check", "make a memory game called Pairs", 500, r"called Pairs.*להפעיל")
-tap("רמת המאמץ" if any("רמת המאמץ" == t for t in texts()) else "בינוני", 6); shot("15-levels")
-check("levels open", any("כמה להתאמץ" in t for t in texts())); tap("גבוה", 6)
+tap("רמת החשיבה" if any("רמת החשיבה" == t for t in texts()) else "אוטומטי", 6); shot("15-levels")
+check("levels open", any("כמה לחשוב" in t for t in texts())); tap("גבוה", 6)
 talk("15-high", "is 91 a prime number", 500, r"(?i)אינו|איננו|לא |not |7")
 n_made = len(re.findall(r"\.jpg", sh("shell", "ls", "/sdcard/Pictures/Qiu"))); check(f"edited picture really exists ({n_made})", n_made >= 3)
 for d in ("Pictures/Qiu", "Download"):
