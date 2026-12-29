@@ -21,6 +21,7 @@ public final class Light {
         if (text.trim().matches("(?iu)(היי|הי|הלו|שלום|אהלן|בוקר טוב|ערב טוב|לילה טוב|hi|hey|hello|yo)?[ ,!.]*(קיו)?[ ,!.]*(מה (קורה|נשמע|שלומך|המצב|איתך)|איך (אתה|הולך)|what'?s up|how are you)?[ ?!.]*")) return new JSONArray();
         if (Agent.SITE.matcher(text).find()) want.add("browse");
         for (Object[] m : MAP) if (Pattern.compile("(?iu)" + m[0]).matcher(text + " ").find()) want.addAll(Arrays.asList(((String) m[1]).split(",")));
+        if (Agent.OWN.matcher(text).find()) { want.remove("game"); want.add("create_app"); }
         if (want.contains("web_search")) want.add("web_read");
         if (want.isEmpty() && (Agent.TASK.matcher(text).find() || text.contains("?"))) want.addAll(Arrays.asList("web_search", "web_read"));
         JSONArray o = new JSONArray();
