@@ -13,3 +13,6 @@ jobs:
           curl -sSfL -o j.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar
           mkdir o; javac -encoding UTF-8 -cp j.jar -d o app/src/main/java/com/noam/qwen4/{Shop,Web,Research}.java
           java -Dstdout.encoding=UTF-8 -Dfile.encoding=UTF-8 -cp j.jar:o com.noam.qwen4.Shop "קולה פחית 330 הכי זול" "כמה עולה אוזניות Sony WH-1000XM5" "אייפון 17 128 מחיר" "מחיר למקלדת לוגיטק MX Keys" "איפה לקנות חלב תנובה 3% 1 ליטר" "אוזניות JBL Tune 770NC עד 300 שקל"
+          curl -sL --compressed -A "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36" "https://www.zap.co.il/search.aspx?keyword=Sony%20WH-1000XM5" > z.html; ls -la z.html; python3 -c "
+          import re;h=open('z.html',encoding='utf-8',errors='replace').read();h=re.sub(r'(?is)<(script|style|svg|head)\\b.*?</\\1>',' ',h);i=[m.start() for m in re.finditer('₪',h)];print(len(i));print(h[max(0,i[3]-3500):i[3]+400] if len(i)>3 else h[:3000])"
+          for u in "https://chp.co.il/main_page/compare_results?shopping_address=%D7%AA%D7%9C%20%D7%90%D7%91%D7%99%D7%91&shopping_address_street_id=0&shopping_address_city_id=0&product_name_or_barcode=%D7%A7%D7%95%D7%A7%D7%94%20%D7%A7%D7%95%D7%9C%D7%94%20330&from=0&num_results=20"; do curl -sL -A "Mozilla/5.0" "$u" | sed 's/<[^>]*>/ /g' | tr -s ' \n' | head -c 2500; done
