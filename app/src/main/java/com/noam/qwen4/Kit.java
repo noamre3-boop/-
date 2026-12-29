@@ -23,7 +23,7 @@ public final class Kit {
         + "MEETING: G.when('hero','coin', (h,c)=>{ G.points(1); G.remove(c); }) runs once each time the two touch. Write these in start.\n"
         + "MOVING: G.chase(e, hero, speed), G.flee(e, hero, speed), G.wander(e, speed), G.patrol(e, x1, x2, speed), G.slide(e, x, y, sec) glides there, G.shoot({from:hero, look:'bullet', dir:'up', speed:520}) makes a 'bullet' (or at:thing, angle:0.5, kind:'laser'), G.jump(e).\n"
         + "FINGERS: G.onTap((x,y,thing)=>{ }), G.onSwipe(dir=>{ }) with dir up down left right, G.onDrag((x,y,phase)=>{ }) with phase down move up. Write these in start.\n"
-        + "BOARD, for games on squares: const b = G.grid({cols:9, rows:14}) draws the board. b.size, b.x(col), b.y(row) give the middle of a square, b.col(x), b.row(y), b.in(col,row), b.get(col,row), b.set(col,row,v), b.free() gives an empty [col,row], b.onTap((col,row)=>{ }). Move things on it with G.slide(e, b.x(c), b.y(r), 0.12), and step the game with G.every.\n"
+        + "BOARD, for games on squares: const b = G.grid({cols:9, rows:14}) draws the board. b.size, b.x(col), b.y(row) give the middle of a square, b.col(x), b.row(y), b.in(col,row), b.get(col,row), b.set(col,row,v), b.free() gives an empty [col,row], b.onTap((col,row)=>{ }). Cells may hold things: b.put(e,col,row,0.12) moves a thing there and remembers it in e.col, e.row; b.drop(e) removes it from the board and from the game; b.swap(e1,e2); b.step(col,row,'up',wrap) is the next [col,row] in a direction; b.near(col,row) the neighbours; b.lines(3) all things that stand three in a row with the same e.type; b.group(e) all that touch it with the same type; b.fall(0.2) lets things fall and returns the empty [col,row] places. Step the game with G.every.\n"
         + TOOLS + "DRAWING, only when it is needed: function draw(c) gets the canvas context; G.shape('star',x,y,w,h,{color}), G.fill('brick',x,y,w,h), G.text('hi',x,y,24,'#fff').\n" + END;
     /** Three dimensions. */
     static final String DEEP = SHAPE.replace("scene:'forest', control:'side'", "scene:'forest', view:'behind', control:'walk'")
@@ -40,6 +40,16 @@ public final class Kit {
         + "MOVING: G.chase(e, hero, speed), G.flee(e, hero, speed), G.wander(e, speed). G.shoot({speed:45}) shoots from the hero to where it looks and helps to aim; it makes a 'bullet'. G.shoot({from:e, at:hero, kind:'shot', speed:14, color:'#f00'}) for a rival. G.jump(e).\n"
         + TOOLS + END;
 
+    /** Everything the model needs to know for this kind of game: the words, and one whole game that shows how they work together. */
+    static String teach(boolean three, String control) { return (three ? DEEP : FLAT) + "\nHERE IS A WHOLE GAME, as an example of how the parts work together:\n```js\n" + Shown.of(three, control).trim() + "\n```\nYour game is another one: its own idea, things, rules and names. Use the same way of writing."; }
+    private static final java.util.Set<String> NAMES = new java.util.HashSet<>(java.util.Arrays.asList(("W H me score health level time hard pad cam scroll things playing over board line scene camera renderer dirs three textures looks slow won game clamp lerp rnd random int pick chance shuffle dist noise mix dark light tex sound hud say flash points addScore hurt heal shake nextLevel win lose gameOver every after when hit collide tween slide all count each first remove clear nearest onTap onSwipe onDrag onPress held pressed add make hero ground platform wall world follow jump angle chase flee wander patrol shoot grid burst pop trail shape fill text touch report boot mat heightAt scatter scatterSolids decorate box track racer aim").split(" ")));
+    /** A slip in a name of the toolbox is put right here; nobody has to think about it. */
+    static String names(String code) {
+        Matcher m = Pattern.compile("\\bG\\.([A-Za-z]\\w*)").matcher(code); StringBuffer b = new StringBuffer();
+        while (m.find()) { String n = m.group(1), k = n; if (!NAMES.contains(n)) { int best = 3; for (String x : NAMES) { int d = far(n.toLowerCase(), x.toLowerCase()); if (d < best && d <= Math.max(1, x.length() / 4)) { best = d; k = x; } } } m.appendReplacement(b, Matcher.quoteReplacement("G." + k)); }
+        return m.appendTail(b).toString();
+    }
+    private static int far(String a, String b) { int[] m = new int[b.length() + 1]; for (int j = 0; j < m.length; j++) m[j] = j; for (int i = 1; i <= a.length(); i++) { int p = m[0]; m[0] = i; for (int j = 1; j <= b.length(); j++) { int t = m[j]; m[j] = Math.min(Math.min(m[j] + 1, m[j - 1] + 1), p + (a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1)); p = t; } } return m[b.length()]; }
     static final String BOOT = "<script>G.boot(typeof GAME=='undefined'?{}:GAME,typeof start=='function'?start:null,typeof update=='function'?update:null,typeof draw=='function'?draw:null)</script>";
     /** The page around the code. */
     static String page(String title, String code, boolean three, boolean he) {
@@ -58,6 +68,6 @@ public final class Kit {
         Matcher m = Pattern.compile("```[a-zA-Z]*\\s*\\n([\\s\\S]*?)(?:\\n```|$)").matcher(t); String b = ""; while (m.find()) if (m.group(1).length() > b.length()) b = m.group(1); if (b.isEmpty()) b = t;
         if (b.contains("<script")) { Matcher s = Pattern.compile("<script[^>]*>([\\s\\S]*?)</script>").matcher(b); String k = ""; while (s.find()) if (s.group(1).length() > k.length()) k = s.group(1); if (!k.isEmpty()) b = k; }
         b = b.replaceAll("(?m)^\\s*(window\\.)?G\\.boot\\(.*\\);?\\s*$", "").replaceAll("(?m)^\\s*(export|import)\\s.*$", "").replaceAll("(?m)^(var|let|const) G\\s*=.*$", "");
-        return Specs.straight(b.trim());
+        return names(Specs.straight(b.trim()));
     }
 }

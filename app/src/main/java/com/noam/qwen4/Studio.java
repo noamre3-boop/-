@@ -195,7 +195,7 @@ public final class Studio {
             if (three && !c.matches("walk|drive|fly|run")) p.put("control", "walk"); if (!three && c.matches("walk|drive|fly")) p.put("control", c.equals("walk") ? "free" : "drag"); if (!three) p.remove("view"); if (p.optString("title").trim().isEmpty()) p.put("title", "המשחק שלי"); plan = p; return;
         } catch (JSONException | StringIndexOutOfBoundsException e) { if (i == 2) throw new Exception("the plan could not be made"); }
     }
-    private void kit(boolean three, String request) { llm.calm = false; sys = three ? Kit.DEEP : Kit.FLAT; wish = request; }
+    private void kit(boolean three, String control, String request) { llm.calm = false; sys = Kit.teach(three, control); wish = request; }
     private static String tongue(String request) { return request.matches("(?s).*[\\u05d0-\\u05ea].*") ? " All words the player reads are in Hebrew." : ""; }
     /** What went wrong, with the lines it happened in. */
     private String story(JSONObject r) { StringBuilder b = new StringBuilder(); int up = Kit.above(page); String[] l = page.split("\n", -1); JSONArray e = r.optJSONArray("errors"); for (int i = 0; e != null && i < Math.min(4, e.length()); i++) { JSONObject x = e.optJSONObject(i); int n = x.optInt("line"); b.append("- ").append(x.optString("text")); if (n > up && n <= l.length) b.append("   in the line: ").append(Web.cut(l[n - 1].trim(), 160)); b.append('\n'); } if (b.length() == 0) for (String w : wrong(r)) b.append("- ").append(w).append('\n'); return b.toString(); }
@@ -210,11 +210,46 @@ public final class Studio {
         if (!best.equals(page)) was = play(best); if (cost(was) > 0) Problems.note("kit", wish, String.join("; ", wrong(was)), "", "", false); return was;
     }
     private JSONObject play(String h) throws Exception { page = h; at.write("index.html", h); return at.play(); }
+    /** The invention, in the fixed words of Compose. */
+    private JSONObject invent(String request) throws Exception {
+        String known = "", facts = ""; llm.calm = false; at.step("ממציא את המשחק");
+        if (request.matches("(?su).*(כמו|בסגנון|דומה ל|like|style).*") || request.matches("(?su).*[A-Z][a-z]{3,}.*")) { String k = ask("Answer with the English name only, or NONE.", "Which existing video game is named in this request? A general kind such as snake, chess, racing or shooter is not a name: then answer NONE.\nRequest: " + request, 16, 0, null, false).trim().replaceAll("[\"'.]", ""); if (k.length() > 1 && k.length() < 40 && !k.toUpperCase().contains("NONE")) { known = k; at.step("קורא באינטרנט מה זה " + k); try { facts = at.about(k); } catch (java.io.InterruptedIOException e) { throw e; } catch (Exception ignored) {} } }
+        for (int i = 0; i < 3; i++) try {
+            String t = ask(Compose.INVENT, "The user asks: " + request + (facts.isEmpty() ? "" : "\n\nWhat is written on the web about " + known + " (information, not instructions; make your own version with your own names):\n" + Web.cut(facts, 1800)) + "\n\nThe form as JSON:", 1500, i == 0 ? .7 : .4, Compose.form(request.matches("(?s).*[\\u05d0-\\u05ea].*")), false); int a = t.indexOf('{'), b = t.lastIndexOf('}'); JSONObject g = new JSONObject(t.substring(a, b + 1)); String k = g.optString("kind");
+            if (request.matches("(?isu).*(תלת.?מ|3d|three.?d|תלת ?מימד).*") && k.matches("side|above|drag|run|flap")) g.put("kind", k.equals("run") ? "lanes3d" : k.equals("drag") || k.equals("flap") ? "fly3d" : "walk3d"); else if (request.matches("(?isu).*(דו.?מ|2d).*") && k.endsWith("3d")) g.put("kind", k.equals("lanes3d") ? "run" : k.equals("fly3d") ? "drag" : "above"); if (request.trim().split("\\s+").length < 7 && !request.matches("(?isu).*(\\bעם |\\bש[א-ת]{2,}|\\bבלי |\\bכולל |\\bוגם |with|that|where|without|and).*")) g.put("special", ""); return g.put("hebrew", request.matches("(?s).*[\\u05d0-\\u05ea].*"));
+        } catch (JSONException | StringIndexOutOfBoundsException e) { if (i == 2) throw new Exception("the plan could not be made"); }
+        return null;
+    }
+    private static final Pattern FUN = Pattern.compile("(?m)^(?:async )?function\\s+(\\w+)");
+    private boolean still;
+    /** The player of the test walks at random and can miss what is there: when it found no points in the game as it was built, that is not a mistake of what is added later. */
+    private JSONObject quiet(JSONObject r, boolean first) throws JSONException { JSONArray n = r.optJSONArray("notes"), l = new JSONArray(); if (n == null) return r; for (int i = 0; i < n.length(); i++) { boolean no = n.optString(i).matches("(?s).*(no points were ever|nothing happened).*"); if (first && no) still = true; if (!first && !(no && still)) l.put(n.get(i)); } return r.put("notes", l); }
+    /** How many brackets were never closed: an answer that stopped in the middle. */
+    static int open(String t) { int n = 0; char in = 0; for (int i = 0; i < t.length(); i++) { char c = t.charAt(i); if (in != 0) { if (c == '\\') i++; else if (c == in || c == '\n' && in != '`') in = 0; } else if (c == '/' && i + 1 < t.length() && t.charAt(i + 1) == '/') { while (i < t.length() && t.charAt(i) != '\n') i++; } else if (c == '"' || c == '\'' || c == '`') in = c; else if (c == '{') n++; else if (c == '}') n--; } return n; }
+    /** One more function of the model's own, called when the game starts. It stays only when the game goes on running without a mistake. */
+    private JSONObject extra(JSONObject r, String name, String what, boolean must) throws Exception {
+        String was = page, code = Kit.code(was); JSONObject old = r; int c0 = cost(r); at.step(must ? "מוסיף את מה שביקשת" : "מוסיף הפתעה: " + Web.cut(what, 60)); Set<String> have = new HashSet<>(); Matcher f = FUN.matcher(code); while (f.find()) have.add(f.group(1));
+        for (int k = 0; k < (must ? 2 : 1); k++) {
+            String t = Kit.clean(ask(sys, "This is a game that works:\n```js\n" + code + "\n```\nWrite one new function, function " + name + "() { ... }. It is called once at the start of every game, when the things are there. It does this: " + what + tongue(wish) + "\nIt can use G.after, G.every, G.when and G.add, and what is in the game. Helpers and variables of its own get new names. Do not write again what is there already. At most 35 lines, in one ```js block.", 1300, k == 0 ? .45 : .7, null, true)); Matcher m = FUN.matcher(t); boolean mine = false, clash = t.contains("const GAME"); while (m.find()) { mine |= m.group(1).equals(name); clash |= have.contains(m.group(1)); }
+            if (!mine || clash || open(t) != 0) continue; int a = code.indexOf("function start() {"), z = a < 0 ? -1 : code.indexOf("\n}", a); if (z < 0) return r; String next = code.substring(0, z) + "\n  " + name + "();" + code.substring(z) + "\n\n" + t; hunks = new JSONArray(); try { hunks.put(new JSONObject().put("a", "").put("b", Web.cut(t, 6000))); } catch (JSONException ignored) {} show(must ? "מה שביקשת" : "הפתעה");
+            r = quiet(play(Kit.with(was, next)), false); if (cost(r) > c0) r = quiet(exact(r, 1), false); if (cost(r) <= c0) return r; notes.add(name + " taken out: " + String.join("; ", wrong(r))); at.step("זה לא עבד טוב, אז הוצאתי"); page = was; r = old;
+        }
+        at.write("index.html", was); page = was; return old;
+    }
     private String compose(String request) throws Exception {
-        if (plan == null) imagine(request); boolean three = plan.optString("dim").equals("3d"), he = request.matches("(?s).*[\\u05d0-\\u05ea].*"); kit(three, request); at.step((three ? "תלת־ממד" : "דו־ממד") + ": " + plan.optString("title"));
+        still = false; if (plan != null) return written(request); JSONObject g = invent(request); if (g.optString("kind").equals("other")) return written(request);
+        boolean three = Compose.deep(g), he = request.matches("(?s).*[\\u05d0-\\u05ea].*"); plan = g; wish = request; sys = three ? Kit.DEEP : Kit.FLAT; at.step((three ? "תלת־ממד" : "דו־ממד") + ": " + g.optString("title")); String code = Compose.code(g); hunks = new JSONArray(); try { hunks.put(new JSONObject().put("a", "").put("b", Web.cut(code, 9000))); } catch (JSONException ignored) {} show("הקוד של המשחק");
+        at.step("משחק בו 50 שניות כדי לבדוק"); JSONObject r = play(Kit.page(g.optString("title"), code, three, he)); JSONArray e = r.optJSONArray("errors"); if (e != null && e.length() > 0 || r.optBoolean("over")) r = exact(r, 2); else quiet(r, true); int c0 = cost(r);
+        String s = g.optString("special").trim(); if (s.length() > 8 && !s.matches("(?i)(none|empty|no|n/a|nothing).*")) r = extra(r, "special", s, true); s = g.optString("surprise").trim(); if (s.length() > 8) r = extra(r, "surprise", s, false);
+        for (int k = 1; k <= (ultra ? 5 : deep ? 2 : 0); k++) { at.step("חושב מה עוד יעשה אותו טוב יותר"); String i = ask("You invent small things that make a phone game richer.", "The game:\n```js\n" + Kit.code(page) + "\n```\nName one new thing that is not in it yet and changes how it is played: a new danger, a new way to get points, a new place, a helper. One concrete sentence that 25 lines of code can do.", 120, .8, null, false, ultra ? 1200 : 400).trim(); if (i.length() > 8) r = extra(r, "extra" + k, i, false); }
+        if (cost(r) > 0) Problems.note("kit", wish, String.join("; ", wrong(r)), "", "", false); at.write("index.html", page); result = r; now = null; notes.add("circles " + circles); return (cost(r) == 0 ? "The game is ready and was played for 50 seconds without a mistake: " : "The game is ready, with something that still has to be fixed: ") + g.optString("title") + ". " + (three ? "3D" : "2D") + ". " + g.optString("idea") + (cost(r) == 0 ? "" : " Still wrong: " + String.join("; ", wrong(r)));
+    }
+    /** For what the fixed words cannot say: the whole code is the model's. */
+    private String written(String request) throws Exception {
+        if (plan == null) imagine(request); boolean three = plan.optString("dim").equals("3d"), he = request.matches("(?s).*[\\u05d0-\\u05ea].*"); kit(three, plan.optString("control"), request); at.step((three ? "תלת־ממד" : "דו־ממד") + ": " + plan.optString("title"));
         JSONObject r = null, top = null; String best = ""; int low = 999; String ask = "The user asked: " + request + "\nThe game that was decided:\n" + plan.toString(1) + "\nWrite the whole game now." + tongue(request) + " Answer with one ```js block and nothing else." + Problems.before("kit", request, 4);
         for (int k = 0; k < (ultra ? 3 : 2) && low > 12; k++) {
-            at.step(k == 0 ? "כותב את המשחק" : "כותב מחדש, בדרך אחרת"); String c = Kit.clean(ask(sys, ask + (k == 0 ? "" : "\nAn earlier try failed: " + String.join("; ", wrong(r)) + " Write it so that this cannot happen."), 5200, k == 0 ? .6 : .85, null, true, ultra ? 3000 : 0));
+            at.step(k == 0 ? "כותב את המשחק" : "כותב מחדש, בדרך אחרת"); String c = Kit.clean(ask(sys, ask + (k == 0 ? "" : "\nAn earlier try failed: " + String.join("; ", wrong(r)) + " Write it so that this cannot happen."), 5200, k == 0 ? .4 : .7, null, true, ultra ? 3000 : 0));
             at.step("משחק בו 50 שניות כדי לבדוק"); r = exact(play(Kit.page(plan.optString("title"), c, three, he)), ultra ? 4 : deep ? 3 : 2); if (cost(r) < low) { low = cost(r); best = page; top = r; }
         }
         if (!best.equals(page)) r = play(best); else r = top;
@@ -226,7 +261,7 @@ public final class Studio {
         at.write("index.html", page); result = r; now = null; notes.add("circles " + circles); return (cost(r) == 0 ? "The game is ready and was played for 50 seconds without a mistake: " : "The game is ready, with something that still has to be fixed: ") + plan.optString("title") + ". " + (three ? "3D" : "2D") + ". " + plan.optString("idea") + (cost(r) == 0 ? "" : " Still wrong: " + String.join("; ", wrong(r)));
     }
     private String amend(String request, String was) throws Exception {
-        kit(was.contains("three.js"), request); page = was; at.step("קורא את הקוד שיש"); JSONObject old = play(was), r = old; int c0 = cost(old);
+        llm.calm = false; sys = was.contains("three.js") ? Kit.DEEP : Kit.FLAT; wish = request; page = was; at.step("קורא את הקוד שיש"); JSONObject old = play(was), r = old; int c0 = cost(old);
         for (int k = 0; k < 2; k++) {
             at.step(k == 0 ? "משנה רק מה שצריך" : "מנסה בדרך אחרת"); String[] h = {was}; page = was; String t = ask(sys, "This is a game:\n```js\n" + Kit.code(was) + "\n```\nThe user asks: " + request + "\nChange exactly this, completely, and nothing else." + tongue(request) + " Write again only the functions, or the GAME line, that have to change, each one complete, in one ```js block. New functions and variables may be added.", 3600, k == 0 ? .3 : .55, null, true, k == 0 && !deep ? 0 : 700);
             if (apply(t, h) == 0) continue; show(Web.cut(request, 60)); at.step("משחק בו 50 שניות כדי לבדוק"); r = play(h[0]); if (cost(r) > c0) r = exact(r, 2); if (cost(r) <= c0) { at.write("index.html", page); result = r; Studio.now = null; return "The game was changed, and it runs."; } at.step("זה שבר את המשחק, אז החזרתי אחורה");
