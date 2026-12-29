@@ -1,0 +1,17 @@
+name: Guessing ahead with Megamix
+on:
+  push:
+    branches: [qwen4-agent]
+    paths: ['.github/ahead']
+jobs:
+  try:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with: { path: "/tmp/a/bin\n/tmp/b/bin", key: arm-v1.2.0-c, fail-on-cache-miss: true }
+      - run: |
+          curl -sSfL --retry 4 -o m.gguf https://huggingface.co/xtools-at/Qwen3.5-4B-MultiDistill-Megamix-8xMerge-GGUF/resolve/main/Qwen3.5-4B-MultiDistill-Megamix-8xMerge-Q4_K_M.gguf &
+          curl -sSfL --retry 4 -o side.gguf https://huggingface.co/ttindall/Qwen3.5-4B-MTP-Sidecar-GGUF/resolve/main/Qwen3.5-4B-MTP-sidecar-Q8_0.gguf; wait; ls -l *.gguf; sha256sum side.gguf
+      - run: python3 test/speed/ahead.py /tmp/b/bin/llama-server

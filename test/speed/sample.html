@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Neon Snake</title>
+    <style>
+        /* --- CSS STYLING --- */
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #050505;
+            color: #ffffff;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            touch-action: none; /* Prevents browser scrolling */
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+        }
+
+        #game-container {
+            position: relative;
+            box-shadow: 0 0 20px rgba(0, 255, 255, 0.2);
+            border: 2px solid #333;
+            border-radius: 8px;
+            background-color: #0a0a0a;
+        }
+
+        canvas {
+            display: block;
+            border-radius: 6px;
+        }
+
+        #ui-layer {
+            position: absolute;
+            top: 10px;
+            left: 0;
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            padding: 0 15px;
+            box-sizing: border-box;
+            pointer-events: none;
+            font-weight: bold;
+            text-shadow: 0 0 5px rgba(0, 255, 255, 0.7);
+        }
+
+        .score-box {
+            font-size: 16px;
+            color: #00ffff;
+        }
+
+        #overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.85);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            backdrop-filter: blur(4px);
+            transition: opacity 0.3s;
+        }
+
+        #overlay h1 {
+            font-size: 32px;
+            margin: 0 0 10px 0;
+            color: #00ffff;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            text-shadow: 0 0 10px #00ffff;
+        }
+
+        #overlay p {
+            font-size: 18px;
+            color: #ccc;
+            margin-bottom: 20px;
+        }
+
+        #overlay button {
+            background: transparent;
+            color: #00ffff;
+            border: 2px solid #00ffff;
+            padding: 10px 30px;
+            font-size: 18px;
+            font-weight: bold;
+            cursor: pointer;
+            border-radius: 50px;
+            transition: all 0.2s;
+            box-shadow: 0 0 10px rgba(0, 255, 255, 0.3);
+        }
+
+        #overlay button:active {
+            background: #00ffff;
+            color: #000;
+            box-shadow: 0 0 20px rgba(0, 255, 255, 0.6);
+        }
+
+        #overlay.hidden {
+            opacity: 0;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+        
+        <div id="ui-layer">
+            <div class="score-box">SCORE: <span id="scoreVal">0</span></div>
+            <div class="score-box">BEST: <span id="bestVal">0</span></div>
+        </div>
+
+        <div id="overlay">
+            <h1>Neon Snake</h1>
+            <p>Swipe or use Arrow Keys to Move</p>
+            <button id="startBtn">START GAME</button>
+        </div>
+    </div>
+
+    <script>
+        /* --- JAVASCRIPT LOGIC --- */
+
+        // Configuration
+        const TILE_SIZE = 20; 
+        const CANVAS_WIDTH = 400; 
+        const CANVAS_HEIGHT = 600; 
+        
+        // Colors
+        const COLOR_BG = '#050505';
+        const COLOR_SNAKE = '#00ffff';
+        const COLOR_FOOD = '#ff0055';
+        const COLOR_GRID = '#111111';
+
+        // Game State
+        let canvas, ctx;
+        let snake = [];
+        let food = {};
+        let dx = 0;
+        let dy = 0;
+        let score = 0;
+        let highScore = localStorage.getItem('snakeHighScore') || 0;
+        let gameInterval;
+        let isGameRunning = false;
+
+        // Initialize Elements
+        document.getElementById('startBtn').addEventListener('click', startGame);
+        document.getElementById('bestVal').textContent = highScore;
+
+        function init() {
+            canvas = document.getElementById('gameCanvas');
+            ctx = canvas.getContext('2d');
+            
+            canvas.width = CANVAS_WIDTH;
+            canvas.height = CANVAS_HEIGHT;
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        function startGame() {
+            resetGame();
+            document.getElementById('overlay').classList.add('hidden');
+            isGameRunning = true;
+            gameInterval = setInterval(update, 1000 / 10); // 10 FPS
+        }
+
+        function resetGame() {
+            snake = [
+                { x: 10 * TILE_SIZE, y: 10 * TILE_SIZE },
+                { x: 9 * TILE_SIZE, y: 10 * TILE_SIZE },
+                { x: 8 * TILE_SIZE, y: 10 * TILE_SIZE }
+            ];
+            score = 0;
+            // Start moving right
+            dx = TILE_SIZE; 
+            dy = 0;
+            updateScoreUI();
+            placeFood();
+        }
+
+        function gameLoop() {
+            if (isGameRunning) {
+                update();
+                draw();
+            }
+        }
+
+        function update() {
+            const head = { x: snake[0].x + dx, y: snake[0].y + dy };
+
+            // Wall Collision
+            if (head.x < 0 || head.x >= CANVAS_WIDTH || head.y < 0 || head.y >= CANVAS_HEIGHT) {
+                gameOver();
+                return;
+            }
+
+            // Self Collision
+            for (let i = 0; i < snake.length; i++) {
+                if (head.x === snake[i].x && head.y === snake[i].y) {
+                    gameOver();
+                    return;
+                }
+            }
+
+            snake.unshift(head); 
+
+            if (head.x === food.x && head.y === food.y) {
+                score += 10;
+                updateScoreUI();
+                placeFood();
+            } else {
+                snake.pop(); 
+            }
+        }
+
+        function draw() {
+            ctx.fillStyle = COLOR_BG;
+            ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+
+            ctx.strokeStyle = COLOR_GRID;
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            for (let x = 0; x <= CANVAS_WIDTH; x += TILE_SIZE) {
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, CANVAS_HEIGHT);
+            }
+            for (let y = 0; y <= CANVAS_HEIGHT; y += TILE_SIZE) {
+                ctx.moveTo(0, y);
+                ctx.lineTo(CANVAS_WIDTH, y);
+            }
+            ctx.stroke();
+
+            ctx.fillStyle = COLOR_FOOD;
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = COLOR_FOOD;
+            ctx.beginPath();
+            ctx.arc(food.x + TILE_SIZE/2, food.y + TILE_SIZE/2, TILE_SIZE/2 - 2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            ctx.fillStyle = COLOR_SNAKE;
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = COLOR_SNAKE;
+            snake.forEach((part, index) => {
+                if (index === 0) {
+                    ctx.fillStyle = '#ccffff';
+                } else {
+                    ctx.fillStyle = COLOR_SNAKE;
+                }
+                const padding = 1;
+                ctx.fillRect(part.x + padding, part.y + padding, TILE_SIZE - padding*2, TILE_SIZE - padding*2);
+            });
+            ctx.shadowBlur = 0;
+        }
+
+        function placeFood() {
+            food = {
+                x: Math.floor(Math.random() * (CANVAS_WIDTH / TILE_SIZE)) * TILE_SIZE,
+                y: Math.floor(Math.random() * (CANVAS_HEIGHT / TILE_SIZE)) * TILE_SIZE
+            };
+            for (let part of snake) {
+                if (part.x === food.x && part.y === food.y) {
+                    placeFood();
+                    break;
+                }
+            }
+        }
+
+        function gameOver() {
+            isGameRunning = false;
+            clearInterval(gameInterval);
+            if (score > highScore) {
+                highScore = score;
+                localStorage.setItem('snakeHighScore', highScore);
+                document.getElementById('bestVal').textContent = highScore;
+            }
+            document.getElementById('overlay').classList.remove('hidden');
+            document.querySelector('#overlay h1').textContent = "GAME OVER";
+            document.querySelector('#overlay p').textContent = `Final Score: ${score}`;
+            document.getElementById('startBtn').textContent = "TRY AGAIN";
+        }
+
+        function updateScoreUI() {
+            document.getElementById('scoreVal').textContent = score;
+        }
+
+        // --- INPUT HANDLING ---
+
+        document.addEventListener('keydown', (e) => {
+            if (!isGameRunning) return;
+            switch(e.key) {
+                case 'ArrowUp':
+                    if (dy !== 1) { dx = 0; dy = -T
