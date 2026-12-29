@@ -49,7 +49,7 @@ public final class Pc {
         return new JSONObject().put("ready", !own || Own.ready()).put("lite", true).put("hub", false).put("hubApps", new JSONArray()).put("tier", "local").put("localPath", use).put("model", name.isEmpty() ? "אין מודל" : name).put("ram", 16).put("have", new JSONArray()).put("mine", mine)
             .put("dl", own && !Own.ready() ? Own.state() : new JSONObject().put("on", false).put("done", 0).put("total", 0)).put("free", 9e10).put("engine", engine).put("engineError", error).put("prep", 100).put("busy", busy).put("status", status).put("runChat", running == null ? "" : running.optString("id")).put("tps", tps).put("used", 0)
             .put("perms", new JSONArray()).put("auto", prefs.optBoolean("auto")).put("speak", false).put("ideas", prefs.optBoolean("ideas", true)).put("level", pref("level", "auto")).put("way", "").put("wayNote", "").put("canGpu", false).put("boost", "").put("pics", "").put("about", pref("about", "")).put("tone", pref("tone", ""))
-            .put("mode", "fast").put("ctx", "" + (own && Own.now != null ? Own.now.ctx : 16384)).put("plan", own && Own.now != null ? Own.now.say() : "").put("threads", "0").put("idle", "20").put("autos", new JSONArray()).put("mcp", new JSONArray()).put("memory", list("memory")).put("feed", new JSONArray()).put("apps", list("apps")).put("version", "PC 5").put("mail", new JSONObject().put("user", "")).put("imp", new JSONObject().put("name", ""))
+            .put("mode", "fast").put("ctx", "" + (own && Own.now != null ? Own.now.ctx : 16384)).put("plan", own && Own.now != null ? Own.now.say() : "").put("threads", "0").put("idle", "20").put("autos", new JSONArray()).put("mcp", new JSONArray()).put("memory", list("memory")).put("feed", new JSONArray()).put("apps", list("apps")).put("version", "PC 6").put("mail", new JSONObject().put("user", "")).put("imp", new JSONObject().put("name", ""))
             .put("pending", pending == null ? JSONObject.NULL : pending).put("setup", true).put("duo", false).put("second", false).put("pc", true).put("folder", home.getPath()).put("megamix", true);
     }
     static boolean has(String w) { for (int i = 0; i < models.length(); i++) if (models.getJSONObject(i).getString("id").toLowerCase().contains(w)) return true; return false; }
@@ -317,6 +317,10 @@ public final class Pc {
             case "appOut": { File f = appFile(a.getString(0)); if (f != null) browser(f.toURI().toString()); return ""; }
             case "appDel": { JSONArray m = list("apps"), k = new JSONArray(); for (int i = 0; i < m.length(); i++) if (!m.getJSONObject(i).getString("id").equals(a.getString(0))) k.put(m.get(i)); setPref("apps", k); changed(); return ""; } // the file itself stays in Documents/Qiu
             case "openFile": { File f = new File(a.getString(0)); if (f.getCanonicalPath().startsWith(home.getCanonicalPath() + File.separator) && f.getName().matches("(?i).*\\.(pdf|txt|md|csv|json|html)")) browser(f.toURI().toString()); return ""; }
+            case "linkOpen": try { link.start(); link.open = System.currentTimeMillis() + 180000; return ""; } catch (IOException e) { return "לא הצלחתי לפתוח את החיבור: " + e.getMessage(); }
+            case "linkSame": { CompletableFuture<Boolean> f = sameNumber; if (f != null) f.complete(a.getBoolean(0)); return ""; }
+            case "phones": { JSONArray o = new JSONArray(), l = list("phones"); for (int i = 0; i < l.length(); i++) o.put(new JSONObject().put("id", l.getJSONObject(i).getString("id")).put("name", l.getJSONObject(i).optString("name"))); return o.toString(); }
+            case "phoneDrop": { JSONArray l = list("phones"), left = new JSONArray(); for (int i = 0; i < l.length(); i++) if (!l.getJSONObject(i).getString("id").equals(a.getString(0))) left.put(l.get(i)); setPref("phones", left); return ""; }
             case "problems": return new JSONArray(Problems.all()).toString(); case "problemsClear": Problems.clear(); return "";
             case "problemsFile": { File f = Problems.open; f.mkdirs(); if (!new File(f, "הבעיות של קיו.md").isFile()) Files.writeString(new File(f, "הבעיות של קיו.md").toPath(), Problems.readable()); if (File.separatorChar == '\\') new ProcessBuilder("explorer", f.getPath()).start(); return ""; }
             case "folder": if (File.separatorChar == '\\') new ProcessBuilder("explorer", home.getPath()).start(); return "";
@@ -332,6 +336,15 @@ public final class Pc {
     static boolean ours(HttpExchange x, int port) { return ("127.0.0.1:" + port).equals(x.getRequestHeaders().getFirst("Host")); }
     static String type(String n) { return n.endsWith(".js") ? "text/javascript; charset=utf-8" : n.endsWith(".css") ? "text/css; charset=utf-8" : n.endsWith(".html") ? "text/html; charset=utf-8" : n.endsWith(".woff2") ? "font/woff2" : n.endsWith(".png") ? "image/png" : n.endsWith(".svg") ? "image/svg+xml" : "application/octet-stream"; }
 
+    static volatile CompletableFuture<Boolean> sameNumber; static volatile long phoneAt;
+    /** The phone uses the engine of this computer. See Link: only after a yes on both screens, only at home, only the engine. */
+    static final Link.Computer link = new Link.Computer(new Link.Home() {
+        public String name() { String n = System.getenv("COMPUTERNAME"); return n == null || n.isEmpty() ? "המחשב" : n; }
+        public JSONArray phones() { return list("phones"); } public void phones(JSONArray l) { setPref("phones", l); changed(); }
+        public boolean same(String phone, String number) { sameNumber = new CompletableFuture<>(); emit("link", new JSONObject().put("ask", number).put("name", phone)); try { return sameNumber.get(110, TimeUnit.SECONDS); } catch (Exception e) { return false; } }
+        public JSONObject engine() throws Exception { if (!own()) throw new Exception("במחשב נבחר מודל של LM Studio. צריך לבחור שם את Megamix."); String u = Own.ensure(); phoneAt = System.currentTimeMillis(); if (!engine.equals("ON") && !busy) { engine = "ON"; error = ""; changed(); } return new JSONObject().put("port", Own.port).put("key", Own.key).put("ctx", Own.now.ctx).put("shift", 2).put("card", Own.now.why.isEmpty() || Own.now.layers.isEmpty() ? "המחשב" : Own.now.why.get(0)); }
+        public void used(String phone) { phoneAt = System.currentTimeMillis(); }
+    });
     /** One Qiu at a time: two engines on one graphics card slow each other down. Only what was started from Qiu's own files is closed. */
     static void older() {
         try {
@@ -370,8 +383,11 @@ public final class Pc {
             String h = slurp(f); if (q.matches("check=[\\w-]+")) { int i = h.toLowerCase().indexOf("<script"); String y = SPY.replace("@N@", q.substring(6)); h = i < 0 ? h + y : h.substring(0, i) + y + h.substring(i); }
             reply(x, 200, "text/html; charset=utf-8", bytes(h));
         } catch (Throwable e) { log("page " + e); x.close(); } });
+        try { link.start(); if (list("phones").length() == 0) link.open = System.currentTimeMillis() + 900000; /* the first phone may ask right away; it still needs a yes on both screens */ } catch (IOException e) { log("link " + e); }
         s.start(); g.start(); String url = "http://127.0.0.1:" + ui + "/?k=" + KEY; log("open " + url); if (own() && !Own.ready() && !Boolean.getBoolean("qiu.still")) Own.fetch(); warm();
         if (!Boolean.getBoolean("qiu.quiet")) { File e = edge(); if (e == null) browser(url); else new ProcessBuilder(e.getPath(), "--app=" + url, "--window-size=1320,880", "--user-data-dir=" + new File(data, "window").getPath(), "--no-first-run").start(); }
-        while (true) { Thread.sleep(5000); if (!Boolean.getBoolean("qiu.quiet") && ears.isEmpty() && !busy && !Own.on && System.currentTimeMillis() - seen > 45000) System.exit(0); } // the window was closed
+        while (true) { Thread.sleep(5000); boolean shut = ears.isEmpty() && !busy && !Own.on && System.currentTimeMillis() - seen > 45000; if (Boolean.getBoolean("qiu.quiet") || !shut) continue;
+            if (list("phones").length() == 0) System.exit(0); // the window was closed
+            if (Own.alive() && System.currentTimeMillis() - phoneAt > 600000) { Own.kill(); engine = "OFF"; } } // it stays for the phone, but gives the graphics card back when nobody asks
     }
 }

@@ -24,6 +24,8 @@ public class Llm {
     /** An engine that knows only the ordinary fields. Found out by itself when it refuses the others. */
     public volatile boolean bare;
     /** The form the answer must have, as a JSON schema, or null. */
+    /** On the computer the phone has places of its own, so that the two do not push each other out. */
+    static volatile int shift;
     public volatile JSONObject shape;
     /** May the engine guess ahead? In free Hebrew almost every guess is wrong and only costs time. */
     public volatile boolean guess = true;
@@ -56,7 +58,7 @@ public class Llm {
     public Out chat(JSONArray messages, JSONArray tools, boolean deep, int budget, boolean mayCall, int maxTokens, double temperature, Sink sink) throws Exception {
         String effort = !deep ? "none" : budget > 1500 ? "high" : budget > 600 ? "medium" : "low";
         JSONObject req = new JSONObject();
-        if (sides) req.put("id_slot", slot > 0 || tools == null && messages.length() == 1 ? 1 : 0);
+        if (sides) req.put("id_slot", (slot > 0 || tools == null && messages.length() == 1 ? 1 : 0) + shift);
         if (sides && sink != null) req.put("return_progress", true);
         if (deep) req.put("reasoning_budget_tokens", budget).put("reasoning_budget_message", "\nThat is enough thinking. Now the answer.\n");
         if (!mayCall && tools != null && tools.length() > 0) req.put("tool_choice", "none");

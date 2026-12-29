@@ -45,7 +45,7 @@ final class Code {
         }
         throw new Exception("unknown " + kind);
     }
-    static boolean canSee() { return Core.pref("engineUrl", "").isEmpty() && Core.models.eyes(Core.tier()).canRead(); }
+    static boolean canSee() { return Core.engine.far() || Core.pref("engineUrl", "").isEmpty() && Core.models.eyes(Core.tier()).canRead(); }
     static Bitmap image(String url) { byte[] b = android.util.Base64.decode(url.substring(url.indexOf(',') + 1), 0); return BitmapFactory.decodeByteArray(b, 0, b.length).copy(Bitmap.Config.ARGB_8888, true); }
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})

@@ -3,6 +3,7 @@ package com.noam.qwen4;
 import android.app.ActivityManager;
 import android.content.Context;
 import org.json.JSONObject;
+import org.json.JSONArray;
 import java.io.*;
 import java.net.*;
 import java.util.*;
@@ -37,6 +38,26 @@ public class Engine {
     /** How this phone is set up, from its own numbers. */
     static Device.Plan plan() { ActivityManager.MemoryInfo m = new ActivityManager.MemoryInfo(); Core.c.getSystemService(ActivityManager.class).getMemoryInfo(m); return Device.phone(m.totalMem >> 20); }
 
+    private Link.Door door; private volatile String far = ""; private long looked, sure;
+    /** Does the model run on the user's computer right now? */
+    boolean far() { return !far.isEmpty() && state == S.ON; }
+    String farCard() { return far; }
+    static JSONObject pair() { try { String t = Core.pref("pc", ""); return t.isEmpty() || !Core.flag("pcOn", true) ? null : new JSONObject(t); } catch (org.json.JSONException e) { return null; } }
+    private void home() { far = ""; Llm.shift = 0; llm.sides = true; if (door != null) { door.close(); door = null; } }
+    /** Moves to the computer when it is there, and back to the phone when it is not. */
+    private boolean computer() {
+        JSONObject pc = pair(); long now = System.currentTimeMillis(); if (pc == null) { if (door != null) { home(); state = S.OFF; } return false; }
+        if (door != null && state == S.ON && now - sure < 15000) return true;
+        if (door == null && state == S.ON && now - looked < 30000) return false; looked = now; // the phone's own model is working: the computer is looked for now and then
+        try {
+            JSONObject p = null; try { p = Link.say(pc, "ping", 800, 2500); } catch (Exception e) { JSONArray l = Link.search(900); for (int i = 0; p == null && i < l.length(); i++) if (l.getJSONObject(i).optString("name").equals(pc.optString("name"))) try { JSONObject t = new JSONObject(pc.toString()).put("host", l.getJSONObject(i).getString("host")); p = Link.say(t, "ping", 800, 2500); Core.setPref("pc", t.toString()); pc = t; } catch (Exception ignored) {} }
+            if (p == null) throw new IOException("the computer does not answer");
+            if (door == null) { Core.status = "מתחבר למחשב"; Core.changed(); } JSONObject e = Link.say(pc, "engine", 1500, 110000); if (e.has("error")) throw new IOException(e.getString("error"));
+            if (door == null) { kill(); state = S.STARTING; door = new Link.Door(pc); }
+            llm.base = "http://127.0.0.1:" + door.port(); llm.key = e.getString("key"); llm.sides = true; Llm.shift = e.optInt("shift", 2); Core.agent.ctx = e.optInt("ctx", 24576); opening = null; far = e.optString("card", "המחשב"); state = S.ON; sure = System.currentTimeMillis(); error = ""; Core.setPref("pcWhy", ""); Core.changed(); return true;
+        } catch (Exception e) { Core.setPref("pcWhy", String.valueOf(e.getMessage())); if (door != null || state == S.STARTING) { home(); state = S.OFF; Core.changed(); } return false; }
+    }
+
     synchronized void ensure() throws Exception {
         String remote = Core.pref("engineUrl", "");
         if (!remote.isEmpty()) { // developer option: an engine on another machine
@@ -45,6 +66,7 @@ public class Engine {
             state = S.ON;
             return;
         }
+        if (computer()) return;
         if (state == S.ON && proc != null && proc.isAlive()) return;
         String tier = Core.tier();
         if (!Core.models.ready(tier)) throw new IOException(tier.equals("local") ? "קובץ המודל לא נמצא בטלפון. בחר מודל אחר בהגדרות." : "המודל עוד לא ירד לטלפון. ההורדה נמצאת בהגדרות.");
@@ -112,7 +134,7 @@ public class Engine {
         finally { trial = ""; }
     }
     static String proof(String tier) { return "help_" + tuned(tier); }
-    boolean unproven(String tier) { File h = Core.models.helper(tier); return h != null && h.getName().equals(Models.Q5T) && Core.pref(proof(tier), "").isEmpty() && Core.pref("engineUrl", "").isEmpty(); }
+    boolean unproven(String tier) { if (far()) return false; File h = Core.models.helper(tier); return h != null && h.getName().equals(Models.Q5T) && Core.pref(proof(tier), "").isEmpty() && Core.pref("engineUrl", "").isEmpty(); }
     /** Does guessing a whole block ahead pay on this phone? The same piece of code is written with it and without it. If it does not pay, the helper leaves the memory. */
     void prove(String tier) {
         try {
@@ -267,7 +289,7 @@ public class Engine {
     void hurry(boolean on) { Opening o = opening; if (o != null) o.wait = on; }
     /** How much of the instructions was read, in percent; 100 when nothing is being read. */
     int percent() { Opening o = opening; return o == null || state != S.ON ? 100 : o.done; }
-    private boolean bites() { return Models.gguf(Core.tier()) && Core.pref("engineUrl", "").isEmpty(); }
+    private boolean bites() { return !far() && Models.gguf(Core.tier()) && Core.pref("engineUrl", "").isEmpty(); }
     /** Reads the instructions ahead of the first question. Returns false when a question came in the middle. */
     boolean prime() throws Exception { return prime(Level.of(Core.pref("level", "low")).thinks()); }
     boolean prime(boolean think) throws Exception { return prime(think, true); }
@@ -306,6 +328,7 @@ public class Engine {
     synchronized void kill() {
         Process p = proc;
         proc = null;
+        home();
         if (p != null) { p.destroy(); try { if (!p.waitFor(1500, java.util.concurrent.TimeUnit.MILLISECONDS)) p.destroyForcibly(); } catch (InterruptedException ignored) {} }
         if (state != S.OFF) { state = S.OFF; Core.changed(); }
     }

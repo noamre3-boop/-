@@ -322,7 +322,7 @@ public class MainActivity extends Activity implements Core.Ui {
                 Models m = Core.models;
                 ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
                 getSystemService(ActivityManager.class).getMemoryInfo(mi);
-                return new JSONObject().put("ready", m.ready(tier) || !Core.pref("engineUrl", "").isEmpty()).put("tier", tier).put("model", Models.title(tier)).put("have", haveTiers()).put("ram", Math.round(mi.totalMem / 1e9))
+                return new JSONObject().put("ready", m.ready(tier) || !Core.pref("engineUrl", "").isEmpty() || Engine.pair() != null).put("link", linkState()).put("tier", tier).put("model", Models.title(tier)).put("have", haveTiers()).put("ram", Math.round(mi.totalMem / 1e9))
                     .put("dl", new JSONObject().put("on", m.running).put("phase", m.phase).put("done", m.running ? m.done.get() : m.have(tier)).put("total", m.running ? m.total : m.need(tier)).put("speed", m.speed).put("error", m.error))
                     .put("free", m.dir.getUsableSpace() / 50000000L * 50000000L).put("engine", Core.engine.state.name()).put("prep", Core.engine.percent()).put("engineError", Core.engine.error).put("busy", Core.busy).put("status", Core.status)
                     .put("runChat", Core.running == null ? "" : Core.running.optString("id")).put("tps", Core.tps).put("used", Core.ctxUsed)
@@ -546,6 +546,18 @@ public class MainActivity extends Activity implements Core.Ui {
         @JavascriptInterface public String projUndo(String id) { try { return Project.undo(id); } catch (Exception e) { return ""; } }
         @JavascriptInterface public void projZip(String id) { new Thread(() -> { try { js("Q.toast(" + JSONObject.quote("נשמר בהורדות: " + Project.zip(id)) + ")"); } catch (Exception e) { js("Q.toast('לא הצלחתי לייצא')"); } }).start(); }
         @JavascriptInterface public void projTest(String id) { if (Core.busy) return; new Thread(() -> { String r; try { r = Project.test(id); } catch (Exception e) { r = String.valueOf(e.getMessage()); } js("Q.tested(" + JSONObject.quote(r) + ")"); }).start(); }
+        private volatile java.util.concurrent.CompletableFuture<Boolean> sameNumber;
+        /** The computer that the phone is paired with, without its key. */
+        private Object linkState() { try { String t = Core.pref("pc", ""); if (t.isEmpty()) return JSONObject.NULL; return new JSONObject().put("name", new JSONObject(t).optString("name")).put("on", Core.flag("pcOn", true)).put("up", Core.engine.far()).put("card", Core.engine.farCard()).put("why", Core.pref("pcWhy", "")); } catch (JSONException e) { return JSONObject.NULL; } }
+        private void linkSay(JSONObject o) { js("Q.link(" + o + ")"); }
+        @JavascriptInterface public void linkFind() { new Thread(() -> { try { linkSay(new JSONObject().put("found", Link.search(2500))); } catch (JSONException ignored) {} }).start(); }
+        @JavascriptInterface public void linkGo(String host) { new Thread(() -> { try {
+            JSONObject r = Link.meet(host.trim(), android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL, (name, number) -> { sameNumber = new java.util.concurrent.CompletableFuture<>(); try { linkSay(new JSONObject().put("ask", number).put("name", name)); return sameNumber.get(110, java.util.concurrent.TimeUnit.SECONDS); } catch (Exception e) { return false; } });
+            Core.setPref("pc", r.toString()); Core.setFlag("pcOn", true); linkSay(new JSONObject().put("done", r.optString("name"))); if (!Core.busy) { Core.engine.kill(); Core.changed(); Core.warm(); }
+        } catch (Exception e) { try { linkSay(new JSONObject().put("error", e instanceof java.net.ConnectException || e instanceof java.net.SocketTimeoutException ? "המחשב לא עונה. לבדוק שקיו פתוח בו, ושחומת האש של Windows מאשרת אותו." : String.valueOf(e.getMessage()))); } catch (JSONException ignored) {} } }).start(); }
+        @JavascriptInterface public void linkSame(boolean yes) { java.util.concurrent.CompletableFuture<Boolean> f = sameNumber; if (f != null) f.complete(yes); }
+        @JavascriptInterface public void linkUse(boolean on) { Core.setFlag("pcOn", on); if (!Core.busy) new Thread(() -> { Core.engine.kill(); Core.changed(); Core.warm(); }).start(); }
+        @JavascriptInterface public void linkOff() { String t = Core.pref("pc", ""); Core.setPref("pc", ""); new Thread(() -> { try { Link.say(new JSONObject(t), "bye", 1500, 4000); } catch (Exception ignored) {} if (!Core.busy) { Core.engine.kill(); Core.changed(); Core.warm(); } }).start(); }
         @JavascriptInterface public String problems() { return new JSONArray(Problems.all()).toString(); }
         @JavascriptInterface public void problemsClear() { Problems.clear(); }
         /** Both files go to the downloads, where they can be opened, sent or used for training. */

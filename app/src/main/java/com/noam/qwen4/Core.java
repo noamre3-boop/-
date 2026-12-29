@@ -419,7 +419,7 @@ public class Core {
                         break;
                     }
                     case "say": if (!d.getString("text").trim().isEmpty()) view(new JSONObject().put("k", "say").put("text", d.getString("text"))); break;
-                    case "answer": d.put("ms", System.currentTimeMillis() - began).put("level", level).put("tps", tps); view(new JSONObject().put("k", "answer").put("text", d.getString("text")).put("tps", tps).put("ms", d.getLong("ms")).put("level", level)); taskState(running, "completed", "completed", -1); save(running); break;
+                    case "answer": d.put("far", engine.far()).put("ms", System.currentTimeMillis() - began).put("level", level).put("tps", tps); view(new JSONObject().put("k", "answer").put("far", engine.far()).put("text", d.getString("text")).put("tps", tps).put("ms", d.getLong("ms")).put("level", level)); taskState(running, "completed", "completed", -1); save(running); break;
                 }
                 emit(type, d);
             } catch (JSONException ignored) {}
@@ -518,7 +518,7 @@ public class Core {
             status = engine.state == Engine.S.ON ? "חושב" : "מעיר את המודל";
             for (int attempt = 0; ; attempt++) {
                 engine.ensure();
-                llm.calm = models.title2(tier()).contains("qwen");
+                llm.calm = engine.far() || models.title2(tier()).contains("qwen");
                 engine.hurry(false);
                 boolean plain = auto == null && !fixing && !resumed && (images == null || images.isEmpty()) && Docs.name.isEmpty();
                 if (plain && "low".equals(effort) && Agent.deep(request) && engine.deepReady()) { effort = "smart"; level = "smart"; }
@@ -539,9 +539,9 @@ public class Core {
                     JSONArray m = ch.getJSONArray("msgs");
                     boolean clean = m.length() <= mark + 1;
                     while (clean && m.length() > mark) m.remove(m.length() - 1);
-                    engine.kill();
+                    boolean was = engine.far(); engine.kill();
                     if (attempt > 0 || !clean || stopping) throw e;
-                    if (flag("gpu", true)) setFlag("gpu", false);
+                    if (!was && flag("gpu", true)) setFlag("gpu", false);
                 }
             }
             }
@@ -700,10 +700,10 @@ public class Core {
         if (!flag("fastNow", false)) { setFlag("fastNow", true); setPref("level", "auto"); }
         boost();
         if (busy || engine.state != Engine.S.OFF) return;
-        if (!models.ready(tier()) && pref("engineUrl", "").isEmpty()) return;
+        if (!models.ready(tier()) && pref("engineUrl", "").isEmpty() && Engine.pair() == null) return;
         stopping = false; findEyes();
         CoreService.start(c);
-        work.submit(() -> { try { boolean cold = engine.state != Engine.S.ON; boolean first = pref(Engine.tuned(tier()), "").isEmpty(); if (first && (engine.graphics() || engine.kernels()) && !busy) { status = "בודק מה הכי מהיר בטלפון שלך, פעם אחת"; changed(); engine.tune(tier()); if (!busy) status = ""; changed(); } if (busy) return; engine.ensure(); if (engine.unproven(tier())) { status = "בודק כמה הניחוש קדימה מאיץ, פעם אחת"; changed(); engine.prove(tier()); if (!busy) status = ""; changed(); if (busy) return; engine.ensure(); } if (cold || first) engine.prime(); } catch (Exception ignored) {} main.removeCallbacks(idle); main.postDelayed(idle, Integer.parseInt(pref("idle", "20")) * 60000L); });
+        work.submit(() -> { try { boolean cold = engine.state != Engine.S.ON; boolean first = pref(Engine.tuned(tier()), "").isEmpty(); if (first && Engine.pair() == null && (engine.graphics() || engine.kernels()) && !busy) { status = "בודק מה הכי מהיר בטלפון שלך, פעם אחת"; changed(); engine.tune(tier()); if (!busy) status = ""; changed(); } if (busy) return; engine.ensure(); if (engine.unproven(tier())) { status = "בודק כמה הניחוש קדימה מאיץ, פעם אחת"; changed(); engine.prove(tier()); if (!busy) status = ""; changed(); if (busy) return; engine.ensure(); } if (cold || first) engine.prime(); } catch (Exception ignored) {} main.removeCallbacks(idle); main.postDelayed(idle, Integer.parseInt(pref("idle", "20")) * 60000L); });
     }
 
     /** Speeds up an imported model by itself, when the phone is on Wi-Fi. */
