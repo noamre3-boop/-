@@ -50,10 +50,9 @@ public class Engine {
         if (door != null && state == S.ON && now - sure < 15000) return true;
         if (door == null && state == S.ON && now - looked < 30000) return false; looked = now; // the phone's own model is working: the computer is looked for now and then
         try {
-            JSONObject p = null; try { p = Link.say(pc, "ping", 800, 2500); } catch (Exception e) { JSONArray l = Link.search(900); for (int i = 0; p == null && i < l.length(); i++) if (l.getJSONObject(i).optString("name").equals(pc.optString("name"))) try { JSONObject t = new JSONObject(pc.toString()).put("host", l.getJSONObject(i).getString("host")); p = Link.say(t, "ping", 800, 2500); Core.setPref("pc", t.toString()); pc = t; } catch (Exception ignored) {} }
-            if (p == null) throw new IOException("the computer does not answer");
-            if (door == null) { Core.status = "מתחבר למחשב"; Core.changed(); } JSONObject e = Link.say(pc, "engine", 1500, 110000); if (e.has("error")) throw new IOException(e.getString("error"));
-            if (door == null) { kill(); state = S.STARTING; door = new Link.Door(pc); }
+            JSONObject p = Link.reach(pc, door == null && state == S.ON ? 4000 : 9000); if (p == null) throw new IOException("המחשב לא עונה, לא בבית ולא דרך האינטרנט"); if (!p.toString().equals(pc.toString())) Core.setPref("pc", p.toString()); pc = p;
+            if (door == null) { Core.status = "מתחבר למחשב"; Core.changed(); } JSONObject e = Link.say(pc, "engine", 2500, 110000); if (e.has("error")) throw new IOException(e.getString("error"));
+            if (door == null) { kill(); state = S.STARTING; door = new Link.Door(pc); } else door.to = pc;
             llm.base = "http://127.0.0.1:" + door.port(); llm.key = e.getString("key"); llm.sides = true; Llm.shift = e.optInt("shift", 2); Core.agent.ctx = e.optInt("ctx", 24576); opening = null; far = e.optString("card", "המחשב"); state = S.ON; sure = System.currentTimeMillis(); error = ""; Core.setPref("pcWhy", ""); Core.changed(); return true;
         } catch (Exception e) { Core.setPref("pcWhy", String.valueOf(e.getMessage())); if (door != null || state == S.STARTING) { home(); state = S.OFF; Core.changed(); } return false; }
     }

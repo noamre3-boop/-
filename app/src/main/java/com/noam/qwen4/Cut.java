@@ -131,6 +131,12 @@ final class Cut {
         if (!left || right) add(o, c);
     }
 
+    interface Said { void text(String t); }
+    /** Opens the scanner that belongs to the phone. The app itself never sees the camera, only what the code says. null when it was closed. */
+    static void scan(android.app.Activity a, Said s) {
+        com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(a, new com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).enableAutoZoom().build()).startScan()
+            .addOnSuccessListener(b -> s.text(b.getRawValue())).addOnCanceledListener(() -> s.text(null)).addOnFailureListener(e -> s.text("no scanner: " + e.getMessage()));
+    }
     /** What the QR codes and barcodes in a picture say, or "". */
     static String codes(Bitmap src) {
         try {

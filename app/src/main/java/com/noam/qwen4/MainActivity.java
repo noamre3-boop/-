@@ -89,6 +89,8 @@ public class MainActivity extends Activity implements Core.Ui {
     @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); take(i); }
     void take(Intent i) {
         if (i == null) return;
+        // a page can open this address too, so it only asks; the yes is given inside the app
+        if (Intent.ACTION_VIEW.equals(i.getAction()) && i.getData() != null && "qiu".equals(i.getData().getScheme())) { js("Q.link({sure:" + JSONObject.quote(i.getData().toString()) + "})"); i.setData(null); }
         String id = i.getStringExtra("chat");
         if (id != null) { Core.open(id); js("Q.reload()"); }
         if (Intent.ACTION_ASSIST.equals(i.getAction())) { if (!Core.busy) Core.chat = Core.fresh(); js("Q.reload();Q.talk()"); }
@@ -548,13 +550,19 @@ public class MainActivity extends Activity implements Core.Ui {
         @JavascriptInterface public void projTest(String id) { if (Core.busy) return; new Thread(() -> { String r; try { r = Project.test(id); } catch (Exception e) { r = String.valueOf(e.getMessage()); } js("Q.tested(" + JSONObject.quote(r) + ")"); }).start(); }
         private volatile java.util.concurrent.CompletableFuture<Boolean> sameNumber;
         /** The computer that the phone is paired with, without its key. */
-        private Object linkState() { try { String t = Core.pref("pc", ""); if (t.isEmpty()) return JSONObject.NULL; return new JSONObject().put("name", new JSONObject(t).optString("name")).put("on", Core.flag("pcOn", true)).put("up", Core.engine.far()).put("card", Core.engine.farCard()).put("why", Core.pref("pcWhy", "")); } catch (JSONException e) { return JSONObject.NULL; } }
+        private Object linkState() { try { String t = Core.pref("pc", ""); if (t.isEmpty()) return JSONObject.NULL; return new JSONObject().put("name", new JSONObject(t).optString("name")).put("on", Core.flag("pcOn", true)).put("up", Core.engine.far()).put("card", Core.engine.farCard()).put("way", new JSONObject(t).optString("via")).put("why", Core.pref("pcWhy", "")); } catch (JSONException e) { return JSONObject.NULL; } }
         private void linkSay(JSONObject o) { js("Q.link(" + o + ")"); }
         @JavascriptInterface public void linkFind() { new Thread(() -> { try { linkSay(new JSONObject().put("found", Link.search(2500))); } catch (JSONException ignored) {} }).start(); }
         @JavascriptInterface public void linkGo(String host) { new Thread(() -> { try {
             JSONObject r = Link.meet(host.trim(), android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL, (name, number) -> { sameNumber = new java.util.concurrent.CompletableFuture<>(); try { linkSay(new JSONObject().put("ask", number).put("name", name)); return sameNumber.get(110, java.util.concurrent.TimeUnit.SECONDS); } catch (Exception e) { return false; } });
             Core.setPref("pc", r.toString()); Core.setFlag("pcOn", true); linkSay(new JSONObject().put("done", r.optString("name"))); if (!Core.busy) { Core.engine.kill(); Core.changed(); Core.warm(); }
         } catch (Exception e) { try { linkSay(new JSONObject().put("error", e instanceof java.net.ConnectException || e instanceof java.net.SocketTimeoutException ? "המחשב לא עונה. לבדוק שקיו פתוח בו, ושחומת האש של Windows מאשרת אותו." : String.valueOf(e.getMessage()))); } catch (JSONException ignored) {} } }).start(); }
+        /** Reads the code on the computer's screen with the phone's own scanner; no camera permission is needed. */
+        @JavascriptInterface public void linkScan() { runOnUiThread(() -> { try { Cut.scan(MainActivity.this, t -> { if (t == null) return; if (t.startsWith("no scanner")) js("Q.toast('הסורק עוד לא מוכן. אפשר לסרוק עם המצלמה הרגילה')"); else linkCode(t); }); } catch (Throwable e) { js("Q.toast('הסורק לא נפתח. אפשר לסרוק עם המצלמה הרגילה')"); } }); }
+        @JavascriptInterface public void linkCode(String text) { java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?:https://|qiu://link\\?h=)([a-z0-9.-]+)(?:/j#|&k=)([0-9a-f]{64})").matcher(text.trim()); boolean ok = m.matches() && Link.ROAD.matcher(m.group(1)).matches(); new Thread(() -> { try {
+            if (!ok) throw new java.io.IOException("זה לא הקוד של קיו. הקוד נמצא במחשב, בתפריט, תחת \"לחבר טלפון\"."); linkSay(new JSONObject().put("joining", true)); JSONObject r = Link.scan(m.group(1), m.group(2), android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL);
+            Core.setPref("pc", r.toString()); Core.setFlag("pcOn", true); linkSay(new JSONObject().put("done", r.optString("name"))); if (!Core.busy) { Core.engine.kill(); Core.changed(); Core.warm(); }
+        } catch (Exception e) { try { linkSay(new JSONObject().put("error", String.valueOf(e.getMessage()))); } catch (JSONException ignored) {} } }).start(); }
         @JavascriptInterface public void linkSame(boolean yes) { java.util.concurrent.CompletableFuture<Boolean> f = sameNumber; if (f != null) f.complete(yes); }
         @JavascriptInterface public void linkUse(boolean on) { Core.setFlag("pcOn", on); if (!Core.busy) new Thread(() -> { Core.engine.kill(); Core.changed(); Core.warm(); }).start(); }
         @JavascriptInterface public void linkOff() { String t = Core.pref("pc", ""); Core.setPref("pc", ""); new Thread(() -> { try { Link.say(new JSONObject(t), "bye", 1500, 4000); } catch (Exception ignored) {} if (!Core.busy) { Core.engine.kill(); Core.changed(); Core.warm(); } }).start(); }

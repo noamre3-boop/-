@@ -25,6 +25,7 @@ public final class Pc {
     static synchronized void spit(File f, String s) { try { f.getParentFile().mkdirs(); Path t = Files.createTempFile(f.getParentFile().toPath(), "w", ".tmp"); Files.writeString(t, s); Files.move(t, f.toPath(), StandardCopyOption.REPLACE_EXISTING); } catch (IOException e) { log("save " + e); } }
     static void log(String s) { System.out.println(new SimpleDateFormat("HH:mm:ss").format(new Date()) + " " + s); }
     static String pref(String k, String d) { return prefs.optString(k, d); }
+    static boolean flag(String k, boolean d) { return prefs.optBoolean(k, d); }
     static void setPref(String k, Object v) { synchronized (prefs) { prefs.put(k, v); spit(new File(data, "settings.json"), prefs.toString()); } }
     static JSONArray list(String k) { JSONArray a = prefs.optJSONArray(k); return a == null ? new JSONArray() : a; }
     static File chats() { File d = new File(data, "chats"); d.mkdirs(); return d; }
@@ -49,7 +50,7 @@ public final class Pc {
         return new JSONObject().put("ready", !own || Own.ready()).put("lite", true).put("hub", false).put("hubApps", new JSONArray()).put("tier", "local").put("localPath", use).put("model", name.isEmpty() ? "אין מודל" : name).put("ram", 16).put("have", new JSONArray()).put("mine", mine)
             .put("dl", own && !Own.ready() ? Own.state() : new JSONObject().put("on", false).put("done", 0).put("total", 0)).put("free", 9e10).put("engine", engine).put("engineError", error).put("prep", 100).put("busy", busy).put("status", status).put("runChat", running == null ? "" : running.optString("id")).put("tps", tps).put("used", 0)
             .put("perms", new JSONArray()).put("auto", prefs.optBoolean("auto")).put("speak", false).put("ideas", prefs.optBoolean("ideas", true)).put("level", pref("level", "auto")).put("way", "").put("wayNote", "").put("canGpu", false).put("boost", "").put("pics", "").put("about", pref("about", "")).put("tone", pref("tone", ""))
-            .put("mode", "fast").put("ctx", "" + (own && Own.now != null ? Own.now.ctx : 16384)).put("plan", own && Own.now != null ? Own.now.say() : "").put("threads", "0").put("idle", "20").put("autos", new JSONArray()).put("mcp", new JSONArray()).put("memory", list("memory")).put("feed", new JSONArray()).put("apps", list("apps")).put("version", "PC 6").put("mail", new JSONObject().put("user", "")).put("imp", new JSONObject().put("name", ""))
+            .put("mode", "fast").put("ctx", "" + (own && Own.now != null ? Own.now.ctx : 16384)).put("plan", own && Own.now != null ? Own.now.say() : "").put("threads", "0").put("idle", "20").put("autos", new JSONArray()).put("mcp", new JSONArray()).put("memory", list("memory")).put("feed", new JSONArray()).put("apps", list("apps")).put("version", "PC 7").put("mail", new JSONObject().put("user", "")).put("imp", new JSONObject().put("name", ""))
             .put("pending", pending == null ? JSONObject.NULL : pending).put("setup", true).put("duo", false).put("second", false).put("pc", true).put("folder", home.getPath()).put("megamix", true);
     }
     static boolean has(String w) { for (int i = 0; i < models.length(); i++) if (models.getJSONObject(i).getString("id").toLowerCase().contains(w)) return true; return false; }
@@ -318,6 +319,11 @@ public final class Pc {
             case "appDel": { JSONArray m = list("apps"), k = new JSONArray(); for (int i = 0; i < m.length(); i++) if (!m.getJSONObject(i).getString("id").equals(a.getString(0))) k.put(m.get(i)); setPref("apps", k); changed(); return ""; } // the file itself stays in Documents/Qiu
             case "openFile": { File f = new File(a.getString(0)); if (f.getCanonicalPath().startsWith(home.getCanonicalPath() + File.separator) && f.getName().matches("(?i).*\\.(pdf|txt|md|csv|json|html)")) browser(f.toURI().toString()); return ""; }
             case "linkOpen": try { link.start(); link.open = System.currentTimeMillis() + 180000; return ""; } catch (IOException e) { return "לא הצלחתי לפתוח את החיבור: " + e.getMessage(); }
+            case "linkCode": { // for a phone that is anywhere: a picture code with the web address and a secret that works once
+                JSONObject o = new JSONObject().put("start", startsWith()).put("road", flag("road", true)); if (!flag("road", true)) return o.toString(); Road.open(); String h = Road.host; if (h.isEmpty()) return o.put("error", Road.error).toString();
+                if (link.ticket == null || System.currentTimeMillis() > link.till - 60000) { link.ticket = Link.random(32); link.till = System.currentTimeMillis() + 600000; } return o.put("url", "https://" + h + "/j#" + Link.hex(link.ticket)).toString(); }
+            case "roadUse": setPref("road", a.getBoolean(0)); if (a.getBoolean(0)) Road.open(); else { link.ticket = null; Road.kill(); } return "";
+            case "startUse": return startWith(a.getBoolean(0));
             case "linkSame": { CompletableFuture<Boolean> f = sameNumber; if (f != null) f.complete(a.getBoolean(0)); return ""; }
             case "phones": { JSONArray o = new JSONArray(), l = list("phones"); for (int i = 0; i < l.length(); i++) o.put(new JSONObject().put("id", l.getJSONObject(i).getString("id")).put("name", l.getJSONObject(i).optString("name"))); return o.toString(); }
             case "phoneDrop": { JSONArray l = list("phones"), left = new JSONArray(); for (int i = 0; i < l.length(); i++) if (!l.getJSONObject(i).getString("id").equals(a.getString(0))) left.put(l.get(i)); setPref("phones", left); return ""; }
@@ -344,18 +350,30 @@ public final class Pc {
         public boolean same(String phone, String number) { sameNumber = new CompletableFuture<>(); emit("link", new JSONObject().put("ask", number).put("name", phone)); try { return sameNumber.get(110, TimeUnit.SECONDS); } catch (Exception e) { return false; } }
         public JSONObject engine() throws Exception { if (!own()) throw new Exception("במחשב נבחר מודל של LM Studio. צריך לבחור שם את Megamix."); String u = Own.ensure(); phoneAt = System.currentTimeMillis(); if (!engine.equals("ON") && !busy) { engine = "ON"; error = ""; changed(); } return new JSONObject().put("port", Own.port).put("key", Own.key).put("ctx", Own.now.ctx).put("shift", 2).put("card", Own.now.why.isEmpty() || Own.now.layers.isEmpty() ? "המחשב" : Own.now.why.get(0)); }
         public void used(String phone) { phoneAt = System.currentTimeMillis(); }
+        public void joined(String phone) { try { emit("link", new JSONObject().put("joined", phone)); } catch (JSONException ignored) {} changed(); if (flag("road", true)) { Road.open(); Link.run(Road::tell); } }
+        public String web() { return Road.host; }
     });
+    static final String RUN = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+    private static int reg(String... c) { try { List<String> l = new ArrayList<>(List.of("reg")); l.addAll(List.of(c)); Process p = new ProcessBuilder(l).redirectErrorStream(true).start(); p.getOutputStream().close(); p.getInputStream().readAllBytes(); return p.waitFor(); } catch (Exception e) { return 1; } }
+    /** Does Qiu wait for the phone from the moment Windows starts? Only the user turns this on. */
+    static boolean startsWith() { return flag("start", false); }
+    static String startWith(boolean on) {
+        if (!on) { reg("delete", RUN, "/v", "Qiu", "/f"); setPref("start", false); return ""; } try {
+            String java = ProcessHandle.current().info().command().orElse(""), jar = new File(Pc.class.getProtectionDomain().getCodeSource().getLocation().toURI()).getAbsolutePath(); if (!java.toLowerCase().endsWith("javaw.exe")) return "זה עובד רק כשקיו נפתח מ-Qiu.bat";
+            String c = "\"" + java + "\" -Xmx900m -Dfile.encoding=UTF-8 -Dqiu.hidden=true \"-Dqiu.dir=" + www.getAbsoluteFile().getParentFile().getCanonicalPath() + "\" -jar \"" + jar + "\""; if (reg("add", RUN, "/v", "Qiu", "/t", "REG_SZ", "/d", c.replace("\"", "\\\""), "/f") != 0) return "Windows לא שמר את ההגדרה"; setPref("start", true); return "";
+        } catch (Exception e) { return "לא הצלחתי: " + e.getMessage(); }
+    }
     /** One Qiu at a time: two engines on one graphics card slow each other down. Only what was started from Qiu's own files is closed. */
     static void older() {
         try {
             ProcessHandle me = ProcessHandle.current(); String mine = me.info().command().orElse(""); if (!mine.toLowerCase().contains("runtime")) return; File e = new File(System.getenv("LOCALAPPDATA"), "Qiu"); String eng = e.getPath().toLowerCase();
-            ProcessHandle.allProcesses().filter(p -> p.pid() != me.pid()).forEach(p -> { String c = p.info().command().orElse("").toLowerCase(); if (c.equals(mine.toLowerCase()) || c.startsWith(eng) && c.endsWith("llama-server.exe")) p.destroyForcibly(); });
+            ProcessHandle.allProcesses().filter(p -> p.pid() != me.pid()).forEach(p -> { String c = p.info().command().orElse("").toLowerCase(); if (c.equals(mine.toLowerCase()) || c.startsWith(eng) && (c.endsWith("llama-server.exe") || c.endsWith("cloudflared.exe"))) p.destroyForcibly(); });
         } catch (Exception x) { log("older " + x); }
     }
     public static void main(String[] z) throws Exception {
         String root = System.getProperty("qiu.home", ""), app = System.getenv("APPDATA"); File me = new File(System.getProperty("qiu.dir", "."));
         data = root.isEmpty() ? new File(app == null ? System.getProperty("user.home") : app, "Qiu") : new File(root, "data"); home = root.isEmpty() ? new File(System.getProperty("user.home"), "Documents/Qiu") : new File(root, "Qiu"); www = new File(me, "www"); data.mkdirs(); home.mkdirs();
-        older(); String big = System.getenv("LOCALAPPDATA"); Own.dir = new File(root.isEmpty() && big != null ? new File(big, "Qiu") : data, "engine"); Runtime.getRuntime().addShutdownHook(new Thread(Own::kill));
+        older(); String big = System.getenv("LOCALAPPDATA"); Own.dir = new File(root.isEmpty() && big != null ? new File(big, "Qiu") : data, "engine"); Runtime.getRuntime().addShutdownHook(new Thread(() -> { Road.kill(); Own.kill(); }));
         try { prefs = new JSONObject(slurp(new File(data, "settings.json"))); } catch (JSONException ignored) {}
         Specs.lite = true; Specs.pc = true; chat = fresh(); agent = new Agent(llm, tools, host); look(); Own.count(); Problems.file = new File(data, "problems.jsonl"); Problems.open = new File(home, "הבעיות של קיו"); if (pref("looked", "").isEmpty()) { setPref("looked", "1"); new Thread(() -> Problems.look(said())).start(); }
         HttpServer s = HttpServer.create(new InetSocketAddress("127.0.0.1", Integer.getInteger("qiu.port", 0)), 0), g = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0); ui = s.getAddress().getPort(); pages = g.getAddress().getPort();
@@ -363,7 +381,7 @@ public final class Pc {
         s.createContext("/", x -> { try {
             String p = x.getRequestURI().getPath(), q = String.valueOf(x.getRequestURI().getQuery()); if (!ours(x, ui)) { reply(x, 403, "text/plain", new byte[0]); return; }
             if (p.equals("/")) { if (!q.contains("k=" + KEY)) { reply(x, 403, "text/plain; charset=utf-8", bytes("פתח את קיו מהקובץ Qiu.bat")); return; }
-                String h = slurp(new File(www, "index.html")).replaceAll("<meta http-equiv=\"Content-Security-Policy\"[^>]*>", "").replace("<script src=\"apps.js\">", "<script>window.KEY='" + KEY + "'</script><script src=\"shim.js\"></script><script src=\"apps.js\">").replace("</head>", "<link rel=\"stylesheet\" href=\"pc.css\"></head>").replace("</body>", "<script src=\"desk.js\"></script></body>");
+                String h = slurp(new File(www, "index.html")).replaceAll("<meta http-equiv=\"Content-Security-Policy\"[^>]*>", "").replace("<script src=\"apps.js\">", "<script>window.KEY='" + KEY + "'</script><script src=\"shim.js\"></script><script src=\"apps.js\">").replace("</head>", "<link rel=\"stylesheet\" href=\"pc.css\"></head>").replace("</body>", "<script src=\"qr.js\"></script><script src=\"desk.js\"></script></body>");
                 x.getResponseHeaders().set("Content-Security-Policy", "default-src 'self' data:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; frame-src http://127.0.0.1:" + pages + "; frame-ancestors 'none'"); reply(x, 200, "text/html; charset=utf-8", bytes(h)); return; }
             if (p.startsWith("/n/")) { if (!KEY.equals(x.getRequestHeaders().getFirst("X-Key")) || !x.getRequestMethod().equals("POST")) { reply(x, 403, "text/plain", new byte[0]); return; }
                 seen = System.currentTimeMillis(); String b = new String(x.getRequestBody().readAllBytes(), StandardCharsets.UTF_8), r; try { r = call(p.substring(3), new JSONArray(b.isEmpty() ? "[]" : b)); } catch (Exception e) { log(p + " " + e); r = ""; } reply(x, 200, "text/plain; charset=utf-8", bytes(r)); return; }
@@ -384,9 +402,9 @@ public final class Pc {
             reply(x, 200, "text/html; charset=utf-8", bytes(h));
         } catch (Throwable e) { log("page " + e); x.close(); } });
         try { link.start(); if (list("phones").length() == 0) link.open = System.currentTimeMillis() + 900000; /* the first phone may ask right away; it still needs a yes on both screens */ } catch (IOException e) { log("link " + e); }
-        s.start(); g.start(); String url = "http://127.0.0.1:" + ui + "/?k=" + KEY; log("open " + url); if (own() && !Own.ready() && !Boolean.getBoolean("qiu.still")) Own.fetch(); warm();
-        if (!Boolean.getBoolean("qiu.quiet")) { File e = edge(); if (e == null) browser(url); else new ProcessBuilder(e.getPath(), "--app=" + url, "--window-size=1320,880", "--user-data-dir=" + new File(data, "window").getPath(), "--no-first-run").start(); }
-        while (true) { Thread.sleep(5000); boolean shut = ears.isEmpty() && !busy && !Own.on && System.currentTimeMillis() - seen > 45000; if (Boolean.getBoolean("qiu.quiet") || !shut) continue;
+        s.start(); g.start(); String url = "http://127.0.0.1:" + ui + "/?k=" + KEY; log("open " + url); if (own() && !Own.ready() && !Boolean.getBoolean("qiu.still")) Own.fetch(); boolean hidden = Boolean.getBoolean("qiu.hidden"); if (!hidden) warm(); if (startsWith()) startWith(true); /* the file name changes between versions */ if (list("phones").length() > 0 && flag("road", true)) Road.open();
+        if (!hidden && !Boolean.getBoolean("qiu.quiet")) { File e = edge(); if (e == null) browser(url); else new ProcessBuilder(e.getPath(), "--app=" + url, "--window-size=1320,880", "--user-data-dir=" + new File(data, "window").getPath(), "--no-first-run").start(); }
+        while (true) { Thread.sleep(5000); if (Road.running() && list("phones").length() == 0 && System.currentTimeMillis() > link.till) Road.kill(); boolean shut = ears.isEmpty() && !busy && !Own.on && System.currentTimeMillis() - seen > 45000; if (Boolean.getBoolean("qiu.quiet") || !shut) continue;
             if (list("phones").length() == 0) System.exit(0); // the window was closed
             if (Own.alive() && System.currentTimeMillis() - phoneAt > 600000) { Own.kill(); engine = "OFF"; } } // it stays for the phone, but gives the graphics card back when nobody asks
     }

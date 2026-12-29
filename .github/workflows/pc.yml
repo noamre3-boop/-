@@ -15,8 +15,8 @@ jobs:
       - run: |
           pip download jdk4py==25.0.5.1 --no-deps -d w; python -c "import zipfile,glob;zipfile.ZipFile(glob.glob('w/*.whl')[0]).extractall('w')"
           bash pc/build.sh out/Qiu w/jdk4py/java-runtime; ls out/Qiu; npm i playwright > /dev/null 2>&1; df -h /c | tail -1
-      - name: It brings its own engine and Megamix, answers and builds a game
+      - name: A phone that is somewhere else uses this computer
         run: |
-          set +e +o pipefail; cd out/Qiu
-          ./runtime/bin/java.exe -Xmx900m -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dqiu.quiet=true -Dqiu.cuda=true -Dqiu.dir=. -jar qiu.jar > pc.log 2>&1 &
-          sleep 4; U=$(grep -o "http://[^ ]*" pc.log | head -1 | tr -d '\r'); cd ../..; node test/window.js "$U"; cat out/Qiu/pc.log | cut -c1-400; ls -la "$LOCALAPPDATA/Qiu/engine" "$LOCALAPPDATA/Qiu/engine/bin" | cut -c1-120 | head -60; tail -30 "$LOCALAPPDATA/Qiu/engine/engine.log" | cut -c1-200; find "$USERPROFILE/Documents/Qiu" -name index.html | head -1 | while read f; do echo "@@FILE index.html"; cat "$f"; echo; echo "@@END"; done
+          set +e +o pipefail; mkdir -p out/t; javac -nowarn -encoding UTF-8 -cp out/Qiu/qiu.jar -d out/t test/RoadTry.java; cd out/Qiu
+          ./runtime/bin/javaw.exe -Xmx900m -Dfile.encoding=UTF-8 -Dqiu.quiet=true -Dqiu.dir=. -cp "qiu.jar;../t" com.noam.qwen4.RoadTry &
+          for i in $(seq 1 150); do sleep 10; grep -q FINISHED road.txt && break; done; cut -c1-500 road.txt
