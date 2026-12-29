@@ -68,6 +68,6 @@ public final class Kit {
         Matcher m = Pattern.compile("```[a-zA-Z]*\\s*\\n([\\s\\S]*?)(?:\\n```|$)").matcher(t); String b = ""; while (m.find()) if (m.group(1).length() > b.length()) b = m.group(1); if (b.isEmpty()) b = t;
         if (b.contains("<script")) { Matcher s = Pattern.compile("<script[^>]*>([\\s\\S]*?)</script>").matcher(b); String k = ""; while (s.find()) if (s.group(1).length() > k.length()) k = s.group(1); if (!k.isEmpty()) b = k; }
         b = b.replaceAll("(?m)^\\s*(window\\.)?G\\.boot\\(.*\\);?\\s*$", "").replaceAll("(?m)^\\s*(export|import)\\s.*$", "").replaceAll("(?m)^(var|let|const) G\\s*=.*$", "");
-        return names(Specs.straight(b.trim()));
+        return names(Specs.straight(b.trim()).replaceAll("(?<=[\\u05d0-\\u05ea])['\u2019](?=[\\u05d0-\\u05ea])", "\u05f3")); /* an apostrophe inside a Hebrew word does not end the text */
     }
 }

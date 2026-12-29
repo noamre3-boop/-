@@ -226,6 +226,8 @@ public final class Studio {
         return null;
     }
     private static final Pattern FUN = Pattern.compile("(?m)^(?:async )?function\\s+(\\w+)");
+    /** Is it only that the player of the test had no luck this time? */
+    private static boolean idle(JSONObject r) { JSONArray e = r.optJSONArray("errors"), n = r.optJSONArray("notes"); if (e != null && e.length() > 0 || r.optBoolean("over") || !r.optBoolean("moved") || n == null || n.length() != 1) return false; return n.optString(0).matches("(?s).*(no points were ever|nothing happened).*"); }
     private boolean still;
     /** The player of the test walks at random and can miss what is there: when it found no points in the game as it was built, that is not a mistake of what is added later. */
     private JSONObject quiet(JSONObject r, boolean first) throws JSONException { JSONArray n = r.optJSONArray("notes"), l = new JSONArray(); if (n == null) return r; for (int i = 0; i < n.length(); i++) { boolean no = n.optString(i).matches("(?s).*(no points were ever|nothing happened).*"); if (first && no) still = true; if (!first && !(no && still)) l.put(n.get(i)); } return r.put("notes", l); }
@@ -237,7 +239,7 @@ public final class Studio {
         for (int k = 0; k < (must ? 2 : 1); k++) {
             String t = Kit.clean(ask(sys, "This is a game that works:\n```js\n" + code + "\n```\nWrite one new function, function " + name + "() { ... }. It is called once at the start of every game, when the things are there. It does this: " + what + tongue(wish) + "\nIt uses G.after, G.every, G.when, G.add, G.turnInto, G.grow, G.place and what is in the game. A thing moves by its x, y, vx, vy; e.update belongs to G and is never called by you. To do something for some seconds, start it and end it with G.after. Helpers and variables of its own get new names. Do not write again what is there already. At most 35 lines, in one ```js block.", 1300, k == 0 ? .45 : .7, null, true)); Matcher m = FUN.matcher(t); boolean mine = false, clash = t.contains("const GAME"); while (m.find()) { mine |= m.group(1).equals(name); clash |= have.contains(m.group(1)); }
             if (!mine || clash || open(t) != 0) continue; int a = code.indexOf("function start() {"), z = a < 0 ? -1 : code.indexOf("\n}", a); if (z < 0) return r; String next = code.substring(0, z) + "\n  " + name + "();" + code.substring(z) + "\n\n" + t; hunks = new JSONArray(); try { hunks.put(new JSONObject().put("a", "").put("b", Web.cut(t, 6000))); } catch (JSONException ignored) {} show(must ? "מה שביקשת" : "הפתעה");
-            r = quiet(play(Kit.with(was, next)), false); if (cost(r) > c0) r = quiet(exact(r, 1), false); if (cost(r) <= c0) return r; notes.add(name + " taken out: " + String.join("; ", wrong(r))); at.step("זה לא עבד טוב, אז הוצאתי"); page = was; r = old;
+            r = quiet(play(Kit.with(was, next)), false); if (cost(r) > c0 && idle(r)) { still = true; r = quiet(play(page), false); } if (cost(r) > c0) r = quiet(exact(r, 1), false); if (cost(r) <= c0) return r; notes.add(name + " taken out: " + String.join("; ", wrong(r))); at.step("זה לא עבד טוב, אז הוצאתי"); page = was; r = old;
         }
         at.write("index.html", was); page = was; return old;
     }
