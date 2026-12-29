@@ -80,6 +80,15 @@ def talk(n, text, limit, want):
     s = int(time.time() - t0); shot(n + "-answer"); tx = " | ".join(texts()); print(n, s, "s:", tx[:900], flush=True)
     print("\n".join("   LOG " + x[31:900] for x in sh("logcat", "-d", "-s", "Qiu:D").splitlines() if " Qiu" in x), flush=True); sh("logcat", "-c")
     check(f"{n} answered in {s}s", re.search(want, tx, re.S) is not None and "im_start" not in tx and "<|" not in tx)
+    if any(t == "עצור" for t in texts()):
+        print("TIMED OUT; stopping the task before the next UI check", flush=True)
+        stopped = tap("עצור", 8)
+        if stopped:
+            for _ in range(120):
+                if not any(t == "עצור" for t in texts()): break
+                time.sleep(1)
+        check(f"{n} stopped after timeout", stopped and not any(t == "עצור" for t in texts()))
+        alive(n + " after timeout")
 talk("5-hello", "hi who are you", 420, r"(?i)qiu|קיו")
 talk("6-battery", "what is my battery level", 300, r"\d+ ?%")
 talk("10-browse", "open example.com with browse and tell me the headline", 400, r"(?i)example domain|דוגמ")
