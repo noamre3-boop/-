@@ -87,6 +87,8 @@ talk("11-draw", "draw a big red circle on a white background", 400, r"פתח א�
 talk("12-pdf", "make a pdf document named list with a shopping list of 5 items", 400, r"(?i)\.pdf")
 talk("13-edit", "edit picture latest: text top white big HELLO", 400, r"התמונה|תמונה|picture")
 talk("14-code", "use code to draw a blue square on a white canvas", 400, r"פתח את התמונה")
+talk("16-game", "build me a snake game called Zigi", 500, r"להפעיל")
+talk("17-check", "make a memory game called Pairs", 500, r"להפעיל")
 tap("רמת המאמץ" if any("רמת המאמץ" == t for t in texts()) else "בינוני", 6); shot("15-levels")
 check("levels open", any("כמה להתאמץ" in t for t in texts())); tap("גבוה", 6)
 talk("15-high", "is 91 a prime number", 500, r"(?i)אינו|איננו|לא |not |7")

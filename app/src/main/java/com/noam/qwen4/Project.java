@@ -135,7 +135,7 @@ final class Project {
     /** A whole game in one step: the engine is ready, the pictures are cast into figures and textures. */
     static Agent.Result game(JSONObject a) throws Exception {
         String kind = PhoneTools.str(a, "kind"), title = PhoneTools.str(a, "title");
-        if (!kind.matches("runner|fly|catch|shooter|bricks|puzzle|maze3d")) throw new Exception("kind must be runner, fly, catch, shooter, bricks, puzzle or maze3d. For another game write the code with the project tool.");
+        if (!kind.matches("runner|fly|catch|shooter|bricks|puzzle|maze3d|snake|merge|blocks|memory")) throw new Exception("kind must be runner, fly, catch, shooter, bricks, puzzle, maze3d, snake, merge (2048), blocks (tetris) or memory. For another game write the code with the project tool.");
         if (title.isEmpty()) title = "המשחק שלי";
         String id = null;
         JSONObject ch = Core.running != null ? Core.running : Core.chat;
