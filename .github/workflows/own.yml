@@ -1,0 +1,36 @@
+name: What a model writes alone
+on:
+  push:
+    branches: [qwen4-agent]
+    paths: ['.github/own']
+permissions:
+  contents: write
+jobs:
+  write:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        m:
+          - { id: gemma-his, repo: mradermacher/Huihui-gemma-4-E4B-it-abliterated-GGUF, file: 'Q4_K_M', helper: unsloth/gemma-4-E4B-it-GGUF }
+          - { id: gemma-google, repo: unsloth/gemma-4-E4B-it-GGUF, file: 'E4B-it-Q4_K_M', helper: unsloth/gemma-4-E4B-it-GGUF }
+          - { id: qwen4b-his, repo: mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF, file: 'Q4_K_M' }
+          - { id: defiant9b-his, repo: DavidAU/Qwen3.5-9B-The-Defiant-Fable-Uncensored-Heretic-NEO-IMATRIX-MAX-MTP-GGUF, file: 'NEO-MAX-Q4_K_S' }
+          - { id: unimerge4b, repo: Afreeman/Uni-Merge-Qwen3.5-4B-General-10in1-GGUF, file: 'Q4_K_M' }
+          - { id: coder4b, repo: jica98/qwen3.5-4B-super-coder, file: 'gguf' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with: { path: "/tmp/a/bin\n/tmp/b/bin", key: arm-v1.2.0-c, fail-on-cache-miss: true }
+      - name: files
+        run: |
+          L() { curl -sSf https://huggingface.co/api/models/$1 | python3 -c "import json,sys;print('\n'.join(x['rfilename'] for x in json.load(sys.stdin)['siblings']))"; }
+          R=${{ matrix.m.repo }}; F=$(L $R | grep -iE '${{ matrix.m.file }}' | grep -i gguf | grep -viE 'mmproj|/mtp|^mtp' | head -1); echo "USING $F"; curl -sSfL --retry 4 -o m.gguf "https://huggingface.co/$R/resolve/main/$F"; ls -la m.gguf
+          if [ -n "${{ matrix.m.helper }}" ]; then H=$(L ${{ matrix.m.helper }} | grep -iE '(^|/)mtp[^/]*gguf$' | grep -viE 'f16|f32' | head -1); curl -sSfL --retry 4 -o h.gguf "https://huggingface.co/${{ matrix.m.helper }}/resolve/main/$H"; fi
+          mkdir -p /tmp/pw && cd /tmp/pw && npm init -y > /dev/null && npm i playwright three@0.147.0 2>&1 | tail -1 && npx playwright install --with-deps chromium 2>&1 | tail -1; cd -; cp /tmp/pw/node_modules/three/build/three.min.js three.js; ls -la three.js
+      - name: write
+        run: NODE_PATH=/tmp/pw/node_modules python3 test/speed/own.py ${{ matrix.m.id }} m.gguf; rm -f made/three.js; ls -la made
+      - uses: softprops/action-gh-release@v2
+        if: always()
+        with: { tag_name: "qiu-own-${{ github.run_number }}", prerelease: true, make_latest: false, files: "made/*" }
