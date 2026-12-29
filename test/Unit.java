@@ -4,8 +4,17 @@ public class Unit{static int bad;static void t(String s,String want){Quick.Hit h
 static void d(String u,String a,boolean w){boolean g=Agent.dodge(u,a);if(g!=w)bad++;System.out.println((g==w?"ok   ":"BAD  ")+"dodge "+u+" / "+a);}
 static void resume(String text,boolean want){boolean got=Agent.resumeCommand(text);if(got!=want)bad++;System.out.println((got==want?"ok   ":"BAD  ")+"resume command "+text);}
 static void recoveryApproval(boolean resumed,boolean reads,boolean want){boolean got=Agent.requiresResumeApproval(resumed,reads);if(got!=want)bad++;System.out.println((got==want?"ok   ":"BAD  ")+"resume approval "+resumed+" "+reads);}
+static void journal()throws Exception{
+org.json.JSONArray calls=new org.json.JSONArray().put(new org.json.JSONObject().put("id","c1")).put(new org.json.JSONObject().put("id","c2"));
+org.json.JSONArray msgs=new org.json.JSONArray().put(new org.json.JSONObject().put("role","assistant").put("tool_calls",calls)).put(new org.json.JSONObject().put("role","tool").put("tool_call_id","c1").put("content","done"));
+org.json.JSONObject chat=new org.json.JSONObject().put("task",new org.json.JSONObject().put("status","running").put("step",3)).put("msgs",msgs);
+boolean recovered=TaskJournal.interrupt(chat,123);boolean ok=recovered&&chat.getJSONObject("task").getString("status").equals("interrupted")&&msgs.length()==3&&msgs.getJSONObject(2).getString("tool_call_id").equals("c2")&&msgs.getJSONObject(2).getString("content").contains("may or may not have completed");
+if(!ok)bad++;System.out.println((ok?"ok   ":"BAD  ")+"journal recovery repairs only missing tool results with uncertainty");
+TaskJournal.repair(msgs);boolean once=msgs.length()==3;if(!once)bad++;System.out.println((once?"ok   ":"BAD  ")+"journal recovery is idempotent");
+TaskJournal.update(chat,"running","tool",-1,124);boolean step=chat.getJSONObject("task").getInt("step")==3;if(!step)bad++;System.out.println((step?"ok   ":"BAD  ")+"journal keeps step during tool phases");
+}
 public static void main(String[] v)throws Exception{Quick.apps=n->n.matches("וואטסאפ|יוטיוב|הגדרות|whatsapp");
-resume("תמשיך",true);resume("Continue!",true);resume("היי",false);recoveryApproval(true,false,true);recoveryApproval(true,true,false);recoveryApproval(false,false,false);
+resume("תמשיך",true);resume("Continue!",true);resume("היי",false);recoveryApproval(true,false,true);recoveryApproval(true,true,false);recoveryApproval(false,false,false);journal();
 t("תדליק פנס","device on");t("תכבה את הפנס בבקשה","device off");t("קיו, תדליק לי את הפנס","device on");t("תדליק את הפנס ואז תשלח לאמא הודעה","-");t("כמה סוללה נשאר לי?","device status");t("מה מצב הסוללה","device status");t("שים טיימר ל-10 דקות","clock 10");t("תשים טיימר לחמש דקות","clock 5");t("תשים טיימר של 3 דקות לפסטה","-");t("תעיר אותי ב-7:30","clock 07:30");t("תעיר אותי ב-7:30 מחר","-");t("תפתח את וואטסאפ","open_app וואטסאפ");t("תפתח וואטסאפ ותסכם לי מה לא קראתי","-");t("תפתח את ynet.co.il","-");t("תפתח דלת","-");t("שים את הווליום על 40","device 40");t("שים את הווליום על 400","-");t("שיר הבא","media next");t("open whatsapp","open_app whatsapp");t("תקבע לי פגישה ב-7:30","-");t("מה מזג האוויר מחר","-");t("turn on the flashlight","device on");
 d("תזמין לי פיצה","איזו פיצה תרצה?",true);d("היי","במה אוכל לעזור?",false);d("תמצא לי טיסה לרומא","אני לא יכול לחפש טיסות.",true);d("תסביר לי מה זה אטום","אטום הוא...",false);d("תכין לי הודעה למרצה","שלום רב, אני מאחר.",false);
 for(boolean l:new boolean[]{true,false}){Specs.lite=l;Specs.mail=Specs.hub=true;org.json.JSONArray t=Specs.tools(true);for(int i=0;i<t.length();i++)if(!t.getJSONObject(i).getJSONObject("function").getString("name").matches("\\w+"))bad++;System.out.println("tools "+t.length());}

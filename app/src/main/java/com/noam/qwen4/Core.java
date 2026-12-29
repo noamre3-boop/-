@@ -173,11 +173,9 @@ public class Core {
 
     /** A process can die after an action but before its result is written. Keep that uncertainty explicit. */
     static void interruptRecovered(JSONObject ch) {
-        JSONObject task = ch.optJSONObject("task");
-        if (task == null || !"running".equals(task.optString("status"))) return;
         try {
-            task.put("status", "interrupted").put("phase", "interrupted").put("updatedAt", System.currentTimeMillis());
-            repair(ch.getJSONArray("msgs"));
+            if (!TaskJournal.interrupt(ch, System.currentTimeMillis())) return;
+            JSONObject task = ch.optJSONObject("task");
             JSONArray v = ch.getJSONArray("view");
             if (!task.optBoolean("notice")) {
                 v.put(new JSONObject().put("k", "stopped").put("text", "המשימה הופסקה כשהאפליקציה נסגרה. כתוב „תמשיך” כדי לחדש אותה; פעולות שכבר התחילו ייבדקו לפני ניסיון חוזר."));
@@ -188,13 +186,7 @@ public class Core {
     }
 
     static void taskState(JSONObject ch, String status, String phase, int step) {
-        if (ch == null) return;
-        JSONObject task = ch.optJSONObject("task");
-        if (task == null) return;
-        try {
-            task.put("status", status).put("phase", phase).put("updatedAt", System.currentTimeMillis());
-            if (step >= 0) task.put("step", step);
-        } catch (JSONException ignored) {}
+        try { TaskJournal.update(ch, status, phase, step, System.currentTimeMillis()); } catch (JSONException ignored) {}
     }
 
     // ---- events ----
@@ -637,23 +629,7 @@ public class Core {
     }
     /** Every tool call needs a result, also when the run was cut in the middle. */
     static void repair(JSONArray m) throws JSONException {
-        for (int i = m.length() - 1; i >= 0; i--) {
-            JSONObject o = m.getJSONObject(i);
-            if (!"assistant".equals(o.optString("role"))) continue;
-            JSONArray t = o.optJSONArray("tool_calls");
-            if (t == null) continue;
-            Set<String> results = new HashSet<>();
-            for (int j = i + 1; j < m.length(); j++) {
-                JSONObject r = m.optJSONObject(j);
-                if (r != null && "tool".equals(r.optString("role"))) results.add(r.optString("tool_call_id"));
-            }
-            for (int k = 0; k < t.length(); k++) {
-                String id = t.getJSONObject(k).optString("id");
-                if (!results.contains(id)) m.put(new JSONObject().put("role", "tool").put("tool_call_id", id)
-                    .put("content", "The app stopped while this tool was running. Its action may or may not have completed. Verify the current state before trying it again."));
-            }
-            return;
-        }
+        TaskJournal.repair(m);
     }
     static void guess(JSONObject ch, String user, String answer) {
         try {
