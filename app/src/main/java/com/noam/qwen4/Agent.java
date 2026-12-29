@@ -69,6 +69,8 @@ public class Agent {
         for (String[] x : k) if (u.replace('\n', ' ').matches(x[0]) && (d || !x[1].matches("shooter3d|fly3d"))) return " This one is " + x[1] + ".";
         return d ? u.matches("(?isu).*(ריצה|רץ|run).*") ? " This one is run3d." : " The user wants 3D: choose the closest of these." : "";
     }
+    /** Only the named tools of the list. */
+    public void only(JSONArray all, String names) throws JSONException { only = new JSONArray(); for (int i = 0; i < all.length(); i++) if (all.getJSONObject(i).getJSONObject("function").getString("name").matches(names)) only.put(all.get(i)); }
     /** Short instructions and only the tools this request needs. */
     public void light(String text) throws JSONException { system = Light.SYS; only = Light.tools(text, Specs.tools(tools.hasConnectors())); ctx = 7000; }
     public void stop() { stop = true; llm.cancel(); Team.stop(); }
