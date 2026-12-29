@@ -21,14 +21,14 @@ final class Road {
     static boolean running() { return on; }
     static synchronized void open() { if (on) return; on = true; final int me = ++turn; Link.run(() -> { int bad = 0; while (on && me == turn) { long t = System.currentTimeMillis(); try { once(); } catch (Exception e) { error = String.valueOf(e.getMessage()); Pc.log("road " + e); } if (me == turn) { host = ""; Pc.changed(); } if (!on || me != turn) break; if (System.currentTimeMillis() - t > 300000) bad = 0; try { Thread.sleep(Math.min(120000, 4000L << Math.min(5, bad++))); } catch (InterruptedException e) { break; } } }); }
     private static void once() throws Exception {
-        bring(); int port = Pc.link.web(); File none = new File(Own.dir, "road.yml"); Files.writeString(none.toPath(), ""); // an own empty settings file, so that settings of another tunnel on this computer are left alone
-        Process q = p = new ProcessBuilder(file().getPath(), "tunnel", "--no-autoupdate", "--config", none.getPath(), "--url", "http://127.0.0.1:" + port).redirectErrorStream(true).start(); q.getOutputStream().close(); String h = ""; boolean up = false; Pattern a = Pattern.compile("https://(" + Link.ROAD.pattern() + ")");
+        bring(); int port = Pc.link.web(); File none = new File(Own.dir, "road.yml"); Files.writeString(none.toPath(), "no-autoupdate: true\n"); // an own empty settings file, so that settings of another tunnel on this computer are left alone
+        Process q = p = new ProcessBuilder(file().getPath(), "tunnel", "--no-autoupdate", "--config", none.getPath(), "--url", "http://127.0.0.1:" + port).redirectErrorStream(true).start(); q.getOutputStream().close(); ArrayDeque<String> last = new ArrayDeque<>(); String h = ""; boolean up = false; Pattern a = Pattern.compile("https://(" + Link.ROAD.pattern() + ")");
         ScheduledExecutorService again = Executors.newSingleThreadScheduledExecutor(r -> { Thread t = new Thread(r, "road"); t.setDaemon(true); return t; });
-        try (BufferedReader r = new BufferedReader(new InputStreamReader(q.getInputStream()))) { String l; while ((l = r.readLine()) != null) {
+        try (BufferedReader r = new BufferedReader(new InputStreamReader(q.getInputStream()))) { String l; while ((l = r.readLine()) != null) { last.add(Web.cut(l, 300)); if (last.size() > 12) last.poll();
             Matcher m = a.matcher(l); if (h.isEmpty() && m.find() && !m.group(1).startsWith("api.")) h = m.group(1); if (l.contains("ERR")) Pc.log("road: " + Web.cut(l, 200));
             if (!up && !h.isEmpty() && l.contains("Registered tunnel connection")) { up = true; final String now = h; Thread.sleep(2500); host = now; error = ""; Pc.log("road open"); Pc.changed(); again.scheduleWithFixedDelay(Road::tell, 0, 3, TimeUnit.HOURS); } } }
         finally { again.shutdownNow(); q.destroyForcibly(); }
-        throw new IOException("the way was closed");
+        for (String x : last) Pc.log("road> " + x); throw new IOException("the way was closed, " + (q.waitFor(3, TimeUnit.SECONDS) ? q.exitValue() : -1));
     }
     /** Tells every phone, in words only it can read, where the computer is now. */
     static void tell() { String h = host; JSONArray l = Pc.list("phones"); if (!h.isEmpty()) for (int i = 0; i < l.length(); i++) for (int k = 0; k < 3; k++) try { Link.write(l.getJSONObject(i).getString("key"), h); break; } catch (Exception e) { Pc.log("board " + e); try { Thread.sleep(3000); } catch (InterruptedException x) { return; } } }
