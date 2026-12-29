@@ -18,7 +18,8 @@ public class Watch {
             public void event(String t, JSONObject d) { switch (t) { case "writing": n[0]++; code.append(d.optString("add")); break; case "pace": if (++n[1] % 40 == 1) System.out.printf("   pace %d at %.1f/s%n", d.optInt("n"), d.optDouble("v")); break; case "reading": if (++n[2] % 3 == 1) System.out.println("   reading " + d.optInt("p") + "%"); break; case "token": n[3]++; break; case "speed": System.out.printf("   engine says %.1f/s%n", d.optDouble("tps")); break; case "say": System.out.println("   push " + d.optString("push")); } }
             public boolean approve(String x, JSONObject b, String c, boolean h) { return true; } public String ask(String q) { return "yes"; } public boolean autoMode() { return false; } public String now() { return "2026-12-29 13:40 (Tuesday)"; }
         });
-        a.light(z[0]); a.only(Specs.tools(false), "create_app");
+        a.light(z[0]); JSONArray all = Specs.tools(false), few = new JSONArray(); for (int i = 0; i < all.length(); i++) if (all.getJSONObject(i).getJSONObject("function").getString("name").equals("create_app")) few.put(all.get(i));
+        java.lang.reflect.Field f = Agent.class.getDeclaredField("only"); f.setAccessible(true); f.set(a, few);
         System.out.println("ANSWER " + a.run(new JSONArray(), z[0], null, "low"));
         System.out.printf("events: writing %d (%d letters), pace %d, reading %d, token %d. first letters: %s%n", n[0], code.length(), n[1], n[2], n[3], code.substring(0, Math.min(120, code.length())).replace("\n", " "));
     }
