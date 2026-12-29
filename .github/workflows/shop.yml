@@ -1,0 +1,15 @@
+name: Qiu shops
+on:
+  push:
+    branches: [qwen4-agent]
+    paths: ['.github/shop']
+jobs:
+  shop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          curl -sSfL -o j.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar
+          mkdir o; javac -encoding UTF-8 -cp j.jar -d o app/src/main/java/com/noam/qwen4/{Shop,Web,Research}.java
+          java -Dstdout.encoding=UTF-8 -Dfile.encoding=UTF-8 -cp j.jar:o com.noam.qwen4.Shop "קולה פחית 330 הכי זול" "כמה עולה אוזניות Sony WH-1000XM5" "אייפון 17 128 מחיר" "מחיר למקלדת לוגיטק MX Keys" "איפה לקנות חלב תנובה 3% 1 ליטר" "אוזניות JBL Tune 770NC עד 300 שקל"
