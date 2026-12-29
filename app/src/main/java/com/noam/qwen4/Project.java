@@ -132,10 +132,12 @@ final class Project {
     }
 
     static final String PAGE = "<!doctype html>\n<html lang=\"he\" dir=\"rtl\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no\">\n<title>TITLE</title>\n</head>\n<body>\n<script src=\"game.js\"></script>\n<script src=\"main.js\"></script>\n</body>\n</html>\n";
+    static final String WORDS = "grass|lawn|leaf|leaves|bush|dirt|earth|soil|mud|sand|desert|beach|snow|ice|frozen|marble|brick|plank|wood|bark|metal|steel|iron|lava|magma|water|sea|ocean|road|asphalt|street|concrete|cement|tile|gold|crystal|gem|fabric|cloth|carpet|circuit|neon|cyber|stone|rock|cobble|דשא|עלים|אדמה|חול|שלג|קרח|שיש|לבנים|קרש|עץ|מתכת|ברזל|לבה|מים|כביש|בטון|אריח|זהב|קריסטל|בד|אבן|סלע";
     /** A whole game in one step: the engine is ready, the pictures are cast into figures and textures. */
     static Agent.Result game(JSONObject a) throws Exception {
         String kind = PhoneTools.str(a, "kind"), title = PhoneTools.str(a, "title");
-        if (!kind.matches("runner|fly|catch|shooter|bricks|puzzle|maze3d|snake|merge|blocks|memory")) throw new Exception("kind must be runner, fly, catch, shooter, bricks, puzzle, maze3d, snake, merge (2048), blocks (tetris) or memory. For another game write the code with the project tool.");
+        boolean deep = kind.matches("(race|run|shooter|build|ball|fly)3d");
+        if (!deep && !kind.matches("runner|fly|catch|shooter|bricks|puzzle|maze3d|snake|merge|blocks|memory")) throw new Exception("kind must be runner, fly, catch, shooter, bricks, puzzle, maze3d, snake, merge (2048), blocks (tetris), memory, or in 3D: race3d, run3d, shooter3d, build3d, ball3d, fly3d. For another game write the code with the project tool.");
         if (title.isEmpty()) title = "המשחק שלי";
         String id = null;
         JSONObject ch = Core.running != null ? Core.running : Core.chat;
@@ -147,10 +149,23 @@ final class Project {
         if (kind.equals("maze3d") && !PhoneTools.str(a, "ground").isEmpty()) { if (PhoneTools.str(a, "wall").isEmpty()) a.put("wall", a.get("ground")); if (PhoneTools.str(a, "floor").isEmpty()) a.put("floor", a.get("ground")); }
         if (kind.equals("fly") && PhoneTools.str(a, "wall").isEmpty()) a.put("wall", PhoneTools.str(a, "ground"));
         Map<String, String> done = new HashMap<>();
+        List<String[]> work = new ArrayList<>(); // each material and figure is a small job of its own
+        for (String[] p : parts) { String spec = PhoneTools.str(a, p[0]); if (!spec.isEmpty() && !(kind.equals("puzzle") && !p[0].equals("photo"))) work.add(p); }
+        int job = 0;
         for (String[] p : parts) {
             String spec = PhoneTools.str(a, p[0]); if (spec.isEmpty() || kind.equals("puzzle") && !p[0].equals("photo")) continue;
             Core.status = p[1].equals("tile") ? "יוצק טקסטורה" : p[1].equals("sprite") ? "גוזר דמות" : "מכין תמונה"; Core.changed();
             String seen = p[1] + ":" + spec;
+            job++;
+            if (deep) { // the 3D engine makes the common materials by itself, sharp and at once
+                String w = spec.toLowerCase(Locale.ROOT).replaceFirst("^(new|make):?\\s+", "");
+                java.util.regex.Matcher c = java.util.regex.Pattern.compile("(#[0-9a-f]{6}|\\b(?:red|green|blue|yellow|white|black|orange|pink|purple|brown|gray|grey|gold|silver|cyan)\\b)").matcher(w);
+                boolean own = !w.matches("(?iu)(attached|last|original|latest|the picture|the photo|התמונה|תמונה).*|.*\\.(png|jpe?g|webp)");
+                if (own && p[1].equals("tile") && w.matches("(?iu).*(" + WORDS + ").*")) { cfg.put(p[0], w.replaceAll("[^\\p{L}\\d# ]", "")); continue; }
+                if (own && !p[1].equals("photo") && c.find()) { cfg.put(p[0], c.group(1)); continue; }
+                if (own && p[1].equals("sprite") && !Artist.ready()) continue; // a figure built from parts is already there
+            }
+            if (work.size() > 1) Core.host.event("agent", new JSONObject().put("n", job).put("of", work.size()).put("task", (p[1].equals("tile") ? "טקסטורה: " : p[1].equals("sprite") ? "דמות: " : "תמונה: ") + spec));
             if (done.containsKey(seen)) { cfg.put(p[0], done.get(seen)); continue; }
             Object o;
             try { o = Texture.of(spec, p[1], n); } catch (Exception e) { if (Core.stopping) throw e; n.append(p[0]).append(": ").append(e.getMessage()).append(". "); continue; }
@@ -161,9 +176,13 @@ final class Project {
         if (col.length() > 0) cfg.put("colors", col);
         if (a.has("speed") && a.optDouble("speed", 1) != 1) cfg.put("speed", a.optDouble("speed", 1));
         if (a.optInt("size") > 0) cfg.put("size", a.optInt("size"));
-        try (InputStream i = Core.c.getAssets().open("game.js")) { Core.spit(new File(code(id), "game.js"), Web.readAll(i, 400000)); }
-        write(id, "index.html", PAGE.replace("TITLE", title.replace("<", "")));
-        write(id, "main.js", "QIU(" + cfg.toString(2).replace("\\/", "/") + ");\n");
+        if (deep && col.length() > 0) for (Iterator<String> k = col.keys(); k.hasNext(); ) { String x = k.next(); cfg.put(x, col.get(x)); }
+        if (deep) cfg.remove("colors");
+        String when = PhoneTools.str(a, "time"), lib = deep ? "game3.js" : "game.js";
+        if (deep && when.matches("night|sunset")) cfg.put(when, true);
+        try (InputStream i = Core.c.getAssets().open(lib)) { Core.spit(new File(code(id), lib), Web.readAll(i, 400000)); }
+        write(id, "index.html", PAGE.replace("TITLE", title.replace("<", "")).replace("game.js", lib));
+        write(id, "main.js", (deep ? "QIU3(" : "QIU(") + cfg.toString(2).replace("\\/", "/") + ");\n");
         String t = test(id);
         return new Agent.Result((t.contains("without errors") ? "The game is ready: " : "Error: ") + title + ". " + t + (n.length() > 0 ? " Note: " + n : "") + " (Tell the user only that it is ready and that they can ask for changes. No file names.)");
     }
@@ -221,6 +240,7 @@ final class Project {
         if (!fs.isEmpty()) {
             b.append("\nCode files: ").append(Web.cut(String.join(", ", fs), 700)).append(". Change them with the project tool: edit for a small change, write for a new file. It runs by itself after every change.");
             for (String p : new String[]{"main.js", "index.html"}) try { File f = file(id, p); if (f.isFile() && f.length() < 2600 && !(p.equals("index.html") && fs.contains("main.js"))) { b.append("\n").append(p).append(" now:\n").append(Core.slurp(f)); break; } } catch (Exception ignored) {}
+            if (fs.contains("game3.js")) b.append("\n(game3.js is the ready 3D engine; do not rewrite it. main.js may add to it inside QIU3({...}): on:{start(g){}, update(g,dt){}, draw(g){}, score(g){}, over(g){}}; in draw: g.box({x,y,z,sx,sy,sz,ry,mat:'brick',color:'#ffffff',glow:0}), g.ball, g.tube, g.cone; g.me, g.score, g.lives, g.say(text), g.boom(x,y,z,color), g.sound(hz); and options speed, lives, laps, night:true, sunset:true, ground, wall, floor, item, hero, enemy.)");
             if (fs.contains("game.js")) b.append("\n(game.js is the ready engine; do not rewrite it. main.js may add to it: on:{start(g){}, update(g,dt){}, draw(g,x){}, score(g){}, over(g){}} inside QIU({...}); g.add({tag:'enemy',x,y,w,h,vx,vy}), g.boom(x,y), g.sound(hz), g.score, g.lives, g.me, speed, lives, colors:{sky,sky2,ground,hero,enemy,item}.)");
         }
         return b.append(")").toString();

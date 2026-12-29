@@ -67,6 +67,6 @@ jobs:
         run: |
           E=-; [ -f mm.gguf ] && E=mm.gguf
           if [ "${{ matrix.m.engine }}" = qc ]; then H=""; [ -f d.pack ] && H=d.pack; python3 test/speed/others.py qc cpu m.gguf $E $H > /dev/null; else python3 test/speed/others.py llama arm m.gguf $E > /dev/null; fi
-          P=app/src/main/java/com/noam/qwen4; javac -encoding UTF-8 -cp j.jar -d o $P/Llm.java $P/Web.java $P/Policy.java $P/Specs.java $P/Agent.java $P/Quick.java $P/Research.java $P/Finder.java $P/Level.java $P/Ideas.java $P/Instant.java $P/Shop.java $P/Live.java $P/Team.java $P/Fact.java test/Real.java
+          P=app/src/main/java/com/noam/qwen4; javac -encoding UTF-8 -cp j.jar -d o $P/Llm.java $P/Web.java $P/Policy.java $P/Specs.java $P/Agent.java $P/Quick.java $P/Research.java $P/Finder.java $P/Level.java $P/Ideas.java $P/Instant.java $P/Shop.java $P/Live.java $P/Team.java $P/Fact.java $P/Opening.java $P/Light.java test/Real.java
           java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp j.jar:o Real "levels" "0/1" 2>&1
           java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp j.jar:o Real "hard" "0/3" 2>&1

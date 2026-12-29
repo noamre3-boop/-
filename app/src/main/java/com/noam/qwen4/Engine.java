@@ -75,7 +75,7 @@ public class Engine {
     }
     static String tuned(String tier) { return tuned(tier, false); }
     private static String tuned(String tier, boolean kept) { File w = Core.models.weights(tier); return (kept ? "way_" : "way2_") + Integer.toHexString((w.getPath() + w.length()).hashCode()); }
-    volatile boolean tuning;
+    volatile boolean tuning, asked;
     /** Once for each model: the same short job on the processor and on the graphics chip. The faster one that also answers correctly is kept. */
     void tune(String tier) throws Exception {
         if (!Models.gguf(tier) || !graphics() && !kernels() || !Core.pref(tuned(tier), "").isEmpty() || !Core.pref("engineUrl", "").isEmpty()) return;
@@ -84,7 +84,7 @@ public class Engine {
             java.util.Map<String, Double> took = new java.util.HashMap<>();
             StringBuilder note = new StringBuilder();
             List<String> ways = new ArrayList<>(Arrays.asList("cpu"));
-            if (graphics() && !Core.pref(tuned(tier, true), "").equals("cpu")) ways.add("gpu"); // an earlier version already found it slower here
+            if (graphics() && (asked || Core.models.title2(tier).contains("gemma")) && !Core.pref(tuned(tier, true), "").equals("cpu")) ways.add("gpu"); // an earlier version already found it slower here
             if (kernels()) ways.add("arm"); // last, because it usually wins and then stays loaded
             String last = "";
             for (String g : ways) {
@@ -114,13 +114,13 @@ public class Engine {
             Core.setPref("way_note", note.toString());
             Core.setPref(tuned(tier), way);
             if (!way.equals(last)) kill(); // the last one started is not the one that won
-        } finally { tuning = false; }
+        } finally { tuning = false; asked = false; }
     }
 
     private void start(String tier, boolean gpu, boolean fast) throws Exception { start(tier, gpu ? "gpu" : "cpu", fast); }
     private void start(String tier, String way, boolean fast) throws Exception {
         boolean gpu = way.equals("gpu");
-        kill(); ready = null;
+        kill(); opening = null;
         state = S.STARTING; error = "";
         Core.changed();
         File lib = new File(c.getApplicationInfo().nativeLibraryDir);
@@ -144,6 +144,14 @@ public class Engine {
             "--ple-file", Core.models.file(Models.PLE).getPath(),
             "--dflash2", Core.models.file(Models.DRAFT).getPath(), "--moe-spec-budget", "0", "--spec-k", "7", "--draft-conf", "0.35",
             "--mmproj", Core.models.file(Models.EYES).getPath()));
+        boolean mine = tier.equals("local"); // a Qwen4 file the user brought: one .gguf that already holds everything
+        if (mine && !Models.gguf(tier)) {
+            for (String k : new String[]{"--model", "--ple-file", "--dflash2", "--mmproj", "--spec-k", "--draft-conf"}) { int i = a.indexOf(k); a.remove(i); a.remove(i); }
+            a.addAll(Arrays.asList("--model", Core.models.weights(tier).getPath()));
+            File d = Core.models.file(Models.QD);
+            if (d.isFile() && Models.arch().equals("qwen4exp")) a.addAll(Arrays.asList("--dflash2", d.getPath(), "--spec-k", "4", "--draft-conf", "0.45"));
+            if (Core.models.eyes(tier).canRead()) a.addAll(Arrays.asList("--mmproj", Core.models.eyes(tier).getPath()));
+        }
         if (Models.gguf(tier)) {
             a = new ArrayList<>(Arrays.asList(new File(lib, gpu ? "libllama_gpu.so" : way.equals("arm") ? "libllama_arm.so" : "libllama_server.so").getPath(), "--host", "127.0.0.1", "--port", "" + port, "-m", Core.models.weights(tier).getPath(), "--alias", "qwen4",
                 "-c", "" + ctx, "-t", "" + threads(Integer.parseInt(Core.pref("threads", "0"))), "-tb", "" + Math.max(2, Math.min(7, Runtime.getRuntime().availableProcessors() - 2)), "-np", "2", "--kv-unified", "--no-cache-idle-slots", "--jinja", "-fa", "on",
@@ -161,7 +169,7 @@ public class Engine {
             if (fast && h != null && h.canRead()) a.addAll(Arrays.asList("-md", h.getPath(), "--spec-type", "draft-mtp", "--spec-draft-n-max", "3", "-ngld", gpu ? "99" : "0"));
             if (Core.models.eyes(tier).canRead()) a.addAll(Arrays.asList("--mmproj", Core.models.eyes(tier).getPath()));
         } else {
-        if (!Core.pref("mode", "fast").equals("best")) a.addAll(Arrays.asList("--moe-eq4", "--k", "6"));
+        if (!mine && !Core.pref("mode", "fast").equals("best")) a.addAll(Arrays.asList("--moe-eq4", "--k", "6"));
         if (ctx >= 32768) a.addAll(Arrays.asList("--kv-mflash", "--kv-spill-dir", spill.getPath()));
         if (!gpu) a.addAll(Arrays.asList("--compute-mode", "cpu"));
         }
@@ -198,7 +206,9 @@ public class Engine {
             Thread.sleep(200);
             if (Core.stopping) { kill(); throw new InterruptedIOException("cancelled"); }
             if (!p.isAlive()) break;
-            if (healthy()) { state = S.ON; loadedAt = System.currentTimeMillis(); Core.changed(); return; }
+            if (healthy()) {
+                if (Models.gguf(tier)) { File w = Core.models.weights(tier); Opening o = new Opening(llm, slots, w.getPath() + w.length() + "/" + ctx); o.tick = Core::changed; opening = o; }
+                state = S.ON; loadedAt = System.currentTimeMillis(); Core.changed(); return; }
         }
         kill();
         state = S.FAILED;
@@ -213,48 +223,30 @@ public class Engine {
         return f;
     }
 
-    /** Reads the instructions ahead of the first question. For .gguf models the result is kept on disk, so next time it loads in a moment. */
-    void prime() throws Exception { prime(Level.of(Core.pref("level", "low")).thinks()); }
-    private Boolean ready; // which of the two starts is in the engine now
-    /** A level that thinks begins with other instructions. Both beginnings are kept on disk, so changing the level costs a moment and not a full reading. */
-    void prime(boolean think) throws Exception {
-        String tier = Core.tier();
-        if (ready != null && ready == think) return;
-        ready = think;
-        if (!Models.gguf(tier) || !Core.pref("engineUrl", "").isEmpty()) { Core.agent.prime(think); return; }
-        File w = Core.models.weights(tier), slots = new File(c.getFilesDir(), "engine/slots");
-        String id = "s" + Integer.toHexString((w.getPath() + w.length() + ctx(tier) + BuildConfig.VERSION_CODE + Core.pref(tuned(tier), "") + Core.agent.fixedText()).hashCode()), other = id + (think ? "a" : "b") + ".bin";
-        id += (think ? "b" : "a") + ".bin";
-        if (new File(slots, id).isFile() && slot("restore", id)) return;
-        File[] old = slots.listFiles();
-        if (old != null) for (File f : old) if (!f.getName().equals(other)) f.delete();
-        Core.agent.prime(think);
-        slot("save", id);
+    volatile Opening opening;
+    /** Someone is waiting: whatever is being read stops after the current bite. */
+    void hurry(boolean on) { Opening o = opening; if (o != null) o.wait = on; }
+    /** How much of the instructions was read, in percent; 100 when nothing is being read. */
+    int percent() { Opening o = opening; return o == null || state != S.ON ? 100 : o.done; }
+    private boolean bites() { return Models.gguf(Core.tier()) && Core.pref("engineUrl", "").isEmpty(); }
+    /** Reads the instructions ahead of the first question. Returns false when a question came in the middle. */
+    boolean prime() throws Exception { return prime(Level.of(Core.pref("level", "low")).thinks()); }
+    boolean prime(boolean think) throws Exception { return prime(think, true); }
+    boolean prime(boolean think, boolean read) throws Exception {
+        if (!bites()) { if (read) Core.agent.prime(think); return true; }
+        Opening o = opening;
+        if (o == null) return true;
+        try { return o.ready(Core.agent.opening(think), read); }
+        catch (InterruptedIOException e) { throw e; }
+        catch (IOException e) { if (!healthy()) throw e; if (read) Core.agent.prime(think); return true; } // an engine that cannot be read to in bites: the old way
     }
     volatile boolean reading;
-    private String saved(boolean think) {
-        String tier = Core.tier(); File w = Core.models.weights(tier);
-        return "s" + Integer.toHexString((w.getPath() + w.length() + ctx(tier) + BuildConfig.VERSION_CODE + Core.pref(tuned(tier), "") + Core.agent.fixedText()).hashCode()) + (think ? "b" : "a") + ".bin";
-    }
-    /** Is the beginning for hard questions on the disk? Without it a hard question would first wait a minute. */
-    boolean deepReady() { return Models.gguf(Core.tier()) && new File(c.getFilesDir(), "engine/slots/" + saved(true)).isFile(); }
+    /** Is the beginning for hard questions ready? Without it a hard question would first wait a minute. */
+    boolean deepReady() { Opening o = opening; try { return bites() && state == S.ON && o != null && o.known(Core.agent.opening(true)); } catch (Exception e) { return false; } }
     void second() throws Exception {
-        if (!Models.gguf(Core.tier()) || deepReady() || !Core.pref("engineUrl", "").isEmpty()) return;
+        if (!bites() || !prime(false) || deepReady()) return;
         reading = true;
         try { prime(true); } finally { reading = false; if (!Core.busy) prime(false); }
-    }
-    private boolean slot(String act, String file) {
-        try {
-            HttpURLConnection h = (HttpURLConnection) new URL(llm.base + "/slots/0?action=" + act).openConnection();
-            h.setConnectTimeout(1500); h.setReadTimeout(60000);
-            h.setRequestMethod("POST"); h.setDoOutput(true);
-            h.setRequestProperty("Content-Type", "application/json");
-            h.setRequestProperty("Authorization", "Bearer " + llm.key);
-            h.getOutputStream().write(("{\"filename\":\"" + file + "\"}").getBytes());
-            boolean ok = h.getResponseCode() == 200;
-            h.disconnect();
-            return ok;
-        } catch (IOException e) { return false; }
     }
 
     String tail(int n) {

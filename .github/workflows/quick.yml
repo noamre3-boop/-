@@ -13,9 +13,7 @@ jobs:
         m:
           - { id: huihui-4b, repo: mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF, file: 'Q4_K_M' }
           - { id: huihui-4b-iq4xs, repo: mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF, file: 'IQ4_XS' }
-          - { id: defiant-9b, repo: DavidAU/Qwen3.5-9B-The-Defiant-Fable-Uncensored-Heretic-NEO-IMATRIX-MAX-MTP-GGUF, file: 'NEO-MAX-IQ4_XS' }
-          - { id: defiant-9b-mtp, repo: DavidAU/Qwen3.5-9B-The-Defiant-Fable-Uncensored-Heretic-NEO-IMATRIX-MAX-MTP-GGUF, file: 'NEO-MAX-MTP-Q4_K_S', own: "own" }
-          - { id: qwen4-35b, repo: RTorney/Qwen4-35B-A3B-Tarkh-Mobile-GGUF, file: '128E-Turbo-Q4Core-Q2-PV', engine: qc }
+          - { id: gemma-e4b, repo: mradermacher/Huihui-gemma-4-E4B-it-abliterated-GGUF, file: 'Q4_K_M', helper: unsloth/gemma-4-E4B-it-GGUF }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -35,13 +33,11 @@ jobs:
       - name: second engine
         if: ${{ matrix.m.engine == 'qc' }}
         run: sudo apt-get install -y clang > /dev/null 2>&1; clang++ -std=c++20 -O3 -march=native -fno-math-errno -fno-trapping-math -pthread engine/quanta_core/main.cpp -ldl -o qc 2>&1 | tail -5; ls -la qc
-      - name: like the phone
+      - name: the first minutes
+        env: { AFTER: stay }
         run: |
-          E=-; [ -f mm.gguf ] && E=mm.gguf
-          if [ "${{ matrix.m.engine }}" = qc ]; then
-            echo "=== without the draft"; python3 test/speed/others.py qc cpu m.gguf $E || true; pkill qc; sleep 2
-            [ -f d.pack ] && { echo "=== with the draft"; python3 test/speed/others.py qc cpu m.gguf $E d.pack; } || true; pkill qc; sleep 2
-          else
-            echo "=== arm"; python3 test/speed/others.py llama arm m.gguf $E ${{ matrix.m.own }} || true; pkill llama-server; sleep 2; rm -rf slots
-            echo "=== plain"; python3 test/speed/others.py llama plain m.gguf $E ${{ matrix.m.own }} || true; pkill llama-server; sleep 2
-          fi
+          if [ -n "${{ matrix.m.helper }}" ]; then H=$(curl -sSf https://huggingface.co/api/models/${{ matrix.m.helper }} | python3 -c "import json,sys;print('\n'.join(x['rfilename'] for x in json.load(sys.stdin)['siblings']))" | grep -iE '(^|/)mtp[^/]*gguf$' | grep -viE 'f16|f32' | head -1); curl -sSfL --retry 4 -o h.gguf "https://huggingface.co/${{ matrix.m.helper }}/resolve/main/$H"; fi
+          X=""; [ -f h.gguf ] && X="-md h.gguf --spec-type draft-mtp --spec-draft-n-max 3"
+          up() { nohup /tmp/b/bin/llama-server --host 127.0.0.1 --port 8080 -m m.gguf --mmproj mm.gguf --alias qwen4 -c 16384 -t 4 -tb 4 -np 2 --kv-unified --no-cache-idle-slots --jinja -fa on --cache-ram 1000 --ctx-checkpoints 6 --poll 50 -ngl 0 --slot-save-path slots $X >> server.log 2>&1 & for i in $(seq 1 200); do curl -sf localhost:8080/health > /dev/null && break; sleep .5; done; }
+          mkdir -p slots; P=app/src/main/java/com/noam/qwen4; javac -encoding UTF-8 -cp j.jar -d o $P/{Llm,Web,Policy,Specs,Agent,Team,Fact,Quick,Research,Finder,Level,Ideas,Instant,Shop,Live,Opening,Light}.java test/Begin.java
+          J="java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp j.jar:o Begin"; up; echo "=== first time"; $J first; ls -la slots; pkill llama-server; sleep 2; up; echo "=== opened again"; $J again; grep -iE 'forcing full|invalid|failed' server.log | sort | uniq -c | head

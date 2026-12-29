@@ -47,11 +47,21 @@ public class Agent {
 
     public Agent(Llm l, Tools t, Host h) { llm = l; tools = t; host = h; }
 
+    /** The 3D game the words point at. */
+    static String kind3(String u) {
+        String[][] k = {{"(?iu).*(מיינקראפט|minecraft|בלוקים|קוביות|לבנות עולם|voxel).*", "build3d"}, {"(?iu).*(מרוץ|מירוץ|מכוני|נהיגה|race|racing|car game|driving).*", "race3d"}, {"(?iu).*(מטוס|טיסה|לטוס|plane|flight).*", "fly3d"}, {"(?iu).*(סאבוויי|subway|temple run|ריצה אינסופית).*", "run3d"}, {"(?iu).*(יריות|יורים|זירה|shooter|fps|arena).*", "shooter3d"}, {"(?iu).*(כדור מתגלגל|גולה|rolling ball|marble).*", "ball3d"}};
+        boolean d = u.matches("(?isu).*(תלת|3d|3 ?מימד|three.?d).*");
+        for (String[] x : k) if (u.replace('\n', ' ').matches(x[0]) && (d || !x[1].matches("shooter3d|fly3d"))) return " This one is " + x[1] + ".";
+        return d ? u.matches("(?isu).*(ריצה|רץ|run).*") ? " This one is run3d." : " The user wants 3D: choose the closest of these." : "";
+    }
+    /** Short instructions and only the tools this request needs. */
+    public void light(String text) throws JSONException { system = Light.SYS; only = Light.tools(text, Specs.tools(tools.hasConnectors())); ctx = 7000; }
     public void stop() { stop = true; llm.cancel(); Team.stop(); }
     public boolean stopped() { return stop; }
 
     /** Reads the fixed instructions once ahead of time, so the first real question starts sooner. */
     public String fixedText() { return Specs.system() + tools.dynamicContext() + Specs.tools(tools.hasConnectors()); }
+    public JSONObject opening(boolean think) throws JSONException { return Opening.body(Specs.system() + "\n<cwd>phone</cwd>\n" + tools.dynamicContext(), Specs.tools(tools.hasConnectors()), think); }
     public void prime() throws Exception { prime(false); }
     public void prime(boolean think) throws Exception {
         llm.arm();
@@ -88,7 +98,7 @@ public class Agent {
         if (shape && MAKE.matcher(userText).find()) stamped += "\n(Exact shapes: picture, action draw, svg = one full <svg viewBox=\"0 0 1000 1000\"> with a background. Not create_image.)";
         else if (MAKE.matcher(userText).find() && !userText.matches("(?isu).*(משחק|אתר|אפליקציה|game|app|site).*") && (images == null || images.isEmpty())) stamped += "\n(A new picture: create_image, prompt = one detailed English sentence: the subject, the place, the light, the style. shape tall, wide or square.)";
         if (only == null && userText.matches("(?isu).*(סוכנים|תת.?סוכ|sub.?agent|במקביל|מחקר (מעמיק|מקיף|גדול)|deep research).*")) stamped += "\n(Split it: team, tasks = 2 to 5 separate small tasks, each complete in itself, separated by |.)";
-        if (only == null && userText.matches("(?isu).*(משחק|game).*") && MAKING.matcher(userText).find()) stamped += "\n(A game: when it is one of these, game makes all of it at once: runner (jumping, running), fly (flappy), catch, shooter (space), bricks (breakout), puzzle (from a photo), maze3d (first person, 3D), snake, merge (2048), blocks (falling blocks, tetris), memory (pairs). hero, enemy, ground, wall, floor or photo = attached, or attached: the thing, or an English description. Another kind of game: create_app, or project for several files.)";
+        if (only == null && userText.matches("(?isu).*(משחק|game).*") && MAKING.matcher(userText).find()) stamped += "\n(A game: when it is one of these, game makes all of it at once: runner (jumping, running), fly (flappy), catch, shooter (space), bricks (breakout), puzzle (from a photo), maze3d (first person, 3D), snake, merge (2048), blocks (falling blocks, tetris), memory (pairs). In 3D: race3d (cars, a race), run3d (endless running, subway), shooter3d (first person, robots), build3d (a world of blocks, like Minecraft), ball3d (a rolling ball), fly3d (a plane)." + kind3(userText) + " hero, enemy, ground, wall, floor or photo = attached, or attached: the thing, or an English description. Another kind of game: create_app, or project for several files.)";
         if (Shop.ASK.matcher(userText).find()) stamped += "\n(Prices: shop. Then one clear answer: the cheapest fitting product, its price, the shop and the link. No questions back.)";
         if (DAY.matcher(userText).find()) stamped += "\n(" + days(host.now()) + ")";
         if (PICK.matcher(userText).find()) stamped += "\n(To pick from a list on a site: browse choose, with all the conditions)";
@@ -309,7 +319,7 @@ public class Agent {
         String u = " " + user + " ";
         boolean day = did.contains("calendar:add");
         if (Pattern.compile("(?iu)^[^?]{0,40}(תבנה|בנה|תיצור|צור|build|make|create)( לי| me)? [^?]{0,24}(משחק|אפליקציה|game|app)(?![\\p{L}])").matcher(u).find() && !did.contains("game:") && !did.contains("create_app:") && !did.contains("project:write"))
-            return "(Nothing was built yet. This is a new one, not the project that is already open. Build it now: game, with kind and title, when it is runner, fly, catch, shooter, bricks, puzzle, maze3d, snake, merge, blocks or memory; anything else with create_app. Then answer in one sentence.)";
+            return "(Nothing was built yet. This is a new one, not the project that is already open. Build it now: game, with kind and title, when it is runner, fly, catch, shooter, bricks, puzzle, maze3d, snake, merge, blocks, memory, race3d, run3d, shooter3d, build3d, ball3d or fly3d; anything else with create_app." + kind3(u) + " Then answer in one sentence.)";
         if (Pattern.compile("(?u)(תשים|שים|תנמיך|תגביר|תעביר|תוריד|תעלה|תכוון|ו?)[^.]{0,12}(ה?עוצמה|ה?ווליום|ה?בהירות) (על|ל-?) ?\\d").matcher(u).find() && !did.contains("device:")) b.append("the volume or brightness (tool device, with setting and value)");
         else if (Pattern.compile("(?u)(ליומן|ביומן שלי)").matcher(u).find() && Pattern.compile("(?u)(תוסיף|תכניס|תרשום|תקבע|תשים|הוסף)").matcher(u).find() && !day || Pattern.compile("(?u)ו?תוסיף לי (אימון|פגישה|שיעור|תור|אירוע)").matcher(u).find() && !day) b.append("the calendar (tool calendar, action add, with title and from = YYYY-MM-DD HH:MM)");
         else if (Pattern.compile("(?u)(תעיר אותי|שעון מעורר)").matcher(u).find() && !did.contains("clock:alarm") && !did.contains("automation:add")) b.append("the alarm (tool clock, action alarm, time HH:MM)");

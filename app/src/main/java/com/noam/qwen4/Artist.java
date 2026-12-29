@@ -75,6 +75,6 @@ final class Artist {
             last = prompt; lastW = w; lastH = h;
             Bitmap big = Bitmap.createScaledBitmap(g, w * 2, h * 2, true); // the model draws small; doubled it looks right on a phone screen
             return Picture.sharp(big, .35f);
-        } finally { proc = null; out.delete(); if (tight && !Core.stopping) { Core.engine.ensure(); Core.engine.prime(); } }
+        } finally { proc = null; out.delete(); if (tight && !Core.stopping) { Core.engine.ensure(); Core.engine.prime(Level.of(Core.pref("level", "low")).thinks(), false); } }
     }
 }

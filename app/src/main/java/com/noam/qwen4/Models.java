@@ -21,6 +21,8 @@ public class Models {
     static final String G5 = "gemma-4-E4B-qat-Q4.gguf", G5E = "gemma-4-E4B-qat-mmproj-F16.gguf", G5T = "gemma-4-E4B-qat-mtp.gguf";
     /** Makes pictures from words: SDXS, one step, about 680 MB. */
     static final String SDX = "sdxs-512-tinySDdistilled_Q8_0.gguf";
+    /** Guesses ahead for every Qwen4 35B file. */
+    static final String QD = "qwen4-dflash2-q4.pack";
     static final int CHUNK = 16 << 20, LANES = 5;
 
     final File dir;
@@ -34,13 +36,22 @@ public class Models {
 
     static String main(String tier) { switch (tier) { case "L": return L; case "G5": return G5; case "G4": return G4; case "G2": return G2; case "S4": return S4; case "S2": return S2; default: return M; } }
     /** Qwen4 runs on its own engine, every .gguf file runs on llama.cpp. */
-    static boolean gguf(String tier) { return tier.matches("[SG]\\d") || tier.equals("local"); }
+    static boolean gguf(String tier) { return tier.matches("[SG]\\d") || tier.equals("local") && !Library.second(arch()); }
+    private static String archOf = "", archIs = "";
+    /** The family of the imported model, read once from the file itself. */
+    static synchronized String arch() {
+        String p = Core.pref("localPath", "");
+        if (p.isEmpty()) return "";
+        if (!p.equals(archOf)) { Library.Meta m = Library.read(new File(p)); archIs = m == null ? "" : m.arch; if (m != null) archOf = p; }
+        return archIs;
+    }
     static String title(String tier) { switch (tier) { case "G5": return "Gemma 4 E4B QAT"; case "G4": return "Gemma 4 E4B"; case "G2": return "Gemma 4 E2B"; case "S4": return "Qwen3.5 4B"; case "S2": return "Qwen3.5 2B"; case "local": return Core.pref("localName", "מודל מהטלפון"); default: return "Qwen4 35B"; } }
+    String title2(String tier) { return (title(tier) + (tier.equals("local") ? " " + arch() : "")).toLowerCase(Locale.ROOT); }
     File weights(String tier) { return tier.equals("local") ? new File(Core.pref("localPath", "/none")) : file(main(tier)); }
     File eyes(String tier) { return tier.equals("local") ? new File(Core.pref("localEyes", "/none")) : file(tier.equals("G5") ? G5E : tier.equals("G4") ? G4E : tier.equals("G2") ? G2E : tier.equals("S4") ? S4E : tier.equals("S2") ? S2E : EYES); }
     static long size(String f) { // to show progress before the server is asked; the real size comes from the server
         switch (f) {
-            case SDX: return 682847200L;
+            case SDX: return 682847200L; case QD: return 222298112L;
             case M: return 8544550912L; case L: return 12160714432L; case PLE: return 5443871211L; case DRAFT: return 222718361L; case G5: return 4215695776L; case G5E: return 990372672L; case G5T: return 59678016L; case G4: return 4980000000L; case G4T: return 98700000L; case G2T: return 97800000L; case G4E: return 990000000L; case G2: return 3110000000L; case G2E: return 986000000L; case S4: return 2740000000L; case S4E: return 672000000L; case S2: return 1280000000L; case S2E: return 668000000L; default: return 614151782L;
         }
     }
@@ -52,12 +63,13 @@ public class Models {
         if (f.startsWith("gemma-4-E4B-qat")) return "https://huggingface.co/unsloth/gemma-4-E4B-it-qat-GGUF/resolve/main/" + (f.equals(G5E) ? "mmproj-F16.gguf" : f.equals(G5T) ? "mtp-gemma-4-E4B-it.gguf" : "gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf");
         if (f.startsWith("gemma-4-")) return "https://huggingface.co/unsloth/" + f.substring(0, 11) + "-it-GGUF/resolve/main/" + (f.contains("mmproj") ? "mmproj-F16.gguf" : f.contains("-mtp") ? "mtp-" + f.substring(0, 11) + "-it.gguf" : f);
         if (f.startsWith("Qwen3.5-")) return "https://huggingface.co/unsloth/Qwen3.5-" + f.substring(8, 10) + "-GGUF/resolve/main/" + (f.contains("mmproj") ? "mmproj-F16.gguf" : f);
-        return (f.equals(EYES) ? V1 : V2) + f;
+        return (f.equals(EYES) || f.equals(QD) ? V1 : V2) + f;
     }
     File file(String f) { return new File(dir, f); }
     /** Which small helper fits the imported model, or "". */
     static String boost() {
         if (!Core.pref("tier", "").equals("local")) return "";
+        if (arch().equals("qwen4exp")) return QD;
         String n = (Core.pref("localName", "") + " " + Core.pref("localPath", "")).toLowerCase(java.util.Locale.ROOT).replaceAll("[ _]", "-");
         if (!n.contains("gemma-4") && !n.contains("gemma4")) return "";
         return n.contains("e2b") ? G2T : n.contains("e4b") ? n.contains("qat") ? G5T : G4T : "";
@@ -66,7 +78,7 @@ public class Models {
     /** About 100 MB, only over Wi-Fi. The model's answers stay its own: the helper only guesses ahead, and the model checks every guess. */
     void fetchBoost(Runnable done) {
         String b = boost();
-        if (b.isEmpty() || file(b).isFile() || helper("local") != null || boosting || running) return;
+        if (b.isEmpty() || file(b).isFile() || !b.equals(QD) && helper("local") != null || boosting || running) return;
         boosting = true;
         new Thread(() -> { try { stop = false; fetch(b, b.equals(G2T) ? "G2" : b.equals(G5T) ? "G5" : "G4"); done.run(); } catch (Exception ignored) {} finally { boosting = false; } }).start();
     }
@@ -77,7 +89,7 @@ public class Models {
         if (tier.equals("G2")) return file(G2T);
         if (!tier.equals("local")) return null;
         File dir = weights(tier).getParentFile();
-        if (dir == null) return null;
+        if (dir == null || Library.second(arch())) return null;
         java.util.List<Library.Meta> all = Library.scanOwn(dir);
         for (Library.Meta m : all) if (m.path.equals(weights(tier).getPath())) { Library.Meta h = Library.pair(m, all, "mtp"); if (h != null && h.bytes < 400_000_000L) return new File(h.path); }
         String b = boost(); // an imported Gemma works with the helper of the original it was made from

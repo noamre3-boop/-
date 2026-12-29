@@ -65,6 +65,8 @@ final class Library {
         return low.endsWith(".gguf_file") || low.contains("engram") || low.contains("ngram-table") || low.contains("ngram_table") || low.contains("-ngram-") || low.startsWith("model_ple_");
     }
 
+    /** Families that only the second engine can run. A file of this kind that is given to llama.cpp never loads. */
+    static boolean second(String arch) { return arch.equals("qwen4exp") || arch.equals("inkling2") || arch.equals("nanbeige") || arch.equals("minicpm5_moe"); }
     static Meta read(File f) {
         Meta m = new Meta();
         m.path = f.getAbsolutePath(); m.file = f.getName(); m.bytes = f.length();

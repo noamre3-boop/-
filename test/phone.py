@@ -88,6 +88,7 @@ talk("12-pdf", "make a pdf document named list with a shopping list of 5 items",
 talk("13-edit", "edit picture latest: text top white big HELLO", 400, r"התמונה|תמונה|picture")
 talk("14-code", "use code to draw a blue square on a white canvas", 400, r"פתח את התמונה")
 talk("16-game", "build me a snake game called Zigi", 500, r"called Zigi.*להפעיל")
+talk("18-game3d", "build me a 3d race game called Turbo with a red car", 500, r"called Turbo.*להפעיל")
 talk("17-check", "make a memory game called Pairs", 500, r"called Pairs.*להפעיל")
 tap("רמת המאמץ" if any("רמת המאמץ" == t for t in texts()) else "בינוני", 6); shot("15-levels")
 check("levels open", any("כמה להתאמץ" in t for t in texts())); tap("גבוה", 6)

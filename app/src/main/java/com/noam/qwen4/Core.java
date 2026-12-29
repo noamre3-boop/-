@@ -410,7 +410,8 @@ public class Core {
     // ---- running ----
     static void send(String text, List<String> images, String effort) {
         JSONObject ch = chat;
-        if (engine.tuning || engine.reading) llm.cancel(); // the user comes first; it will be measured another time
+        engine.hurry(true);
+        if (engine.tuning) llm.cancel(); // the user comes first; it will be measured another time
         busy = true;
         final int mine = turn; // Stop also drops whatever was waiting
         work.submit(() -> { if (mine != turn) { if (running == null) { busy = false; changed(); } return; } stopping = false; run(ch, text, images, effort, null); });
@@ -426,7 +427,7 @@ public class Core {
     }
 
     private static void run(JSONObject ch, String text, List<String> images, String effort, JSONObject auto) {
-        if ("low".equals(effort) && (images == null || images.isEmpty()) && Agent.deep(text) && engine.deepReady()) effort = "smart";
+        engine.hurry(false);
         busy = true; running = ch;
         main.removeCallbacks(idle);
         String answer = null;
@@ -449,7 +450,18 @@ public class Core {
             status = engine.state == Engine.S.ON ? "חושב" : "מעיר את המודל";
             for (int attempt = 0; ; attempt++) {
                 engine.ensure();
-                engine.prime(Level.of(effort).thinks()); // from the disk, in a moment
+                engine.hurry(false);
+                boolean plain = auto == null && !fixing && (images == null || images.isEmpty()) && Docs.name.isEmpty();
+                if (plain && "low".equals(effort) && Agent.deep(text) && engine.deepReady()) { effort = "smart"; level = "smart"; }
+                if (!engine.prime(Level.of(effort).thinks(), false)) {
+                    if (plain && Level.of(effort) == Level.LOW) { // the first time with this model: answer now, go on reading later
+                        status = "עונה, ההכנה תמשיך אחר כך"; changed();
+                        answer = light(ch.getJSONArray("msgs"), text);
+                        break;
+                    }
+                    status = "קורא הוראות, פעם אחת"; changed();
+                    if (!engine.prime(Level.of(effort).thinks(), true)) throw new InterruptedIOException("cancelled");
+                }
                 status = "חושב";
                 int mark = ch.getJSONArray("msgs").length();
                 try { answer = agent.run(ch.getJSONArray("msgs"), text + Docs.take(text) + (fixing ? Learn.look(ch.optString("id"), text) : ""), images, fixing && Level.of(effort) == Level.LOW ? "medium" : effort); break; }
@@ -504,8 +516,19 @@ public class Core {
         if (s != null) s.hold();
         CoreService.refresh();
         main.postDelayed(idle, Math.max(1, Integer.parseInt(pref("idle", "20"))) * 60000L);
+        main.removeCallbacks(onward); main.postDelayed(onward, 700);
         main.removeCallbacks(second); main.postDelayed(second, 40000);
     }
+    /** A quick answer with short instructions, on a place of its own in the engine, so that what was already read stays. */
+    static volatile Agent lighter;
+    private static String light(JSONArray msgs, String text) throws Exception {
+        Llm m = new Llm(); m.base = llm.base; m.key = llm.key; m.sides = llm.sides; m.slot = 1;
+        Agent a = lighter = new Agent(m, tools, host);
+        a.light(text);
+        try { return a.run(msgs, text, null, "low"); } finally { lighter = null; }
+    }
+    /** Goes on with the reading that a question stopped. */
+    private static final Runnable onward = () -> { if (!busy && engine.state == Engine.S.ON) work.submit(() -> { if (!busy) try { engine.hurry(false); engine.prime(); } catch (Exception ignored) {} }); };
     /** The beginning for hard questions is read ahead of time, once, while nobody is waiting. */
     private static final Runnable second = () -> { if (!busy && engine.state == Engine.S.ON && pref("level", "low").equals("low")) work.submit(() -> { if (!busy) try { engine.second(); } catch (Exception ignored) {} }); };
     /** Clear one-line commands run at once, without waking the model. Anything that needs approval, or fails, goes the usual way. */
@@ -587,7 +610,8 @@ public class Core {
     static void stopAll() {
         turn++;
         stopping = true;
-        agent.stop();
+        agent.stop(); engine.hurry(true);
+        Agent a = lighter; if (a != null) a.stop();
         answerApproval(false);
         answerQuestion("(stopped)");
         Browser.done(false);
