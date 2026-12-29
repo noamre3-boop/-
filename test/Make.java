@@ -14,6 +14,7 @@ public class Make {
             public JSONObject play() throws Exception { Process p = new ProcessBuilder("node", "test/speed/play.js", d.toString()).redirectErrorStream(true).start(); String o = new String(p.getInputStream().readAllBytes()); p.waitFor(); int i = o.indexOf('{'); System.out.println("      seen: " + o.trim().substring(0, Math.min(700, o.trim().length()))); return i < 0 ? null : new JSONObject(o.substring(i)); }
             public String picture(String n, String w, boolean t) { return ""; }
             public String about(String n) throws Exception { JSONArray r = Web.search(n + " video game gameplay overview"); StringBuilder b = new StringBuilder(); for (int i = 0; i < Math.min(4, r.length()); i++) b.append(r.getJSONObject(i).getString("snippet")).append('\n'); System.out.println("      web: " + b.toString().replace('\n', ' ').substring(0, Math.min(500, b.length()))); return b.toString(); }
+            public void changed(String x, JSONArray h) { int a = 0, b = 0; for (int i = 0; i < h.length(); i++) { a += h.optJSONObject(i).optString("a").split("\n").length; b += h.optJSONObject(i).optString("b").split("\n").length; } System.out.println("      changed " + h.length() + " places, " + a + " lines became " + b); }
             public void step(String x) { System.out.printf("[%.0fs] %s%n", (System.nanoTime() - t0) / 1e9, x); }
             public boolean stopped() { return false; }
         }, z.length > 2 && z[2].equals("max"), h);

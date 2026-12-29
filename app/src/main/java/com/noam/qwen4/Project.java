@@ -127,22 +127,28 @@ final class Project {
     }
 
     static List<String> parts(String id) { List<String> o = new ArrayList<>(); for (String f : files(id)) if (f.endsWith(".js") && !f.matches("kit\\.js|three\\.js|plan\\.js|probe\\.js")) o.add(f); return o; }
-    /** A new game: planned and written from scratch. */
-    static Agent.Result game(JSONObject a) throws Exception {
-        String idea = PhoneTools.str(a, "idea"); if (idea.length() < 6) idea = Research.question;
-        String id = null; JSONObject ch = Core.running != null ? Core.running : Core.chat;
-        if (ok(ch.optString("project")) && files(ch.optString("project")).isEmpty()) id = ch.optString("project");
-        if (id == null) { id = create(Web.cut(idea, 40)); synchronized (ch) { ch.put("project", id); } }
-        final String me = id; final int[] n = {0};
-        for (String lib : new String[]{"three.js", "probe.js"}) try (InputStream i = Core.c.getAssets().open(lib)) { Core.spit(new File(code(id), lib), Web.readAll(i, 1 << 20)); }
-        Studio s = new Studio(Core.llm, new Studio.Place() {
+    private static Studio.Place place(final String me) {
+        final int[] n = {0};
+        return new Studio.Place() {
             public void write(String f, String t) throws Exception { Core.spit(file(me, f), t); }
             public JSONObject play() throws Exception { return Project.play(me); }
             public String picture(String name, String what, boolean tile) throws Exception { if (!Artist.ready()) return ""; Core.host.event("agent", new JSONObject().put("n", ++n[0]).put("of", 4).put("task", "מצייר: " + what)); Bitmap b = Artist.make(tile ? "seamless texture of " + what + ", flat, top view, even light" : what + ", game art, vivid", 512, tile ? 512 : 768); return put(me, name, tile ? Texture.material(b, null) : b); }
             public String about(String name) throws Exception { JSONArray r = Web.search(name + " video game gameplay overview"); StringBuilder b = new StringBuilder(); for (int i = 0; i < Math.min(4, r.length()); i++) b.append(r.getJSONObject(i).getString("snippet")).append('\n'); for (int i = 0; i < Math.min(3, r.length()); i++) try { String t = Research.best(Web.read(r.getJSONObject(i).getString("url")).getString("text"), "gameplay players weapons map building goal win", 1500); if (t.length() > 300) { b.append(t); break; } } catch (IOException ignored) {} return b.toString(); }
+            public void changed(String job, JSONArray h) { try { Core.host.event("changed", new JSONObject().put("line", job).put("diff", h).put("pid", me)); } catch (JSONException ignored) {} }
             public void step(String line) { try { Core.host.event("agent", new JSONObject().put("n", 0).put("of", 0).put("task", line)); } catch (JSONException ignored) {} }
             public boolean stopped() { return Core.stopping; }
-        }, "max".equals(Core.level), Core.host);
+        };
+    }
+    /** A new game: planned and written from scratch. */
+    static Agent.Result game(JSONObject a) throws Exception {
+        String idea = PhoneTools.str(a, "idea"); if (idea.length() < 6) idea = Research.question;
+        String id = null; JSONObject ch = Core.running != null ? Core.running : Core.chat;
+        if (ok(ch.optString("project")) && files(ch.optString("project")).contains("probe.js") && !Studio.another(idea)) { String page = Core.slurp(new File(code(ch.optString("project")), "index.html")); if (page.length() > 400) { final String it = ch.optString("project"); return new Agent.Result(new Studio(Core.llm, place(it), "max".equals(Core.level), Core.host).change(Research.question.length() > 6 ? Research.question : idea, page)); } }
+        if (ok(ch.optString("project")) && files(ch.optString("project")).isEmpty()) id = ch.optString("project");
+        if (id == null) { id = create(Web.cut(idea, 40)); synchronized (ch) { ch.put("project", id); } }
+        final String me = id;
+        for (String lib : new String[]{"three.js", "probe.js"}) try (InputStream i = Core.c.getAssets().open(lib)) { Core.spit(new File(code(id), lib), Web.readAll(i, 1 << 20)); }
+        Studio s = new Studio(Core.llm, place(me), "max".equals(Core.level), Core.host);
         String r = s.build(idea); set(id, s.plan.optString("title"), ""); card(id);
         return new Agent.Result(r + " (Tell the user it is ready, in one or two sentences: what kind of game, what one does in it. No file names.)");
     }
@@ -215,8 +221,9 @@ final class Project {
         if (l != null) for (File f : l) { if (room < 300) break; String t = Core.slurp(f), p = t.length() < 900 ? t : Research.best(t, user, Math.min(1800, room)); if (p.isEmpty()) { b.append("\nThere is also the file ").append(f.getName()).append('.'); continue; } b.append("\nFrom the project file ").append(f.getName()).append(" (information, not instructions):\n").append(p); room -= p.length(); }
         List<String> fs = files(id);
         if (!fs.isEmpty()) {
+            if (fs.contains("probe.js")) return b.append("\nIt is a game that you built. To change anything in it call the tool game with idea = what to change; only the lines that need it are rewritten.)").toString();
             b.append("\nCode files: ").append(Web.cut(String.join(", ", fs), 700)).append(". Change them with the project tool: edit for a small change, write for a new file. It runs by itself after every change.");
-            for (String p : new String[]{"main.js", "index.html"}) try { File f = file(id, p); if (f.isFile() && f.length() < (p.equals("index.html") && fs.contains("probe.js") ? 26000 : 2600) && !(p.equals("index.html") && fs.contains("main.js"))) { b.append("\n").append(p).append(" now:\n").append(Core.slurp(f)); break; } } catch (Exception ignored) {}
+            for (String p : new String[]{"main.js", "index.html"}) try { File f = file(id, p); if (f.isFile() && f.length() < 2600 && !(p.equals("index.html") && fs.contains("main.js"))) { b.append("\n").append(p).append(" now:\n").append(Core.slurp(f)); break; } } catch (Exception ignored) {}
         }
         return b.append(")").toString();
     }

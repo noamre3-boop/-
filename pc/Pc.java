@@ -162,6 +162,7 @@ public final class Pc {
             flush();
             switch (type) {
                 case "agent": { String t = d.optString("tool"); JSONObject x = d.optJSONObject("args"); String h = (d.getInt("of") == 0 ? "" : "סוכן " + d.getInt("n") + " מתוך " + d.getInt("of") + ": ") + (t.isEmpty() ? Web.cut(d.optString("task"), 70) : human(t, x == null ? new JSONObject() : x)), id = "ag" + d.getInt("n") + (t.isEmpty() ? "" : "-" + System.nanoTime()); view(new JSONObject().put("k", "tool").put("id", id).put("line", h).put("ok", true)); emit("tool", new JSONObject().put("id", id).put("line", h)); emit("result", new JSONObject().put("id", id).put("ok", true).put("text", "")); return; }
+                case "changed": { JSONObject v = new JSONObject().put("k", "tool").put("id", "df" + System.nanoTime()).put("line", d.getString("line")).put("ok", true).put("diff", d.getJSONArray("diff")); view(v); emit("changed", new JSONObject().put("item", v)); return; }
                 case "thinking": status = "חושב"; break;
                 case "again": d.put("line", "פותר שוב כדי להשוות"); view(new JSONObject().put("k", "tool").put("id", "again" + d.getInt("n")).put("line", d.getString("line")).put("ok", true)); break;
                 case "thought": view(new JSONObject().put("k", "think").put("text", d.getString("text")).put("n", d.optInt("n")).put("ms", d.getLong("ms"))); break;
@@ -193,7 +194,7 @@ public final class Pc {
             String me = pref("about", "").trim(), tone = pref("tone", ""); if (!me.isEmpty()) b.append("The user asked you to always follow this when you answer: ").append(Web.cut(me, 1200)).append('\n');
             if (!tone.isEmpty()) b.append("Tone: ").append(tone.equals("short") ? "as short as possible" : tone.equals("deep") ? "explain in depth, with examples" : tone.equals("pro") ? "professional and formal" : "friendly and light").append(".\n");
             JSONObject g = running == null ? null : app(running.optString("game")); // the game that was built in this conversation
-            if (g != null) { File d = new File(home, g.getString("file")).getParentFile(); b.append("The open game \"").append(g.getString("name")).append("\". To change it call create_app with this name, find = exact lines from its code, put = the new lines. It is played and checked after every change.\n"); int room = 26000; for (File f : code(d)) { String t = slurp(f); b.append("Its file ").append(f.getName()).append(t.length() > room ? " (the start)" : "").append(":\n").append(Web.cut(t, Math.max(200, room))).append('\n'); room -= t.length(); if (room < 400) break; } }
+            if (g != null) b.append("The open game is \"").append(g.getString("name")).append("\", built by you. To change anything in it call the tool game with idea = what to change; only the lines that need it are rewritten.\n");
             return b.toString();
         }
         @Override public Agent.Result run(String n, JSONObject a) throws Exception {
@@ -228,40 +229,36 @@ public final class Pc {
     // ---- pages that the model makes ----
     static File appFile(String id) { JSONArray a = list("apps"); for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).getString("id").equals(id)) return new File(home, a.getJSONObject(i).getString("file")); return null; }
     static JSONObject app(String id) { JSONArray a = list("apps"); for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).getString("id").equals(id)) return a.getJSONObject(i); return null; }
-    /** The files the model wrote for a game, without the libraries. */
-    static List<File> code(File d) { List<File> l = new ArrayList<>(); File[] k = d.listFiles(); if (k != null) { Arrays.sort(k); for (File f : k) if (f.getName().matches(".*\\.(js|html)") && !f.getName().matches("three\\.js|probe\\.js|plan\\.js")) l.add(f); } return l; }
     static String url(String id) { JSONObject a = app(id); return "http://127.0.0.1:" + pages + "/" + id + (a != null && a.getString("file").contains("/") ? "/index.html" : ""); }
     /** Shows it out of sight in the window; the page itself plays and says what happened. */
     static JSONObject play(String id) throws Exception {
         if (ears.isEmpty()) return null; String c = UUID.randomUUID().toString(); CompletableFuture<JSONObject> w = new CompletableFuture<>(); checks.put(c, w); emit("check", new JSONObject().put("n", c).put("url", url(id) + "?test&check=" + c).put("wait", 21000));
         try { JSONObject r = w.get(22, TimeUnit.SECONDS); return r.optBoolean("hidden") ? null : r; } catch (TimeoutException e) { return new JSONObject("{\"errors\":[],\"frozen\":true,\"frames\":0}"); } finally { checks.remove(c); }
     }
-    /** A new game, planned and written from scratch. */
-    static Agent.Result game(JSONObject a) throws Exception {
-        String t = str(a, "idea"); final String idea = t.length() < 6 ? Research.question : t; String n = safe(Web.cut(idea, 36)); File d = new File(home, n); for (int i = 2; d.exists(); i++) d = new File(home, n + " " + i); d.mkdirs(); final File at = d;
-        final String id = "a" + System.currentTimeMillis(); for (String f : new String[]{"three.js", "probe.js"}) Files.copy(new File(www, f).toPath(), new File(d, f).toPath());
-        setPref("apps", list("apps").put(new JSONObject().put("id", id).put("name", n).put("file", d.getName() + "/index.html").put("ts", System.currentTimeMillis())));
-        Studio s = new Studio(llm, new Studio.Place() {
+    static Studio.Place place(final String id, final File at) {
+        return new Studio.Place() {
             public void write(String f, String x) throws Exception { Files.writeString(new File(at, new File(f).getName()).toPath(), x); }
             public JSONObject play() throws Exception { return Pc.play(id); }
             public String picture(String name, String what, boolean tile) { return ""; }
             public String about(String name) throws Exception { JSONArray r = Web.search(name + " video game gameplay overview"); StringBuilder b = new StringBuilder(); for (int i = 0; i < Math.min(4, r.length()); i++) b.append(r.getJSONObject(i).getString("snippet")).append('\n'); for (int i = 0; i < Math.min(3, r.length()); i++) try { String x = Research.best(Web.read(r.getJSONObject(i).getString("url")).getString("text"), "gameplay players weapons map building goal win", 1500); if (x.length() > 300) { b.append(x); break; } } catch (IOException ignored) {} return b.toString(); }
+            public void changed(String job, JSONArray h) { host.event("changed", new JSONObject().put("line", job).put("diff", h)); }
             public void step(String l) { host.event("agent", new JSONObject().put("n", 0).put("of", 0).put("task", l)); }
             public boolean stopped() { return stopping; }
-        }, "max".equals(level), host);
+        };
+    }
+    /** A new game, planned and written from scratch. */
+    static Agent.Result game(JSONObject a) throws Exception {
+        String t = str(a, "idea"); final String idea = t.length() < 6 ? Research.question : t; JSONObject was = app(running.optString("game"));
+        if (was != null && !Studio.another(idea)) { File d0 = new File(home, was.getString("file")).getParentFile(); String now = slurp(new File(d0, "index.html")), r0 = new Studio(llm, place(was.getString("id"), d0), "max".equals(level), host).change(Research.question.length() > 6 ? Research.question : idea, now); emit("app", new JSONObject().put("id", was.getString("id")).put("name", was.getString("name"))); return new Agent.Result(r0); }
+        String n = safe(Web.cut(idea, 36)); File d = new File(home, n); for (int i = 2; d.exists(); i++) d = new File(home, n + " " + i); d.mkdirs(); final File at = d;
+        final String id = "a" + System.currentTimeMillis(); for (String f : new String[]{"three.js", "probe.js"}) Files.copy(new File(www, f).toPath(), new File(d, f).toPath());
+        setPref("apps", list("apps").put(new JSONObject().put("id", id).put("name", n).put("file", d.getName() + "/index.html").put("ts", System.currentTimeMillis())));
+        Studio s = new Studio(llm, place(id, at), "max".equals(level), host);
         String r = s.build(idea), title = s.plan.optString("title", n); JSONArray k = list("apps"); for (int i = 0; i < k.length(); i++) if (k.getJSONObject(i).getString("id").equals(id)) k.getJSONObject(i).put("name", title); setPref("apps", k); running.put("game", id);
         emit("app", new JSONObject().put("id", id).put("name", title)); view(new JSONObject().put("k", "app").put("id", id).put("name", title));
         return new Agent.Result(r + " It is open beside the conversation. (Tell the user it is ready, in one or two sentences: what kind of game, what one does in it. No file names.)");
     }
-    static String mendGame(JSONObject g, String find, String put) throws Exception {
-        File d = new File(home, g.getString("file")).getParentFile(); Exception last = new Exception("find: these lines are not in the game");
-        for (File f : code(d)) try {
-            String was = slurp(f), now = Patch.edit(was, find, Specs.straight(put)); Files.writeString(f.toPath(), now); String page = slurp(new File(d, "index.html")); Files.writeString(new File(d, "index.html").toPath(), Studio.watched(page)); JSONObject r = play(g.getString("id")); Files.writeString(new File(d, "index.html").toPath(), page);
-            emit("app", new JSONObject().put("id", g.getString("id")).put("name", g.getString("name"))); JSONArray e = r == null ? null : r.optJSONArray("errors"); return e == null || e.length() == 0 ? "Changed, and it runs without errors." : "Error: changed, but now: " + Web.cut(e.toString(), 500);
-        } catch (Exception e) { last = e; }
-        throw last;
-    }
-    static String patch(String name, String find, String put) throws Exception { JSONArray a = list("apps"); File f = null; for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).optString("name").equalsIgnoreCase(name) || a.length() == 1) { if (a.getJSONObject(i).getString("file").contains("/")) return mendGame(a.getJSONObject(i), find, put); f = new File(home, a.getJSONObject(i).getString("file")); } if (f == null || !f.isFile()) throw new Exception("there is no saved page named " + name + ". Send the whole page as html."); return page(name, Patch.edit(slurp(f), find, put)); }
+    static String patch(String name, String find, String put) throws Exception { JSONArray a = list("apps"); File f = null; for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).optString("name").equalsIgnoreCase(name) || a.length() == 1) { if (a.getJSONObject(i).getString("file").contains("/")) throw new Exception("this is a game: change it with the tool game, idea = what to change"); f = new File(home, a.getJSONObject(i).getString("file")); } if (f == null || !f.isFile()) throw new Exception("there is no saved page named " + name + ". Send the whole page as html."); return page(name, Patch.edit(slurp(f), find, put)); }
     static final Map<String, CompletableFuture<JSONObject>> checks = new ConcurrentHashMap<>();
     static String page(String name, String html) throws Exception {
         if (name.isEmpty()) throw new Exception("name is missing");
@@ -310,6 +307,7 @@ public final class Pc {
             case "flag": if (a.getString(0).matches("auto|ideas")) { setPref(a.getString(0), a.getBoolean(1)); changed(); } return "";
             case "forget": { JSONArray m = list("memory"); m.remove(a.getInt(0)); setPref("memory", m); changed(); return ""; }
             case "useLocal": if (busy) return ""; setPref("model", a.getString(0)); engine = "OFF"; if (own() && !Own.ready()) Own.fetch(); warm(); changed(); return "";
+            case "source": { File f = appFile(a.getString(0)); return f == null ? "" : slurp(f); }
             case "download": Own.fetch(); return ""; case "pause": Own.stop = true; return "";
             case "wake": warm(); return "";
             case "appUrl": return url(a.getString(0));

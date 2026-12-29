@@ -339,6 +339,7 @@ public class Core {
                 flush();
                 switch (type) {
                     case "thinking": status = "חושב"; bar(status, false); break;
+                    case "changed": { String id = "df" + System.nanoTime(); JSONObject v = new JSONObject().put("k", "tool").put("id", id).put("line", d.getString("line")).put("ok", true).put("diff", d.getJSONArray("diff")).put("pid", d.optString("pid")); view(v); emit("changed", new JSONObject().put("item", v)); return; }
                     case "agent": { // what a helper is doing: the same line moves on
                         String t = d.optString("tool"); JSONObject x = d.optJSONObject("args");
                         String h = (d.getInt("of") == 0 ? "" : "סוכן " + d.getInt("n") + " מתוך " + d.getInt("of") + ": ") + (t.isEmpty() ? Web.cut(d.optString("task"), 70) : human(t, x == null ? new JSONObject() : x, ""));
