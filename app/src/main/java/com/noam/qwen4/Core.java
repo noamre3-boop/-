@@ -165,7 +165,28 @@ public class Core {
     static void open(String id) {
         if (!id.matches("[a-z0-9]+")) return;
         JSONObject r = running;
-        try { chat = r != null && r.optString("id").equals(id) ? r : new JSONObject(slurp(new File(dir(), id + ".json"))); } catch (JSONException e) { chat = fresh(); }
+        try {
+            chat = r != null && r.optString("id").equals(id) ? r : new JSONObject(slurp(new File(dir(), id + ".json")));
+            if (chat != r) interruptRecovered(chat);
+        } catch (JSONException e) { chat = fresh(); }
+    }
+
+    /** A process can die after an action but before its result is written. Keep that uncertainty explicit. */
+    static void interruptRecovered(JSONObject ch) {
+        try {
+            if (!TaskJournal.interrupt(ch, System.currentTimeMillis())) return;
+            JSONObject task = ch.optJSONObject("task");
+            JSONArray v = ch.getJSONArray("view");
+            if (!task.optBoolean("notice")) {
+                v.put(new JSONObject().put("k", "stopped").put("text", "המשימה הופסקה כשהאפליקציה נסגרה. כתוב „תמשיך” כדי לחדש אותה; פעולות שכבר התחילו ייבדקו לפני ניסיון חוזר."));
+                task.put("notice", true);
+            }
+            save(ch);
+        } catch (JSONException ignored) {}
+    }
+
+    static void taskState(JSONObject ch, String status, String phase, int step) {
+        try { TaskJournal.update(ch, status, phase, step, System.currentTimeMillis()); } catch (JSONException ignored) {}
     }
 
     // ---- events ----
@@ -338,6 +359,10 @@ public class Core {
                 if (type.matches("writing|pace|reading")) { if (type.equals("reading")) status = "קורא, " + d.getInt("p") + "%"; if (uiVisible) emit(type, d); return; }
                 flush();
                 switch (type) {
+                    case "checkpoint":
+                        taskState(running, "running", d.optString("phase", "thinking"), d.optInt("step"));
+                        save(running);
+                        return;
                     case "thinking": status = "חושב"; bar(status, false); break;
                     case "changed": { String id = "df" + System.nanoTime(); JSONObject v = new JSONObject().put("k", "tool").put("id", id).put("line", d.getString("line")).put("ok", true).put("diff", d.getJSONArray("diff")).put("pid", d.optString("pid")); view(v); emit("changed", new JSONObject().put("item", v)); return; }
                     case "agent": { // what a helper is doing: the same line moves on
@@ -360,6 +385,8 @@ public class Core {
                         lastLine = status;
                         bar(status, false);
                         view(new JSONObject().put("k", "tool").put("id", d.getString("id")).put("tool", d.getString("tool")).put("line", status).put("ts", System.currentTimeMillis()));
+                        taskState(running, "running", "tool:" + d.getString("tool"), -1);
+                        save(running);
                         CoreService.refresh();
                         break;
                     case "result": {
@@ -376,7 +403,7 @@ public class Core {
                         break;
                     }
                     case "say": if (!d.getString("text").trim().isEmpty()) view(new JSONObject().put("k", "say").put("text", d.getString("text"))); break;
-                    case "answer": d.put("ms", System.currentTimeMillis() - began).put("level", level).put("tps", tps); view(new JSONObject().put("k", "answer").put("text", d.getString("text")).put("tps", tps).put("ms", d.getLong("ms")).put("level", level)); break;
+                    case "answer": d.put("ms", System.currentTimeMillis() - began).put("level", level).put("tps", tps); view(new JSONObject().put("k", "answer").put("text", d.getString("text")).put("tps", tps).put("ms", d.getLong("ms")).put("level", level)); taskState(running, "completed", "completed", -1); save(running); break;
                 }
                 emit(type, d);
             } catch (JSONException ignored) {}
@@ -434,9 +461,25 @@ public class Core {
         busy = true; running = ch;
         main.removeCallbacks(idle);
         String answer = null;
+        String request = text;
+        boolean resumed = false;
+        boolean taskError = false, taskInterrupted = false;
         try {
+            JSONObject priorTask = ch.optJSONObject("task");
+            resumed = auto == null && priorTask != null && "interrupted".equals(priorTask.optString("status")) && Agent.resumeCommand(text);
+            if (auto == null) {
+                if (resumed) {
+                    String original = priorTask.optString("input", "");
+                    request = "המשך את המשימה שנקטעה. הבקשה המקורית: \"" + Web.cut(original, 3000) + "\".\n" +
+                        "ייתכן שהפעולה האחרונה התחילה או הושלמה לפני שהאפליקציה נסגרה. בדוק קודם את המצב הנוכחי, ואל תחזור על פעולה משנת מצב עד שווידאת שהיא לא הושלמה. המשך את העבודה עד לתשובה סופית. כל פעולה שמשנה מצב תדרוש אישור מפורש מהמשתמש.";
+                    priorTask.put("status", "running").put("phase", "resuming").put("updatedAt", System.currentTimeMillis());
+                } else {
+                    ch.put("task", new JSONObject().put("status", "running").put("phase", "starting").put("step", 0)
+                        .put("input", text).put("startedAt", System.currentTimeMillis()).put("updatedAt", System.currentTimeMillis()));
+                }
+            }
             if (ch.getString("title").isEmpty()) ch.put("title", Web.cut(text.replaceAll("\\s+", " "), 46));
-            if (effort == null || effort.equals("auto")) effort = Level.fit(text, images != null && !images.isEmpty());
+            if (effort == null || effort.equals("auto")) effort = Level.fit(request, images != null && !images.isEmpty());
             tps = 0; began = System.currentTimeMillis(); level = Level.of(effort).name().toLowerCase(Locale.US);
             JSONObject u = new JSONObject().put("k", "user").put("text", text).put("ts", began);
             if (images != null && !images.isEmpty()) u.put("images", new JSONArray(images));
@@ -445,13 +488,15 @@ public class Core {
             save(ch);
             emit("begin", new JSONObject().put("item", u));
             Picture.of(ch, images); Project.born.clear();
-            boolean fixing = auto == null && Learn.complaint(text) && Learn.last.chat.equals(ch.optString("id")) && !Learn.last.ask.isEmpty();
+            boolean fixing = auto == null && !resumed && Learn.complaint(text) && Learn.last.chat.equals(ch.optString("id")) && !Learn.last.ask.isEmpty();
             if (auto == null && !Learn.last.used.isEmpty() && Learn.last.chat.equals(ch.optString("id"))) Learn.judge(Learn.last, !fixing);
             Learn.now = new Learn.Turn(); Learn.now.chat = ch.optString("id"); Learn.now.ask = fixing ? Learn.last.ask : text;
-            if (auto == null && (images == null || images.isEmpty()) && !fixing && Docs.name.isEmpty() && quick(ch, text)) { /* done */ }
+            if (auto == null && (images == null || images.isEmpty()) && !fixing && !resumed && Docs.name.isEmpty() && quick(ch, text)) {
+                taskState(ch, "completed", "completed", -1); save(ch);
+            }
             else {
             CoreService.start(c);
-            String second = "duo".equals(effort) && auto == null && (images == null || images.isEmpty()) && (Agent.deep(text) || Agent.hard(text)) ? Duo.ask(text) : "";
+            String second = "duo".equals(effort) && auto == null && (images == null || images.isEmpty()) && (Agent.deep(request) || Agent.hard(request)) ? Duo.ask(request) : "";
             if (stopping) throw new InterruptedIOException("cancelled");
             agent.hint = second;
             status = engine.state == Engine.S.ON ? "חושב" : "מעיר את המודל";
@@ -459,8 +504,8 @@ public class Core {
                 engine.ensure();
                 llm.calm = models.title2(tier()).contains("qwen");
                 engine.hurry(false);
-                boolean plain = auto == null && !fixing && (images == null || images.isEmpty()) && Docs.name.isEmpty();
-                if (plain && "low".equals(effort) && Agent.deep(text) && engine.deepReady()) { effort = "smart"; level = "smart"; }
+                boolean plain = auto == null && !fixing && !resumed && (images == null || images.isEmpty()) && Docs.name.isEmpty();
+                if (plain && "low".equals(effort) && Agent.deep(request) && engine.deepReady()) { effort = "smart"; level = "smart"; }
                 if (!engine.prime(Level.of(effort).thinks(), false)) {
                     if (plain && Level.of(effort) == Level.LOW) { // the first time with this model: answer now, go on reading later
                         status = "עונה, ההכנה תמשיך אחר כך"; changed();
@@ -472,7 +517,7 @@ public class Core {
                 }
                 status = "חושב";
                 int mark = ch.getJSONArray("msgs").length();
-                try { answer = agent.run(ch.getJSONArray("msgs"), text + Docs.take(text) + (fixing ? Learn.look(ch.optString("id"), text) : ""), images, fixing && Level.of(effort) == Level.LOW ? "medium" : effort); break; }
+                try { agent.resuming = resumed; answer = agent.run(ch.getJSONArray("msgs"), request + Docs.take(request) + (fixing ? Learn.look(ch.optString("id"), text) : ""), images, fixing && Level.of(effort) == Level.LOW ? "medium" : effort); break; }
                 catch (InterruptedIOException e) { throw e; }
                 catch (IOException e) { // the engine fell. Retry only if nothing was done on the phone yet
                     JSONArray m = ch.getJSONArray("msgs");
@@ -492,7 +537,9 @@ public class Core {
         } catch (Exception e) {
             Learn.last = Learn.now;
             boolean cut = stopping || e instanceof InterruptedIOException;
+            taskInterrupted = cut; taskError = !cut;
             String m = cut ? "נעצר." : e.getMessage() == null ? e.toString() : e.getMessage();
+            taskState(ch, cut ? "interrupted" : "failed", cut ? "interrupted" : "failed", -1);
             try {
                 repair(ch.getJSONArray("msgs"));
                 view(new JSONObject().put("k", cut ? "stopped" : "error").put("text", m));
@@ -500,6 +547,7 @@ public class Core {
             } catch (JSONException ignored) {}
             answer = cut ? null : m;
         }
+        if (auto == null && !taskError && !taskInterrupted && !stopping) taskState(ch, "completed", "completed", -1);
         save(ch);
         if (auto != null && answer != null) {
             try {
@@ -581,14 +629,7 @@ public class Core {
     }
     /** Every tool call needs a result, also when the run was cut in the middle. */
     static void repair(JSONArray m) throws JSONException {
-        for (int i = m.length() - 1; i >= 0; i--) {
-            JSONObject o = m.getJSONObject(i);
-            if (!"assistant".equals(o.optString("role"))) continue;
-            JSONArray t = o.optJSONArray("tool_calls");
-            for (int k = m.length() - 1 - i; t != null && k < t.length(); k++)
-                m.put(new JSONObject().put("role", "tool").put("tool_call_id", t.getJSONObject(k).optString("id")).put("content", "Stopped before a result."));
-            return;
-        }
+        TaskJournal.repair(m);
     }
     static void guess(JSONObject ch, String user, String answer) {
         try {

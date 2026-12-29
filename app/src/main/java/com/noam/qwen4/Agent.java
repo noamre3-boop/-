@@ -40,6 +40,8 @@ public class Agent {
     
     final Llm llm; final Tools tools; final Host host;
     public volatile int ctx = 32768;
+    /** A resumed task may have been interrupted between an action and its saved result. */
+    public volatile boolean resuming;
     /** For a helper: its own short instructions and only a few tools. */
     volatile String system; volatile JSONArray only;
     /** What another model said about the same question. Used once. */
@@ -77,6 +79,13 @@ public class Agent {
     public void light(String text) throws JSONException { system = Light.SYS; only = Light.tools(text, Specs.tools(tools.hasConnectors())); ctx = 7000; }
     public void stop() { stop = true; llm.cancel(); Team.stop(); }
     public boolean stopped() { return stop; }
+
+    /** Short user commands that explicitly ask to continue the last interrupted task. */
+    public static boolean resumeCommand(String text) {
+        return text != null && text.trim().matches("(?iu)(תמשיך|המשך|תמשיכי|המשיכי|continue|resume|go on)[.! ]*");
+    }
+    /** During recovery every state-changing step needs fresh user approval. */
+    public static boolean requiresResumeApproval(boolean resuming, boolean reads) { return resuming && !reads; }
 
     /** Reads the fixed instructions once ahead of time, so the first real question starts sooner. */
     public String fixedText() { return Specs.system() + tools.dynamicContext() + Specs.tools(tools.hasConnectors()); }
@@ -168,6 +177,7 @@ public class Agent {
             for (int i = 0; i < history.length(); i++) msgs.put(history.get(i));
             boolean last = stuck >= 3; // going in circles: take the tools away so that it has to answer
             if (last) msgs.put(new JSONObject().put("role", "user").put("content", "(No more tools. Tell the user in their language, in one or two sentences, what was done and what was not.)"));
+            host.event("checkpoint", new JSONObject().put("phase", "thinking").put("step", step));
             host.event("thinking", new JSONObject().put("step", step));
             long began = System.currentTimeMillis();
             boolean plain = used == 0 && lv0.votes > 1 && step == 0 && HARD.matcher(userText).find();
@@ -253,7 +263,8 @@ public class Agent {
                     risk = lv;
                     String lack;
                     boolean nobuy = lv == Policy.ALWAYS_ASK && name.matches("browse|tap|tap_at") && PAY.matcher(target).find() && !BUY.matcher(asked(history)).find();
-                    boolean go = nobuy || !Policy.needsApproval(lv, host.autoMode()) || host.approve(name, args, target, lv == Policy.ALWAYS_ASK);
+                    boolean approval = Policy.needsApproval(lv, host.autoMode()) || requiresResumeApproval(resuming, Specs.reads(name, args));
+                    boolean go = nobuy || !approval || host.approve(name, args, target, lv == Policy.ALWAYS_ASK);
                     if (stop) r = new Result("Stopped by the user before this ran.");
                     else if ((lack = Specs.missing(name, args)) != null) r = new Result("Error: " + lack);
                     else if (nobuy) r = new Result("Not pressed: the user did not ask to buy or pay. Go on with the task without it.");
@@ -707,7 +718,8 @@ public class Agent {
         String out;
         try {
             if (lv == Policy.ALWAYS_ASK && name.matches("browse|tap|tap_at") && PAY.matcher(target).find() && !BUY.matcher(asked).find()) throw new Exception("not pressed: the user did not ask to buy or pay");
-            if (Policy.needsApproval(lv, host.autoMode()) && !host.approve(name, args, target, lv == Policy.ALWAYS_ASK)) { innerRefused = true; throw new Exception("the user refused this step"); }
+            boolean approval = Policy.needsApproval(lv, host.autoMode()) || requiresResumeApproval(resuming, Specs.reads(name, args));
+            if (approval && !host.approve(name, args, target, lv == Policy.ALWAYS_ASK)) { innerRefused = true; throw new Exception("the user refused this step"); }
             out = tools.run(name, args).text;
             if (lv > Policy.OK) innerDeals++;
             if (!Specs.reads(name, args)) innerSaves++;
