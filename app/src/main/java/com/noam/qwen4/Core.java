@@ -59,6 +59,7 @@ public class Core {
         tools = new PhoneTools(x);
         Quick.apps = n -> PhoneTools.alias(n) != null;
         agent = new Agent(llm, tools, host = new Host());
+        Problems.file = new File(x.getFilesDir(), "problems.jsonl"); if (pref("looked", "").isEmpty()) { setPref("looked", "1"); new Thread(() -> Problems.look(said())).start(); }
         chat = fresh();
     }
 

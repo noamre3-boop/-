@@ -546,6 +546,10 @@ public class MainActivity extends Activity implements Core.Ui {
         @JavascriptInterface public String projUndo(String id) { try { return Project.undo(id); } catch (Exception e) { return ""; } }
         @JavascriptInterface public void projZip(String id) { new Thread(() -> { try { js("Q.toast(" + JSONObject.quote("נשמר בהורדות: " + Project.zip(id)) + ")"); } catch (Exception e) { js("Q.toast('לא הצלחתי לייצא')"); } }).start(); }
         @JavascriptInterface public void projTest(String id) { if (Core.busy) return; new Thread(() -> { String r; try { r = Project.test(id); } catch (Exception e) { r = String.valueOf(e.getMessage()); } js("Q.tested(" + JSONObject.quote(r) + ")"); }).start(); }
+        @JavascriptInterface public String problems() { return new JSONArray(Problems.all()).toString(); }
+        @JavascriptInterface public void problemsClear() { Problems.clear(); }
+        /** Both files go to the downloads, where they can be opened, sent or used for training. */
+        @JavascriptInterface public void problemsFile() { new Thread(() -> { try { for (String[] f : new String[][]{{"הבעיות של קיו.md", Problems.readable()}, {"אימון.jsonl", Problems.training()}}) { ContentValues v = new ContentValues(); v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, f[0]); v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, "text/plain"); v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, "Download/Qiu"); android.net.Uri u = getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v); try (java.io.OutputStream o = getContentResolver().openOutputStream(u)) { o.write(f[1].getBytes(java.nio.charset.StandardCharsets.UTF_8)); } } js("Q.toast('נשמר בהורדות, בתיקייה Qiu')"); } catch (Exception e) { js("Q.toast('לא הצלחתי לשמור')"); } }).start(); }
         @JavascriptInterface public String lessons() { return Learn.rules().toString(); }
         @JavascriptInterface public void lessonDel(int id) { Learn.drop(id); }
         @JavascriptInterface public void pickDoc() { docFor = ""; openDoc(); }

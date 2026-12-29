@@ -25,5 +25,5 @@ jobs:
         run: |
           curl -sSfLo json.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar
           P=app/src/main/java/com/noam/qwen4; mkdir -p out
-          javac -encoding UTF-8 -cp json.jar -d out $P/Llm.java $P/Web.java $P/Policy.java $P/Specs.java $P/Agent.java $P/TaskJournal.java $P/Quick.java $P/Research.java $P/Finder.java $P/Level.java $P/Ideas.java $P/Instant.java $P/Shop.java $P/Live.java $P/Team.java $P/Fact.java $P/Opening.java $P/Light.java $P/Gamer.java $P/Studio.java $P/Patch.java $P/Recall.java $P/Device.java test/Real.java test/Unit.java
+          javac -encoding UTF-8 -cp json.jar -d out $P/Llm.java $P/Web.java $P/Policy.java $P/Specs.java $P/Agent.java $P/TaskJournal.java $P/Quick.java $P/Research.java $P/Finder.java $P/Level.java $P/Ideas.java $P/Instant.java $P/Shop.java $P/Live.java $P/Team.java $P/Fact.java $P/Opening.java $P/Light.java $P/Gamer.java $P/Studio.java $P/Patch.java $P/Recall.java $P/Device.java $P/Problems.java test/Real.java test/Unit.java
           java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp json.jar:out Unit

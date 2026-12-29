@@ -25,7 +25,7 @@ jobs:
           npm i playwright > /dev/null 2>&1 && npx playwright install --with-deps chromium > /dev/null 2>&1
           curl -sSfL --retry 4 -o m.gguf https://huggingface.co/xtools-at/Qwen3.5-4B-MultiDistill-Megamix-8xMerge-GGUF/resolve/main/Qwen3.5-4B-MultiDistill-Megamix-8xMerge-Q4_K_M.gguf
           curl -sSfL --retry 4 -o d2.gguf https://huggingface.co/oneiron-dev/Qwen3.5-4B-DFlash2-GGUF/resolve/main/qwen3.5-4b-dflash2-Q4_0-mix.gguf
-          curl -sSfL -o j.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar; mkdir -p o; P=app/src/main/java/com/noam/qwen4; javac -encoding UTF-8 -cp j.jar -d o $P/{Llm,Web,Policy,Specs,Agent,Team,Fact,Quick,Research,Finder,Level,Ideas,Instant,Shop,Live,Opening,Light,Gamer,Studio,Patch,Recall,Device}.java test/Make.java
+          curl -sSfL -o j.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar; mkdir -p o; P=app/src/main/java/com/noam/qwen4; javac -encoding UTF-8 -cp j.jar -d o $P/{Llm,Web,Policy,Specs,Agent,Team,Fact,Quick,Research,Finder,Level,Ideas,Instant,Shop,Live,Opening,Light,Gamer,Studio,Patch,Recall,Device,Problems}.java test/Make.java
       - run: |
           nohup /tmp/b/bin/llama-server --host 127.0.0.1 --port 8080 -m m.gguf --alias qwen4 -c 24576 -t 4 -tb 4 -np 2 --kv-unified --no-cache-idle-slots --jinja -fa on --cache-ram 1000 --ctx-checkpoints 6 --poll 50 -ngl 0 -md d2.gguf --spec-type ngram-mod,draft-dflash2 --spec-draft-n-max 7 --spec-draft-p-min 0.4 > server.log 2>&1 & for i in $(seq 1 200); do curl -sf localhost:8080/health > /dev/null && break; sleep .5; done
           java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp j.jar:o Make "${{ matrix.g.ask }}" game ${{ matrix.g.deep }}; tail -3 server.log

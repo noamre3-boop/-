@@ -143,12 +143,12 @@ final class Project {
     static Agent.Result game(JSONObject a) throws Exception {
         String idea = PhoneTools.str(a, "idea"); if (idea.length() < 6) idea = Research.question;
         String id = null; JSONObject ch = Core.running != null ? Core.running : Core.chat;
-        if (ok(ch.optString("project")) && files(ch.optString("project")).contains("probe.js") && !Studio.another(idea)) { String page = Core.slurp(new File(code(ch.optString("project")), "index.html")); if (page.length() > 400) { final String it = ch.optString("project"); return new Agent.Result(new Studio(Core.llm, place(it), "max".equals(Core.level), Core.host).change(Research.question.length() > 6 ? Research.question : idea, page)); } }
+        if (ok(ch.optString("project")) && files(ch.optString("project")).contains("probe.js") && !Studio.another(idea)) { String page = Core.slurp(new File(code(ch.optString("project")), "index.html")); if (page.length() > 400) { final String it = ch.optString("project"); return new Agent.Result(new Studio(Core.llm, place(it), Core.level, Core.host).change(Research.question.length() > 6 ? Research.question : idea, page)); } }
         if (ok(ch.optString("project")) && files(ch.optString("project")).isEmpty()) id = ch.optString("project");
         if (id == null) { id = create(Web.cut(idea, 40)); synchronized (ch) { ch.put("project", id); } }
         final String me = id;
         for (String lib : new String[]{"three.js", "probe.js"}) try (InputStream i = Core.c.getAssets().open(lib)) { Core.spit(new File(code(id), lib), Web.readAll(i, 1 << 20)); }
-        Studio s = new Studio(Core.llm, place(me), "max".equals(Core.level), Core.host);
+        Studio s = new Studio(Core.llm, place(me), Core.level, Core.host);
         String r = s.build(idea); set(id, s.plan.optString("title"), ""); card(id);
         return new Agent.Result(r + " (Tell the user it is ready, in one or two sentences: what kind of game, what one does in it. No file names.)");
     }

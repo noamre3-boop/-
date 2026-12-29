@@ -109,6 +109,7 @@ public class Agent {
         Research.question = userText;
         String said = userText, back = follow(history, userText);
         if (!back.isEmpty()) { userText = back; Research.question = back; } // "never mind, search now" means the request before it
+        if (Problems.complaint(said)) { String q = "", w = ""; for (int i = history.length() - 1; i >= 0; i--) { JSONObject x = history.optJSONObject(i); String t = plain(x.opt("content")); if (w.isEmpty() && x.optString("role").equals("assistant") && !t.trim().isEmpty()) w = t; else if (!w.isEmpty() && x.optString("role").equals("user")) { q = t.replaceFirst("^\\[[^\\]]*\\]\\n", "").split("\n\\(")[0]; break; } } if (!w.isEmpty()) Problems.note("user", q, "המשתמש אמר: " + said, w, "", false); }
         final String ut = userText;
         boolean drawn = (images == null || images.isEmpty()) && tools.picture() && onit(userText);
         if (drawn) images = Collections.singletonList("");
@@ -141,7 +142,7 @@ public class Agent {
         if (only == null && (images == null || images.isEmpty())) stamped += tools.fact(userText);
         if (CODING.matcher(userText).find()) stamped += "\n(Code: think of the edge cases first: empty, one item, repeats, negatives. The code has to run as it is.)";
         boolean hard = HARD.matcher(userText).find() && !TASK.matcher(userText).find();
-        if ((hard || deep(userText)) && lv0 != Level.HIGH && lv0 != Level.MAX && lv0 != Level.SMART) stamped += "\n(Work it out in short numbered steps, then the answer.)";
+        if ((hard || deep(userText)) && lv0.checks < 2 && lv0 != Level.SMART) stamped += "\n(Work it out in short numbered steps, then the answer.)";
         else if (lv0 == Level.LOW) stamped += "\n(Be quick: the shortest way. Answer in one to three short lines, unless the user asked for a text, a list or a table.)";
         java.util.regex.Matcher every = Pattern.compile("(?u)כל (בוקר|יום|ערב|לילה|שעה|שבוע|יום ראשון|יום שני|יום שלישי|יום רביעי|יום חמישי|יום שישי)(?: ב-?(\\d{1,2}(?::\\d{2})?))?").matcher(userText);
         if (only == null && HEALTH.matcher(userText).find()) stamped += "\n(Health: do not answer from memory. Call web_search first, answer only from what it says, name the source, and say in one line when to see a doctor.)";
@@ -151,6 +152,7 @@ public class Agent {
         if (LIFE.matcher(userText).find() && !MAKING.matcher(userText).find()) stamped += "\n(They are talking about their own life. No tools. Answer like a good friend who tells the truth: show that you understood exactly what they said, say what you honestly think, also when it is not what they hope for, and ask one good question. No lists, no lecture. Only if they speak of hurting themselves or of not wanting to live: ask them directly about it, say that you want them to be safe, and give ער״ן, phone 1201, open all day and night.)";
         boolean folded = history.length() > 0 && plain(history.getJSONObject(0).opt("content")).contains(Recall.OPEN);
         if (folded || Recall.PAST.matcher(userText).find()) { String e = tools.earlier(userText, folded); if (!e.isEmpty()) stamped += "\n(From what was said before, found for this question. Newer wins over older:\n" + e + "\n)"; }
+        if (lv0.checks > 1 && CODING.matcher(userText).find()) stamped += "\n(" + Problems.before("answer", userText, 4).trim() + ")";
         if (lv0.checks > 1) stamped += "\n(Think first: what exactly is asked, which conditions must hold, what can go wrong. Then do it all.)";
         stamped = Specs.fit(stamped);
         if (!hint.isEmpty()) { stamped += hint; hint = ""; }
@@ -166,6 +168,7 @@ public class Agent {
         JSONArray specs = only != null ? only : Specs.tools(tools.hasConnectors());
         // the engine puts the tool list before "<cwd>", so everything above stays cached between sessions
         String system = this.system != null ? this.system : Specs.system() + "\n<cwd>phone</cwd>\n" + tools.dynamicContext();
+        Map<String, String[]> slip = new HashMap<>();
         int empty = 0, stuck = 0, used = 0, asks = 0, pushes = 0, saves = 0, deals = 0;
         Map<String, Integer> bad = new LinkedHashMap<>(); // tools that only failed so far
         String before = ""; int beforeUsed = -1;
@@ -185,11 +188,11 @@ public class Agent {
             host.event("thinking", new JSONObject().put("step", step));
             long began = System.currentTimeMillis();
             boolean plain = used == 0 && lv0.votes > 1 && step == 0 && HARD.matcher(userText).find();
-            int budget = quiet ? 0 : step == 0 ? lv0.first : lv0.next;
+            boolean wide = lv0 == Level.ULTRA && ctx >= 30000; int budget = quiet ? 0 : step == 0 ? wide ? lv0.first : Math.min(5000, lv0.first) : lv0.next;
             boolean more = step == 0 && userText.trim().matches("(?u)(עוד אחת|עוד אחד|עוד תמונה|עוד גרסה|תמונה אחרת|another one)[ .!]*") && lastTool(history).equals("create_image");
             Llm.Out ahead = more ? one("create_image", new JSONObject().put("prompt", "").put("again", true)) : step == 0 && (images == null || images.isEmpty()) ? ahead(userText, host.now(), lastUrl) : null;
             llm.guess = MAKING.matcher(userText).find() || CODING.matcher(userText).find() || !userText.matches("(?su).*[\\u05d0-\\u05ea].*") || step > 0 && !quiet;
-            Llm.Out o = ahead != null ? ahead : plain ? vote(msgs, specs, lv0) : llm.chat(msgs, specs, lv0.thinks(), budget, !last, 8192, TASK.matcher(userText).find() || SITE.matcher(userText).find() ? (lv0 == Level.LOW ? 0.1 : 0.25) : 0.6,
+            Llm.Out o = ahead != null ? ahead : plain ? vote(msgs, specs, lv0) : llm.chat(msgs, specs, lv0.thinks(), budget, !last, wide ? 16384 : 8192, TASK.matcher(userText).find() || SITE.matcher(userText).find() ? (lv0 == Level.LOW ? 0.1 : 0.25) : 0.6,
                 live(host));
             check();
             if (last) o.calls = new JSONArray();
@@ -226,9 +229,10 @@ public class Agent {
                 if (lie == null && beforeUsed == used && before.length() > o.text.length() * 2 && untrue(userText, before, bad, saves, deals) == null && (BACK.matcher(o.text).find() || o.text.trim().endsWith("?") || o.text.contains("משימה"))) { o.text = before; am.put("content", before); } // the reminder only confused it: the earlier answer was the good one
                 if (lie != null) { o.text = truth(bad.keySet()); am.put("content", o.text); } // the app knows what really ran; a false report never reaches the user
                 if (o.text.trim().isEmpty()) { o.text = !bad.isEmpty() || saves == 0 && used > 0 && deals == 0 ? truth(bad.keySet()) : "מוכן."; am.put("content", o.text); } // never an empty bubble
+                if (lv0 == Level.ULTRA && !refused && !last && lie == null && o.text.length() > 30 && !LIFE.matcher(userText).find()) { String b = rounds(userText, o.text, history); if (!b.equals(o.text)) { o.text = b; am.put("content", b); } }
                 String fine = pure(userText, o.text);
                 if (!fine.equals(o.text)) { o.text = fine; am.put("content", fine); }
-                history.put(am);
+                history.put(am); for (Map.Entry<String, String[]> f : slip.entrySet()) Problems.note("tool", userText, f.getValue()[0], f.getValue()[1], "", false);
                 host.event("answer", new JSONObject().put("text", o.text));
                 return o.text;
             }
@@ -297,7 +301,7 @@ public class Agent {
                     if (failed) { if (!done.contains(key)) bad.merge(key, 1, Integer::sum); }
                     else if (!refused && !stop) { done.add(key); bad.remove(key); saves++; if (name.equals("document")) made = true; if (risk > Policy.OK) deals++; }
                 }
-                if (o.calls.length() == 1 && args != null && !stop && (name.equals("shop") && lv0 != Level.HIGH && lv0 != Level.MAX && Shop.asks(ut) && r.text.startsWith("**") || name.equals("browse") && args.optString("action").equals("shot") && r.text.startsWith("Done.") && parts(ut) < 3 && !ut.contains("?"))) { // the result is already the whole answer
+                if (o.calls.length() == 1 && args != null && !stop && (name.equals("shop") && lv0.checks < 2 && Shop.asks(ut) && r.text.startsWith("**") || name.equals("browse") && args.optString("action").equals("shot") && r.text.startsWith("Done.") && parts(ut) < 3 && !ut.contains("?"))) { // the result is already the whole answer
                     String say = name.equals("shop") ? r.text : "הנה צילום המסך" + (args.optString("url").isEmpty() ? "." : " של " + args.optString("url").replaceAll("^https?://(www\\.)?([^/]+).*$", "$2") + ".");
                     if (name.equals("shop")) { java.util.regex.Matcher lk = Pattern.compile("\\]\\((https?://[^)]+)\\)").matcher(say); if (lk.find()) lastUrl = lk.group(1); }
                     history.put(new JSONObject().put("role", "tool").put("tool_call_id", call.optString("id")).put("content", "Shown to the user.")).put(new JSONObject().put("role", "assistant").put("content", say));
@@ -323,6 +327,10 @@ public class Agent {
                 JSONObject tm = new JSONObject().put("role", "tool").put("tool_call_id", call.optString("id"));
                 if (r.image != null) tm.put("content", new JSONArray().put(img(r.image)).put(new JSONObject().put("type", "text").put("text", text)));
                 else tm.put("content", text);
+                if (args != null && !stop && !refused) { // a tool that failed and then worked: the call that worked is kept as the solution
+                    if (text.startsWith("Error")) slip.put(name, new String[]{Web.cut(text, 400), Web.cut(name + " " + args, 2000)});
+                    else { String[] f = slip.remove(name); if (f != null) Problems.note("tool", userText, f[0], f[1], Web.cut(name + " " + args, 2000), true); }
+                }
                 history.put(tm);
                 host.event("result", new JSONObject().put("id", call.optString("id")).put("tool", name).put("ok", !text.startsWith("Error") && !text.startsWith("The user refused"))
                     .put("text", Web.cut(text, 1500)));
@@ -537,12 +545,33 @@ public class Agent {
     static String clean(String t) { return HEB.matcher(t).find() ? t.replaceFirst("^\\s*(?:I|The|A|In|It|Here|To)\\s+(?=[\\u05d0-\\u05ea])", "") : t; }
     /** Something to work out: numbers or a puzzle. Here several independent attempts are worth their time. */
     static final Pattern HARD = Pattern.compile("(?isu)(\\d.*(כמה|מה |מתי|איזה|באיזו|בכמה|how|what|when|which)|(כמה|מה |בכמה|how|what|which).*\\d|מי (מהם|ה)|חידה|תוכיח|היגיון|puzzle|riddle|prove|solve|prime|תפתור|חשב)");
+    private String side(String sys, String user, int think, int max, double temp) throws Exception {
+        check(); Llm.Out o = llm.chat(new JSONArray().put(new JSONObject().put("role", "system").put("content", sys)).put(new JSONObject().put("role", "user").put("content", user)), null, think > 0, think, false, max + think, temp, null); check(); return o.text.trim();
+    }
+    /** The highest level goes over its answer in rounds: one part looks for mistakes, another mends them. In the end the first and the last answer are compared, and the last one is taken only if it is really better. */
+    private String rounds(String user, String first, JSONArray h) throws Exception {
+        StringBuilder seen = new StringBuilder(); for (int i = Math.max(0, h.length() - 14); i < h.length(); i++) { JSONObject m = h.getJSONObject(i); if ("tool".equals(m.optString("role"))) seen.append(Web.cut(plain(m.opt("content")), 1600)).append('\n'); }
+        String facts = seen.length() == 0 ? "" : "\nWhat the tools returned:\n" + Web.cut(seen.toString(), 9000), now = first; StringBuilder found = new StringBuilder(); String before = "";
+        for (int k = 1; k <= 5; k++) {
+            host.event("agent", new JSONObject().put("n", 0).put("of", 0).put("task", "סיבוב " + k + ": מחפש טעויות בתשובה של עצמו"));
+            String c = side("You check answers. Look for real mistakes only: wrong facts, wrong steps, wrong numbers, code that would not run, a part of the request that was left out, a claim that nothing supports. Work every step out again by yourself. Style does not count. If there is no real mistake, answer with the single word OK. Otherwise list each mistake in one line, with the reason.",
+                "The request: " + user + facts + "\n\nThe answer:\n" + now, 2500, 700, .2);
+            if (c.isEmpty() || c.matches("(?is)^\\W*(ok|אין טעויות|no mistakes)\\b.*") || key(c).equals(before)) break; before = key(c); found.append(c).append('\n');
+            host.event("agent", new JSONObject().put("n", 0).put("of", 0).put("task", "סיבוב " + k + ": מתקן. " + Web.cut(c.replaceAll("\\s+", " "), 70)));
+            String n = side("You write the corrected answer for the user, in the language of the request, whole and ready to be read. Correct what is really wrong, keep what is right. Do not speak about the check or about an earlier answer.", "The request: " + user + facts + "\n\nThe answer so far:\n" + now + "\n\nWhat a checker found:\n" + c, 2500, 5000, .3);
+            if (n.length() < 10 || n.equals(now)) break; now = clean(n);
+        }
+        if (now.equals(first)) return first;
+        host.event("agent", new JSONObject().put("n", 0).put("of", 0).put("task", "משווה בין התשובה הראשונה לאחרונה")); int win = 0; // both orders, because a model leans to one place
+        for (int k = 0; k < 2; k++) { String v = side("Two answers to one request. Which one is more correct and more complete? Answer with 1 or 2 only.", "The request: " + user + facts + "\n\nAnswer 1:\n" + (k == 0 ? first : now) + "\n\nAnswer 2:\n" + (k == 0 ? now : first), 1200, 8, 0); if (v.replaceAll("[^12]", "").startsWith(k == 0 ? "2" : "1")) win++; }
+        if (win < 2) return first; Problems.note("answer", user, Web.cut(found.toString(), 480), first, now, true); return now;
+    }
     /** Several independent solutions; the answer most of them reach wins. Stops as soon as two agree. */
     Llm.Out vote(JSONArray msgs, JSONArray specs, Level l) throws Exception {
         List<Llm.Out> all = new ArrayList<>();
         for (int i = 0; i < l.votes; i++) {
             if (i > 0) host.event("again", new JSONObject().put("n", i + 1));
-            Llm.Out o = llm.chat(msgs, specs, true, l.first, true, 8192, i == 0 ? 0.3 : 0.8, (s, th) -> { if (th) try { host.event("token", new JSONObject().put("t", s).put("th", true)); } catch (JSONException ignored) {} });
+            Llm.Out o = llm.chat(msgs, specs, true, ctx >= 30000 ? l.first : Math.min(5000, l.first), true, l == Level.ULTRA && ctx >= 30000 ? 16384 : 8192, i == 0 ? 0.3 : 0.8, (s, th) -> { if (th) try { host.event("token", new JSONObject().put("t", s).put("th", true)); } catch (JSONException ignored) {} });
             check();
             if (o.calls.length() > 0) { if (all.isEmpty()) return o; continue; } // it wants to look something up: that is a task, not a riddle
             if (o.text.trim().isEmpty()) continue;
@@ -765,7 +794,7 @@ public class Agent {
     void fit(JSONArray h, String system, JSONArray specs) throws JSONException {
         int fixed = tokens(system) + tokens(specs.toString()), total = fixed;
         for (int i = 0; i < h.length(); i++) total += tokens(h.getJSONObject(i));
-        int limit = ctx - 5000;
+        int limit = ctx - (level == Level.ULTRA && ctx >= 30000 ? 17000 : 5000);
         if (total <= limit) return;
         int goal = limit / 2;
         for (int i = 0; i < h.length() - 6 && total > goal; i++) { // old tool results and thinking first

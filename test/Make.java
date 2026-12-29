@@ -17,7 +17,7 @@ public class Make {
             public void changed(String x, JSONArray h) { int a = 0, b = 0; for (int i = 0; i < h.length(); i++) { a += h.optJSONObject(i).optString("a").split("\n").length; b += h.optJSONObject(i).optString("b").split("\n").length; } System.out.println("      changed " + h.length() + " places, " + a + " lines became " + b); }
             public void step(String x) { System.out.printf("[%.0fs] %s%n", (System.nanoTime() - t0) / 1e9, x); }
             public boolean stopped() { return false; }
-        }, z.length > 2 && z[2].equals("max"), h);
+        }, z.length > 2 ? z[2] : "high", h);
         try { System.out.println("PLAN " + s.plan(z[0])); System.out.println("END " + s.build(z[0])); System.out.println("NOTES " + s.notes + " " + s.result); System.out.printf("took %.0fs%n", (System.nanoTime() - t0) / 1e9); }
         catch (Exception e) { System.out.println("FAILED " + e); }
         for (File f : d.toFile().listFiles()) if (!f.getName().matches("three.js|probe.js")) { System.out.println("@@FILE " + f.getName()); System.out.println(Files.readString(f.toPath())); }

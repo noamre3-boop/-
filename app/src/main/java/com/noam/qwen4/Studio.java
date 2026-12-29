@@ -21,17 +21,18 @@ public final class Studio {
         void changed(String job, JSONArray hunks);
         boolean stopped();
     }
-    private final Llm llm; private final Place at; private final boolean deep; private final Agent.Host host;
-    public Studio(Llm main, Place p, boolean deep, Agent.Host h) { llm = new Llm(); llm.base = main.base; llm.key = main.key; llm.sides = main.sides; llm.model = main.model; llm.calm = true; llm.bare = main.bare; llm.slot = 1; at = p; this.deep = deep; host = h; now = this; }
+    private final Llm llm; private final Place at; private final boolean deep, ultra; private final Agent.Host host;
+    public Studio(Llm main, Place p, String level, Agent.Host h) { ultra = "ultra".equals(level); deep = ultra || "max".equals(level); llm = new Llm(); llm.base = main.base; llm.key = main.key; llm.sides = main.sides; llm.model = main.model; llm.calm = true; llm.bare = main.bare; llm.slot = 1; at = p; host = h; now = this; }
     /** Is a new game asked for, and not a change in the one that is open? */
     static boolean another(String t) { return t.matches("(?isu).*(משחק (חדש|אחר|נוסף)|עוד משחק|מאפס|new game|another game).*") || t.matches("(?isu)^\\s*(תבנה|תכין|תיצור|תעשה|בנה|build|make|create)( לי| me)? (a |an )?(משחק|game).*"); }
     static volatile Studio now; static void stop() { Studio s = now; if (s != null) s.llm.cancel(); }
 
-    private String ask(String sys, String user, int max, double temp, JSONObject shape, boolean show) throws Exception {
+    private String ask(String sys, String user, int max, double temp, JSONObject shape, boolean show) throws Exception { return ask(sys, user, max, temp, shape, show, 0); }
+    private String ask(String sys, String user, int max, double temp, JSONObject shape, boolean show, int think) throws Exception {
         if (at.stopped()) throw new java.io.InterruptedIOException("cancelled");
         llm.arm(); llm.shape = shape;
         JSONArray m = new JSONArray().put(new JSONObject().put("role", "system").put("content", sys)).put(new JSONObject().put("role", "user").put("content", user));
-        try { Llm.Out o = llm.chat(m, null, false, 0, false, max, temp, show ? sink() : null); last = o.tps; full = "length".equals(o.finish); return o.text; } finally { llm.shape = null; }
+        try { Llm.Out o = llm.chat(m, null, think > 0, think, false, max + think, temp, show ? sink() : null); last = o.tps; full = "length".equals(o.finish); return o.text; } finally { llm.shape = null; }
     }
     /** The code appears on the screen while it is written. */
     private Llm.Sink sink() {
@@ -111,15 +112,18 @@ public final class Studio {
     }
     private String where(JSONObject r) { StringBuilder b = new StringBuilder(); String[] l = page.split("\n", -1); JSONArray e = r.optJSONArray("errors"); for (int i = 0; e != null && i < Math.min(4, e.length()); i++) { int n = e.optJSONObject(i).optInt("line"); if (n > 0 && n <= l.length) b.append("Line ").append(n).append(" is: ").append(l[n - 1].trim()).append('\n'); } return b.toString(); }
     /** Mends the page until it plays, a few times at most. Keeps the best one. */
+    private String wish = "";
     private JSONObject mend(JSONObject r, int times) throws Exception {
-        String best = page; JSONObject was = r;
+        String best = page; JSONObject was = r; String left = cost(r) > 0 ? String.join("; ", wrong(r)) : "", code = where(r); if (code.isEmpty()) code = "";
         for (int k = 0; k < times && cost(r) > 0; k++) {
             List<String> bad = wrong(r); at.step("מתקן: " + Web.cut(bad.get(0), 70)); String[] h = {page};
-            if (apply(ask(sys, "This page is a game.\n```html\n" + page + "\n```\nWhen it ran, this went wrong: " + String.join("; ", bad) + "\n" + where(r) + "Think what the reason is, in one sentence. Then the changes. " + CHANGES, 1800, k == 0 ? .2 : .5, null, true), h) == 0) continue;
-            show("תיקון: " + Web.cut(bad.get(0), 60)); r = put(h[0]); if (cost(r) < cost(was)) { was = r; best = page; }
+            if (apply(ask(sys, "This page is a game.\n```html\n" + page + "\n```\nWhen it ran, this went wrong: " + String.join("; ", bad) + "\n" + where(r) + "Think what the reason is, in one sentence. Then the changes. " + CHANGES, ultra ? 3200 : 1800, k == 0 ? .2 : .5, null, true, ultra ? 3000 : deep ? 1200 : 0), h) == 0) continue;
+            JSONArray did = hunks; show("תיקון: " + Web.cut(bad.get(0), 60)); int had = cost(r); r = put(h[0]); if (cost(r) < had) { left = cost(r) > 0 ? String.join("; ", wrong(r)) : ""; learn(String.join("; ", bad), did); } if (cost(r) < cost(was)) { was = r; best = page; }
         }
-        if (!best.equals(page)) was = put(best); return was;
+        if (!best.equals(page)) was = put(best); if (!left.isEmpty()) Problems.note("game", wish, left, code, "", false); return was;
     }
+    /** A mistake that was mended is kept with the lines before and after. */
+    private void learn(String wrong, JSONArray did) { StringBuilder a = new StringBuilder(), b = new StringBuilder(); for (int i = 0; did != null && i < did.length(); i++) { JSONObject x = did.optJSONObject(i); if (!x.optString("a").isEmpty()) a.append(x.optString("a")).append("\n\n"); b.append(x.optString("b")).append("\n\n"); } Problems.note("game", wish, wrong, a.toString().trim(), b.toString().trim(), true); }
     /** What is added after the heart of the game runs. Every step is played, and one that breaks the game is taken back. */
     private String[][] growth(boolean three, boolean small) {
         String w = plan.optString("win_title"), l = plan.optString("lose_title"); JSONObject have = plan.optJSONObject("have"); String pics = have == null || have.length() == 0 ? "" : " Pictures that are ready, use them as the background of these screens: " + have + ".";
@@ -131,7 +135,7 @@ public final class Studio {
         if (!small || deep) g.add(new String[]{"מוסיף צלילים ותצוגה", "Add short sounds made with AudioContext (started by the first touch) for what the player does, for points and for the end, and a clear display of " + plan.optString("rules") + " Numbers that change grow for a moment."});
         return g.toArray(new String[0][]);
     }
-    private void voice(String request, boolean three) { sys = PAGE + (three ? DEEP : FLAT) + (request.matches("(?s).*[\\u05d0-\\u05ea].*") ? " The words on the screen are in Hebrew, with dir=rtl." : ""); }
+    private void voice(String request, boolean three) { sys = PAGE + (three ? DEEP : FLAT) + (request.matches("(?s).*[\\u05d0-\\u05ea].*") ? " The words on the screen are in Hebrew, with dir=rtl." : "") + Problems.before("game", request, 6); wish = request; }
     /** Changes a game that is already there. Only the lines that have to change are written; if that breaks the game, it stays as it was. */
     public String change(String request, String now) throws Exception {
         page = now; voice(request, now.contains("three.js")); at.step("קורא את הקוד שיש"); JSONObject r = put(page), old = r; int was = cost(r);
@@ -144,6 +148,21 @@ public final class Studio {
         }
         at.write("index.html", now); result = old; Studio.now = null; return "Error: the change did not work out, so the game stays as it was" + (wrong(r).isEmpty() ? "." : ": " + String.join("; ", wrong(r)));
     }
+    /** The highest level does not stop when the game is ready: a critic compares it with the plan and names the most important thing that is missing, a helper adds it, the game is played, and so on. */
+    private JSONObject polish(JSONObject p, JSONObject r) throws Exception {
+        int miss = 0; StringBuilder had = new StringBuilder();
+        for (int k = 1; k <= 10 && miss < 3; k++) {
+            at.step("לופ " + k + ": מחפש מה עוד חסר");
+            String c = ask("You are a strict tester of games. You read the code and compare it with the plan and with good games of this kind.", "The plan: " + p + "\nThe page:\n```html\n" + page + "\n```\n" + (had.length() == 0 ? "" : "Already done or tried:\n" + had) + "Name the one thing that would improve this game most: a mistake in the logic, a part of the plan that is missing, something the player cannot see or do. One or two concrete sentences that a programmer can carry out. If everything in the plan is there and works, answer only DONE.", 220, .3, null, false, 2500).trim();
+            if (c.isEmpty() || c.matches("(?is)^\\W*done\\b.*")) break; had.append("- ").append(Web.cut(c, 220)).append('\n'); at.step("לופ " + k + ": " + Web.cut(c, 80));
+            String before = page; int was = cost(r); JSONObject old = r; String[] h = {page};
+            try {
+                if (apply(ask(sys, "This page is a game that works.\n```html\n" + page + "\n```\nYour job: " + c + "\nChange nothing else and break nothing. " + CHANGES, 3600, .3, null, true, 2000), h) == 0) { miss++; continue; }
+                show("לופ " + k); r = put(h[0]); if (cost(r) > was) r = mend(r, 2); if (cost(r) > was) { at.step("זה שבר את המשחק, אז החזרתי אחורה"); r = old; page = before; miss++; } else miss = 0;
+            } catch (java.io.InterruptedIOException e) { at.write("index.html", before); throw e; }
+        }
+        return r;
+    }
     /** The whole way from the request to a game that was tried. Returns a line for the model. */
     public String build(String request) throws Exception {
         if (plan == null) plan(request);
@@ -155,9 +174,9 @@ public final class Studio {
         // first the heart of the game: something that already plays
         String heart = "The user asked: " + request + "\nThe plan of the whole game: " + p + "\nWrite the heart of it now: the world, the player with its control, what is against the player, points, and winning and losing. It starts at once, without a menu; screens, sounds and more detail are added later. Keep it clear and complete. Answer with one ```html block and nothing else.";
         JSONObject r = null; String best = ""; int low = 999;
-        for (int k = 0; k < 2 && low > 0; k++) {
-            at.step(k == 0 ? "כותב את לב המשחק" : "כותב שוב, בדרך אחרת"); String h = html(ask(sys, heart + (k == 0 ? "" : "\nAn earlier try had this mistake: " + String.join("; ", wrong(r)) + ". Write it so that it cannot happen."), deep ? 7500 : 6000, k == 0 ? .3 : .5, null, true));
-            at.step("משחק בו כדי לבדוק"); r = mend(put(h), deep ? 3 : 2); if (cost(r) < low) { low = cost(r); best = page; }
+        for (int k = 0; k < (ultra ? 3 : 2) && low > 0; k++) {
+            at.step(k == 0 ? "כותב את לב המשחק" : "כותב שוב, בדרך אחרת"); String h = html(ask(sys, heart + (k == 0 ? "" : "\nAn earlier try had this mistake: " + String.join("; ", wrong(r)) + ". Write it so that it cannot happen."), deep ? 8000 : 6000, k == 0 ? .3 : .5, null, true, ultra ? 4000 : deep ? 1500 : 0));
+            at.step("משחק בו כדי לבדוק"); r = mend(put(h), ultra ? 6 : deep ? 3 : 2); if (cost(r) < low) { low = cost(r); best = page; }
         }
         if (!best.equals(page)) r = put(best);
         int n = 0, kept = 0; String[][] g = low > 30 ? new String[0][] : growth(three, small);
@@ -165,10 +184,11 @@ public final class Studio {
             at.step("סוכן " + ++n + " מתוך " + g.length + ": " + j[0]); String before = page; int was = cost(r); JSONObject old = r; String[] h = {page};
             try {
                 int did = apply(ask(sys, "This page is a game that works.\n```html\n" + page + "\n```\nYour job: " + j[1] + "\nChange nothing else and break nothing. " + CHANGES, deep ? 3600 : 2600, .35, null, true), h);
-                if (did == 0) { notes.add(j[0] + ": no change fitted"); continue; }
-                show(j[0]); r = put(h[0]); if (cost(r) > was) r = mend(r, 1); if (cost(r) > was) { at.step("זה שבר את המשחק, אז החזרתי אחורה"); notes.add(j[0] + ": taken back, " + String.join("; ", wrong(r))); r = old; page = before; } else kept++;
+                if (did == 0) { notes.add(j[0] + ": no change fitted"); Problems.note("game", wish, "התוספת לא נכנסה לקוד: " + j[0], "", "", false); continue; }
+                show(j[0]); r = put(h[0]); if (cost(r) > was) r = mend(r, 1); if (cost(r) > was) { at.step("זה שבר את המשחק, אז החזרתי אחורה"); notes.add(j[0] + ": taken back, " + String.join("; ", wrong(r))); Problems.note("game", wish, "התוספת שברה את המשחק: " + j[0] + ". " + String.join("; ", wrong(r)), "", "", false); r = old; page = before; } else kept++;
             } catch (java.io.InterruptedIOException e) { at.write("index.html", before); throw e; }
         }
+        if (ultra && low <= 30) r = polish(p, r);
         at.write("index.html", page); result = r; now = null; notes.add("kept " + kept + " of " + g.length);
         return (cost(r) == 0 ? "The game is ready: " : "The game is ready, with something that still has to be fixed: ") + plan.optString("title") + ". " + (three ? "3D" : "2D") + ", written from scratch: " + plan.optString("idea") + (cost(r) == 0 ? "" : " Still wrong: " + String.join("; ", wrong(r)));
     }
