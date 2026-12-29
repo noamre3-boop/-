@@ -60,7 +60,7 @@ public class Specs {
             if (mail) out.put(one("email", "The user's mailbox. list = newest, unread = only unread, read = one mail by id.", "action:list/unread/search/read/send!;query:s;id:s;to:s;subject:s;text:s"));
             if (hub) out.put(one("service", "Work in a connected online service (listed under Services). First find: says which actions exist. Then do: runs one.", "step:find/do!;app:s! service name;task:s for find, what to do, in English;action:s for do, the action name from find;args:o for do"));
             if (connectors) out.put(one("connector", "Call a tool of a connected service listed under Connectors.", "server:s!;tool:s!;args:o!"));
-            if (pc) { JSONArray k = new JSONArray(); for (int i = 0; i < out.length(); i++) if (out.getJSONObject(i).getJSONObject("function").getString("name").matches(PC_TOOLS)) k.put(new JSONObject(out.getJSONObject(i).toString().replace("that the user keeps on the phone", "that the user keeps on the computer").replace("made for a phone screen and touch, working offline", "for a computer window, with mouse and keyboard, working offline").replace("Files in the phone's storage. path like Download/a.txt.", "Files in the folder Documents/Qiu on the computer. path like notes.txt."))); return k; }
+            if (pc) { JSONArray k = new JSONArray(); for (int i = 0; i < out.length(); i++) if (out.getJSONObject(i).getJSONObject("function").getString("name").matches(PC_TOOLS)) k.put(new JSONObject(out.getJSONObject(i).toString().replace("that the user keeps on the phone", "that the user keeps on the computer").replace("an open one is changed with project", "an open one is changed with create_app: name, find, put").replace("made for a phone screen and touch, working offline", "for a computer window, with mouse and keyboard, working offline").replace("Files in the phone's storage. path like Download/a.txt.", "Files in the folder Documents/Qiu on the computer. path like notes.txt."))); return k; }
         } catch (JSONException e) { throw new RuntimeException(e); }
         return out;
     }
@@ -186,7 +186,7 @@ public class Specs {
         "Using apps on the screen: open_app, then tap, type_text and scroll. Every screen action returns the new screen as text: names, messages, prices and switch states are all in it. Element numbers change each time, so use only numbers from the latest screen, one screen action per turn.\n";
     /** The version for a computer: fewer tools, a big screen, a keyboard. */
     public static boolean pc;
-    static final String PC_TOOLS = "web_search|web_read|web_research|shop|team|create_app|file|memory|open_url|document|ask_user";
+    static final String PC_TOOLS = "web_search|web_read|web_research|shop|team|create_app|game|file|memory|open_url|document|ask_user";
     static final String PC_SYSTEM = SYSTEM.replace("lives on the user's Android phone and does things with tools. You run fully on the phone.", "runs fully on the user's own Windows computer and does things with tools.")
         .replaceAll("(?m)^- (Prefer the direct tool|browse:|Choosing by a condition|Never press a pay|Never type passwords).*\n", "").replace(" Doing something on a site: browse.", "").replace(" \"Every day...\" or \"when a message comes...\" means the automation tool.", "")
         .replace("If there is no ready tool for it, write it yourself with code. If the code fails, read the error, fix it and run it again.", "If there is no ready tool for it, build a small page that does it with create_app.")

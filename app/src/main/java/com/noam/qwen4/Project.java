@@ -134,7 +134,7 @@ final class Project {
         if (ok(ch.optString("project")) && files(ch.optString("project")).isEmpty()) id = ch.optString("project");
         if (id == null) { id = create(Web.cut(idea, 40)); synchronized (ch) { ch.put("project", id); } }
         final String me = id; final int[] n = {0};
-        for (String lib : new String[]{"kit.js", "three.js", "probe.js"}) try (InputStream i = Core.c.getAssets().open(lib)) { Core.spit(new File(code(id), lib), Web.readAll(i, 1 << 20)); }
+        for (String lib : new String[]{"three.js", "probe.js"}) try (InputStream i = Core.c.getAssets().open(lib)) { Core.spit(new File(code(id), lib), Web.readAll(i, 1 << 20)); }
         Studio s = new Studio(Core.llm, new Studio.Place() {
             public void write(String f, String t) throws Exception { Core.spit(file(me, f), t); }
             public JSONObject play() throws Exception { return Project.play(me); }
@@ -216,8 +216,7 @@ final class Project {
         List<String> fs = files(id);
         if (!fs.isEmpty()) {
             b.append("\nCode files: ").append(Web.cut(String.join(", ", fs), 700)).append(". Change them with the project tool: edit for a small change, write for a new file. It runs by itself after every change.");
-            for (String p : new String[]{"main.js", "index.html"}) try { File f = file(id, p); if (f.isFile() && f.length() < 2600 && !(p.equals("index.html") && fs.contains("main.js"))) { b.append("\n").append(p).append(" now:\n").append(Core.slurp(f)); break; } } catch (Exception ignored) {}
-            if (fs.contains("kit.js")) b.append("\n(The game was written in parts: ").append(String.join(", ", parts(id))).append(". Each file is one part(...). Read the part you change, then edit only it; do not touch kit.js. ").append(Studio.KIT).append(")");
+            for (String p : new String[]{"main.js", "index.html"}) try { File f = file(id, p); if (f.isFile() && f.length() < (p.equals("index.html") && fs.contains("probe.js") ? 26000 : 2600) && !(p.equals("index.html") && fs.contains("main.js"))) { b.append("\n").append(p).append(" now:\n").append(Core.slurp(f)); break; } } catch (Exception ignored) {}
         }
         return b.append(")").toString();
     }

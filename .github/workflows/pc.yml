@@ -6,7 +6,7 @@ on:
 jobs:
   try:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 50
     defaults: { run: { shell: bash } }
     steps:
       - uses: actions/checkout@v4
@@ -14,15 +14,9 @@ jobs:
         with: { distribution: temurin, java-version: "21" }
       - run: |
           pip download jdk4py==25.0.5.1 --no-deps -d w; python -c "import zipfile,glob;zipfile.ZipFile(glob.glob('w/*.whl')[0]).extractall('w')"
-          bash pc/build.sh out/Qiu w/jdk4py/java-runtime; ls out/Qiu; cat out/Qiu/Qiu.bat
-      - run: |
-          set +e +o pipefail; cd out/Qiu; node ../../test/standin.js loose > lm.log 2>&1 &
-          sleep 2
-          ./runtime/bin/java.exe -Xmx700m -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dqiu.quiet=true -Dqiu.dir=. -jar qiu.jar > pc.log 2>&1 &
-          sleep 7; cat pc.log; U=$(grep -o "http://[^ ]*" pc.log | head -1 | tr -d '\r'); B=${U%%/\?*}; K=${U##*k=}
-          curl -s "$U" | head -c 300; echo; n() { curl -s -X POST -H "X-Key: $K" -d "$2" "$B/n/$1"; echo; }
-          n state '[]' | head -c 900; echo; curl -s -o /dev/null -w 'no key: %{http_code}\n' -X POST -d '[]' "$B/n/state"; curl -s -o /dev/null -w 'other host: %{http_code}\n' -H 'Host: evil.example' "$U"
-          (curl -s -N "$B/events?k=$K" > ev.log &) ; sleep 1; printf '["\\u05ea\\u05d1\\u05e0\\u05d4 \\u05dc\\u05d9 \\u05de\\u05e9\\u05d7\\u05e7","[]","low"]' > q.json; curl -s -X POST -H "X-Key: $K" --data-binary @q.json "$B/n/send"; sleep 32; grep -v writing ev.log | cut -c1-260 | tail -14; ls -la "$USERPROFILE/Documents/Qiu"; cat pc.log
-      - name: The window opens from the file a person clicks
+          bash pc/build.sh out/Qiu w/jdk4py/java-runtime; ls out/Qiu; npm i playwright > /dev/null 2>&1; df -h /c | tail -1
+      - name: It brings its own engine and Megamix, answers and builds a game
         run: |
-          set +e +o pipefail; taskkill //F //IM java.exe || true; cd out/Qiu; cmd //c Qiu.bat; sleep 14; tasklist | grep -i "javaw\|msedge" | head -5; ls -la "$APPDATA/Qiu"
+          set +e +o pipefail; cd out/Qiu
+          ./runtime/bin/java.exe -Xmx900m -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dqiu.quiet=true -Dqiu.cuda=true -Dqiu.dir=. -jar qiu.jar > pc.log 2>&1 &
+          sleep 4; U=$(grep -o "http://[^ ]*" pc.log | head -1 | tr -d '\r'); cd ../..; node test/window.js "$U"; cat out/Qiu/pc.log | cut -c1-400; ls -la "$LOCALAPPDATA/Qiu/engine" "$LOCALAPPDATA/Qiu/engine/bin" | cut -c1-120 | head -60; tail -30 "$LOCALAPPDATA/Qiu/engine/engine.log" | cut -c1-200; find "$USERPROFILE/Documents/Qiu" -name index.html | head -1 | while read f; do echo "@@FILE index.html"; cat "$f"; echo; echo "@@END"; done

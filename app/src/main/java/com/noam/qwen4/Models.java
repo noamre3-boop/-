@@ -17,7 +17,7 @@ public class Models {
     static final String S4 = "Qwen3.5-4B-Q4_K_M.gguf", S4E = "Qwen3.5-4B-mmproj-F16.gguf", S2 = "Qwen3.5-2B-Q4_K_M.gguf", S2E = "Qwen3.5-2B-mmproj-F16.gguf";
     static final String G4 = "gemma-4-E4B-it-Q4_K_M.gguf", G4E = "gemma-4-E4B-mmproj-F16.gguf", G2 = "gemma-4-E2B-it-Q4_K_M.gguf", G2E = "gemma-4-E2B-mmproj-F16.gguf";
     /** The part of Qwen3.5 4B that guesses ahead. Most versions people made of the model lost it; it fits all of them. */
-    static final String Q5T = "qwen3.5-4b-mtp-ahead.gguf";
+    static final String Q5T = "qwen3.5-4b-dflash2-ahead.gguf";
     static final String G4T = "gemma-4-E4B-mtp.gguf", G2T = "gemma-4-E2B-mtp.gguf";
     /** The same Gemma E4B, trained by Google to be squeezed to 4 bits: smaller, and about as good in our own test. */
     static final String G5 = "gemma-4-E4B-qat-Q4.gguf", G5E = "gemma-4-E4B-qat-mmproj-F16.gguf", G5T = "gemma-4-E4B-qat-mtp.gguf";
@@ -56,7 +56,7 @@ public class Models {
     static long size(String f) { // to show progress before the server is asked; the real size comes from the server
         if (Core.prefs != null && !Core.pref("xs_" + f, "").isEmpty()) return Long.parseLong(Core.pref("xs_" + f, "0"));
         switch (f) {
-            case Q5T: return 815000000L; case SDX: return 682847200L; case QD: return 222298112L;
+            case Q5T: return 525104800L; case SDX: return 682847200L; case QD: return 222298112L;
             case M: return 8544550912L; case L: return 12160714432L; case PLE: return 5443871211L; case DRAFT: return 222718361L; case G5: return 4215695776L; case G5E: return 990372672L; case G5T: return 59678016L; case G4: return 4980000000L; case G4T: return 98700000L; case G2T: return 97800000L; case G4E: return 990000000L; case G2: return 3110000000L; case G2E: return 986000000L; case S4: return 2740000000L; case S4E: return 672000000L; case S2: return 1280000000L; case S2E: return 668000000L; default: return 614151782L;
         }
     }
@@ -65,7 +65,7 @@ public class Models {
     }
     static String url(String f) {
         if (!Core.pref("xu_" + f, "").isEmpty()) return Core.pref("xu_" + f, "");
-        if (f.equals(Q5T)) return "https://huggingface.co/ttindall/Qwen3.5-4B-MTP-Sidecar-GGUF/resolve/main/Qwen3.5-4B-MTP-sidecar-Q8_0.gguf";
+        if (f.equals(Q5T)) return "https://huggingface.co/oneiron-dev/Qwen3.5-4B-DFlash2-GGUF/resolve/main/qwen3.5-4b-dflash2-Q4_0-mix.gguf";
         if (f.equals(SDX)) return "https://huggingface.co/concedo/sdxs-512-tinySDdistilled-GGUF/resolve/main/" + SDX;
         if (f.startsWith("gemma-4-E4B-qat")) return "https://huggingface.co/unsloth/gemma-4-E4B-it-qat-GGUF/resolve/main/" + (f.equals(G5E) ? "mmproj-F16.gguf" : f.equals(G5T) ? "mtp-gemma-4-E4B-it.gguf" : "gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf");
         if (f.startsWith("gemma-4-")) return "https://huggingface.co/unsloth/" + f.substring(0, 11) + "-it-GGUF/resolve/main/" + (f.contains("mmproj") ? "mmproj-F16.gguf" : f.contains("-mtp") ? "mtp-" + f.substring(0, 11) + "-it.gguf" : f);
@@ -82,7 +82,7 @@ public class Models {
         if (!n.contains("gemma-4") && !n.contains("gemma4")) return "";
         return n.contains("e2b") ? G2T : n.contains("e4b") ? n.contains("qat") ? G5T : G4T : "";
     }
-    /** It takes 0.8 GB of memory beside the model. */
+    /** It takes half a GB of memory beside the model. */
     static boolean roomy() { android.app.ActivityManager.MemoryInfo m = new android.app.ActivityManager.MemoryInfo(); Core.c.getSystemService(android.app.ActivityManager.class).getMemoryInfo(m); return m.totalMem >> 20 > 10500; }
     volatile boolean boosting;
     /** About 100 MB, only over Wi-Fi. The model's answers stay its own: the helper only guesses ahead, and the model checks every guess. */
@@ -103,7 +103,7 @@ public class Models {
         java.util.List<Library.Meta> all = Library.scanOwn(dir);
         for (Library.Meta m : all) if (m.path.equals(weights(tier).getPath())) { Library.Meta h = Library.pair(m, all, "mtp"); if (h != null && h.bytes < 400_000_000L) return new File(h.path); }
         String b = boost(); // an imported Gemma works with the helper of the original it was made from
-        return !b.isEmpty() && file(b).isFile() ? file(b) : null;
+        return !b.isEmpty() && file(b).isFile() && !Core.pref(Engine.proof(tier), "").equals("no") ? file(b) : null;
     }
     boolean ready(String tier) { if (tier.equals("X") && files(tier).isEmpty()) return false; if (tier.equals("local")) return weights(tier).canRead(); for (String f : files(tier)) if (!f.contains("-mtp") && !file(f).isFile()) return false; return true; }
     long have(String tier) {

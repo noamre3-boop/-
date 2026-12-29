@@ -109,6 +109,18 @@ public class Engine {
         catch (Exception e) { if (Core.busy) throw new InterruptedIOException("busy"); if (!way.equals("cpu")) note.append(he).append(": לא עלה בטלפון הזה. "); return null; }
         finally { trial = ""; }
     }
+    static String proof(String tier) { return "help_" + tuned(tier); }
+    boolean unproven(String tier) { File h = Core.models.helper(tier); return h != null && h.getName().equals(Models.Q5T) && Core.pref(proof(tier), "").isEmpty() && Core.pref("engineUrl", "").isEmpty(); }
+    /** Does guessing a whole block ahead pay on this phone? The same piece of code is written with it and without it. If it does not pay, the helper leaves the memory. */
+    void prove(String tier) {
+        try {
+            double[] v = new double[2]; String q = "Write a small complete HTML page with a canvas breakout game: paddle, ball, bricks, score, touch control. Only the code.";
+            for (int i = 0; i < 2; i++) { if (Core.busy) return; llm.arm(); llm.guess = i == 0; Llm.Out o = llm.chat(new org.json.JSONArray().put(new JSONObject().put("role", "user").put("content", q)), null, false, 0, false, 220, 0.2, null); v[i] = o.tps; }
+            if (v[0] <= 0 || v[1] <= 0) return; boolean yes = v[0] > v[1] * 1.08;
+            Core.setPref("way_note", Core.pref("way_note", "") + "ניחוש קדימה בקוד: " + Math.round(v[0]) + " לשנייה במקום " + Math.round(v[1]) + (yes ? ". " : ", לא משתלם, אז כבוי. "));
+            Core.setPref(proof(tier), yes ? "yes" : "no"); if (!yes) kill();
+        } catch (Exception ignored) {} finally { llm.guess = true; }
+    }
     /** Once for each model: the same short job in every way this phone can run it, and then the winner on different numbers of cores. The fastest one that also answers correctly is kept. */
     void tune(String tier) throws Exception {
         if (!Models.gguf(tier) || !graphics() && !kernels() || !Core.pref(tuned(tier), "").isEmpty() || !Core.pref("engineUrl", "").isEmpty()) return;
@@ -188,7 +200,7 @@ public class Engine {
             a.addAll(gpu ? Arrays.asList("-ngl", "99", "--no-mmproj-offload") : Arrays.asList("-ngl", "0"));
             a.addAll(Arrays.asList("--slot-save-path", slots.getPath()));
             File h = Core.models.helper(tier);
-            if (fast && h != null && h.canRead()) a.addAll(Arrays.asList("-md", h.getPath(), "--spec-type", "ngram-mod,draft-mtp", "--spec-draft-n-max", "3", "-ngld", gpu ? "99" : "0"));
+            if (fast && h != null && h.canRead()) a.addAll(h.getName().equals(Models.Q5T) ? Arrays.asList("-md", h.getPath(), "--spec-type", "ngram-mod,draft-dflash2", "--spec-draft-n-max", "7", "--spec-draft-p-min", "0.4", "-ngld", gpu ? "99" : "0") : Arrays.asList("-md", h.getPath(), "--spec-type", "ngram-mod,draft-mtp", "--spec-draft-n-max", "3", "-ngld", gpu ? "99" : "0"));
             else if (fast) a.addAll(Arrays.asList("--spec-type", "ngram-mod")); // changing a page repeats most of it: what was already written once is guessed for free, twice as fast
             if (Core.models.eyes(tier).canRead()) a.addAll(Arrays.asList("--mmproj", Core.models.eyes(tier).getPath()));
         } else {
