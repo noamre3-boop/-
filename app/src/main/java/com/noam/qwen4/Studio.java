@@ -24,7 +24,12 @@ public final class Studio {
     private final Llm llm; private final Place at; private final boolean deep, ultra; private final Agent.Host host;
     public Studio(Llm main, Place p, String level, Agent.Host h) { ultra = "ultra".equals(level); deep = ultra || "max".equals(level); llm = new Llm(); llm.base = main.base; llm.key = main.key; llm.sides = main.sides; llm.model = main.model; llm.calm = true; llm.bare = main.bare; llm.slot = 1; at = p; host = h; now = this; }
     /** Is a new game asked for, and not a change in the one that is open? */
-    static boolean another(String t) { return t.matches("(?isu).*(משחק (חדש|אחר|נוסף)|עוד משחק|מאפס|new game|another game).*") || t.matches("(?isu)^\\s*(תבנה|תכין|תיצור|תעשה|בנה|build|make|create)( לי| me)? (a |an )?(משחק|game).*"); }
+    static boolean another(String t) {
+        if (t.matches("(?isu).*(משחק (חדש|אחר|נוסף)|עוד משחק|מאפס|new game|another game).*")) return true; boolean this1 = t.matches("(?isu).*([הבל]משחק|\\b(the|this|that|my) game\\b).*");
+        if (t.matches("(?isu)^\\s*משחק\\s.*") && !this1) return true; if (!t.matches("(?isu)^\\s*(אפשר |בוא |עכשיו |ועכשיו |please |now )*(תבנה|תכין|תיצור|תעשה|תמציא|בנה|צור|תכינ|build|make|create|invent)(\\s|$).*") || this1) return false;
+        if (t.matches("(?isu).*(^|\\s)(משחק|a (\\S+ ){0,6}game|an (\\S+ ){0,6}game|(\\S+ ){0,4}game)(\\s|[.,!?]|$).*")) return true;
+        return t.matches("(?isu).*(^|\\s)(לי|לנו|me)\\s.*") && !t.matches("(?isu).*(שלב|אויב|רמה|כפתור|רקע|צבע|מהר|יותר|קצת|אותו|אותה|דמות|level|enemy|enemies|button|background|colou?r|faster|slower|more|bigger|smaller|\\bit\\b).*");
+    }
     /** On the computer the toolbox is used too. */ static final boolean ALL = true;
     static volatile Studio now; static void stop() { Studio s = now; if (s != null) s.llm.cancel(); }
 
@@ -230,7 +235,7 @@ public final class Studio {
     private JSONObject extra(JSONObject r, String name, String what, boolean must) throws Exception {
         String was = page, code = Kit.code(was); JSONObject old = r; int c0 = cost(r); at.step(must ? "מוסיף את מה שביקשת" : "מוסיף הפתעה: " + Web.cut(what, 60)); Set<String> have = new HashSet<>(); Matcher f = FUN.matcher(code); while (f.find()) have.add(f.group(1));
         for (int k = 0; k < (must ? 2 : 1); k++) {
-            String t = Kit.clean(ask(sys, "This is a game that works:\n```js\n" + code + "\n```\nWrite one new function, function " + name + "() { ... }. It is called once at the start of every game, when the things are there. It does this: " + what + tongue(wish) + "\nIt can use G.after, G.every, G.when and G.add, and what is in the game. Helpers and variables of its own get new names. Do not write again what is there already. At most 35 lines, in one ```js block.", 1300, k == 0 ? .45 : .7, null, true)); Matcher m = FUN.matcher(t); boolean mine = false, clash = t.contains("const GAME"); while (m.find()) { mine |= m.group(1).equals(name); clash |= have.contains(m.group(1)); }
+            String t = Kit.clean(ask(sys, "This is a game that works:\n```js\n" + code + "\n```\nWrite one new function, function " + name + "() { ... }. It is called once at the start of every game, when the things are there. It does this: " + what + tongue(wish) + "\nIt uses G.after, G.every, G.when, G.add, G.turnInto, G.grow, G.place and what is in the game. A thing moves by its x, y, vx, vy; e.update belongs to G and is never called by you. To do something for some seconds, start it and end it with G.after. Helpers and variables of its own get new names. Do not write again what is there already. At most 35 lines, in one ```js block.", 1300, k == 0 ? .45 : .7, null, true)); Matcher m = FUN.matcher(t); boolean mine = false, clash = t.contains("const GAME"); while (m.find()) { mine |= m.group(1).equals(name); clash |= have.contains(m.group(1)); }
             if (!mine || clash || open(t) != 0) continue; int a = code.indexOf("function start() {"), z = a < 0 ? -1 : code.indexOf("\n}", a); if (z < 0) return r; String next = code.substring(0, z) + "\n  " + name + "();" + code.substring(z) + "\n\n" + t; hunks = new JSONArray(); try { hunks.put(new JSONObject().put("a", "").put("b", Web.cut(t, 6000))); } catch (JSONException ignored) {} show(must ? "מה שביקשת" : "הפתעה");
             r = quiet(play(Kit.with(was, next)), false); if (cost(r) > c0) r = quiet(exact(r, 1), false); if (cost(r) <= c0) return r; notes.add(name + " taken out: " + String.join("; ", wrong(r))); at.step("זה לא עבד טוב, אז הוצאתי"); page = was; r = old;
         }

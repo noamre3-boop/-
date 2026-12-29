@@ -141,7 +141,7 @@ final class Project {
     }
     /** A new game: planned and written from scratch. */
     static Agent.Result game(JSONObject a) throws Exception {
-        String idea = PhoneTools.str(a, "idea"); if (idea.length() < 6) idea = Research.question;
+        String idea = PhoneTools.str(a, "idea"); if (idea.length() < 6 || Studio.another(Research.question)) idea = Research.question; /* the words of the user, when they say it all */
         String id = null; JSONObject ch = Core.running != null ? Core.running : Core.chat;
         if (ok(ch.optString("project")) && (files(ch.optString("project")).contains("probe.js") || files(ch.optString("project")).contains("play.js")) && !Studio.another(idea)) { String page = Core.slurp(new File(code(ch.optString("project")), "index.html")); if (page.length() > 400) { final String it = ch.optString("project"); return new Agent.Result(new Studio(Core.llm, place(it), Core.level, Core.host).change(Research.question.length() > 6 ? Research.question : idea, page)); } }
         if (ok(ch.optString("project")) && files(ch.optString("project")).isEmpty()) id = ch.optString("project");
