@@ -106,6 +106,7 @@ final class Project {
                 if (act.equals("edit") && !f.isFile()) throw new Exception("no file " + path + ". Files: " + String.join(", ", files(id)));
                 String t = act.equals("edit") ? edit(Core.slurp(f), a.optString("find"), text) : text;
                 if (t.trim().isEmpty()) throw new Exception("text is empty");
+                if (path.matches("(?i).*\\.(html?|js|css|json)")) t = Specs.straight(t);
                 write(id, path, t);
                 if (t.contains("three.js") && !new File(code(id), "three.js").isFile()) try (InputStream i = Core.c.getAssets().open("three.js")) { Core.spit(new File(code(id), "three.js"), Web.readAll(i, 1 << 20)); }
                 if (!path.matches("(?i).*\\.(html?|js|css|json|svg)")) return new Agent.Result("Saved " + path + ".");

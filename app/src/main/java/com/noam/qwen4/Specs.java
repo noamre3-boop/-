@@ -63,6 +63,12 @@ public class Specs {
         return out;
     }
 
+    /** Some models write code with the curly quotes of a book, and then nothing runs. Only quotes that open and close a piece of code are made straight; an apostrophe inside a text stays. */
+    public static String straight(String code) {
+        if (code == null || !code.matches("(?s).*[\\u2018\\u2019\\u201c\\u201d].*")) return code;
+        return code.replaceAll("(?<=[=(,:\\[{+?&|!\\s>])[\\u2018\\u2019]([^\\u2018\\u2019'\\n]*)[\\u2018\\u2019](?=[\\s)\\],;:}+.?&|=!>/]|$)", "'$1'")
+            .replaceAll("(?<=[=(,:\\[{+?&|!\\s>])[\\u201c\\u201d]([^\\u201c\\u201d\"\\n]*)[\\u201c\\u201d](?=[\\s)\\],;:}+.?&|=!>/]|$)", "\"$1\"");
+    }
     /** What would make a page useless on a phone, or null. */
     public static String phoneIssues(String html, String asked) {
         String h = html.toLowerCase();

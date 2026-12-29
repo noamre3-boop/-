@@ -695,7 +695,7 @@ public class Core {
         if (name.isEmpty()) throw new Exception("name is missing");
         if (!html.toLowerCase().contains("<") || html.length() < 80) throw new Exception("html must be a complete page");
         if (!html.toLowerCase().contains("viewport")) html = "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>" + html.replaceFirst("(?i)<!doctype[^>]*>", "");
-        html = solid(html);
+        html = solid(Specs.straight(html));
         JSONArray a = list("apps"), k = new JSONArray();
         String id = "a" + System.currentTimeMillis();
         for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).optString("name").equalsIgnoreCase(name)) id = a.getJSONObject(i).getString("id"); else k.put(a.get(i));
