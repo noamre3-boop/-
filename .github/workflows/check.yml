@@ -55,7 +55,7 @@ jobs:
           cmake --build /tmp/lb -j 4 --target llama-server 2>&1 | tail -2
           B=$(find /tmp/lb -name llama-server -type f | head -1); cp $B /tmp/ls; rm -rf /tmp/lb /tmp/lc; mkdir -p /tmp/lb; mv /tmp/ls /tmp/lb/llama-server; fi
           curl -sSf https://huggingface.co/api/models/${{ matrix.cfg.small }} | python3 -c "import json,sys;print('\n'.join(x['rfilename'] for x in json.load(sys.stdin)['siblings']))" > files.txt; grep gguf files.txt
-          M=$(grep -iE '[-.]Q4_K_M' files.txt | grep -viE 'mmproj|mtp|draft' | head -1); M=${M:-$(grep -iE 'Q4_K_M|UD-Q4_K_XL|q4_0' files.txt | grep -viE 'mmproj|mtp|draft' | sort -r | head -1)}; V=$(grep -i 'mmproj' files.txt | grep -iE 'f16|bf16' | grep -vi bf16 | head -1); V=${V:-$(grep -i mmproj files.txt | head -1)}; D=$(grep -iE '(^|/)mtp[^/]*gguf$' files.txt | grep -viE 'f16|f32' | head -1); echo "USING $M | $V | $D"
+          M=$(grep -iE '[-.]Q4_K(_M)?[.]gguf' files.txt | grep -viE 'mmproj|mtp|draft' | head -1); M=${M:-$(grep -iE 'Q4_K_M|UD-Q4_K_XL|q4_0' files.txt | grep -viE 'mmproj|mtp|draft' | sort -r | head -1)}; V=$(grep -i 'mmproj' files.txt | grep -iE 'f16|bf16' | grep -vi bf16 | head -1); V=${V:-$(grep -i mmproj files.txt | head -1)}; D=$(grep -iE '(^|/)mtp[^/]*gguf$' files.txt | grep -viE 'f16|f32' | head -1); echo "USING $M | $V | $D"
           get() { curl -sSfL --retry 4 -o $1 "https://huggingface.co/${{ matrix.cfg.small }}/resolve/main/$2"; }
           get m.gguf "$M"; get mm.gguf "$V"; if [ -n "$D" ]; then get mtp.gguf "$D"; fi
           if [ -z "$D" ] && [ -n "${{ matrix.cfg.helper }}" ]; then H=$(curl -sSf https://huggingface.co/api/models/${{ matrix.cfg.helper }} | python3 -c "import json,sys;print('\n'.join(x['rfilename'] for x in json.load(sys.stdin)['siblings']))" | grep -iE '(^|/)mtp[^/]*gguf$' | grep -viE 'f16|f32' | head -1); echo "HELPER $H"; curl -sSfL --retry 4 -o mtp.gguf "https://huggingface.co/${{ matrix.cfg.helper }}/resolve/main/$H"; fi; ls -la *.gguf
@@ -73,7 +73,7 @@ jobs:
         run: |
           curl -sSfLo json.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar
           P=app/src/main/java/com/noam/qwen4; mkdir -p out
-          javac -encoding UTF-8 -cp json.jar -d out $P/Llm.java $P/Web.java $P/Policy.java $P/Specs.java $P/Agent.java $P/Quick.java $P/Research.java $P/Finder.java $P/Level.java test/Real.java test/Unit.java
+          javac -encoding UTF-8 -cp json.jar -d out $P/Llm.java $P/Web.java $P/Policy.java $P/Specs.java $P/Agent.java $P/Quick.java $P/Research.java $P/Finder.java $P/Level.java $P/Ideas.java $P/Instant.java test/Real.java test/Unit.java
           java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp json.jar:out Unit
           java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp json.jar:out Real "${{ matrix.cfg.areas }}" "${{ matrix.cfg.part }}" 2>&1
       - uses: softprops/action-gh-release@v2
