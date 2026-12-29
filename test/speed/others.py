@@ -32,7 +32,9 @@ def chat(m,n=400,tools=True,think=False):
 def show(name,m,**k):
     try: r,s=chat(m,**k)
     except Exception as e:
-        print(f"[{name}] ERROR {e} {getattr(e,'read',lambda:b'')()[:400]}",flush=True); return None
+        time.sleep(2); print(f"[{name}] ERROR {e} {getattr(e,'read',lambda:b'')()[:400]} engine exit code {p.poll()}\n"+"\n".join(open("server.log",errors="replace").read().splitlines()[-6:])[:900],flush=True)
+        if p.poll() is not None: sys.exit(1)
+        return None
     c=r["choices"][0]; g=c["message"]; t=r.get("timings",{})
     print(f"[{name}] {s:.1f}s  read {t.get('prompt_n')} (kept {t.get('cache_n')}) at {t.get('prompt_per_second',0):.0f}/s  wrote {t.get('predicted_n')} at {t.get('predicted_per_second',0):.1f}/s  end={c.get('finish_reason')}\n    text: {(g.get('content') or '')[:300]!r}\n    think: {(g.get('reasoning_content') or '')[:120]!r}\n    calls: {json.dumps([x['function'] for x in g.get('tool_calls') or []],ensure_ascii=False)[:400]}",flush=True)
     return g

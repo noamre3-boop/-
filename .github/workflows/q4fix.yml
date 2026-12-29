@@ -1,0 +1,50 @@
+name: Qwen4 engine check
+on:
+  push:
+    branches: [qwen4-agent]
+    paths: ['.github/q4fix']
+permissions:
+  contents: write
+jobs:
+  engine:
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: { path: qc, key: qc-arm-2.4.3 }
+      - run: "[ -f qc ] || { sudo apt-get install -y clang > /dev/null 2>&1; clang++ -std=c++20 -O3 -march=native -fno-math-errno -fno-trapping-math -pthread engine/quanta_core/main.cpp -ldl -o qc 2>&1 | tail -5; }; ls -la qc"
+  test:
+    needs: engine
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        t: ["phone --kv-mflash --kv-spill-dir spill", "phone --kv-mflash --kv-spill-dir spill --moe-eq4 --k 6", "phone nodraft", "phone plainkv"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        if: startsWith(matrix.t, 'phone')
+        with: { distribution: temurin, java-version: "17" }
+      - uses: actions/cache/restore@v4
+        with: { path: qc, key: qc-arm-2.4.3, fail-on-cache-miss: true }
+      - name: files
+        run: |
+          V2=https://huggingface.co/RTorney/Qwen4-35B-A3B-Tarkh-Mobile-v2/resolve/main; V1=https://huggingface.co/RTorney/Qwen4-35B-A3B-Tarkh-Mobile-GGUF/resolve/main
+          for u in $V2/Qwen4-35B-A3B-Tarkh-v2-M.tarkh $V2/qwen4_ple.tarkh $V2/qwen4-35b-dflash2-prexon-v9-tarkh-sel-q4.pack $V1/mmproj-Qwen4-35B-A3B-Q8_0.gguf; do curl -sSfL --retry 4 -O "$u" & done; wait; ls -la *.tarkh *.pack *.gguf; free -m | head -2
+          mkdir -p /tmp/pw && cd /tmp/pw && npm init -y > /dev/null && npm i playwright three@0.147.0 2>&1 | tail -1 && npx playwright install --with-deps chromium 2>&1 | tail -1; cd -; cp /tmp/pw/node_modules/three/build/three.min.js three.js; pip install -q --break-system-packages pillow numpy 2>&1 | tail -1; (sudo apt-get install -y hspell fonts-noto-core) > /dev/null 2>&1; which hspell || true
+      - name: do
+        env: { NODE_PATH: /tmp/pw/node_modules }
+        run: |
+          mkdir -p made kv spill slots; M="--model|Qwen4-35B-A3B-Tarkh-v2-M.tarkh|--alias|qwen4|--threads|4|--ram-reserve-mib|2048|--kv-cache-dir|kv|--kv-k4v4|--kv-binkv-q4|--kv-binkv-adaptive|--ple-file|qwen4_ple.tarkh|--dflash2|qwen4-35b-dflash2-prexon-v9-tarkh-sel-q4.pack|--moe-spec-budget|0|--spec-k|7|--draft-conf|0.35|--mmproj|mmproj-Qwen4-35B-A3B-Q8_0.gguf|--compute-mode|cpu"
+          export BIN="./qc|--server|--host|127.0.0.1|--port|8090|--ctx-size|24576|$M"
+          case "${{ matrix.t }}" in
+          phone*) curl -sSfL -o j.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar; mkdir -p o; P=app/src/main/java/com/noam/qwen4; javac -encoding UTF-8 -cp j.jar -d o $P/Specs.java $P/Research.java $P/Web.java test/speed/Dump.java; java -Dstdout.encoding=UTF-8 -cp j.jar:o com.noam.qwen4.Dump > dump.json; ulimit -c 0
+            T="${{ matrix.t }}"; X="${T#phone}"; D=qwen4-35b-dflash2-prexon-v9-tarkh-sel-q4.pack; [ "$X" = " nodraft" ] && { D=""; X=""; }; [ "$X" = " plainkv" ] && { X=""; sed -i 's/"--kv-k4v4","--kv-binkv-q4","--kv-binkv-adaptive",//' test/speed/others.py; }
+            python3 test/speed/others.py qc cpu Qwen4-35B-A3B-Tarkh-v2-M.tarkh mmproj-Qwen4-35B-A3B-Q8_0.gguf "$D" --ple-file qwen4_ple.tarkh --moe-spec-budget 0 $X; sudo dmesg | grep -i "killed process\|segfault\|traps" | tail -3;;
+          quiz*) S="${{ matrix.t }}"; python3 test/speed/quiz.py none fast "${S#quiz }" 24;;
+          race|cubes|snake) ONLY=${{ matrix.t }} python3 test/speed/own.py qwen4 none;;
+          *) python3 test/speed/mega.py ${{ matrix.t }} qwen4;; esac; rm -f made/three.js; ls -la made
+      - uses: softprops/action-gh-release@v2
+        if: always()
+        with: { tag_name: "qiu-q4fix-${{ github.run_number }}", prerelease: true, make_latest: false, files: "made/*" }
