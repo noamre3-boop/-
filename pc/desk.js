@@ -17,3 +17,6 @@ D.mine=()=>{const l=JSON.parse(N.state()).apps||[];const h=document.getElementBy
 new MutationObserver(()=>{const p=document.getElementById('pModel');if(!p||!p.firstElementChild||document.getElementById('mgGet'))return;const s=JSON.parse(N.state());const d=document.createElement('div');d.id='mgGet';d.innerHTML=(s.megamix?'':'<button class="btn" id="mgB">הורד את Megamix 4B, 2.8 ג׳יגה</button>')+'<p class="dim sm">המודלים מגיעים מ-LM Studio. כל מודל שמורידים שם מופיע כאן.</p>';p.insertBefore(d,p.children[1]||null);for(const x of p.querySelectorAll('.dim.sm'))if(/^מיובא/.test(x.textContent))x.textContent=/עם ראייה/.test(x.textContent)?'מ-LM Studio, עם ראייה':'מ-LM Studio';let cut=false;for(const x of [...p.children]){if(/^כוונון/.test(x.textContent.trim()))cut=true;if(cut)x.style.display='none'}const g=document.getElementById('mgB');if(g)g.onclick=()=>{g.remove();N.megamix();Q.toast('LM Studio מוריד. זה לוקח כמה דקות')}}).observe(document.getElementById('pModel'),{childList:true});
 return D})();
 window.Desk=Desk;
+
+/* the small window with the code: nothing else is shown */
+if(location.hash=='#pair'){document.body.classList.add('only');document.title='קיו: לחבר טלפון';window.close=()=>{};setTimeout(linkS,300)}
