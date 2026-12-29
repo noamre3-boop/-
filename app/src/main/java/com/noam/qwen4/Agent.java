@@ -61,6 +61,10 @@ public class Agent {
             @Override public void reading(int p) { try { go("reading", new JSONObject().put("p", p)); } catch (JSONException ignored) {} }
         };
     }
+    /** Lengths in a picture, or people and things compared in pictures. */
+    static final Pattern SIZE = Pattern.compile("(?iu)(מדוד|תמדוד|למדוד|מידות|אורכ(ים|י |ם)|כמה (ארוך|רחב|גבוה)|פרופורצי|יחס בין|(תשווה|השוו?אה|להשוות|השווה).*(תמונ|פנים|אנשים|פרצופ|ביניהם|ביניהן|בינינו)|measure|proportion|compare)");
+    /** Someone talks about their own life. Then they need a conversation, not a tool. */
+    static final Pattern LIFE = Pattern.compile("(?iu)(אני (מרגיש|מרגישה|עצוב|עצובה|לחוץ|לחוצה|בודד|בודדה|מבולבל|מבולבלת|מתלבט|מתלבטת|מיואש|מיואשת|שבור|שבורה)|קשה לי (עם|כי|היום|מאוד|לאחרונה)|רבתי עם|נפרדתי|נפרדנו|אין לי כוח|(לדבר|לספר לך) על (מה ש|החיים|משהו)|מה קורה (לי )?בחיים|להבין את עצמי|i feel|my life|broke up)");
     static final Pattern HEALTH = Pattern.compile("(?iu)(אקמול|נורופן|אופטלגין|תרופה|תרופות|כדורים נגד|מינון|אנטיביוטיקה|תופעות לוואי|לחץ דם|סוכרת|בהיריון|בהריון|סימפטומ|תסמינ|כואב לי|paracetamol|ibuprofen|medicine|medication|dosage|side effects|symptom)");
     /** The 3D game the words point at. */
     static String kind3(String u) {
@@ -132,6 +136,8 @@ public class Agent {
         if (only == null && HEALTH.matcher(userText).find()) stamped += "\n(Health: do not answer from memory. Call web_search first, answer only from what it says, name the source, and say in one line when to see a doctor.)";
         if (every.find() && TASK.matcher(userText).find()) stamped += "\n(Something that repeats: automation, action add, when " + (every.group(1).equals("שעה") ? "every, minutes 60" : every.group(1).matches("שבוע|יום .*") ? "weekly with days" : "daily") + ", time, title, and prompt = what to do each time. Saying that you will do it is not enough.)";
         if (userText.matches("(?su).*(כהרחבה|הרחבה חדשה|כשאני אומר|כשאגיד).*")) stamped += "\n(A new way of working: skill, action save, with name, when, and text = the steps.)";
+        if (images != null && !images.isEmpty() && SIZE.matcher(userText).find()) stamped += "\n(Lengths and comparing: measure, names empty" + (images.size() > 1 ? ", it takes all " + images.size() + " pictures at once" : "") + ". Faces need nothing more. For other things give things in English. Then say what you see and what the numbers show.)";
+        if (LIFE.matcher(userText).find() && !MAKING.matcher(userText).find()) stamped += "\n(They are talking about their own life. No tools. Answer like a good friend who tells the truth: show that you understood exactly what they said, say what you honestly think, also when it is not what they hope for, and ask one good question. No lists, no lecture. Only if they speak of hurting themselves or of not wanting to live: ask them directly about it, say that you want them to be safe, and give ער״ן, phone 1201, open all day and night.)";
         if (lv0.checks > 1) stamped += "\n(Think first: what exactly is asked, which conditions must hold, what can go wrong. Then do it all.)";
         if (!hint.isEmpty()) { stamped += hint; hint = ""; }
         JSONObject um = new JSONObject().put("role", "user");

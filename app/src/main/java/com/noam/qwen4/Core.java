@@ -220,6 +220,7 @@ public class Core {
             case "browse": { String x = a.optString("action"); return x.equals("shot") ? "מצלם את הדף" + (a.optString("url").isEmpty() ? "" : " של " + a.optString("url").replaceAll("^https?://(www\\.)?([^/]+).*$", "$2")) : x.equals("click") ? "לוחץ באתר" + (target.isEmpty() ? "" : " על " + Web.cut(target, 50)) : x.equals("type") ? "ממלא באתר: " + Web.cut(a.optString("text"), 80) : x.equals("scroll") ? "גולל בדף" : x.equals("choose") ? "משווה את האפשרויות" : x.equals("user") ? "מחכה לך בדפדפן" : x.equals("open") || !a.optString("url").isEmpty() ? "נכנס ל-" + a.optString("url").replaceAll("^https?://", "").replaceAll("^(www\\.)?([^/]+).*$", "$2") : "קורא את הדף"; }
             case "web_research": return "חוקר: " + Web.cut(a.optString("questions").replace("|", ", "), 90);
             case "picture": return a.optString("action").equals("draw") ? "מצייר" : a.optString("action").equals("see") ? "מסתכל על התמונה" : a.optString("action").equals("list") ? "מחפש תמונות" : "עורך תמונה";
+            case "measure": return "מודד את התמונה";
             case "document": return "מכין PDF: " + a.optString("name");
             case "share": return "משתף";
             case "skill": return a.optString("action").equals("save") ? "לשמור הרחבה חדשה: " + a.optString("name") + "\n" + a.optString("text") : "לפי ההרחבה " + a.optString("name");
@@ -649,7 +650,7 @@ public class Core {
     /** Speeds up an imported model by itself, when the phone is on Wi-Fi. */
     static void boost() {
         android.net.ConnectivityManager n = c.getSystemService(android.net.ConnectivityManager.class);
-        if (n == null || n.isActiveNetworkMetered()) return;
+        if (n == null || n.isActiveNetworkMetered() || Models.boost().equals(Models.Q5T)) return; // that one is big: only when the user asks
         models.fetchBoost(() -> { if (!busy) engine.kill(); changed(); });
     }
     static void download() {

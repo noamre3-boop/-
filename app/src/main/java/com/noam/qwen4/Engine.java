@@ -74,47 +74,67 @@ public class Engine {
         return m.totalMem >> 20 > 10500 && new File(c.getApplicationInfo().nativeLibraryDir, "libllama_arm.so").isFile() && Core.slurp(new File("/proc/cpuinfo")).contains(" i8mm");
     }
     static String tuned(String tier) { return tuned(tier, false); }
-    private static String tuned(String tier, boolean kept) { File w = Core.models.weights(tier); return (kept ? "way_" : "way2_") + Integer.toHexString((w.getPath() + w.length()).hashCode()); }
+    private static String tuned(String tier, boolean kept) { File w = Core.models.weights(tier); return (kept ? "way_" : "way3_") + Integer.toHexString((w.getPath() + w.length()).hashCode()); }
     volatile boolean tuning, asked;
-    /** Once for each model: the same short job on the processor and on the graphics chip. The faster one that also answers correctly is kept. */
+    /** Does this processor have Arm's matrix unit? In the Galaxy S26 it has. */
+    static boolean matrix() { return Core.slurp(new File("/proc/cpuinfo")).contains(" sme"); }
+    /** How the engine sits on the cores: t = how many, b = held on the fastest ones, u = the phone decides, s = how many of them use the matrix unit (- = the engine decides). */
+    static String shape(String tier) { return Core.pref("shape_" + tuned(tier), ""); }
+    private String trial = "";
+    /** The fastest n cores as a mask. */
+    static String mask(int n) {
+        int all = Runtime.getRuntime().availableProcessors(); List<long[]> l = new ArrayList<>();
+        for (int i = 0; i < all; i++) { long v = 0; try { v = Long.parseLong(Core.slurp(new File("/sys/devices/system/cpu/cpu" + i + "/cpufreq/cpuinfo_max_freq")).trim()); } catch (Exception ignored) {} l.add(new long[]{v, i}); }
+        l.sort((a, b) -> a[0] != b[0] ? Long.compare(b[0], a[0]) : Long.compare(b[1], a[1]));
+        long m = 0; for (int i = 0; i < Math.min(n, l.size()); i++) m |= 1L << l.get(i)[1];
+        return "0x" + Long.toHexString(m);
+    }
+    /** One short job: seconds for a usual question, words a second written and read. null: did not start or answered nonsense. */
+    private double[] job(String tier, String way, String shape, StringBuilder note, String he) throws Exception {
+        try {
+            long t0 = System.currentTimeMillis(); trial = shape;
+            start(tier, way, true);
+            double load = (System.currentTimeMillis() - t0) / 1000.0;
+            if (Core.busy) throw new InterruptedIOException("busy");
+            llm.arm();
+            StringBuilder q = new StringBuilder("Here is a list of words.\n");
+            for (int i = 0; i < 24; i++) q.append("apple river stone cloud table green ");
+            q.append("\nIgnore the list. Write the numbers from 1 to 20 separated by commas. Nothing else.");
+            Llm.Out o = llm.chat(new org.json.JSONArray().put(new JSONObject().put("role", "user").put("content", q.toString())), null, false, 0, false, 60, 0.0, null);
+            if (Core.busy) throw new InterruptedIOException("busy");
+            if (o.tps <= 0 || o.pps <= 0 || !o.text.replaceAll("\\s", "").contains("1,2,3,4,5,6,7,8,9,10,11,12")) { note.append(he).append(": לא ענה נכון. "); return null; }
+            note.append(he).append(" ").append(Math.round(o.tps)).append(" לשנייה בכתיבה, ").append(Math.round(o.pps)).append(" בקריאה. ");
+            return new double[]{500 / o.pps + 150 / o.tps + load / 16, o.tps, o.pps};
+        } catch (InterruptedIOException e) { throw e; }
+        catch (Exception e) { if (Core.busy) throw new InterruptedIOException("busy"); if (!way.equals("cpu")) note.append(he).append(": לא עלה בטלפון הזה. "); return null; }
+        finally { trial = ""; }
+    }
+    /** Once for each model: the same short job in every way this phone can run it, and then the winner on different numbers of cores. The fastest one that also answers correctly is kept. */
     void tune(String tier) throws Exception {
         if (!Models.gguf(tier) || !graphics() && !kernels() || !Core.pref(tuned(tier), "").isEmpty() || !Core.pref("engineUrl", "").isEmpty()) return;
         tuning = true;
         try {
-            java.util.Map<String, Double> took = new java.util.HashMap<>();
             StringBuilder note = new StringBuilder();
-            List<String> ways = new ArrayList<>(Arrays.asList("cpu"));
-            if (graphics() && (asked || Core.models.title2(tier).contains("gemma")) && !Core.pref(tuned(tier, true), "").equals("cpu")) ways.add("gpu"); // an earlier version already found it slower here
-            if (kernels()) ways.add("arm"); // last, because it usually wins and then stays loaded
-            String last = "";
-            for (String g : ways) {
-                String he = g.equals("gpu") ? "גרפי" : g.equals("arm") ? "מעבד מואץ" : "מעבד";
-                try {
-                    long t0 = System.currentTimeMillis();
-                    last = g;
-                    start(tier, g, true);
-                    double load = (System.currentTimeMillis() - t0) / 1000.0;
-                    if (Core.busy) return;
-                    llm.arm();
-                    StringBuilder q = new StringBuilder("Here is a list of words.\n");
-                    for (int i = 0; i < 24; i++) q.append("apple river stone cloud table green ");
-                    q.append("\nIgnore the list. Write the numbers from 1 to 20 separated by commas. Nothing else.");
-                    Llm.Out o = llm.chat(new org.json.JSONArray().put(new JSONObject().put("role", "user").put("content", q.toString())), null, false, 0, false, 60, 0.0, null);
-                    if (Core.busy) return;
-                    boolean sane = o.text.replaceAll("\\s", "").contains("1,2,3,4,5,6,7,8,9,10,11,12");
-                    if (o.tps <= 0 || o.pps <= 0 || !sane) { note.append(he).append(": לא ענה נכון. "); continue; }
-                    took.put(g, 500 / o.pps + 150 / o.tps + load / 16);
-                    note.append(he).append(" ").append(Math.round(o.tps)).append(" לשנייה בכתיבה, ").append(Math.round(o.pps)).append(" בקריאה. ");
-                } catch (InterruptedIOException e) { return; }
-                catch (Exception e) { if (Core.busy) return; if (!g.equals("cpu")) note.append(he).append(": לא עלה בטלפון הזה. "); }
-            }
-            double cpu = took.getOrDefault("cpu", 1e9), arm = took.getOrDefault("arm", 1e9), gpu = took.getOrDefault("gpu", 1e9);
+            Core.setPref("shape_" + tuned(tier), "");
+            double cpu = 1e9, arm = 1e9, gpu = 1e9, best; double[] r;
+            r = job(tier, "cpu", "", note, "מעבד"); if (r != null) cpu = r[0];
+            if (graphics() && (asked || Core.models.title2(tier).contains("gemma")) && !Core.pref(tuned(tier, true), "").equals("cpu")) { r = job(tier, "gpu", "", note, "גרפי"); if (r != null) gpu = r[0]; }
+            if (kernels()) { r = job(tier, "arm", "", note, "מעבד מואץ"); if (r != null) arm = r[0]; }
             // the screen is drawn by the same graphics chip, so it has to be much faster to be worth it
-            String way = gpu < Math.min(cpu, arm) * .7 ? "gpu" : arm < cpu * .96 ? "arm" : "cpu";
-            Core.setPref("way_note", note.toString());
-            Core.setPref(tuned(tier), way);
-            if (!way.equals(last)) kill(); // the last one started is not the one that won
-        } finally { tuning = false; asked = false; }
+            String way = gpu < Math.min(cpu, arm) * .7 ? "gpu" : arm < cpu * .96 ? "arm" : "cpu", shape = "", last = kernels() ? "arm" : "";
+            best = way.equals("gpu") ? gpu : way.equals("arm") ? arm : cpu;
+            if (!way.equals("gpu") && best < 1e8 && Core.pref("threads", "0").equals("0")) {
+                boolean m = way.equals("arm") && matrix(); String[] tries = m ? new String[]{"t4bs-", "t4bs2", "t4bs0", "t8bs-"} : new String[]{"t4bs-", "t8bs-"};
+                for (String x : tries) {
+                    r = job(tier, way, x, note, x.charAt(1) + " ליבות" + (x.endsWith("s2") ? " עם יחידת AI כפולה" : x.endsWith("s0") ? " בלי יחידת AI" : "")); last = "";
+                    if (r != null && r[0] < best * .97) { best = r[0]; shape = x; last = way + x; }
+                }
+            }
+            if (way.equals("arm") && matrix()) note.append("יחידת ה-AI של המעבד זמינה. ");
+            Core.setPref("way_note", note.toString()); Core.setPref("shape_" + tuned(tier), shape); Core.setPref(tuned(tier), way);
+            if (!(way + shape).equals(last)) kill(); // the last one started is not the one that won
+        } catch (InterruptedIOException e) { kill(); }
+        finally { tuning = false; asked = false; }
     }
 
     private void start(String tier, boolean gpu, boolean fast) throws Exception { start(tier, gpu ? "gpu" : "cpu", fast); }
@@ -152,9 +172,10 @@ public class Engine {
             if (d.isFile() && Models.arch().equals("qwen4exp")) a.addAll(Arrays.asList("--dflash2", d.getPath(), "--spec-k", "4", "--draft-conf", "0.45"));
             if (Core.models.eyes(tier).canRead()) a.addAll(Arrays.asList("--mmproj", Core.models.eyes(tier).getPath()));
         }
+        String sh = trial.isEmpty() ? shape(tier) : trial; int held = gpu || !Core.pref("threads", "0").equals("0") || !sh.matches("t\\d[bu]s[-\\d]") ? 0 : sh.charAt(1) - '0';
         if (Models.gguf(tier)) {
             a = new ArrayList<>(Arrays.asList(new File(lib, gpu ? "libllama_gpu.so" : way.equals("arm") ? "libllama_arm.so" : "libllama_server.so").getPath(), "--host", "127.0.0.1", "--port", "" + port, "-m", Core.models.weights(tier).getPath(), "--alias", "qwen4",
-                "-c", "" + ctx, "-t", "" + threads(Integer.parseInt(Core.pref("threads", "0"))), "-tb", "" + Math.max(2, Math.min(7, Runtime.getRuntime().availableProcessors() - 2)), "-np", "2", "--kv-unified", "--no-cache-idle-slots", "--jinja", "-fa", "on",
+                "-c", "" + ctx, "-t", "" + (held > 0 ? held : threads(Integer.parseInt(Core.pref("threads", "0")))), "-tb", "" + Math.max(held, Math.max(2, Math.min(7, Runtime.getRuntime().availableProcessors() - 2))), "-np", "2", "--kv-unified", "--no-cache-idle-slots", "--jinja", "-fa", "on",
                 // memory: the engine may otherwise keep gigabytes of old conversations and 32 snapshots, and Android starts closing apps
                 "--cache-ram", mib > 11000 ? "1000" : "500", "--ctx-checkpoints", "6", "--prio", "-1", "--poll", "50"));
             Library.Meta m = Library.read(Core.models.weights(tier));
@@ -163,6 +184,7 @@ public class Engine {
                 else if (m.arch.startsWith("gemma")) a.addAll(Arrays.asList("--chat-template", "gemma"));
                 else if (m.arch.equals("llama")) a.addAll(Arrays.asList("--chat-template", "llama3"));
             }
+            if (held > 0 && sh.charAt(2) == 'b') a.addAll(Arrays.asList("--cpu-mask", mask(held), "--cpu-mask-batch", mask(Math.max(held, Math.min(7, Runtime.getRuntime().availableProcessors() - 2)))));
             a.addAll(gpu ? Arrays.asList("-ngl", "99", "--no-mmproj-offload") : Arrays.asList("-ngl", "0"));
             a.addAll(Arrays.asList("--slot-save-path", slots.getPath()));
             File h = Core.models.helper(tier);
@@ -177,6 +199,7 @@ public class Engine {
         b.environment().put("TMPDIR", work.getPath());
         b.environment().put("LLAMA_API_KEY", key);
         b.environment().put("QUANTA_GPU_CAP_PCT", gpu ? "100" : "0");
+        if (held > 0 && way.equals("arm") && sh.charAt(4) != '-') b.environment().put("GGML_KLEIDIAI_SME", sh.substring(4));
         b.environment().put("QUANTA_SPEC_ADAPTIVE", "1");
         b.environment().put("QUANTA_THERMAL_ADAPTIVE", "1");
         Process p = b.start();

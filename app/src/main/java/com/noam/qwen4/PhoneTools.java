@@ -158,6 +158,7 @@ public class PhoneTools implements Agent.Tools {
             case "browse": return Browser.run(a);
             case "web_research": return new Agent.Result(Research.run(str(a, "questions")));
             case "picture": return Picture.run(a);
+            case "measure": return Measure.run(a);
             case "game": return Project.game(a);
             case "project": return Project.run(a);
             case "team": return new Agent.Result(Team.run(str(a, "tasks"), Core.llm, this, Core.host()));

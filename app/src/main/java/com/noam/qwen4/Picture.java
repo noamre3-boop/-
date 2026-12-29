@@ -38,6 +38,7 @@ final class Picture {
             if (m > max) x.setTargetSize(Math.max(1, (int) ((long) i.getSize().getWidth() * max / m)), Math.max(1, (int) ((long) i.getSize().getHeight() * max / m)));
         });
     }
+    static Bitmap decode(String u) { byte[] b = android.util.Base64.decode(u.substring(u.indexOf(',') + 1), 0); return BitmapFactory.decodeByteArray(b, 0, b.length).copy(Bitmap.Config.ARGB_8888, true); }
     static Bitmap get(String n, int max) throws Exception {
         String q = n.trim();
         if (q.matches("(?i)|attached|last|image|picture|תמונה")) {
@@ -45,9 +46,7 @@ final class Picture {
             q = "attached";
         }
         if (q.equals("attached")) {
-            String u = attached.get(attached.size() - 1);
-            byte[] b = android.util.Base64.decode(u.substring(u.indexOf(',') + 1), 0);
-            return BitmapFactory.decodeByteArray(b, 0, b.length).copy(Bitmap.Config.ARGB_8888, true);
+            return decode(attached.get(attached.size() - 1));
         }
         if (q.equalsIgnoreCase("original")) return first(max);
         if (q.equalsIgnoreCase("page")) return Browser.picture();

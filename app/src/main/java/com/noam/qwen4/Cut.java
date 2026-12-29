@@ -95,6 +95,28 @@ final class Cut {
             return o.isEmpty() ? null : o;
         } catch (Throwable e) { return null; }
     }
+    /** The outlines of up to max faces, from right to left, in pixels of the picture. With outlines the detector gives only one face at a time, so every face is cut out and looked at by itself. */
+    static List<Map<String, float[]>> points(Bitmap src, int max) throws Exception {
+        List<Map<String, float[]>> o = new ArrayList<>();
+        List<float[]> all = face(src, "face"); if (all == null) return o;
+        all.sort((x, y) -> Float.compare((y[2] - y[0]) * (y[3] - y[1]), (x[2] - x[0]) * (x[3] - x[1])));
+        List<float[]> l = new ArrayList<>(all.subList(0, Math.min(max, all.size()))); l.sort((x, y) -> Float.compare(y[1], x[1]));
+        for (float[] v : l) {
+            float w = src.getWidth() / 1000f, h = src.getHeight() / 1000f, mx = (v[3] - v[1]) * w * .4f, my = (v[2] - v[0]) * h * .4f;
+            int x = (int) Math.max(0, v[1] * w - mx), y = (int) Math.max(0, v[0] * h - my), x2 = (int) Math.min(src.getWidth(), v[3] * w + mx), y2 = (int) Math.min(src.getHeight(), v[2] * h + my);
+            if (x2 - x < 40 || y2 - y < 40) continue;
+            Bitmap c = Bitmap.createBitmap(src, x, y, x2 - x, y2 - y); float z = 800f / Math.max(c.getWidth(), c.getHeight());
+            Bitmap b = Bitmap.createScaledBitmap(c, Math.max(1, Math.round(c.getWidth() * z)), Math.max(1, Math.round(c.getHeight() * z)), true);
+            FaceDetector d = FaceDetection.getClient(new FaceDetectorOptions.Builder().setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_ACCURATE).setContourMode(FaceDetectorOptions.CONTOUR_MODE_ALL).setMinFaceSize(.3f).build());
+            List<Face> f = Tasks.await(d.process(InputImage.fromBitmap(b, 0)), 20, TimeUnit.SECONDS); d.close();
+            if (f.isEmpty()) continue; Face g = f.get(0); Map<String, float[]> m = new HashMap<>();
+            Object[][] k = {{"oval", FaceContour.FACE}, {"eyeA", FaceContour.LEFT_EYE}, {"eyeB", FaceContour.RIGHT_EYE}, {"noseTop", FaceContour.NOSE_BRIDGE}, {"noseBottom", FaceContour.NOSE_BOTTOM}, {"lipTop", FaceContour.UPPER_LIP_TOP}, {"lipBottom", FaceContour.LOWER_LIP_BOTTOM}};
+            for (Object[] e : k) { FaceContour q = g.getContour((Integer) e[1]); if (q == null || q.getPoints().isEmpty()) continue; float[] p = new float[q.getPoints().size() * 2]; int i = 0; for (PointF t : q.getPoints()) { p[i++] = x + t.x / z; p[i++] = y + t.y / z; } m.put((String) e[0], p); }
+            m.put("turn", new float[]{g.getHeadEulerAngleY(), g.getHeadEulerAngleX()});
+            if (m.containsKey("oval")) o.add(m);
+        }
+        return o;
+    }
     private static float[] at(Bitmap b, float l, float t, float r, float bo) { float k = 1000f / b.getWidth(), q = 1000f / b.getHeight(); return new float[]{Math.max(0, t * q), Math.max(0, l * k), Math.min(1000, bo * q), Math.min(1000, r * k)}; }
     private static float[] box(Bitmap b, Face f, int... contours) {
         float l = 1e9f, t = 1e9f, r = -1, bo = -1;
