@@ -140,6 +140,11 @@ final class Library {
         s = s.replaceAll("[^a-z0-9]+", "");
         return s;
     }
+    /** The model a file was made from, such as qwen3.5-4b, or "". Every version of it sees with the same eyes. */
+    static String family(String n) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?i)(qwen|gemma)[-_ .]?(\\d(?:[.p]\\d)?)(?=[-_ .]).*?(?<![\\da-z])(e?\\d+b)(?![a-z0-9])").matcher(n);
+        return m.find() ? (m.group(1) + m.group(2).replace('p', '.') + "-" + m.group(3)).toLowerCase(Locale.ROOT) : "";
+    }
     private static int common(String a, String b) { int i = 0; while (i < a.length() && i < b.length() && a.charAt(i) == b.charAt(i)) i++; return i; }
 
     /** best companion file of the given kind for a model, or null */
@@ -155,6 +160,7 @@ final class Library {
             else if (k.length() >= 3 && (mk.endsWith(k) || mk.contains(k))) sc += 60;
             if (!m.arch.isEmpty() && !model.arch.isEmpty() && (kind.equals("mtp") || kind.equals("ple")) && !m.arch.equals(model.arch)) sc -= 50;
             // a vision file must really belong to the model (a wrong one fails to load or answers garbage)
+            if (kind.equals("mmproj") && sc < 60 && !family(model.file + " " + model.name).isEmpty() && family(model.file + " " + model.name).equals(family(m.file))) sc = 60; // a version of the same model, made by someone else
             if (sc > bestScore && sc >= (kind.equals("mmproj") ? 60 : 3)) { bestScore = sc; best = m; }
         }
         return best;

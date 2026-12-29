@@ -225,7 +225,7 @@ public class Core {
             case "skill": return a.optString("action").equals("save") ? "לשמור הרחבה חדשה: " + a.optString("name") + "\n" + a.optString("text") : "לפי ההרחבה " + a.optString("name");
             case "code": return a.optString("code").contains("picture(") || a.optString("code").contains("canvas(") ? "כותב קוד לתמונה" : "כותב קוד ומריץ";
             case "calculate": return "מחשב";
-            case "create_app": return "בונה אפליקציה: " + a.optString("name");
+            case "create_app": return (a.optString("html").length() < 80 ? "מתקן את " : "כתב את ") + a.optString("name") + (a.optString("html").length() < 80 ? "" : ", " + a.optString("html").split("\n").length + " שורות");
             case "connector": return a.optString("server") + ": " + a.optString("tool") + (a.has("args") ? " " + Web.cut(String.valueOf(a.opt("args")), 200) : "");
         }
         return tool;
@@ -334,6 +334,7 @@ public class Core {
         @Override public void event(String type, JSONObject d) {
             try {
                 if (type.equals("token")) { (d.getBoolean("th") ? th : tok).append(d.getString("t")); if (SystemClock.uptimeMillis() - lastTok > 110) flush(); return; }
+                if (type.matches("writing|pace|reading")) { if (type.equals("reading")) status = "קורא, " + d.getInt("p") + "%"; if (uiVisible) emit(type, d); return; }
                 flush();
                 switch (type) {
                     case "thinking": status = "חושב"; bar(status, false); break;
@@ -373,7 +374,7 @@ public class Core {
                         break;
                     }
                     case "say": if (!d.getString("text").trim().isEmpty()) view(new JSONObject().put("k", "say").put("text", d.getString("text"))); break;
-                    case "answer": d.put("ms", System.currentTimeMillis() - began).put("level", level); view(new JSONObject().put("k", "answer").put("text", d.getString("text")).put("tps", tps).put("ms", d.getLong("ms")).put("level", level)); break;
+                    case "answer": d.put("ms", System.currentTimeMillis() - began).put("level", level).put("tps", tps); view(new JSONObject().put("k", "answer").put("text", d.getString("text")).put("tps", tps).put("ms", d.getLong("ms")).put("level", level)); break;
                 }
                 emit(type, d);
             } catch (JSONException ignored) {}
@@ -433,7 +434,7 @@ public class Core {
         String answer = null;
         try {
             if (ch.getString("title").isEmpty()) ch.put("title", Web.cut(text.replaceAll("\\s+", " "), 46));
-            began = System.currentTimeMillis(); level = Level.of(effort).name().toLowerCase(Locale.US);
+            tps = 0; began = System.currentTimeMillis(); level = Level.of(effort).name().toLowerCase(Locale.US);
             JSONObject u = new JSONObject().put("k", "user").put("text", text).put("ts", began);
             if (images != null && !images.isEmpty()) u.put("images", new JSONArray(images));
             if (auto == null && !Docs.name.isEmpty()) u.put("doc", Docs.name);
@@ -453,6 +454,7 @@ public class Core {
             status = engine.state == Engine.S.ON ? "חושב" : "מעיר את המודל";
             for (int attempt = 0; ; attempt++) {
                 engine.ensure();
+                llm.calm = models.title2(tier()).contains("qwen");
                 engine.hurry(false);
                 boolean plain = auto == null && !fixing && (images == null || images.isEmpty()) && Docs.name.isEmpty();
                 if (plain && "low".equals(effort) && Agent.deep(text) && engine.deepReady()) { effort = "smart"; level = "smart"; }
@@ -525,7 +527,7 @@ public class Core {
     /** A quick answer with short instructions, on a place of its own in the engine, so that what was already read stays. */
     static volatile Agent lighter;
     private static String light(JSONArray msgs, String text) throws Exception {
-        Llm m = new Llm(); m.base = llm.base; m.key = llm.key; m.sides = llm.sides; m.slot = 1;
+        Llm m = new Llm(); m.base = llm.base; m.key = llm.key; m.sides = llm.sides; m.calm = llm.calm; m.slot = 1;
         Agent a = lighter = new Agent(m, tools, host);
         a.light(text);
         try { return a.run(msgs, text, null, "low"); } finally { lighter = null; }
@@ -623,13 +625,23 @@ public class Core {
         prefs.edit().putString("localPath", path).putString("localEyes", eyes.isEmpty() ? "/none" : eyes).putString("localName", name).putString("tier", "local").apply();
         new Thread(() -> { engine.kill(); changed(); warm(); }).start();
     }
+    /** A model that came without a vision file gets the one of its family, if it is already on the phone. */
+    static void findEyes() {
+        try {
+            JSONArray m = list("mine"); boolean blind = false;
+            for (int i = 0; i < m.length(); i++) blind |= m.getJSONObject(i).optString("eyes").isEmpty();
+            if (!blind) return;
+            JSONObject me = Library.register(new File(c.getFilesDir(), "local"), new File(pref("localPath", "/none")));
+            if (me != null && !me.optString("eyes").isEmpty() && !new File(pref("localEyes", "/none")).isFile()) setPref("localEyes", me.getString("eyes"));
+        } catch (Exception ignored) {}
+    }
     /** Loads the model ahead of time, so the first answer comes sooner. */
     static void warm() {
         if (!flag("fastNow", false)) { setFlag("fastNow", true); setPref("level", "low"); } // speed first, as the user chose
         boost();
         if (busy || engine.state != Engine.S.OFF) return;
         if (!models.ready(tier()) && pref("engineUrl", "").isEmpty()) return;
-        stopping = false;
+        stopping = false; findEyes();
         CoreService.start(c);
         work.submit(() -> { try { boolean cold = engine.state != Engine.S.ON; boolean first = pref(Engine.tuned(tier()), "").isEmpty(); if (first && (engine.graphics() || engine.kernels()) && !busy) { status = "בודק מה הכי מהיר בטלפון שלך, פעם אחת"; changed(); engine.tune(tier()); if (!busy) status = ""; changed(); } if (busy) return; engine.ensure(); if (cold || first) engine.prime(); } catch (Exception ignored) {} main.removeCallbacks(idle); main.postDelayed(idle, Integer.parseInt(pref("idle", "20")) * 60000L); });
     }
@@ -685,25 +697,40 @@ public class Core {
         if (!html.contains("THREE.")) return html;
         String t = html.replaceAll("(?is)<script[^>]*src=[^>]*three[^>]*>\\s*</script>", "").replaceAll("(?is)<script[^>]*type=[\"']?importmap[^>]*>.*?</script>", "").replaceAll("(?m)^\\s*import .*three.*$", "").replaceAll("(?i)<script type=[\"']module[\"']>", "<script>");
         try (InputStream i = c.getAssets().open("three.js")) {
-            String lib = "<script>" + Web.readAll(i, 1 << 20).replace("</script", "<\\/script") + "</script>";
+            String lib = "<script>(0,eval)(new TextDecoder().decode(Uint8Array.from(atob(\"" + android.util.Base64.encodeToString(Web.readAll(i, 1 << 20).getBytes("UTF-8"), android.util.Base64.NO_WRAP) + "\"),function(c){return c.charCodeAt(0)})))</script>";
             int at = t.toLowerCase(Locale.ROOT).indexOf("<script");
             return at < 0 ? t : t.substring(0, at) + lib + t.substring(at);
         } catch (IOException e) { return html; }
+    }
+    /** Only some lines of a saved page change: seconds of writing and not minutes. */
+    static String patchApp(String name, String find, String put) throws Exception {
+        JSONArray a = list("apps"); File src = null;
+        for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).optString("name").equalsIgnoreCase(name) || a.length() == 1) src = new File(AppActivity.file(a.getJSONObject(i).getString("id")).getPath() + ".src");
+        if (src == null || !src.isFile()) throw new Exception("there is no saved page named " + name + ". Send the whole page as html.");
+        return saveApp(name, Project.edit(slurp(src), find, put));
     }
     /** Saves a made app and opens it once out of sight, so that the model hears about its own mistakes. */
     static String saveApp(String name, String html) throws Exception {
         if (name.isEmpty()) throw new Exception("name is missing");
         if (!html.toLowerCase().contains("<") || html.length() < 80) throw new Exception("html must be a complete page");
         if (!html.toLowerCase().contains("viewport")) html = "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>" + html.replaceFirst("(?i)<!doctype[^>]*>", "");
-        html = solid(Specs.straight(html));
+        html = Specs.straight(html);
+        final String[] own = html.split("\n", -1); final String raw = html;
+        html = solid(html);
         JSONArray a = list("apps"), k = new JSONArray();
         String id = "a" + System.currentTimeMillis();
         for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).optString("name").equalsIgnoreCase(name)) id = a.getJSONObject(i).getString("id"); else k.put(a.get(i));
-        spit(AppActivity.file(id), html);
+        File src = new File(AppActivity.file(id).getPath() + ".src");
+        if (src.isFile() && slurp(src).equals(raw)) throw new Exception("this is exactly the page that already failed. Change the lines that are wrong: call create_app with name, find and put.");
+        spit(AppActivity.file(id), html); spit(src, raw);
         saveList("apps", k.put(new JSONObject().put("id", id).put("name", name).put("ts", System.currentTimeMillis())));
         emit("app", new JSONObject().put("id", id).put("name", name));
         view(new JSONObject().put("k", "app").put("id", id).put("name", name));
-        String page = html;
+        // an error inside the 3D library is reported at the line of the page that called it
+        int head = html.toLowerCase(Locale.ROOT).indexOf("<script");
+        String spy = "<script>addEventListener('error',function(e){var m=/check\\.qiu\\.invalid\\/:(\\d+)/.exec((e.error&&e.error.stack)||'');if(m)console.error('@@'+m[1]+' '+e.message)})</script>";
+        String page = head < 0 ? html : html.substring(0, head) + spy + html.substring(head);
+        status = "מריץ ומחפש שגיאות"; emit("stage", new JSONObject().put("t", "מריץ ומחפש שגיאות"));
         List<String> errs = Collections.synchronizedList(new ArrayList<>());
         CompletableFuture<String> f = new CompletableFuture<>();
         WebView[] h = new WebView[1];
@@ -712,7 +739,7 @@ public class Core {
             w.getSettings().setDomStorageEnabled(true);
             w.layout(0, 0, 1080, 2300);
             w.setWebChromeClient(new WebChromeClient() {
-                @Override public boolean onConsoleMessage(ConsoleMessage m) { if (m.messageLevel() == ConsoleMessage.MessageLevel.ERROR && errs.size() < 6) errs.add("line " + m.lineNumber() + ": " + Web.cut(m.message(), 200)); return true; }
+                @Override public boolean onConsoleMessage(ConsoleMessage m) { if (m.messageLevel() == ConsoleMessage.MessageLevel.ERROR && errs.size() < 6) { String t = m.message(); int n = m.lineNumber(); if (t.startsWith("@@")) { n = Integer.parseInt(t.substring(2, t.indexOf(' '))); t = t.substring(t.indexOf(' ') + 1); } String e = "line " + n + ": " + Web.cut(t, 200) + (n > 0 && n <= own.length ? "   the code there: " + Web.cut(own[n - 1].trim(), 160) : ""); String k = t.replace("Uncaught ", ""); boolean had = false; for (int q = 0; q < errs.size(); q++) if (errs.get(q).contains(Web.cut(k, 60))) { had = true; if (m.message().startsWith("@@")) errs.set(q, e); } if (!had) errs.add(e); } return true; }
             });
             w.loadDataWithBaseURL("https://check.qiu.invalid/", page, "text/html", "utf-8", null);
             main.postDelayed(() -> w.evaluateJavascript("document.body?document.body.innerText.length+document.querySelectorAll('canvas,button,input,svg,img').length:0", v -> f.complete(v)), 2500);
@@ -720,7 +747,7 @@ public class Core {
         String shown = "0";
         try { shown = f.get(9, TimeUnit.SECONDS); } catch (TimeoutException e) { errs.add("the page froze"); } finally { main.post(() -> { if (h[0] != null) h[0].destroy(); }); }
         if ("0".equals(shown) && errs.isEmpty()) errs.add("the page is empty");
-        return errs.isEmpty() ? "Saved and opens without errors. The user has a button to open it." : "Error: saved, but it has problems. Fix them and call create_app again:\n" + String.join("\n", errs);
+        return errs.isEmpty() ? "Saved and opens without errors. The user has a button to open it." : "Error: saved, but it has problems:\n" + String.join("\n", errs) + "\nFix only what is wrong. Do not write the whole page again: call create_app with the same name, find = the exact lines to change, put = the new lines.";
     }
 
     static String render(String url) {

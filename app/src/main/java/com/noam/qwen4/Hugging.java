@@ -34,8 +34,11 @@ final class Hugging {
             int r = 0; while (!u.contains(order[r])) r++;
             if (r < rank) { rank = r; best = f; size = z; }
         }
+        String eyesUrl = "";
+        if (eyes == null && Library.family(repo).equals("qwen3.5-4b")) { eyesUrl = "https://huggingface.co/mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF/resolve/main/Huihui-Qwen3.5-4B-abliterated.mmproj-Q8_0.gguf"; eyes = "mmproj-Q8_0.gguf"; es = 366894720L; }
+        else if (eyes == null && Library.family(repo).matches("qwen3\\.5-(2b|9b)")) { String z = Library.family(repo).endsWith("2b") ? "2B" : "9B"; eyesUrl = "https://huggingface.co/unsloth/Qwen3.5-" + z + "-GGUF/resolve/main/mmproj-F16.gguf"; eyes = "mmproj-F16.gguf"; es = z.equals("2B") ? 668000000L : 918000000L; }
         if (best == null) throw new IOException(any ? "המודל הזה גדול מדי לזיכרון של הטלפון" : "אין כאן קובץ GGUF שלם");
-        return new JSONObject().put("repo", repo).put("file", best).put("size", size).put("eyes", eyes == null ? "" : eyes).put("eyesSize", es);
+        return new JSONObject().put("repo", repo).put("file", best).put("size", size).put("eyes", eyes == null ? "" : eyes).put("eyesSize", es).put("eyesUrl", eyesUrl);
     }
     /** What to download, written down so that a cut connection goes on from the same point. */
     static void want(JSONObject p) throws JSONException {
@@ -44,7 +47,7 @@ final class Hugging {
         String en = "mmproj-" + n;
         String root = "https://huggingface.co/" + r + "/resolve/main/";
         Core.setPref("xu_" + n, root + f); Core.setPref("xs_" + n, "" + p.getLong("size"));
-        if (!e.isEmpty()) { Core.setPref("xu_" + en, root + e); Core.setPref("xs_" + en, "" + p.getLong("eyesSize")); }
+        if (!e.isEmpty()) { Core.setPref("xu_" + en, p.optString("eyesUrl").isEmpty() ? root + e : p.getString("eyesUrl")); Core.setPref("xs_" + en, "" + p.getLong("eyesSize")); }
         Core.setPref("xfiles", e.isEmpty() ? n : en + "|" + n); // the big one last: once it is here everything is
     }
     static volatile boolean on;

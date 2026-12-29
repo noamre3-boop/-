@@ -49,6 +49,19 @@ public class Agent {
 
     public Agent(Llm l, Tools t, Host h) { llm = l; tools = t; host = h; }
 
+    /** Everything that happens inside the engine, as it happens. */
+    static Llm.Sink live(Host host) {
+        return new Llm.Sink() {
+            final StringBuilder code = new StringBuilder(); long sent = System.nanoTime(); String tool = "";
+            private void go(String type, JSONObject d) { host.event(type, d); }
+            @Override public void token(String s, boolean th) { try { go("token", new JSONObject().put("t", s).put("th", th)); } catch (JSONException ignored) {} }
+            @Override public void writing(String name, String piece) { code.append(piece); tool = name; if (System.nanoTime() - sent > 220_000_000L) send(); }
+            private void send() { if (code.length() == 0) return; sent = System.nanoTime(); try { go("writing", new JSONObject().put("tool", tool).put("add", code.toString())); } catch (JSONException ignored) {} code.setLength(0); }
+            @Override public void pace(int n, double v) { send(); try { go("pace", new JSONObject().put("n", n).put("v", v)); } catch (JSONException ignored) {} }
+            @Override public void reading(int p) { try { go("reading", new JSONObject().put("p", p)); } catch (JSONException ignored) {} }
+        };
+    }
+    static final Pattern HEALTH = Pattern.compile("(?iu)(אקמול|נורופן|אופטלגין|תרופה|תרופות|כדורים נגד|מינון|אנטיביוטיקה|תופעות לוואי|לחץ דם|סוכרת|בהיריון|בהריון|סימפטומ|תסמינ|כואב לי|paracetamol|ibuprofen|medicine|medication|dosage|side effects|symptom)");
     /** The 3D game the words point at. */
     static String kind3(String u) {
         String[][] k = {{"(?iu).*(מיינקראפט|minecraft|בלוקים|קוביות|לבנות עולם|voxel).*", "build3d"}, {"(?iu).*(מרוץ|מירוץ|מכוני|נהיגה|race|racing|car game|driving).*", "race3d"}, {"(?iu).*(מטוס|טיסה|לטוס|plane|flight).*", "fly3d"}, {"(?iu).*(סאבוויי|subway|temple run|ריצה אינסופית).*", "run3d"}, {"(?iu).*(יריות|יורים|זירה|shooter|fps|arena).*", "shooter3d"}, {"(?iu).*(כדור מתגלגל|גולה|rolling ball|marble).*", "ball3d"}};
@@ -116,6 +129,7 @@ public class Agent {
         if ((hard || deep(userText)) && lv0 != Level.HIGH && lv0 != Level.MAX && lv0 != Level.SMART) stamped += "\n(Work it out in short numbered steps, then the answer.)";
         else if (lv0 == Level.LOW) stamped += "\n(Be quick: the shortest way. Answer in one to three short lines, unless the user asked for a text, a list or a table.)";
         java.util.regex.Matcher every = Pattern.compile("(?u)כל (בוקר|יום|ערב|לילה|שעה|שבוע|יום ראשון|יום שני|יום שלישי|יום רביעי|יום חמישי|יום שישי)(?: ב-?(\\d{1,2}(?::\\d{2})?))?").matcher(userText);
+        if (only == null && HEALTH.matcher(userText).find()) stamped += "\n(Health: do not answer from memory. Call web_search first, answer only from what it says, name the source, and say in one line when to see a doctor.)";
         if (every.find() && TASK.matcher(userText).find()) stamped += "\n(Something that repeats: automation, action add, when " + (every.group(1).equals("שעה") ? "every, minutes 60" : every.group(1).matches("שבוע|יום .*") ? "weekly with days" : "daily") + ", time, title, and prompt = what to do each time. Saying that you will do it is not enough.)";
         if (userText.matches("(?su).*(כהרחבה|הרחבה חדשה|כשאני אומר|כשאגיד).*")) stamped += "\n(A new way of working: skill, action save, with name, when, and text = the steps.)";
         if (lv0.checks > 1) stamped += "\n(Think first: what exactly is asked, which conditions must hold, what can go wrong. Then do it all.)";
@@ -154,7 +168,7 @@ public class Agent {
             boolean more = step == 0 && userText.trim().matches("(?u)(עוד אחת|עוד אחד|עוד תמונה|עוד גרסה|תמונה אחרת|another one)[ .!]*") && lastTool(history).equals("create_image");
             Llm.Out ahead = more ? one("create_image", new JSONObject().put("prompt", "").put("again", true)) : step == 0 && (images == null || images.isEmpty()) ? ahead(userText, host.now(), lastUrl) : null;
             Llm.Out o = ahead != null ? ahead : plain ? vote(msgs, specs, lv0) : llm.chat(msgs, specs, lv0.thinks(), budget, !last, 8192, TASK.matcher(userText).find() || SITE.matcher(userText).find() ? (lv0 == Level.LOW ? 0.1 : 0.25) : 0.6,
-                (s, th) -> { try { host.event("token", new JSONObject().put("t", s).put("th", th)); } catch (JSONException ignored) {} });
+                live(host));
             check();
             if (last) o.calls = new JSONArray();
             if (ahead == null) host.event("speed", new JSONObject().put("tps", o.tps).put("pps", o.pps).put("ctx", o.promptTokens + o.outTokens).put("max", ctx));

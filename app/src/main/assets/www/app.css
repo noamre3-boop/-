@@ -98,3 +98,8 @@ input::placeholder,textarea::placeholder{color:#74847f}
 .row3{display:flex;gap:8px;margin:10px 0 0;flex-wrap:wrap}.row3 button{display:flex;align-items:center;gap:7px;padding:9px 14px;border-radius:16px;background:var(--deep);font-size:14px;color:var(--text)}.row3 svg{width:17px;height:17px;color:var(--go)}
 .mono{font-family:ui-monospace,'Roboto Mono',monospace;font-size:13px;line-height:1.5;width:100%;white-space:pre;overflow:auto;direction:ltr;text-align:left;margin-bottom:12px}.btn.del{color:#ff7d72;margin-top:26px}#nav button span{font-size:12px}
 #sheet .mono{background:var(--lift);border-radius:14px;padding:14px}
+
+.pace{margin:6px 2px 0;font-size:13px;color:var(--dim,#8fa09c);font-variant-numeric:tabular-nums}.acts .pace{margin:0 6px;align-self:center;white-space:nowrap}
+.wr{width:92%;background:var(--deep);border-radius:18px;padding:12px 14px 14px;contain:layout style}.wh{display:flex;justify-content:space-between;gap:12px;align-items:baseline}.wh span{font-size:13px;opacity:.7;font-variant-numeric:tabular-nums;white-space:nowrap}
+.wp{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.wp>*{font-size:13px;line-height:20px;padding:4px 10px;border-radius:99px;background:rgba(79,209,181,.12);font-weight:500}.wp>b{background:#4FD1B5;color:#06221c;font-weight:700}
+.wr pre{direction:ltr;text-align:left;unicode-bidi:plaintext;font:12px/17px JB,monospace;min-height:51px;max-height:153px;margin:0;overflow:hidden;white-space:pre;color:#bfe9de;background:var(--ink);border-radius:10px;padding:10px 12px;box-sizing:content-box}

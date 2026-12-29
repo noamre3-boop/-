@@ -8,7 +8,17 @@ import java.util.*;
 
 /** Streaming client for the local engine's chat API. Plain Java, so it is also tested off-device. */
 public class Llm {
-    public interface Sink { void token(String text, boolean thinking); }
+    public interface Sink {
+        void token(String text, boolean thinking);
+        /** Pieces of a tool call while it is being written, for example the code of a game. */
+        default void writing(String tool, String piece) {}
+        /** Pieces so far and pieces per second. */
+        default void pace(int n, double perSecond) {}
+        /** How much of the text before the answer was read, in percent. */
+        default void reading(int percent) {}
+    }
+    /** Models that wander when they are too free: less chance, and no words that are hardly likely. */
+    public volatile boolean calm;
 
     /** Marks of a conversation format. Seen as plain text they mean that the model went on to write the user's side. */
     static final java.util.regex.Pattern MARK = java.util.regex.Pattern.compile("<\\|im_(start|end)\\|>|<(start|end)_of_turn>|<\\|turn>|<turn\\|>|<\\|(start|end)_header_id\\|>|<\\|eot_id\\|>");
@@ -39,10 +49,11 @@ public class Llm {
         String effort = !deep ? "none" : budget > 1500 ? "high" : budget > 600 ? "medium" : "low";
         JSONObject req = new JSONObject();
         if (sides) req.put("id_slot", slot > 0 || tools == null && messages.length() == 1 ? 1 : 0);
+        if (sides && sink != null) req.put("return_progress", true);
         if (deep) req.put("reasoning_budget_tokens", budget).put("reasoning_budget_message", "\nThat is enough thinking. Now the answer.\n");
         if (!mayCall && tools != null && tools.length() > 0) req.put("tool_choice", "none");
         req.put("model", "qwen4").put("messages", messages).put("stream", true).put("max_tokens", maxTokens)
-           .put("temperature", temperature).put("top_p", 0.9).put("reasoning_effort", effort)
+           .put("temperature", calm ? temperature * 0.55 : temperature).put("top_p", 0.9).put("min_p", calm ? 0.08 : 0.02).put("reasoning_effort", effort)
            .put("chat_template_kwargs", new JSONObject().put("enable_thinking", !effort.equals("none")))
            .put("stop", new JSONArray().put("<|im_start|>").put("<|im_end|>").put("<start_of_turn>").put("<|turn>"))
            .put("stream_options", new JSONObject().put("include_usage", true));
@@ -68,6 +79,7 @@ public class Llm {
             StringBuilder text = new StringBuilder(), think = new StringBuilder();
             Bytes tb = new Bytes(), hb = new Bytes();
             TreeMap<Integer, JSONObject> calls = new TreeMap<>();
+            Bytes cb = new Bytes(); int made = 0; long first = 0, told = 0;
             try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.ISO_8859_1))) {
                 String line;
                 while ((line = r.readLine()) != null) {
@@ -82,12 +94,19 @@ public class Llm {
                     if (u != null) { out.promptTokens = u.optInt("prompt_tokens"); out.outTokens = u.optInt("completion_tokens"); }
                     JSONObject t = j.optJSONObject("timings");
                     if (t != null) { out.tps = t.optDouble("predicted_per_second", 0); out.pps = t.optDouble("prompt_per_second", 0); }
+                    JSONObject pp = j.optJSONObject("prompt_progress");
+                    if (pp != null && sink != null) { int all = pp.optInt("total") - pp.optInt("cache"), did = pp.optInt("processed") - pp.optInt("cache"); if (all > 150) sink.reading(Math.max(0, Math.min(99, did * 100 / Math.max(1, all)))); }
                     JSONArray ch = j.optJSONArray("choices");
                     if (ch == null || ch.length() == 0) continue;
                     JSONObject c0 = ch.getJSONObject(0);
                     if (!c0.isNull("finish_reason")) out.finish = c0.optString("finish_reason", "");
                     JSONObject delta = c0.optJSONObject("delta");
                     if (delta == null) continue;
+                    if (sink != null && (!delta.isNull("content") || !delta.isNull("reasoning_content") || delta.has("tool_calls"))) {
+                        long now = System.nanoTime();
+                        if (made++ == 0) first = now;
+                        else if (now - told > 400_000_000L && made > 3) { told = now; sink.pace(made, (made - 1) / ((now - first) / 1e9)); }
+                    }
                     if (!delta.isNull("reasoning_content")) {
                         String s = hb.add(delta.optString("reasoning_content", ""));
                         if (!s.isEmpty()) { think.append(s); if (sink != null) sink.token(s, true); }
@@ -114,6 +133,7 @@ public class Llm {
                             if (!f.isNull("arguments")) {
                                 Object a = f.opt("arguments");
                                 cf.put("arguments", cf.getString("arguments") + (a == null ? "" : a.toString()));
+                                if (sink != null && a != null) { String s = cb.add(a.toString()); if (!s.isEmpty()) sink.writing(cf.getString("name"), s); }
                             }
                         }
                     }
