@@ -1,0 +1,59 @@
+name: Hard tests with pictures
+on:
+  push:
+    branches: [qwen4-agent]
+    paths: ['.github/mega']
+permissions:
+  contents: write
+jobs:
+  test:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        t: [face, people, free, agents]
+        n: [megamix, gemma-his]
+        include:
+          - { t: race, n: megamix }
+          - { t: cubes, n: megamix }
+          - { t: snake, n: megamix }
+          - { t: tasks, n: megamix, part: "0/2" }
+          - { t: tasks, n: megamix, part: "1/2" }
+          - { t: think, n: megamix, sets: "math,code,hebrew,orders" }
+          - { t: think, n: megamix, sets: "knowledge,hard,science" }
+          - { t: fast, n: megamix, sets: "fluency" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with: { path: "/tmp/a/bin\n/tmp/b/bin", key: arm-v1.2.0-c, fail-on-cache-miss: true }
+      - name: files
+        run: |
+          L() { curl -sSf https://huggingface.co/api/models/$1 | python3 -c "import json,sys;print('\n'.join(x['rfilename'] for x in json.load(sys.stdin)['siblings']))"; }
+          G() { curl -sSfL --retry 4 -o $3 "https://huggingface.co/$1/resolve/main/$2"; }
+          if [ ${{ matrix.n }} = megamix ]; then R=xtools-at/Qwen3.5-4B-MultiDistill-Megamix-8xMerge-GGUF; L $R; G $R "$(L $R | grep -i Q4_K_M | head -1)" m.gguf; G unsloth/Qwen3.5-4B-GGUF mmproj-F16.gguf mm.gguf
+          else R=mradermacher/Huihui-gemma-4-E4B-it-abliterated-GGUF; G $R "$(L $R | grep 'Q4_K_M' | head -1)" m.gguf; G $R "$(L $R | grep 'mmproj-f16' | head -1)" mm.gguf; G unsloth/gemma-4-E4B-it-GGUF "$(L unsloth/gemma-4-E4B-it-GGUF | grep -iE '(^|/)mtp[^/]*gguf$' | grep -viE 'f16|f32' | head -1)" h.gguf; fi; ls -la *.gguf
+          mkdir -p /tmp/pw && cd /tmp/pw && npm init -y > /dev/null && npm i playwright three@0.147.0 2>&1 | tail -1 && npx playwright install --with-deps chromium 2>&1 | tail -1; cd -; cp /tmp/pw/node_modules/three/build/three.min.js three.js; pip install -q --break-system-packages pillow numpy 2>&1 | tail -1; sudo apt-get install -y fonts-noto-core > /dev/null 2>&1 || true
+      - uses: actions/cache@v4
+        id: sd
+        if: matrix.t == 'agents'
+        with: { path: sd-cli, key: sd-arm-linux-1352 }
+      - name: picture maker
+        if: matrix.t == 'agents'
+        run: |
+          if [ ! -f sd-cli ]; then git clone -q --recursive --shallow-submodules --depth 1 -b master-1352-400a530 https://github.com/leejet/stable-diffusion.cpp /tmp/sd; cmake -S /tmp/sd -B /tmp/sb -DCMAKE_BUILD_TYPE=Release -DSD_WEBP=OFF -DSD_WEBM=OFF -DSD_OPENSSL=OFF -DSD_BUILD_PCH=OFF 2>&1 | tail -1; cmake --build /tmp/sb -j 4 --target sd-cli 2>&1 | tail -1; cp $(find /tmp/sb -name sd-cli -type f | head -1) sd-cli; fi
+          curl -sSfL -o sdxs.gguf https://huggingface.co/concedo/sdxs-512-tinySDdistilled-GGUF/resolve/main/sdxs-512-tinySDdistilled_Q8_0.gguf; ls -la sd-cli sdxs.gguf
+      - name: do
+        env: { NODE_PATH: /tmp/pw/node_modules }
+        run: |
+          mkdir -p made; case ${{ matrix.t }} in
+          race|cubes|snake) ONLY=${{ matrix.t }} python3 test/speed/own.py ${{ matrix.n }} m.gguf;;
+          think|fast) (sudo apt-get update; sudo apt-get install -y hspell) > /dev/null 2>&1; which hspell; python3 test/speed/quiz.py m.gguf ${{ matrix.t }} "${{ matrix.sets }}" 14;;
+          tasks) nohup node test/sites/server.js > sites.log 2>&1 & sleep 5
+            nohup /tmp/b/bin/llama-server --host 127.0.0.1 --port 8080 -m m.gguf --mmproj mm.gguf --alias qwen4 -c 16384 -t 4 -np 2 --kv-unified --no-cache-idle-slots --jinja -fa on --ctx-checkpoints 6 > server.log 2>&1 & for i in $(seq 1 90); do curl -sf localhost:8080/health > /dev/null && break; sleep 1; done
+            curl -sSfLo j.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar; mkdir -p o; P=app/src/main/java/com/noam/qwen4; javac -encoding UTF-8 -cp j.jar -d o $P/{Llm,Web,Policy,Specs,Agent,Team,Fact,Quick,Research,Finder,Level,Ideas,Instant,Shop,Live,Opening,Light}.java test/Real.java
+            EFFORT=low java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp j.jar:o Real "hard fresh" "${{ matrix.part }}" 2>&1;;
+          *) python3 test/speed/mega.py ${{ matrix.t }} ${{ matrix.n }};; esac; rm -f made/three.js; ls -la made
+      - uses: softprops/action-gh-release@v2
+        if: always()
+        with: { tag_name: "qiu-mega-${{ github.run_number }}", prerelease: true, make_latest: false, files: "made/*" }

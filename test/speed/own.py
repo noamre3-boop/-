@@ -20,6 +20,7 @@ def ask(m):
 def page(a):
     m=re.search(r"```(?:html)?\s*\n(.*?)(?:```|$)",a,re.S); return (m.group(1) if m else a).strip()
 for k,q in T.items():
+    if os.environ.get("ONLY") and k!=os.environ["ONLY"]: continue
     m=[{"role":"user","content":q}]; best=None; t0=time.time()
     for turn in range(3):
         try: a,t,end=ask(m)

@@ -1,6 +1,6 @@
 // Opens a page like a phone, plays a little, and says what is wrong with it.
 const {chromium}=require('playwright');const fs=require('fs'),path=require('path');(async()=>{const[f,png]=process.argv.slice(2);
-const b=await chromium.launch({args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});const p=await b.newPage({viewport:{width:384,height:800},hasTouch:true});const bad=[];
+const b=await chromium.launch({args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--allow-file-access-from-files']});const p=await b.newPage({viewport:{width:384,height:800},hasTouch:true});const bad=[];
 p.on('pageerror',e=>bad.push(e.message+' '+((e.stack||'').match(/:(\d+):\d+/)||[])[0]));p.on('console',m=>{if(m.type()=='error'&&!/favicon|GL Driver/.test(m.text()))bad.push(m.text())});p.on('dialog',d=>d.dismiss());
 await p.route('**/*',r=>{const u=r.request().url();if(u.startsWith('file:'))return r.continue();if(/three/.test(u))return r.fulfill({path:'three.js',contentType:'text/javascript'});return r.abort()});
 fs.copyFileSync('three.js',path.dirname(f)+'/three.js');
