@@ -87,9 +87,9 @@ public final class Pc {
     static synchronized void ensure() throws Exception {
         if (own()) {
             if (!Own.alive()) { engine = "STARTING"; status = "מעלה את Megamix על כרטיס המסך"; changed(); }
-            llm.base = Own.ensure(); llm.model = ""; llm.sides = true; llm.calm = true; agent.ctx = Own.now == null ? 24576 : Own.now.ctx; engine = "ON"; error = ""; return;
+            llm.base = Own.ensure(); llm.key = Own.key; llm.model = ""; llm.sides = true; llm.calm = true; agent.ctx = Own.now == null ? 24576 : Own.now.ctx; engine = "ON"; error = ""; return;
         }
-        Own.kill(); llm.sides = false;
+        Own.kill(); llm.sides = false; llm.key = "";
         if (!look()) {
             engine = "STARTING"; status = "מפעיל את LM Studio"; changed();
             if (lms() == null) throw new IOException("LM Studio לא פועל. פתח אותו, היכנס ללשונית Developer והפעל את השרת (Start Server), ואז נסה שוב.");

@@ -19,7 +19,7 @@ final class Own {
         CUDART = new Part("engine-cudart.zip", G + "cudart-llama-bin-win-cuda-12.4-x64.zip", 391443627L, "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6"),
         VULKAN = new Part("engine-vulkan.zip", G + "llama-b13368-bin-win-vulkan-x64.zip", 30696248L, "77549767d85ad0fa04d8c5823394baad7b24ee032e2f444b065c65d51e125a07");
     static File dir; static volatile boolean on, stop; static volatile String phase = "", error = "", card = ""; static volatile long done, total, speed;
-    static Process engine; static int port; static volatile boolean ahead;
+    static Process engine; static int port; /** Without it any page in the browser could use the engine. */ static final String key = UUID.randomUUID().toString(); static volatile boolean ahead;
 
     static boolean nvidia() { if (Boolean.getBoolean("qiu.cuda")) return true; String r = System.getenv("SystemRoot"); return r != null && new File(r, "System32/nvcuda.dll").isFile(); }
     static List<Part> parts() { List<Part> l = new ArrayList<>(nvidia() ? List.of(CUDA, CUDART) : List.of(VULKAN)); l.add(MEGA); l.add(AHEAD); l.add(EYES); return l; }
@@ -97,7 +97,7 @@ final class Own {
             try (ServerSocket s = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) { port = s.getLocalPort(); }
             List<String> a = new ArrayList<>(List.of(new File(dir, "bin/llama-server.exe").getPath(), "--host", "127.0.0.1", "--port", "" + port, "-m", have(MEGA).getPath(), "--mmproj", have(EYES).getPath(), "-c", "" + plan.ctx, "-np", "2", "--kv-unified", "--no-cache-idle-slots", "--jinja", "-fa", "on", "--cache-ram", "1500")); if (way == 2) a.addAll(List.of("-ngl", "0")); else if (!plan.layers.isEmpty()) a.addAll(List.of("-ngl", plan.layers)); if (plan.packed) a.addAll(List.of("-ctk", "q8_0", "-ctv", "q8_0")); if (!plan.eyesOnCard) a.add("--no-mmproj-offload"); if (way == 0 && !plan.helper) continue;
             if (way == 0) a.addAll(List.of("-md", have(AHEAD).getPath(), "-ngld", "99", "--spec-type", "ngram-mod,draft-dflash2", "--spec-draft-n-max", "7", "--spec-draft-p-min", "0")); else a.addAll(List.of("--spec-type", "ngram-mod"));
-            File log = new File(dir, "engine.log"); Process p = engine = new ProcessBuilder(a).directory(new File(dir, "bin")).redirectErrorStream(true).redirectOutput(log).start(); p.getOutputStream().close();
+            File log = new File(dir, "engine.log"); ProcessBuilder pb = new ProcessBuilder(a).directory(new File(dir, "bin")).redirectErrorStream(true).redirectOutput(log); pb.environment().put("LLAMA_API_KEY", key); Process p = engine = pb.start(); p.getOutputStream().close();
             for (int i = 0; i < 480 && p.isAlive(); i++) { Thread.sleep(250); try { Pc.get("http://127.0.0.1:" + port + "/health", 1500); ahead = way == 0; for (String l : Pc.slurp(log).split("\n")) if (l.matches(".*(CUDA0|Vulkan0).*(RTX|GTX|Intel|Radeon|NVIDIA).*")) { card = l.replaceAll("^.*?((NVIDIA |Intel|AMD )[^,\\[(]*).*$", "$1").trim(); break; } Pc.log("engine on, way " + way + " " + card); return "http://127.0.0.1:" + port; } catch (IOException ignored) {} }
             why = Web.cut(Pc.slurp(log).replaceAll("(?s)^.*(.{400})$", "$1").replaceAll("\\s+", " "), 400); Pc.log("engine way " + way + " did not start: " + why); kill();
         }
