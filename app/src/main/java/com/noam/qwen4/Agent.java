@@ -122,7 +122,7 @@ public class Agent {
         String before = ""; int beforeUsed = -1;
         Set<String> done = new HashSet<>();
         boolean checked = false, made = false, refused = false; // after a "no" from the user nothing pushes the model on
-        Map<String, Integer> seen = new HashMap<>(); boolean chose = false; int picked = 0;
+        Map<String, Integer> seen = new HashMap<>(); boolean chose = false; int picked = 0, left = 0, acts = 0; Set<String> did = new HashSet<>(); StringBuilder pressed = new StringBuilder();
         boolean quiet = false; // thinking ate the answer once: no more of it in this turn
 
         for (int step = 0; step < MAX_STEPS; step++) {
@@ -156,7 +156,8 @@ public class Agent {
                     quiet = true;
                     continue;
                 }
-                String push = refused ? null : push(userText, o.text, used, saves, made);
+                String rest = refused ? "" : leftover(userText, did, pressed, acts);
+                String push = refused ? null : !rest.isEmpty() && left < 3 ? rest : push(userText, o.text, used, saves, made);
                 if (push == null && !refused && !chose && picked < 2 && used > 0 && SITE.matcher(userText).find() && PICK.matcher(userText).find()) { picked++; push = "(Comparing by eye goes wrong. With the list open on the site, call browse, action choose, text = all the conditions of the user, such as cheapest or rating>4; in stock. Then go on with the one it calls BEST.)"; }
                 String lie = refused ? null : untrue(userText, o.text, bad, saves, deals);
                 if (lie != null) push = lie;
@@ -165,6 +166,7 @@ public class Agent {
                     push = "(Check before you answer. The request was: \"" + Web.cut(userText, 400) + "\". If a part of it was not really done with a tool, do it now. If all of it is done, write the answer for the user with every detail they asked for. Do not mention this check.)";
                 }
                 if (push != null && !last && pushes < (lv0 == Level.LOW ? 2 : 4)) { // it only talked, gave up early, or reported something that did not happen: a reminder the user does not see
+                    if (push == rest) { left++; pushes--; }
                     pushes++; if (o.text.length() > before.length()) { before = o.text; beforeUsed = used; }
                     history.put(am).put(new JSONObject().put("role", "user").put("content", push));
                     host.event("say", new JSONObject().put("text", "").put("push", push));
@@ -196,6 +198,7 @@ public class Agent {
                     r = new Result("Error: there is no tool named " + name + ".");
                 } else {
                     Specs.repair(name, args);
+                    fill(name, args, userText, host.now());
                     if (name.equals("browse") && args.optString("action").equals("choose") || name.matches("shop|web_research|team")) chose = true;
                     order(name, args, userText);
                     invented(name, args, history);
@@ -233,6 +236,7 @@ public class Agent {
                     if (r.text.startsWith("Error")) { if (!done.contains(name)) bad.merge(name, 1, Integer::sum); }
                     else { bad.remove(name); if (innerSaves > 0 || r.text.contains("Shown to the user") || r.text.contains("Saved ")) { saves++; done.add(name); bad.clear(); } }
                 }
+                if (args != null && !r.text.startsWith("Error") && !r.text.startsWith("The user refused") && !r.text.startsWith("Not pressed") && !r.text.contains("NOT DONE")) { did.add(name + ":" + args.optString("action")); if (name.equals("browse") && args.optString("action").matches("click|type")) { acts++; pressed.append(ev.optString("target")).append(" | "); } }
                 String key = name + (args != null && args.has("action") ? ":" + args.optString("action") : "");
                 if (args != null && !Specs.reads(name, args)) {
                     boolean failed = r.text.startsWith("Error") || r.text.startsWith("NOT DONE") || r.text.contains("NOT DONE YET");
@@ -294,9 +298,54 @@ public class Agent {
     static final Pattern REMEMBER = Pattern.compile("(?u)^\\s*(?:קיו[, ]+)?(?:תזכור|זכור|תזכרי|זכרי)(?: לי| בבקשה)?(?: ש| כי |: ?|, ?)(?=\\S)");
     static final Pattern CODING = Pattern.compile("(?iu)(פונקציה|פונקציית|סקריפט|אלגוריתם|באג|שאילתת|ביטוי רגולרי|(תכתוב|כתוב|תתקן|תן)[^.]{0,20} קוד|קוד (ב|ש|של)|\\b(python|javascript|typescript|java|c\\+\\+|c#|sql|regex|bash|html|css|function|algorithm|bug)\\b)");
     /** Worth half a minute of thinking even when the user chose the fast level: code, and questions that have to be worked out. */
-    static boolean deep(String t) {
+    public static boolean deep(String t) {
         if (t.length() < 18 || Shop.asks(t) || Live.fits(t) || Fact.fits(t) || SITE.matcher(t).find() || MAKE.matcher(t).find() || t.matches("(?isu).*(משחק|אפליקציה|מזג|תזכיר|תעיר|טיימר|ליומן|קובץ).*")) return false;
         return CODING.matcher(t).find() || HARD.matcher(t).find() && !TASK.matcher(t).find() && t.length() > 30;
+    }
+    /** A part of the request that no tool has touched yet, by its name, or "". The model often does the first part and reports all of them. */
+    static String leftover(String user, Set<String> did, CharSequence pressed, int acts) {
+        if (only(user) || user.matches("(?su).*(איך |האם |למה |אל ת(וסיף|שלח|קבע)).*")) return "";
+        StringBuilder b = new StringBuilder();
+        String u = " " + user + " ";
+        boolean day = did.contains("calendar:add");
+        if (Pattern.compile("(?u)(תשים|שים|תנמיך|תגביר|תעביר|תוריד|תעלה|תכוון|ו?)[^.]{0,12}(ה?עוצמה|ה?ווליום|ה?בהירות) (על|ל-?) ?\\d").matcher(u).find() && !did.contains("device:")) b.append("the volume or brightness (tool device, with setting and value)");
+        else if (Pattern.compile("(?u)(ליומן|ביומן שלי)").matcher(u).find() && Pattern.compile("(?u)(תוסיף|תכניס|תרשום|תקבע|תשים|הוסף)").matcher(u).find() && !day || Pattern.compile("(?u)ו?תוסיף לי (אימון|פגישה|שיעור|תור|אירוע)").matcher(u).find() && !day) b.append("the calendar (tool calendar, action add, with title and from = YYYY-MM-DD HH:MM)");
+        else if (Pattern.compile("(?u)(תעיר אותי|שעון מעורר)").matcher(u).find() && !did.contains("clock:alarm") && !did.contains("automation:add")) b.append("the alarm (tool clock, action alarm, time HH:MM)");
+        else if (Pattern.compile("(?u) (ו)?(תשלח|שלח) ל(?!י |ך )[א-ת]{2,}").matcher(u).find() && did.size() > 0 && !u.matches("(?su).*(מייל|למייל|לסוכנ).*") && !did.contains("send_message:") && !did.contains("connector:") && !did.contains("service:") && !did.contains("notification:reply")) b.append("the message (tool send_message)");
+        else if (SITE.matcher(u).find() && Pattern.compile("(?u)(לסל|לעגלה)").matcher(u).find() && acts > 0 && !Pattern.compile("(?iu)(סל|עגלה|cart|bag|basket)").matcher(pressed).find()) b.append("the cart: the product's page is open but the button that adds it was not pressed. Find that button on the page (browse see, or find with the text סל) and click it");
+        else if (SITE.matcher(u).find() && Pattern.compile("(?u) ו?(תדווח|תפתח פנייה|תקבע|תזמין|תקנה|תמלא|תירשם|תוסיף לסל)").matcher(u).find() && acts < 2 && did.contains("browse:open")) b.append("the task on the site: you only opened it. Go on now with browse: click the fitting part, fill the fields with what the user wrote, choose what is missing yourself, and press the last button. The app asks the user before it is sent");
+        return b.length() == 0 ? "" : "(Not done yet: " + b + ". Do it now, then answer about everything together.)";
+    }
+    private static boolean only(String u) { return u.length() > 600; }
+    /** What the user already wrote and the model left out of the call. */
+    static void fill(String name, JSONObject a, String user, String now) throws JSONException {
+        if (name.equals("clock")) { java.util.regex.Matcher m = Pattern.compile("(\\d{1,2}:\\d{2})(?::\\d{2})?\\s*$").matcher(a.optString("time").trim()); if (m.find()) a.put("time", m.group(1)); }
+        if (name.equals("calendar") && a.optString("action").equals("add") && a.optString("from").trim().matches("\\d{1,2}:\\d{2}")) {
+            java.util.regex.Matcher n = Pattern.compile("(\\d{4}-\\d{2}-\\d{2})").matcher(now);
+            if (n.find()) a.put("from", date(user, java.time.LocalDate.parse(n.group(1))) + " " + a.optString("from").trim());
+        }
+        if (name.equals("automation") && a.optString("action").equals("add")) {
+            java.util.regex.Matcher m = EVERY.matcher(user);
+            if (m.find()) {
+                String w = m.group(1); boolean hour = w.equals("שעה"), week = w.startsWith("שבוע") || w.startsWith("יום "), fits = a.optString("when").matches("|daily|weekly|every");
+                if (fits && a.optString("when").isEmpty()) a.put("when", hour ? "every" : week ? "weekly" : "daily");
+                if (hour && a.optInt("minutes") <= 0) a.put("minutes", 60);
+                if (!hour && a.optString("time").trim().isEmpty()) { String t = m.group(2); a.put("time", t == null ? w.equals("ערב") ? "20:00" : w.equals("לילה") ? "22:00" : "08:00" : t.contains(":") ? t : t + ":00"); }
+                if (week && a.optString("days").isEmpty()) { String[] d = {"ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"}; for (int i = 0; i < 7; i++) if (w.contains(d[i])) a.put("days", "" + i); if (a.optString("days").isEmpty()) a.put("days", "0"); }
+                String what = (user.substring(0, m.start()) + " " + user.substring(m.end())).replaceAll("^[ ,.:-]+", "").replaceAll("\\s+", " ").trim();
+                if (a.optString("prompt").trim().isEmpty() && what.length() > 3) a.put("prompt", what);
+                if (a.optString("title").trim().isEmpty() && what.length() > 3) a.put("title", Web.cut(what.replaceFirst("^(תגיד|תשלח|תביא|תספר|תזכיר|תבדוק|תסכם) לי ", ""), 34));
+            }
+        }
+    }
+    static final Pattern EVERY = Pattern.compile("(?u)כל (בוקר|יום (?:ראשון|שני|שלישי|רביעי|חמישי|שישי|שבת)|יום|ערב|לילה|שעה|שבוע)(?: ב-?(?:שעה )?(\\d{1,2}(?::\\d{2})?))?");
+    /** The day the user means: tomorrow, a day of the week, or today. */
+    static java.time.LocalDate date(String u, java.time.LocalDate d) {
+        if (u.contains("מחרתיים")) return d.plusDays(2);
+        if (Pattern.compile("(?u)(?<![א-ת])ל?מחר(?![א-ת])").matcher(u).find()) return d.plusDays(1);
+        String[] n = {"שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת", "ראשון"};
+        for (int i = 0; i < 7; i++) if (Pattern.compile("(?u)(יום |ב)" + n[i] + "(?![א-ת])").matcher(u).find()) { java.time.LocalDate x = d.plusDays(1); while (x.getDayOfWeek().getValue() != i + 1) x = x.plusDays(1); return x; }
+        return d;
     }
     static final Pattern MAKING = Pattern.compile("(?iu)(תבנה|בנה|תיצור|צור|תכין|הכן|תעשה|build|make|create)");
     static final Pattern SHOT = Pattern.compile("(?iu)(צילום מסך|צילומי מסך|צלם מסך|סקרינשוט|סקרין שוט|screen ?shot|תצלם (לי )?(את )?(ה)?(אתר|דף|מסך))");
@@ -468,6 +517,8 @@ public class Agent {
     static void order(String name, JSONObject a, String user) throws JSONException {
         if (!name.equals("browse") || !a.optString("action").equals("choose")) return;
         String t = a.optString("text");
+        java.util.regex.Matcher no = Pattern.compile("(?u)(?:קו|טיסה|רכבת|אוטובוס) (\\d{1,4})").matcher(user);
+        if (no.find() && !t.contains(no.group(1))) { t = no.group(1) + "; " + t; a.put("text", t); }
         if (t.matches("(?isu).*(cheap|lowest|expens|highest|best|top|earliest|latest|soonest|first|last|זול|יקר|מוקדם|מאוחר|הכי).*")) return;
         String add = user.matches("(?su).*(הכי זול|הזול|cheapest).*") ? "cheapest" : user.matches("(?su).*(הכי מוקדם|הראשון|הבא |earliest|next ).*") ? "earliest" : user.matches("(?su).*(דירוג הכי גבוה|הדירוג הכי|הכי מומלץ|best rated).*") ? "best rated" : user.matches("(?su).*(הכי יקר|most expensive).*") ? "most expensive" : "";
         if (!add.isEmpty()) a.put("text", t.isEmpty() ? add : t + "; " + add);
@@ -565,8 +616,9 @@ public class Agent {
         if (used == 0 && (PROMISE.matcher(answer).find() || SITE.matcher(user).find() && !answer.contains("```") || dodge(user, answer) || BACK.matcher(answer).find())) return "(You have tools for this. Do it now with a tool, without asking and without explaining. Choose missing details yourself. If it is a task you must refuse, or no tool fits at all, repeat your answer.)";
         if (used > 0 && used < 10 && saves0 && user.matches("(?isu).*(csv|אקסל|excel|קובץ).*") && user.matches("(?isu).*(תכין|תיצור|צור|הכן|תשמור|תעשה|make|create|save).*")) return "(No file was saved. Run code that ends with await save('name.csv', text), and then say that it is ready.)";
         if (used < 10 && NOUN.matcher(user).find() && Pattern.compile("(?iu)(אני (ממשיך|מריץ|מחפש|בודק|אמשיך)|מריץ שוב|אני מבין שאתה רוצה)").matcher(answer).find()) return "(This is not an answer. Use shop or web_research now, and answer with names, prices or facts, and links.)";
+        if (used > 0 && used < 14 && answer.length() < 420 && Pattern.compile("(?iu)(האם (תרצה|אתה רוצה|להמשיך|לעבור|אמשיך)|תרצה שא|האם תרצי)").matcher(answer).find() && answer.trim().endsWith("?")) return "(Yes. Do it now, all the way, with what the user already wrote. Choose what is missing yourself and do not ask again.)";
         if (used > 0 && used < 14 && SITE.matcher(user).find() && Pattern.compile("(?iu)(אני ממליץ (ל|ש)|דרך הכפתור|(תלחץ|לחץ|תלחצי|לחצו) על|ניתן להוסיף|אפשר להוסיף|תוכל (להוסיף|להזמין|למלא|ללחוץ)|you can (add|click|press))").matcher(answer).find()) return "(Do that yourself, now: press the button on the page with browse click, fill what is missing, and go on to the end. The app asks the user before anything is paid or sent.)";
-        if (used > 0 && used < 10 && Pattern.compile("(?iu)(כדי לתת לך תשובה|אני צריך (לחפש|להיכנס|לבדוק|לדעת|לקרוא)|אצטרך (לחפש|להיכנס|לבדוק)|ספר לי|ספרי לי|אני ממליץ לבצע|לבצע חיפוש|חיפוש ממוקד|לא עזר|to give you (an|a)|i need to (search|look|check|know))").matcher(answer).find()) return "(The answer is one step further, and you can get there: open the item or the article on the page with browse click, open folded parts, use browse find with a word from the question, or read the page again with browse read. If the page needs the user to sign in, call browse with action user. Do it now, and answer with the fact itself.)";
+        if (used > 0 && used < 10 && Pattern.compile("(?iu)(כדי (לתת לך|לקבל) תשובה|כדאי לבדוק את|אני צריך (לחפש|להיכנס|לבדוק|לדעת|לקרוא)|אצטרך (לחפש|להיכנס|לבדוק)|ספר לי|ספרי לי|אני ממליץ לבצע|לבצע חיפוש|חיפוש ממוקד|לא עזר|to give you (an|a)|i need to (search|look|check|know))").matcher(answer).find()) return "(The answer is one step further, and you can get there: open the item or the article on the page with browse click, open folded parts, use browse find with a word from the question, or read the page again with browse read. If the page needs the user to sign in, call browse with action user. Do it now, and answer with the fact itself.)";
         if (used > 0 && used < 14 && PROMISE.matcher(answer).find()) return "(Do not announce what you are going to do. Do it now with a tool, and answer only with the result.)";
         if (used > 0 && used < 14 && Pattern.compile("(?iu)(נניח|בהנחה ש|לא צוין|לא מצוין|לא צוינה|לא מצאתי (מידע|את)|assum(e|ing)|not (stated|specified))").matcher(answer).find()) return "(Do not assume, and do not leave it open. The missing detail is usually one step further: open the item's own page with browse click, read folded parts, or find on the page. Get it and then answer. If you already looked there and it is not there, say so.)";
         if (answer.matches("(?is).*(pdf|מסמך).*") && user.matches("(?is).*(תכין|תכיני|צור|תיצור|הכן|תעשה|make|create)\\s.*pdf.*") && !made) return "(The PDF was not made yet. Make it now with the document tool, with what you already know, then answer.)";
