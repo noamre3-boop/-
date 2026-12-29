@@ -1,0 +1,45 @@
+name: Audition for the merged model
+on:
+  push:
+    branches: [qwen4-agent]
+    paths: ['.github/audition']
+jobs:
+  hear:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        r:
+          - Qwen/Qwen3.5-4B
+          - huihui-ai/Huihui-Qwen3.5-4B-abliterated
+          - inclusionAI/Uni-Merge-Qwen3.5-4B-General-10in1
+          - empero-ai/Qwen3.8-4B-Distill
+          - h2oai/h2o-lightning-4b
+          - TokenRhythm/NeoHorse-1-4B
+          - occ-ai/OCC-4B
+          - ccore/Qwen3.5-4B-3D-Coder
+          - Jackrong/DeepSeek-V4-Pro-Qwen3.5-4B
+          - Jackrong/Qwen3.5-4B-Claude-4.6-Opus-Reasoning-Distilled-v2
+          - khazarai/Qwen3.5-4B-Agentic-Coding
+          - gemma/his
+          - gemma/google
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with: { path: "/tmp/a/bin\n/tmp/b/bin", key: arm-v1.2.0-c, fail-on-cache-miss: true }
+      - name: files
+        run: |
+          (sudo apt-get update; sudo apt-get install -y hspell) > /dev/null 2>&1; which hspell
+          L() { curl -sf "https://huggingface.co/api/models/$1" | python3 -c "import json,sys;print('\n'.join(x['rfilename'] for x in json.load(sys.stdin).get('siblings',[])))" 2>/dev/null; }
+          R=${{ matrix.r }}; N=${R#*/}
+          case $R in gemma/his) C="mradermacher/Huihui-gemma-4-E4B-it-abliterated-GGUF";; gemma/google) C="unsloth/gemma-4-E4B-it-GGUF";; Qwen/*) C="unsloth/$N-GGUF";; inclusionAI/*) C="Afreeman/$N-GGUF";; *) C="mradermacher/$N-GGUF $R-GGUF $(curl -sf "https://huggingface.co/api/models?filter=gguf&sort=downloads&direction=-1&limit=6&search=$N" | python3 -c "import json,sys;print(' '.join(x['id'] for x in json.load(sys.stdin)))")";; esac
+          for c in $C; do F=$(L $c | grep -iE 'Q4_K_M[.]gguf' | grep -viE 'mmproj|/mtp|^mtp' | head -1); [ -n "$F" ] && { echo "USING $c $F"; curl -sSfL --retry 4 -o m.gguf "https://huggingface.co/$c/resolve/main/$F" && break; }; done
+          curl -sf https://huggingface.co/api/models/$R | python3 -c "import json,sys;d=json.load(sys.stdin);print('LICENSE',[t for t in d.get('tags',[]) if t.startswith('license')],'FILES',[ (x['rfilename']) for x in d['siblings'] if x['rfilename'].endswith('.safetensors')][:4])" || true
+          case $R in gemma/*) H=$(L unsloth/gemma-4-E4B-it-GGUF | grep -iE '(^|/)mtp[^/]*gguf$' | grep -viE 'f16|f32' | head -1); curl -sSfL -o h.gguf "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/main/$H";; esac; ls -la *.gguf
+          if [ ! -f m.gguf ]; then
+            echo "NO READY FILE, converting"; git clone -q --depth 1 -b v1.2.0 https://github.com/ggml-org/llama.cpp /tmp/lc; pip install -q --break-system-packages torch --index-url https://download.pytorch.org/whl/cpu; pip install -q --break-system-packages transformers safetensors sentencepiece protobuf huggingface_hub /tmp/lc/gguf-py
+            hf download $R --local-dir src > /dev/null; python3 /tmp/lc/convert_hf_to_gguf.py src --outfile f.gguf --outtype bf16 2>&1 | tail -2
+            cmake -S /tmp/lc -B /tmp/q -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_UI=OFF -DLLAMA_BUILD_WEBUI=OFF > /dev/null; cmake --build /tmp/q -j 4 --target llama-quantize 2>&1 | tail -1; /tmp/q/bin/llama-quantize f.gguf m.gguf Q4_K_M 4 2>&1 | tail -1; rm -rf f.gguf src; fi
+      - name: hear
+        run: python3 test/speed/quiz.py m.gguf fast "fluency,math,knowledge,science,hard,code,hebrew,orders" 24

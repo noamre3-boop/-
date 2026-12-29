@@ -1,7 +1,7 @@
 # Questions of the kind that model rankings use, asked to the exact model on the phone. Real public test sets, a fixed sample.
 import json,subprocess,sys,time,urllib.request,urllib.parse,re,random,os,tempfile
 model,mode,sets,N=sys.argv[1],sys.argv[2],sys.argv[3].split(","),int(sys.argv[4])
-random.seed(7)
+random.seed(int(os.environ.get('SEED','7')))
 def rows(ds,cfg,split,n,span):
     o=random.randrange(0,max(1,span-n)); u="https://datasets-server.huggingface.co/rows?"+urllib.parse.urlencode(dict(dataset=ds,config=cfg,split=split,offset=o,length=n))
     for k in range(6):
@@ -78,4 +78,14 @@ for s in sets:
             ok+=good
             if not good: bad.append(q[:34]+" => "+a[:60].replace("\n"," "))
         report("orders",ok,len(T),t0,bad)
+    if s=="fluency": # how much of its free Hebrew is made of real words. hspell knows the language, also with prefixes
+        Q=["היי מה קורה? ספר לי על עצמך בשתי שורות","תסביר לי בקצרה למה השמיים כחולים","תן לי רעיון לארוחת ערב מהירה","מה כדאי לעשות בסוף שבוע גשום?","תסביר לי מה זה אינפלציה כמו לילד בן עשר","תכתוב הודעה קצרה לחבר שאני מאחר","איך מחליפים גלגל ברכב? בקצרה","תכתוב סיפור קצר מאוד על כלב שהלך לאיבוד","מה ההבדל בין וירוס לחיידק?","תן לי שלוש סיבות להתחיל לרוץ","איך מתכוננים לראיון עבודה?","ספר לי עובדה מעניינת על הירח"]
+        t0=time.time(); words=[]; odd=0; out=[]
+        for q in Q:
+            a=ask("ענה בעברית. "+q,260); odd+=len(re.findall(r"[\u0600-\u06ff\u0400-\u04ff\u4e00-\u9fff]+|[a-z]{2,}[\u05d0-\u05ea]",a)); words+=[w for w in re.findall(r"[\u05d0-\u05ea]{2,}(?:['\"\u05f3\u05f4][\u05d0-\u05ea]+)?",a)]; out.append(a)
+        try:
+            r=subprocess.run(["hspell","-l"],input="\n".join(w for w in words if '"' not in w and "'" not in w).encode("iso8859-8","ignore"),capture_output=True).stdout.decode("iso8859-8","ignore").split()
+            bad=set(r); n=sum(w in bad for w in words); print(f"SCORE fluency      {len(words)-n-odd*3}/{len(words)}  {100*(len(words)-n-odd*3)/max(1,len(words)):.1f}%  {time.time()-t0:.0f}s  not words: {sorted(bad)[:14]} other letters: {odd}",flush=True)
+        except Exception as e: print("no hspell",e)
+        print("SAYS",out[1][:260].replace("\n"," / "),flush=True)
 print(f"TOKENS {tok[0]} in {tok[1]:.0f}s = {tok[0]/max(1,tok[1]):.1f} per second")
