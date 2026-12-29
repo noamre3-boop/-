@@ -60,7 +60,7 @@ public final class Studio {
         + "First decide: does the player move through a world with depth (shooter, battle royale, block world, driving, exploring)? Then dim is 3d. Is it played on a flat board or from the side (snake, puzzle, cards, tetris, flappy, platformer)? Then dim is 2d.\n"
         + "size: small for a simple known kind such as snake, pong or memory; full for anything larger.\n"
         + "When a known game is named, keep its kind and what makes it fun, and make your own version: your own name for it, your own characters, your own look. Never use its name, characters, logos or pictures.\n"
-        + "Write in English, short and concrete, with numbers. title, how (one sentence: how to play), win_title and lose_title are in the language of the user.\n"
+        + "Write in English, short and concrete, with numbers. title, how (one sentence: how to play), win_title and lose_title are in the language of the request, Hebrew for a Hebrew request.\n"
         + "view: where the camera is. idea: the heart of the game in two sentences. world: the place, what stands in it, how many, which materials. hero: what the player looks like, made of simple shapes, and everything the player can do, with speeds. rivals: who or what is against the player, how they look and behave, how many, how they grow harder. rules: points, health, time, and exactly when it is won and when it is lost. special: the one thing that makes this kind of game what it is (building walls, a closing storm, growing longer, drifting) and how it works. colors: sky or background, dark, main, accent.\n"
         + "pictures: up to 4 to be painted for the game: title (the opening screen), win (the victory screen), and a texture or figure if needed. what is one English sentence without words or letters in the picture.";
     /** Learns, decides and plans. */
@@ -124,6 +124,7 @@ public final class Studio {
     private static Map<String, List<String>> wrong(JSONObject r, Set<String> parts) {
         Map<String, List<String>> o = new LinkedHashMap<>(); if (r == null) return o; JSONArray e = r.optJSONArray("errors");
         for (int i = 0; e != null && i < e.length(); i++) { JSONObject x = e.optJSONObject(i); String f = x.optString("file").replace(".js", ""); if (!parts.contains(f)) continue; int n = x.optInt("line") - 1; o.computeIfAbsent(f, k -> new ArrayList<>()).add((n > 0 ? "line " + n + ": " : "") + x.optString("text")); }
+        if (o.isEmpty() && parts.contains("play") && r.optInt("frames") > 0) { List<String> l = new ArrayList<>(); if (r.optInt("colors") < 3) l.add("nothing is seen on the screen after it starts"); else if (!r.optBoolean("moved")) l.add("nothing on the screen changes after the start button and the arrow keys. Is the loop running, and do the keys work?"); if (r.optBoolean("over")) l.add("the game was over within two seconds. Start slower and with more room"); if (!l.isEmpty()) o.put("play", l); return o; }
         if (o.isEmpty() && r.optInt("frames") > 0) {
             if (parts.contains("hero") && !r.optBoolean("me")) o.computeIfAbsent("hero", k -> new ArrayList<>()).add("G.me was never set, so there is no player");
             else if (parts.contains("hero") && !r.optBoolean("moved")) o.computeIfAbsent("hero", k -> new ArrayList<>()).add("the player does not move when the stick is pushed. Use G.pad or G.dir() in G.each and change the position of G.me");
@@ -143,6 +144,26 @@ public final class Studio {
     }
     private static int cost(JSONObject r) { if (r == null) return 50; JSONArray e = r.optJSONArray("errors"); return (e == null ? 0 : e.length() * 10) + (r.optBoolean("me") && !r.optBoolean("moved") ? 6 : 0) + (r.optInt("colors") < 4 ? 8 : 0) + (r.optBoolean("over") ? 5 : 0); }
 
+    static final String PAGE = "You write complete small games and pages as one HTML file for a phone and a computer. Plain JavaScript and canvas, no libraries, nothing from the internet. The canvas fills the window and is sized again when the window changes. It is played with touch (touchstart, touchmove, touchend, with preventDefault) and with the keyboard. An opening screen with the name and a button, the game, and an end screen with the score, the best score (localStorage) and a button to play again. Time moves with requestAnimationFrame. It starts slowly enough to be played by a beginner and grows harder. Good looking: a background with depth, rounded shapes, shadows or glow, small particles when something happens, big clear numbers.";
+    static String html(String t) { Matcher m = Pattern.compile("```(?:html)?\\s*\\n([\\s\\S]*?)(?:```|$)").matcher(t); String s = m.find() ? m.group(1) : t; int i = s.toLowerCase().indexOf("<!doctype"); if (i < 0) i = s.toLowerCase().indexOf("<html"); return Specs.straight((i > 0 ? s.substring(i) : s).trim()); }
+    private void page(String h) throws Exception { code.put("play", h); at.write("play.html", h); int i = h.toLowerCase().indexOf("<head>"); String spy = "<script src=\"probe.js\"></script>"; at.write("index.html", i < 0 ? spy + h : h.substring(0, i + 6) + spy + h.substring(i + 6)); }
+    /** A game on a flat board is written whole, in the way the model knows best. */
+    private String whole(String request) throws Exception {
+        at.step("כותב את המשחק"); JSONObject p = new JSONObject(plan.toString()); for (String k : new String[]{"size", "dim", "pictures", "have"}) p.remove(k);
+        String ask = "The user asked: " + request + "\nThe plan: " + p + "\nWrite the whole game. The words on the screen are in the language of the user" + (request.matches("(?s).*[\\u05d0-\\u05ea].*") ? ", Hebrew, dir=rtl for text" : "") + ". Answer with one HTML code block and nothing else.";
+        String h = html(ask(PAGE, ask, deep ? 7500 : 5200, .4, null, true)); page(h); at.step("משחק בו כדי לבדוק"); JSONObject r = at.play(); String best = h; int low = cost(r);
+        for (int k = 0; k < (deep ? 4 : 2) && low > 0; k++) {
+            List<String> bad = wrong(r, Collections.singleton("play")).get("play"); if (bad == null) break; at.step("מתקן: " + Web.cut(bad.get(0), 70));
+            StringBuilder where = new StringBuilder(); String[] l = code.get("play").split("\n", -1); JSONArray e = r.optJSONArray("errors");
+            for (int i = 0; e != null && i < Math.min(4, e.length()); i++) { int n = e.getJSONObject(i).optInt("line"); if (n > 0 && n <= l.length) where.append("Line ").append(n).append(" is: ").append(l[n - 1].trim()).append('\n'); }
+            String fix = ask(PAGE, "This game has a mistake.\n```html\n" + code.get("play") + "\n```\nWhen it ran: " + String.join("; ", bad) + "\n" + where + "Find the reason. Answer only with the changes, as many as needed, each exactly in this form:\n<<<<\nthe old lines, copied exactly\n====\nthe new lines\n>>>>", 1800, .2, null, true);
+            String now = code.get("play"); int did = 0; Matcher m = Pattern.compile("<{3,}[^\\n]*\\n([\\s\\S]*?)\\n={3,}[^\\n]*\\n([\\s\\S]*?)\\n?>{3,}").matcher(fix); while (m.find()) try { now = Patch.edit(now, m.group(1), Specs.straight(m.group(2))); did++; } catch (Exception ignored) {}
+            if (did == 0) { String again = html(ask(PAGE, ask + "\nAn earlier try failed: " + String.join("; ", bad) + ". Write it so that this cannot happen.", deep ? 7500 : 5200, .5, null, true)); if (again.length() > 400) now = again; }
+            page(now); r = at.play(); int v = cost(r); if (v < low) { low = v; best = now; }
+        }
+        if (!best.equals(code.get("play"))) { page(best); r = at.play(); } result = r; now = null;
+        return (low == 0 ? "The game is ready: " : "The game is ready, with something that still has to be fixed: ") + plan.optString("title") + ". 2D, written from scratch: " + plan.optString("idea");
+    }
     /** The whole way from the request to a game that was tried. Returns a line for the model. */
     public String build(String request) throws Exception {
         if (plan == null) plan(request);
@@ -151,6 +172,7 @@ public final class Studio {
         JSONObject have = new JSONObject(); JSONArray pics = plan.optJSONArray("pictures");
         for (int i = 0; pics != null && i < Math.min(small ? 2 : 4, pics.length()); i++) try { JSONObject p = pics.getJSONObject(i); String f = at.picture(p.getString("name"), p.getString("what"), p.optString("use").equals("texture")); if (f == null || f.isEmpty()) break; have.put(p.getString("name"), f); } catch (java.io.InterruptedIOException e) { throw e; } catch (Exception e) { notes.add("picture: " + e.getMessage()); }
         plan.put("have", have);
+        if (plan.optString("dim").equals("2d")) return whole(request);
         String[][] jobs = jobs(); int n = 0;
         for (String[] j : jobs) {
             at.step("סוכן " + ++n + " מתוך " + jobs.length + ": " + j[1]);

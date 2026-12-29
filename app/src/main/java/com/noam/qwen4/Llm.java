@@ -25,6 +25,8 @@ public class Llm {
     public volatile boolean bare;
     /** The form the answer must have, as a JSON schema, or null. */
     public volatile JSONObject shape;
+    /** May the engine guess ahead? In free Hebrew almost every guess is wrong and only costs time. */
+    public volatile boolean guess = true;
 
     /** Marks of a conversation format. Seen as plain text they mean that the model went on to write the user's side. */
     static final java.util.regex.Pattern MARK = java.util.regex.Pattern.compile("<\\|im_(start|end)\\|>|<(start|end)_of_turn>|<\\|turn>|<turn\\|>|<\\|(start|end)_header_id\\|>|<\\|eot_id\\|>");
@@ -33,7 +35,7 @@ public class Llm {
         public String text = "", think = "", finish = "";
         public JSONArray calls = new JSONArray();
         public int promptTokens, outTokens;
-        public double tps, pps;
+        public double tps, pps; public int thought;
     }
 
     public volatile String base = "http://127.0.0.1:8391", key = "";
@@ -64,6 +66,7 @@ public class Llm {
            .put("stream_options", new JSONObject().put("include_usage", true));
         if (!bare) req.put("min_p", calm ? 0.08 : 0.02).put("reasoning_effort", effort).put("chat_template_kwargs", new JSONObject().put("enable_thinking", !effort.equals("none")));
         else for (String k : new String[]{"reasoning_budget_tokens", "reasoning_budget_message", "id_slot", "return_progress"}) req.remove(k);
+        if (sides) req.put("guess", guess);
         if (shape != null) req.put("response_format", new JSONObject().put("type", "json_schema").put("json_schema", new JSONObject().put("name", "answer").put("strict", true).put("schema", shape)));
         if (tools != null && tools.length() > 0) req.put("tools", tools);
         HttpURLConnection c = (HttpURLConnection) new URL(base + "/v1/chat/completions").openConnection();
@@ -118,7 +121,7 @@ public class Llm {
                     }
                     if (!delta.isNull("reasoning_content")) {
                         String s = hb.add(delta.optString("reasoning_content", ""));
-                        if (!s.isEmpty()) { think.append(s); if (sink != null) sink.token(s, true); }
+                        out.thought++; if (!s.isEmpty()) { think.append(s); if (sink != null) sink.token(s, true); }
                     }
                     if (!delta.isNull("content")) {
                         String s = tb.add(delta.optString("content", ""));

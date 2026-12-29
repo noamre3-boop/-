@@ -349,7 +349,7 @@ public class Core {
                         return;
                     }
                     case "again": status = "פותר שוב כדי להשוות"; d.put("line", status); bar(status, false); view(new JSONObject().put("k", "tool").put("id", "again" + d.getInt("n")).put("line", status).put("ok", true)); break;
-                    case "thought": view(new JSONObject().put("k", "think").put("text", d.getString("text")).put("ms", d.getLong("ms"))); break;
+                    case "thought": view(new JSONObject().put("k", "think").put("text", d.getString("text")).put("n", d.optInt("n")).put("ms", d.getLong("ms"))); break;
                     case "speed": tps = d.optDouble("tps"); ctxUsed = d.optInt("ctx"); break;
                     case "tool":
                         lastArgs = d.getJSONObject("args");
@@ -537,7 +537,7 @@ public class Core {
     /** Goes on with the reading that a question stopped. */
     private static final Runnable onward = () -> { if (!busy && engine.state == Engine.S.ON) work.submit(() -> { if (!busy) try { engine.hurry(false); engine.prime(); } catch (Exception ignored) {} }); };
     /** The beginning for hard questions is read ahead of time, once, while nobody is waiting. */
-    private static final Runnable second = () -> { if (!busy && engine.state == Engine.S.ON && pref("level", "low").equals("low")) work.submit(() -> { if (!busy) try { engine.second(); } catch (Exception ignored) {} }); };
+    private static final Runnable second = () -> { if (!busy && engine.state == Engine.S.ON && pref("level", "auto").matches("low|auto")) work.submit(() -> { if (!busy) try { engine.second(); } catch (Exception ignored) {} }); };
     /** Clear one-line commands run at once, without waking the model. Anything that needs approval, or fails, goes the usual way. */
     static boolean quick(JSONObject ch, String text) {
         String done = Instant.answer(text, java.time.ZonedDateTime.now()), place[] = done == null ? Instant.open(text) : null;
@@ -639,7 +639,7 @@ public class Core {
     }
     /** Loads the model ahead of time, so the first answer comes sooner. */
     static void warm() {
-        if (!flag("fastNow", false)) { setFlag("fastNow", true); setPref("level", "low"); } // speed first, as the user chose
+        if (!flag("fastNow", false)) { setFlag("fastNow", true); setPref("level", "auto"); }
         boost();
         if (busy || engine.state != Engine.S.OFF) return;
         if (!models.ready(tier()) && pref("engineUrl", "").isEmpty()) return;

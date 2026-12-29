@@ -174,13 +174,14 @@ public class Agent {
             int budget = quiet ? 0 : step == 0 ? lv0.first : lv0.next;
             boolean more = step == 0 && userText.trim().matches("(?u)(עוד אחת|עוד אחד|עוד תמונה|עוד גרסה|תמונה אחרת|another one)[ .!]*") && lastTool(history).equals("create_image");
             Llm.Out ahead = more ? one("create_image", new JSONObject().put("prompt", "").put("again", true)) : step == 0 && (images == null || images.isEmpty()) ? ahead(userText, host.now(), lastUrl) : null;
+            llm.guess = MAKING.matcher(userText).find() || CODING.matcher(userText).find() || !userText.matches("(?su).*[\\u05d0-\\u05ea].*") || step > 0 && !quiet;
             Llm.Out o = ahead != null ? ahead : plain ? vote(msgs, specs, lv0) : llm.chat(msgs, specs, lv0.thinks(), budget, !last, 8192, TASK.matcher(userText).find() || SITE.matcher(userText).find() ? (lv0 == Level.LOW ? 0.1 : 0.25) : 0.6,
                 live(host));
             check();
             if (last) o.calls = new JSONArray();
             if (ahead == null) host.event("speed", new JSONObject().put("tps", o.tps).put("pps", o.pps).put("ctx", o.promptTokens + o.outTokens).put("max", ctx));
 
-            if (!o.think.trim().isEmpty()) host.event("thought", new JSONObject().put("text", Web.cut(o.think.trim(), 6000)).put("ms", System.currentTimeMillis() - began));
+            if (!o.think.trim().isEmpty()) host.event("thought", new JSONObject().put("text", Web.cut(o.think.trim(), 9000)).put("n", o.thought).put("ms", System.currentTimeMillis() - began));
             o.text = clean(o.text);
             JSONObject am = new JSONObject().put("role", "assistant").put("content", o.text);
             if (!o.think.isEmpty()) am.put("reasoning_content", o.think);

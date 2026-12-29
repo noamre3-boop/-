@@ -126,7 +126,7 @@ final class Project {
         return "assets/" + f.getName();
     }
 
-    static List<String> parts(String id) { List<String> o = new ArrayList<>(); for (String f : files(id)) if (f.endsWith(".js") && !f.matches("kit\\.js|three\\.js|plan\\.js")) o.add(f); return o; }
+    static List<String> parts(String id) { List<String> o = new ArrayList<>(); for (String f : files(id)) if (f.endsWith(".js") && !f.matches("kit\\.js|three\\.js|plan\\.js|probe\\.js")) o.add(f); return o; }
     /** A new game: planned and written from scratch. */
     static Agent.Result game(JSONObject a) throws Exception {
         String idea = PhoneTools.str(a, "idea"); if (idea.length() < 6) idea = Research.question;
@@ -134,7 +134,7 @@ final class Project {
         if (ok(ch.optString("project")) && files(ch.optString("project")).isEmpty()) id = ch.optString("project");
         if (id == null) { id = create(Web.cut(idea, 40)); synchronized (ch) { ch.put("project", id); } }
         final String me = id; final int[] n = {0};
-        for (String lib : new String[]{"kit.js", "three.js"}) try (InputStream i = Core.c.getAssets().open(lib)) { Core.spit(new File(code(id), lib), Web.readAll(i, 1 << 20)); }
+        for (String lib : new String[]{"kit.js", "three.js", "probe.js"}) try (InputStream i = Core.c.getAssets().open(lib)) { Core.spit(new File(code(id), lib), Web.readAll(i, 1 << 20)); }
         Studio s = new Studio(Core.llm, new Studio.Place() {
             public void write(String f, String t) throws Exception { Core.spit(file(me, f), t); }
             public JSONObject play() throws Exception { return Project.play(me); }

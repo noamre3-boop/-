@@ -16,5 +16,12 @@ sub("        // determine the max draft that fits the current slot state\n",
     "        if (fast_rest > 0 && spec_draft.empty()) {\n            fast_rest--;\n            return 0;\n        }\n\n        // determine the max draft that fits the current slot state\n")
 sub("            slot.stats.n_draft_verif_steps += 1;\n",
     "            slot.stats.n_draft_verif_steps += 1;\n            slot.fast_hits += (int) n_accepted;\n            if (++slot.fast_rounds == 3) {\n                if (slot.fast_hits < 4) { slot.fast_rest = slot.fast_long; slot.fast_long = std::min(64, slot.fast_long * 2); } else { slot.fast_long = 16; }\n                slot.fast_rounds = 0; slot.fast_hits = 0;\n            }\n")
+sub("        // determine the max draft that fits the current slot state\n", "        if (!task->params.guess) {\n            return 0;\n        }\n\n        // determine the max draft that fits the current slot state\n")
+open(f, "w").write(s)
+f = sys.argv[1] + "/tools/server/server-task.h"; s = open(f).read()
+sub("    bool return_progress = false;\n", "    bool return_progress = false;\n    bool guess           = true; // may this request be guessed ahead\n")
+open(f, "w").write(s)
+f = sys.argv[1] + "/tools/server/server-schema.cpp"; s = open(f).read()
+i = s.index('    add((new field_bool("cache_prompt", params.cache_prompt))'); s = s[:i] + '    add((new field_bool("guess", params.guess))\n        ->set_desc("Guess ahead in this request"));\n\n' + s[i:]
 open(f, "w").write(s)
 print("guessing ahead now rests when it loses")

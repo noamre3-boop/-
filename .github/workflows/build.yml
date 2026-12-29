@@ -31,7 +31,7 @@ jobs:
           ls -la $O; test -s $O/libquanta_core.so && test -s $O/libquanta_core_i8mm.so
       - uses: actions/cache/restore@v4
         id: small
-        with: { path: small, key: llama-server-v1.2.0-b }
+        with: { path: small, key: llama-server-v1.2.0-c }
       - name: Engine for small models
         if: steps.small.outputs.cache-hit != 'true'
         run: |
@@ -48,7 +48,7 @@ jobs:
           $ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-all small/libllama_arm.so
       - uses: actions/cache/save@v4
         if: steps.small.outputs.cache-hit != 'true'
-        with: { path: small, key: llama-server-v1.2.0-b }
+        with: { path: small, key: llama-server-v1.2.0-c }
       - uses: actions/cache/restore@v4
         id: maker
         with: { path: maker, key: picture-maker-1352-a }
@@ -88,7 +88,7 @@ jobs:
         with: { tag_name: "qwen4-try-${{ github.run_number }}", target_commitish: "${{ github.sha }}", prerelease: true, make_latest: false, files: "Qiu.apk\nQiu-lite.apk" }
       - uses: actions/cache@v4
         id: smallx
-        with: { path: smallx, key: llama-server-x86-v1.2.0-b }
+        with: { path: smallx, key: llama-server-x86-v1.2.0-c }
       - name: Engine for the test phone
         if: steps.smallx.outputs.cache-hit != 'true'
         run: |
@@ -99,7 +99,7 @@ jobs:
           mkdir -p smallx; cp $(find /tmp/lx -name llama-server -type f | head -1) smallx/libllama_server.so
       - uses: actions/cache/save@v4
         if: steps.smallx.outputs.cache-hit != 'true'
-        with: { path: smallx, key: llama-server-x86-v1.2.0-b }
+        with: { path: smallx, key: llama-server-x86-v1.2.0-c }
       - name: App for the test phone
         run: |
           mkdir -p app/src/main/jniLibs/x86_64; cp smallx/libllama_server.so app/src/main/jniLibs/x86_64/

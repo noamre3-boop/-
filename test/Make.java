@@ -7,7 +7,7 @@ import java.util.*;
 public class Make {
     public static void main(String[] z) throws Exception {
         Specs.lite = true; Llm l = new Llm(); l.base = "http://127.0.0.1:8080"; l.sides = true; l.calm = true; Path d = Path.of(z[1]); Files.createDirectories(d); long t0 = System.nanoTime();
-        for (String f : new String[]{"kit.js", "three.js"}) Files.copy(Path.of("app/src/main/assets/" + f), d.resolve(f), StandardCopyOption.REPLACE_EXISTING);
+        for (String f : new String[]{"kit.js", "three.js", "probe.js"}) Files.copy(Path.of("app/src/main/assets/" + f), d.resolve(f), StandardCopyOption.REPLACE_EXISTING);
         Agent.Host h = new Agent.Host() { public void event(String t, JSONObject x) {} public boolean approve(String a, JSONObject b, String c, boolean e) { return false; } public String ask(String q) { return ""; } public boolean autoMode() { return false; } public String now() { return ""; } };
         Studio s = new Studio(l, new Studio.Place() {
             public void write(String f, String t) throws Exception { Files.writeString(d.resolve(f), t); }
@@ -19,7 +19,7 @@ public class Make {
         }, z.length > 2 && z[2].equals("max"), h);
         try { System.out.println("PLAN " + s.plan(z[0])); System.out.println("END " + s.build(z[0])); System.out.printf("took %.0fs%n", (System.nanoTime() - t0) / 1e9); }
         catch (Exception e) { System.out.println("FAILED " + e); }
-        for (File f : d.toFile().listFiles()) if (!f.getName().matches("kit.js|three.js|index.html")) { System.out.println("@@FILE " + f.getName()); System.out.println(Files.readString(f.toPath())); }
+        for (File f : d.toFile().listFiles()) if (!f.getName().matches("kit.js|three.js|probe.js|play.html")) { System.out.println("@@FILE " + f.getName()); System.out.println(Files.readString(f.toPath())); }
         System.out.println("@@END");
     }
 }
