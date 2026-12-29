@@ -2,7 +2,8 @@
 import json,subprocess,sys,time,urllib.request,re,os,base64,random,io
 what,name=sys.argv[1],sys.argv[2]; os.makedirs("made",exist_ok=True)
 gemma="gemma" in name
-cmd=["/tmp/b/bin/llama-server","-m","m.gguf","--host","127.0.0.1","--port","8090","-c","24576","-np","1","--jinja","-fa","on","-t","4","-tb","4"]+(["--mmproj","mm.gguf"] if os.path.exists("mm.gguf") else [])+(["-md","h.gguf","--spec-type","draft-mtp","--spec-draft-n-max","3"] if os.path.exists("h.gguf") else [])
+cmd=["/tmp/b/bin/llama-server","-m","m.gguf","--host","127.0.0.1","--port","8090","-c","24576","-np","1","--jinja","-fa","on","-t","4","-tb","4"]+(["--mmproj","mm.gguf"] if (os.path.exists("mm.gguf") or bool(os.environ.get("BIN"))) else [])+(["-md","h.gguf","--spec-type","draft-mtp","--spec-draft-n-max","3"] if os.path.exists("h.gguf") else [])
+if os.environ.get("BIN"): cmd=os.environ["BIN"].split("|")
 def up():
     p=subprocess.Popen(cmd,stdout=open("/tmp/s.log","a"),stderr=subprocess.STDOUT)
     for i in range(300):
@@ -12,7 +13,7 @@ def up():
 speed=[0,0.0]
 def ask(m,n=1500,think=False,temp=0.3):
     if isinstance(m,str): m=[{"role":"user","content":m}]
-    b={"messages":m,"max_tokens":n,"temperature":temp,"top_p":0.9,"chat_template_kwargs":{"enable_thinking":think}}
+    b={"messages":m,"max_tokens":n,"temperature":temp,"top_p":0.9,"reasoning_effort":"high" if think else "none","chat_template_kwargs":{"enable_thinking":think},"stop":["<|im_start|>","<|im_end|>"]}
     if think: b["reasoning_budget_tokens"]=1000
     r=json.load(urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8090/v1/chat/completions",json.dumps(b).encode(),{"Content-Type":"application/json"}),timeout=1800))
     t=r["timings"]; speed[0]+=t["predicted_n"]; speed[1]+=t["predicted_ms"]/1000
@@ -36,7 +37,7 @@ def face():
         a=ask(m,4500); s=block(a,"svg"); i=s.find("<svg"); s=s[i:] if i>=0 else s; f=f"made/{name}-face{turn+1}"
         open(f+".html","w").write("<!doctype html><body style='margin:0;background:#fff'>"+s+"<style>svg{width:600px;height:800px}</style></body>")
         r=subprocess.run(["node","test/speed/face.js",f+".html",f+".png"],capture_output=True,text=True,timeout=60); out=(r.stdout or r.stderr[-300:]).strip(); print(f"FACE {name} try {turn+1}: {out}",flush=True)
-        if turn==0 and os.path.exists(f+".png") and os.path.exists("mm.gguf"):
+        if turn==0 and os.path.exists(f+".png") and (os.path.exists("mm.gguf") or bool(os.environ.get("BIN"))):
             m=[m[0],{"role":"assistant","content":a},pic(f+".png","זה מה שיצא. תסתכל: העיניים בחצי גובה הראש? המרחק ביניהן כרוחב עין? האף מסתיים בשליש התחתון? הפה בין האף לסנטר? יש משהו שלא במקום או לא נראה כמו פנים? תקן ותן את כל ה-SVG מחדש, רק הקוד.")[0]]
 def people():
     from PIL import Image,ImageDraw

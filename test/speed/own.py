@@ -3,6 +3,7 @@ import json,subprocess,sys,time,urllib.request,re,os
 name,model=sys.argv[1],sys.argv[2]; think=os.environ.get("THINK")=="1"
 os.makedirs("made",exist_ok=True)
 cmd=["/tmp/b/bin/llama-server","-m",model,"--host","127.0.0.1","--port","8090","-c","20480","-np","1","--jinja","-fa","on","-t","4","-tb","4"]+(["-md","h.gguf","--spec-type","draft-mtp","--spec-draft-n-max","3"] if os.path.exists("h.gguf") else [])
+if os.environ.get("BIN"): cmd=os.environ["BIN"].split("|")
 p=subprocess.Popen(cmd,stdout=open("/tmp/s.log","w"),stderr=subprocess.STDOUT)
 for i in range(240):
     try: urllib.request.urlopen("http://127.0.0.1:8090/health"); break
@@ -13,7 +14,7 @@ T={"race":("Build a 3D car race with three.js: a road with a texture drawn on a 
 "cubes":("Build a 3D world of blocks like Minecraft with three.js: ground with hills made of cubes with grass and dirt textures drawn on a canvas, trees, light and shadows, walking and looking around, tap to remove a block. "+RULES%THREE),
 "snake":("Build a beautiful snake game on a canvas: smooth movement, food, growing speed, swipe control, best score that is kept. "+RULES%"")}
 def ask(m):
-    b={"messages":m,"max_tokens":7500,"temperature":0.3,"top_p":0.9,"chat_template_kwargs":{"enable_thinking":think}}
+    b={"messages":m,"max_tokens":7500,"temperature":0.3,"top_p":0.9,"reasoning_effort":"high" if think else "none","chat_template_kwargs":{"enable_thinking":think},"stop":["<|im_start|>","<|im_end|>"]}
     if think: b["reasoning_budget_tokens"]=1500
     r=json.load(urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8090/v1/chat/completions",json.dumps(b).encode(),{"Content-Type":"application/json"}),timeout=1500))
     return r["choices"][0]["message"].get("content") or "",r["timings"],r["choices"][0]["finish_reason"]

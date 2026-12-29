@@ -20,7 +20,7 @@ for i in range(240):
     except Exception: time.sleep(1)
 tok=[0,0.0]
 def ask(q,n=700):
-    b={"messages":[{"role":"user","content":q}],"max_tokens":n+(1400 if mode=="think" else 0),"temperature":0.1 if mode=="fast" else 0.4,"chat_template_kwargs":{"enable_thinking":mode=="think"}}
+    b={"messages":[{"role":"user","content":q}],"max_tokens":n+(1400 if mode=="think" else 0),"temperature":0.1 if mode=="fast" else 0.4,"reasoning_effort":"high" if mode=="think" else "none","chat_template_kwargs":{"enable_thinking":mode=="think"},"stop":["<|im_start|>","<|im_end|>"]}
     if mode=="think": b["reasoning_budget_tokens"]=1200
     try:
         r=json.load(urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8090/v1/chat/completions",json.dumps(b).encode(),{"Content-Type":"application/json"}),timeout=900))
