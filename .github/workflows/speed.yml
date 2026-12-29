@@ -1,35 +1,40 @@
-name: Speed on ARM
+name: Qiu model workshop
 on:
   push:
     branches: [qwen4-agent]
     paths: ['.github/speed']
+permissions:
+  contents: write
 jobs:
-  speed:
+  make:
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 90
+    timeout-minutes: 340
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/cache@v4
-        with: { path: "/tmp/a/bin\n/tmp/b/bin", key: arm-v1.2.0-c }
-      - name: build
+      - uses: actions/cache/restore@v4
+        with: { path: "/tmp/a/bin\n/tmp/b/bin", key: arm-v1.2.0-c, fail-on-cache-miss: true }
+      - name: Tools
         run: |
-          lscpu | grep -E "Model name|Flags" | cut -c1-600; nproc
-          [ -f /tmp/b/bin/llama-server ] && exit 0
-          sudo apt-get install -y clang > /dev/null 2>&1 || true
           git clone -q --depth 1 -b v1.2.0 https://github.com/ggml-org/llama.cpp /tmp/lc
-          python3 -I engine/llama_fast.py /tmp/lc
-          C="-DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_OPENMP=OFF -DGGML_NATIVE=OFF -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_UI=OFF -DLLAMA_BUILD_WEBUI=OFF -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+i8mm+fp16"
-          cmake -S /tmp/lc -B /tmp/a $C > /dev/null && cmake --build /tmp/a -j 4 --target llama-server 2>&1 | tail -1
-          cmake -S /tmp/lc -B /tmp/b $C -DGGML_CPU_KLEIDIAI=ON 2>&1 | grep -i kleidi; cmake --build /tmp/b -j 4 --target llama-server 2>&1 | tail -1
-          ls -la /tmp/a/bin/llama-server /tmp/b/bin/llama-server
-      - name: models
+          cmake -S /tmp/lc -B /tmp/q -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_NATIVE=ON -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_UI=OFF -DLLAMA_BUILD_WEBUI=OFF > /dev/null; cmake --build /tmp/q -j 4 --target llama-imatrix llama-quantize 2>&1 | tail -2
+      - name: Model
         run: |
-          L() { curl -sSf https://huggingface.co/api/models/$1 | python3 -c "import json,sys;print('\n'.join(x['rfilename'] for x in json.load(sys.stdin)['siblings']))"; }
-          G() { F=$(L $1 | grep -iE "$2" | grep -viE "$3" | head -1); echo "$4 = $1 / $F"; [ -n "$F" ] && curl -sSfL --retry 4 -o $4 "https://huggingface.co/$1/resolve/main/$F" || true; }
-          L mradermacher/Huihui-gemma-4-E4B-it-abliterated-GGUF
-          G mradermacher/Huihui-gemma-4-E4B-it-abliterated-GGUF 'Q4_K_M' mmproj m.gguf
-          G unsloth/gemma-4-E4B-it-GGUF '(^|/)mtp[^/]*gguf$' 'f16|f32' h.gguf
-          G huihui-ai/Huihui-gemma-4-E2B-it-qat-q4_0-unquantized-abliterated-GGUF 'Q4_K(_M)?[.]gguf' 'mmproj|mtp' e2.gguf
-          G unsloth/gemma-4-E2B-it-GGUF '(^|/)mtp[^/]*gguf$' 'f16|f32' h2.gguf
-          ls -la *.gguf; df -h / | tail -1
-      - run: python3 test/speed/run.py
+          df -h / | tail -1; free -g | head -2
+          R=mradermacher/Huihui-gemma-4-E4B-it-abliterated-GGUF; curl -sSf https://huggingface.co/api/models/$R | python3 -c "import json,sys;print('\n'.join(x['rfilename'] for x in json.load(sys.stdin)['siblings']))" | tee f.txt
+          get() { F=$(grep -iE "$1" f.txt | grep -vi mmproj | head -1); echo "$2 = $F"; curl -sSfL --retry 4 -o $2 "https://huggingface.co/$R/resolve/main/$F"; }
+          get '[.-](bf16|f16)[.]gguf' full.gguf; get 'Q8_0' q8.gguf; get 'Q4_K_M' old.gguf; ls -la *.gguf
+      - name: What it must stay good at
+        run: |
+          curl -sSfL -o j.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar; mkdir o; P=app/src/main/java/com/noam/qwen4; javac -encoding UTF-8 -cp j.jar -d o $P/Specs.java $P/Research.java $P/Web.java test/speed/Dump.java; java -Dstdout.encoding=UTF-8 -cp j.jar:o com.noam.qwen4.Dump > dump.json
+          /tmp/b/bin/llama-server -m old.gguf --host 127.0.0.1 --port 8090 -c 8192 --jinja > s.log 2>&1 & for i in $(seq 1 90); do curl -sf localhost:8090/health > /dev/null && break; sleep 1; done
+          python3 test/speed/calib.py; kill %1; sleep 2
+          time /tmp/q/bin/llama-imatrix -m q8.gguf -f calib.txt -o im.gguf -c 512 -b 512 -t 4 --no-ppl 2>&1 | tail -4 || time /tmp/q/bin/llama-imatrix -m q8.gguf -f calib.txt -o im.gguf -c 512 -t 4 2>&1 | tail -4; ls -la im.gguf
+          /tmp/q/bin/llama-quantize --imatrix im.gguf full.gguf new.gguf Q4_K_M 4 2>&1 | tail -4; ls -la new.gguf old.gguf; rm -f full.gguf q8.gguf
+      - name: Before and after, the same questions
+        run: |
+          curl -sSfL -o h.gguf https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/main/MTP/mtp-gemma-4-E4B-it-Q8_0.gguf || curl -sSfL -o h.gguf https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/main/mtp-gemma-4-E4B-it.gguf
+          for m in old new; do echo "=== $m"; python3 test/speed/quiz.py $m.gguf fast "math,knowledge,science,hard,code,hebrew,orders" 30; pkill llama-server; sleep 3; done
+      - name: Keep it
+        run: split -b 1900M -d -a 1 new.gguf qiu-e4b-1.part; sha256sum new.gguf qiu-e4b-1.part* | tee qiu-e4b-1.sha256; ls -la qiu-e4b-1*
+      - uses: softprops/action-gh-release@v2
+        with: { tag_name: "qiu-model-1", prerelease: true, make_latest: false, files: "qiu-e4b-1.part*\nqiu-e4b-1.sha256\nim.gguf" }
