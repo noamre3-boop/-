@@ -104,7 +104,7 @@ public class PhoneTools implements Agent.Tools {
     }
 
     @Override public boolean picture() { return !Picture.attached.isEmpty(); }
-    @Override public String guide(String user) { try { return Skills.match(user) + Learn.hint(user); } catch (Exception e) { return ""; } }
+    @Override public String guide(String user) { try { return Skills.match(user) + Learn.hint(user) + Project.context(Core.running, user); } catch (Exception e) { return ""; } }
     @Override public boolean hasConnectors() { return Core.activeConnectors().length() > 0; }
     @Override public String dynamicContext() {
         StringBuilder b = new StringBuilder("Phone: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL)
@@ -157,6 +157,9 @@ public class PhoneTools implements Agent.Tools {
             case "browse": return Browser.run(a);
             case "web_research": return new Agent.Result(Research.run(str(a, "questions")));
             case "picture": return Picture.run(a);
+            case "game": return Project.game(a);
+            case "project": return Project.run(a);
+            case "team": return new Agent.Result(Team.run(str(a, "tasks"), Core.llm, this, Core.host()));
             case "shop": return new Agent.Result(Shop.run(str(a, "product"), a.optDouble("max", 0)));
             case "create_image": return Artist.run(str(a, "prompt"), str(a, "shape"), a.optBoolean("again"));
             case "document": return new Agent.Result(Paper.run(str(a, "name"), a.getString("html")));

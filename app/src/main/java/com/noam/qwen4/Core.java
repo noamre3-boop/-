@@ -58,7 +58,7 @@ public class Core {
         Web.onVisit = Core::visited;
         tools = new PhoneTools(x);
         Quick.apps = n -> PhoneTools.alias(n) != null;
-        agent = new Agent(llm, tools, new Host());
+        agent = new Agent(llm, tools, host = new Host());
         chat = fresh();
     }
 
@@ -125,7 +125,7 @@ public class Core {
         Arrays.sort(l, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
         for (int i = 0; i < Math.min(l.length, 80); i++) try {
             JSONObject j = new JSONObject(slurp(l[i]));
-            o.put(new JSONObject().put("id", j.getString("id")).put("title", j.optString("title")).put("ts", j.optLong("ts")).put("pin", j.optBoolean("pin")));
+            o.put(new JSONObject().put("id", j.getString("id")).put("title", j.optString("title")).put("ts", j.optLong("ts")).put("pin", j.optBoolean("pin")).put("project", j.optString("project")));
         } catch (JSONException ignored) {}
         JSONArray s = new JSONArray(); // what was pinned comes first
         for (int k = 0; k < 2; k++) for (int i = 0; i < o.length(); i++) if (o.optJSONObject(i).optBoolean("pin") == (k == 0)) s.put(o.opt(i));
@@ -186,6 +186,9 @@ public class Core {
             case "": return target;
             case "shop": return "משווה מחירים: " + a.optString("product");
             case "create_image": return "יוצר תמונה";
+            case "game": return "בונה משחק: " + a.optString("title");
+            case "team": return "מחלק לסוכנים";
+            case "project": { String x = a.optString("action"), p = a.optString("path"); return x.equals("write") ? "כותב " + p : x.equals("edit") ? "משנה את " + p : x.equals("run") ? "מריץ ובודק" : x.equals("sprite") ? "גוזר דמות מהתמונה" : x.equals("texture") ? "יוצק טקסטורה מהתמונה" : x.equals("undo") ? "מבטל שינוי" : x.equals("read") ? "קורא " + p : x.equals("delete") ? "מוחק " + p : "עובר על הקבצים"; }
             case "open_app": return "פותח את " + a.optString("name");
             case "screen": return "קורא את המסך";
             case "look": return "מסתכל על המסך";
@@ -314,6 +317,8 @@ public class Core {
         } catch (JSONException ignored) {}
     }
 
+    static Host host;
+    static Host host() { return host; }
     static class Host implements Agent.Host {
         String lastLine = ""; JSONObject lastArgs;
         long lastTok; final StringBuilder tok = new StringBuilder(), th = new StringBuilder();
@@ -332,6 +337,15 @@ public class Core {
                 flush();
                 switch (type) {
                     case "thinking": status = "חושב"; bar(status, false); break;
+                    case "agent": { // what a helper is doing: the same line moves on
+                        String t = d.optString("tool"); JSONObject x = d.optJSONObject("args");
+                        String h = "סוכן " + d.getInt("n") + " מתוך " + d.getInt("of") + ": " + (t.isEmpty() ? Web.cut(d.optString("task"), 70) : human(t, x == null ? new JSONObject() : x, ""));
+                        String id = "ag" + d.getInt("n") + (t.isEmpty() ? "" : "-" + System.nanoTime());
+                        status = h; bar(status, false);
+                        view(new JSONObject().put("k", "tool").put("id", id).put("line", h).put("ok", true));
+                        emit("tool", new JSONObject().put("id", id).put("line", h)); emit("result", new JSONObject().put("id", id).put("ok", true).put("text", ""));
+                        return;
+                    }
                     case "again": status = "פותר שוב כדי להשוות"; d.put("line", status); bar(status, false); view(new JSONObject().put("k", "tool").put("id", "again" + d.getInt("n")).put("line", status).put("ok", true)); break;
                     case "thought": view(new JSONObject().put("k", "think").put("text", d.getString("text")).put("ms", d.getLong("ms"))); break;
                     case "speed": tps = d.optDouble("tps"); ctxUsed = d.optInt("ctx"); break;

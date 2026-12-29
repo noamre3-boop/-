@@ -31,13 +31,14 @@ public class Llm {
     }
     public void arm() { cancelled = false; }
 
+    public volatile int slot; // a helper has a place of its own in the engine
     public volatile boolean sides; // the engine keeps two conversations apart
     public Out chat(JSONArray messages, JSONArray tools, String effort, int maxTokens, double temperature, Sink sink) throws Exception { return chat(messages, tools, !effort.equals("none"), effort.equals("none") ? 0 : 1200, true, maxTokens, temperature, sink); }
     /** deep: the instructions that allow thinking are in place. budget: how many tokens it may take; the engine itself ends it there. */
     public Out chat(JSONArray messages, JSONArray tools, boolean deep, int budget, boolean mayCall, int maxTokens, double temperature, Sink sink) throws Exception {
         String effort = !deep ? "none" : budget > 1500 ? "high" : budget > 600 ? "medium" : "low";
         JSONObject req = new JSONObject();
-        if (sides) req.put("id_slot", tools == null && messages.length() == 1 ? 1 : 0);
+        if (sides) req.put("id_slot", slot > 0 || tools == null && messages.length() == 1 ? 1 : 0);
         if (deep) req.put("reasoning_budget_tokens", budget).put("reasoning_budget_message", "\nThat is enough thinking. Now the answer.\n");
         if (!mayCall && tools != null && tools.length() > 0) req.put("tool_choice", "none");
         req.put("model", "qwen4").put("messages", messages).put("stream", true).put("max_tokens", maxTokens)

@@ -38,12 +38,14 @@ public class Agent {
     
     final Llm llm; final Tools tools; final Host host;
     public volatile int ctx = 32768;
+    /** For a helper: its own short instructions and only a few tools. */
+    volatile String system; volatile JSONArray only;
     private volatile boolean stop;
     public volatile Level level = Level.MEDIUM;
 
     public Agent(Llm l, Tools t, Host h) { llm = l; tools = t; host = h; }
 
-    public void stop() { stop = true; llm.cancel(); }
+    public void stop() { stop = true; llm.cancel(); Team.stop(); }
     public boolean stopped() { return stop; }
 
     /** Reads the fixed instructions once ahead of time, so the first real question starts sooner. */
@@ -81,6 +83,8 @@ public class Agent {
         if ((images == null || images.isEmpty()) && EDIT.matcher(userText).find() && userText.matches("(?isu).*(תמונה|צילום|picture|photo|image).*") && userText.matches("(?isu).*(אחרונה|האחרון|latest|last|newest).*")) stamped += "\n(The newest picture on the phone: picture edit, name last. Do not ask which one.)";
         if (SHOT.matcher(userText).find() && !userText.matches("(?su).*(אחרון|האחרונה).*")) stamped += "\n(A screenshot of a site: browse, action shot, with url. The user gets the picture.)";
         if (MAKE.matcher(userText).find() && (images == null || images.isEmpty())) stamped += "\n(A new picture: create_image, prompt = one detailed English sentence: the subject, the place, the light, the style. shape tall, wide or square.)";
+        if (only == null && userText.matches("(?isu).*(סוכנים|תת.?סוכ|sub.?agent|במקביל|מחקר (מעמיק|מקיף|גדול)|deep research).*")) stamped += "\n(Split it: team, tasks = 2 to 5 separate small tasks, each complete in itself, separated by |.)";
+        if (only == null && userText.matches("(?isu).*(משחק|game).*") && MAKING.matcher(userText).find()) stamped += "\n(A game: when it is one of these, game makes all of it at once: runner (jumping, running), fly (flappy), catch, shooter (space), bricks (breakout), puzzle (from a photo), maze3d (first person, 3D). hero, enemy, ground, wall, floor or photo = attached, or attached: the thing, or an English description. Another kind of game: create_app, or project for several files.)";
         if (Shop.ASK.matcher(userText).find()) stamped += "\n(Prices: shop. Then one clear answer: the cheapest fitting product, its price, the shop and the link. No questions back.)";
         if (DAY.matcher(userText).find()) stamped += "\n(" + days(host.now()) + ")";
         if (PICK.matcher(userText).find()) stamped += "\n(To pick from a list on a site: browse choose, with all the conditions)";
@@ -104,9 +108,9 @@ public class Agent {
         } else um.put("content", stamped);
         history.put(um);
 
-        JSONArray specs = Specs.tools(tools.hasConnectors());
+        JSONArray specs = only != null ? only : Specs.tools(tools.hasConnectors());
         // the engine puts the tool list before "<cwd>", so everything above stays cached between sessions
-        String system = Specs.system() + "\n<cwd>phone</cwd>\n" + tools.dynamicContext();
+        String system = this.system != null ? this.system : Specs.system() + "\n<cwd>phone</cwd>\n" + tools.dynamicContext();
         int empty = 0, stuck = 0, used = 0, asks = 0, pushes = 0, saves = 0, deals = 0;
         Map<String, Integer> bad = new LinkedHashMap<>(); // tools that only failed so far
         String before = ""; int beforeUsed = -1;
@@ -275,6 +279,7 @@ public class Agent {
             return args.has("id") ? page : tools.run(name, args); // numbers from a page that was never open mean nothing
         }
     }
+    static final Pattern MAKING = Pattern.compile("(?iu)(תבנה|בנה|תיצור|צור|תכין|הכן|תעשה|build|make|create)");
     static final Pattern SHOT = Pattern.compile("(?iu)(צילום מסך|צילומי מסך|צלם מסך|סקרינשוט|סקרין שוט|screen ?shot|תצלם (לי )?(את )?(ה)?(אתר|דף|מסך))");
     static final Pattern MAKE = Pattern.compile("(?iu)(((תיצור|צור|תכין|הכן|תייצר|תעשה|תביא|ליצור|create|generate|make)( לי)?( an?)? (תמונה|תמונות|ציור|איור|לוגו|רקע|טפט|picture|image|photo|wallpaper|logo))|תצייר|צייר לי|תאייר|\\bdraw me\\b)");
     /** Something to do to a picture that is already here. */
@@ -358,6 +363,8 @@ public class Agent {
             case "memory": return result.equals("Saved.") ? "אזכור את זה." : result.equals("Forgotten.") ? "שכחתי את זה." : null;
             case "document": return result.startsWith("Saved Download/") ? "המסמך מוכן: " + a.optString("name") + "." : null;
             case "automation": return result.matches("(?s)Automation \\d+ saved: .*") ? "קבעתי: " + (t.isEmpty() ? Web.cut(a.optString("prompt"), 60) : t) + (a.optString("time").isEmpty() ? "." : ", " + when(a.optString("time")) + ".") : null;
+            case "game": return result.startsWith("The game is ready") ? "המשחק מוכן: " + (t.isEmpty() ? "המשחק שלי" : t) + ". לחיצה מפעילה אותו. אפשר לבקש שינויים, למשל \"תעשה אותו מהיר יותר\"." : null;
+            case "project": return act.matches("edit|write|undo") && result.contains("It runs without errors") && a.optString("path").matches("(?i)main\\.js|index\\.html|") ? "שיניתי והרצתי. בלי שגיאות." : null;
             case "skill": return act.equals("save") && result.startsWith("Saved.") ? "שמרתי את ההרחבה: " + a.optString("name") + "." : null;
             case "create_image": case "picture": return result.startsWith("Done. The user sees the picture") ? "הנה התמונה." : null;
             case "code": return result.trim().equals("Shown to the user and saved in the gallery.") ? "הנה התמונה." : null;

@@ -40,14 +40,21 @@ final class Artist {
     static int percent() { return (int) Math.min(99, Core.models.done.get() * 100 / SIZE); }
 
     static Agent.Result run(String prompt, String shape, boolean again) throws Exception {
+        if (again && last.isEmpty()) again = false;
         prompt = prompt.trim();
         if (again && !last.isEmpty()) prompt = last;
         if (prompt.length() < 3) throw new Exception("prompt is missing: one English sentence that describes the picture.");
         allowed(prompt + " " + Research.question);
         if (Pattern.compile("[\\u05d0-\\u05ea]").matcher(prompt).find()) throw new Exception("the picture model only understands English. Send the same description in English.");
-        need();
         int w = shape.matches("tall|portrait") ? 512 : shape.matches("wide|landscape") ? 768 : 512, h = shape.matches("tall|portrait") ? 768 : 512;
         if (again) { w = lastW; h = lastH; }
+        need();
+        return Picture.save(make(prompt, w, h));
+    }
+    /** One picture, not shown yet. */
+    static Bitmap make(String prompt, int w, int h) throws Exception {
+        allowed(prompt + " " + Research.question);
+        if (!ready()) throw new Exception("the picture model is not on the phone yet");
         ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
         Core.c.getSystemService(ActivityManager.class).getMemoryInfo(mi);
         boolean tight = mi.availMem < 2_400_000_000L;
@@ -67,7 +74,7 @@ final class Artist {
             if (g == null) throw new Exception("the picture maker stopped: " + Web.cut(log.substring(Math.max(0, log.length() - 300)).replace('\n', ' '), 300));
             last = prompt; lastW = w; lastH = h;
             Bitmap big = Bitmap.createScaledBitmap(g, w * 2, h * 2, true); // the model draws small; doubled it looks right on a phone screen
-            return Picture.save(Picture.sharp(big, .35f));
+            return Picture.sharp(big, .35f);
         } finally { proc = null; out.delete(); if (tight && !Core.stopping) { Core.engine.ensure(); Core.engine.prime(); } }
     }
 }
