@@ -10,6 +10,7 @@ const pic=src=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>{const c=m
 /* canvas(...) used without keeping what it returns still works: the name itself then stands for the last one */
 /* the drawing words work on the canvas itself too: c.fillRect is c.ctx.fillRect */
 const ease=c=>{const x=c.ctx=c.ctx||c.getContext('2d');for(let p=x;p&&p!==Object.prototype;p=Object.getPrototypeOf(p))for(const k of Object.getOwnPropertyNames(p)){if(k in c||k=='constructor'||k=='canvas')continue;try{if(typeof x[k]=='function')c[k]=(...a)=>x[k](...a);else Object.defineProperty(c,k,{get:()=>x[k],set:v=>{x[k]=v},configurable:true})}catch(e){}}
+  for(const k of ['pixel','line','label','circle','box','look','show','crop','effect','mirror','cut','paste'])if(!(k in c))c[k]=(...a)=>window[k](c,...a);if(!c.find){c.find=w=>window.find(w,c);c.findAll=w=>window.findAll(w,c)}
   window.c=c;window.ctx=x;return c};
 const made=document.createElement.bind(document),loose=[];document.createElement=(t,...a)=>{const e=made(t,...a);if(/^canvas$/i.test(t))loose.push([e,'']);return e};
 const blank=(w,h)=>{const c=made('canvas');c.width=Math.max(1,Math.round(w));c.height=Math.max(1,Math.round(h));return ease(c)};
@@ -64,6 +65,9 @@ console.log=console.info=console.warn=console.error=say;
 window.__run=async code=>{
   let ok=true;
   code=code.replace(/^[ \t]*#(?![0-9a-fA-F]{3,8}['"`;, ]).*$/gm,''); // notes in the manner of Python
+  /* small habits from Python that have one meaning in JavaScript */
+  if(!/\/\/|\/\*/.test(code))code=code.replace(/([\w)\];'"])[ \t]+#[ \t].*$/gm,'$1');
+  code=code.replace(/\bf(["'])((?:(?!\1)[^\\\n]|\\.)*)\1/g,(m,q,t)=>'`'+t.replace(/\{([^{}:]+)(?::[^{}]*?\.(\d)f)?[^{}]*\}/g,(m,e,d)=>d?'${('+e+').toFixed('+d+')}':'${'+e+'}')+'`');
   /* canvas = ... without a declaration: a name of its own, so the helper stays */
   for(const n of ['canvas','picture','line','label','box','rect','find','cut','show'])if(new RegExp('(^|[;\\n{])\\s*'+n+'\\s*=(?!=)').test(code)){code='let '+n+'_;\n'+code.replace(new RegExp('(?<![\\w.$\'"`])'+n+'\\b(?!\\s*\\()(?![\'"`])','g'),n+'_')}
   /* const canvas = canvas(...) would hide the helper from itself */

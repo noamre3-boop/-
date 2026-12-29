@@ -410,7 +410,7 @@ public class Core {
     // ---- running ----
     static void send(String text, List<String> images, String effort) {
         JSONObject ch = chat;
-        if (engine.tuning) llm.cancel(); // the user comes first; it will be measured another time
+        if (engine.tuning || engine.reading) llm.cancel(); // the user comes first; it will be measured another time
         busy = true;
         final int mine = turn; // Stop also drops whatever was waiting
         work.submit(() -> { if (mine != turn) { if (running == null) { busy = false; changed(); } return; } stopping = false; run(ch, text, images, effort, null); });
@@ -426,6 +426,7 @@ public class Core {
     }
 
     private static void run(JSONObject ch, String text, List<String> images, String effort, JSONObject auto) {
+        if ("low".equals(effort) && (images == null || images.isEmpty()) && Agent.deep(text) && engine.deepReady()) effort = "smart";
         busy = true; running = ch;
         main.removeCallbacks(idle);
         String answer = null;
@@ -503,7 +504,10 @@ public class Core {
         if (s != null) s.hold();
         CoreService.refresh();
         main.postDelayed(idle, Math.max(1, Integer.parseInt(pref("idle", "20"))) * 60000L);
+        main.removeCallbacks(second); main.postDelayed(second, 40000);
     }
+    /** The beginning for hard questions is read ahead of time, once, while nobody is waiting. */
+    private static final Runnable second = () -> { if (!busy && engine.state == Engine.S.ON && pref("level", "low").equals("low")) work.submit(() -> { if (!busy) try { engine.second(); } catch (Exception ignored) {} }); };
     /** Clear one-line commands run at once, without waking the model. Anything that needs approval, or fails, goes the usual way. */
     static boolean quick(JSONObject ch, String text) {
         String done = Instant.answer(text, java.time.ZonedDateTime.now()), place[] = done == null ? Instant.open(text) : null;

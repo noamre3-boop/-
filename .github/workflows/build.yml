@@ -29,7 +29,7 @@ jobs:
           (one libquanta_core.so armv8.2-a+dotprod+fp16) 2>&1 | tail -20 | tee -a build.log
           (one libquanta_core_i8mm.so armv8.2-a+dotprod+i8mm+fp16) 2>&1 | tail -20 | tee -a build.log
           ls -la $O; test -s $O/libquanta_core.so && test -s $O/libquanta_core_i8mm.so
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         id: small
         with: { path: small, key: llama-server-v1.2.0-b }
       - name: Engine for small models
@@ -46,7 +46,10 @@ jobs:
           cmake --build /tmp/lk -j $(nproc) --target llama-server 2>&1 | tail -5 | tee -a build.log
           cp $(find /tmp/lk -name llama-server -type f | head -1) small/libllama_arm.so
           $ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-all small/libllama_arm.so
-      - uses: actions/cache@v4
+      - uses: actions/cache/save@v4
+        if: steps.small.outputs.cache-hit != 'true'
+        with: { path: small, key: llama-server-v1.2.0-b }
+      - uses: actions/cache/restore@v4
         id: maker
         with: { path: maker, key: picture-maker-1352-a }
       - name: Picture maker
@@ -58,6 +61,9 @@ jobs:
           cmake -S /tmp/sd -B /tmp/sb -DCMAKE_TOOLCHAIN_FILE=$N/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-30 -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=Release -DGGML_OPENMP=OFF -DGGML_NATIVE=OFF -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+i8mm+fp16 -DSD_WEBP=OFF -DSD_WEBM=OFF -DSD_OPENSSL=OFF -DSD_BUILD_PCH=OFF -DCMAKE_EXE_LINKER_FLAGS=-Wl,-z,max-page-size=16384 2>&1 | tail -4 | tee -a build.log
           cmake --build /tmp/sb -j $(nproc) --target sd-cli 2>&1 | tail -4 | tee -a build.log
           mkdir -p maker; cp $(find /tmp/sb -name sd-cli -type f | head -1) maker/libsd.so; $N/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-all maker/libsd.so
+      - uses: actions/cache/save@v4
+        if: steps.maker.outputs.cache-hit != 'true'
+        with: { path: maker, key: picture-maker-1352-a }
       - run: cp maker/libsd.so app/src/main/jniLibs/arm64-v8a/; ls -la maker
       - run: cp small/libllama_server.so small/libllama_arm.so app/src/main/jniLibs/arm64-v8a/; ls -la app/src/main/jniLibs/arm64-v8a; file small/libllama_server.so
       - name: Graphics engine, when it is ready
@@ -74,7 +80,10 @@ jobs:
           if M Qiu-lite.apk | grep -E "BIND_ACCESSIBILITY|BIND_NOTIFICATION_LISTENER|SEND_SMS|CALL_PHONE"; then echo "light version still asks for sensitive access"; exit 1; fi
           unzip -l Qiu.apk | grep -E "\.so|index.html"
           $ANDROID_HOME/build-tools/34.0.0/apksigner verify --print-certs Qiu.apk | head -3
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: "Qiu.apk\nQiu-lite.apk", compression-level: 0 }
       - name: Try-out copy, before the test
+        continue-on-error: true
         uses: softprops/action-gh-release@v2
         with: { tag_name: "qwen4-try-${{ github.run_number }}", target_commitish: "${{ github.sha }}", prerelease: true, make_latest: false, files: "Qiu.apk\nQiu-lite.apk" }
       - uses: actions/cache@v4

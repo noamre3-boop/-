@@ -103,6 +103,7 @@ public class Specs {
         if (name.matches("send_message|call")) a.put("to", a.optString("to").replaceAll("(?iu)\\s*(ב?סמס|ב?וואטסאפ|ב?ווטסאפ|sms|whatsapp)\\s*$", "").trim());
         if (name.equals("calendar") && "add".equals(a.optString("action")) && a.optString("from").trim().isEmpty() && !a.optString("to").trim().isEmpty()) { a.put("from", a.getString("to")); a.remove("to"); }
         if (name.equals("browse") && a.optString("action").equals("find") && a.optString("text").matches("(?isu).*(זול|יקר|cheapest|rating ?[<>]|price ?[<>]|הכי מוקדם|earliest).*")) a.put("action", "choose");
+        if (name.equals("picture") && a.optString("action").equals("look")) a.put("action", "see");
         if (name.equals("picture") && !a.optString("steps").isEmpty() && !a.optString("action").equals("edit")) a.put("action", "edit");
         if (name.equals("picture") && a.optString("svg").contains("<svg")) a.put("action", "draw");
     }

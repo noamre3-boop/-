@@ -47,6 +47,8 @@ public class Finder {
         for (String raw : steps.split("[;\\n]")) {
             String s = plain(raw);
             if (s.isEmpty()) continue;
+            Matcher fr = Pattern.compile("(?iu)^\\s*(?:add |put |draw )?(?:an? )?(?:(?:thick|big|wide|" + COLOR + ")\\s+)*(?:frame|border|מסגרת)(?:\\s+(?:(?:thick|big|wide|around|the|whole|picture|image|\\d+|in)\\s*)*(" + COLOR + ")?\\s*)?$").matcher(raw.trim());
+            if (fr.matches()) { Matcher c = Pattern.compile("(?i)\\b(" + COLOR + ")\\b").matcher(raw); b.append("frame ").append(c.find() ? c.group(1).toLowerCase() : "white").append("; "); continue; }
             Matcher w = Pattern.compile("(?i)^text\\s+(?![\\d.]+,)(?:[\"'](.+?)[\"']|(.+?))\\s+(?:on|over|under|near|at|על)\\s+(?:the )?(?!top\\b|bottom\\b|middle\\b|center\\b)(.+?)(?:\\s+(?:in\\s+)?(" + COLOR + "))?$").matcher(s);
             if (w.matches()) { // words on a thing: "text X on the face red"
                 String words = w.group(1) != null ? w.group(1) : w.group(2), c = w.group(4) == null ? "" : w.group(4) + " ";

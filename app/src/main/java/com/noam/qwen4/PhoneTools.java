@@ -103,6 +103,7 @@ public class PhoneTools implements Agent.Tools {
         return Math.max(0, Math.min(1000, v)) * (x ? r.width() : r.height()) / 1000;
     }
 
+    @Override public String fact(String user) { return Fact.look(user); }
     @Override public boolean picture() { return !Picture.attached.isEmpty(); }
     @Override public String guide(String user) { try { return Skills.match(user) + Learn.hint(user) + Project.context(Core.running, user); } catch (Exception e) { return ""; } }
     @Override public boolean hasConnectors() { return Core.activeConnectors().length() > 0; }

@@ -22,6 +22,8 @@ public class Agent {
         /** Several people or things fit what was asked: the user picks, before anything is sent. */
         /** A way of working that fits this request, or "". */
         default String guide(String user) { return ""; }
+        /** A few lines about a name, a year or a place, or "". */
+        default String fact(String user) { return ""; }
         /** Is there a picture in this conversation? */
         default boolean picture() { return false; }
         default List<String> options(String name, JSONObject args) { return null; }
@@ -75,7 +77,7 @@ public class Agent {
         if (images != null && !images.isEmpty() && EDIT.matcher(userText).find()) {
             java.util.regex.Matcher only = Pattern.compile("(?iu)(חוץ מ|מלבד|למעט|רק את|except|only the)").matcher(userText);
             boolean ready = READY.matcher(userText).find() && !FREE.matcher(userText).find() || only.find() || userText.matches("(?su).*מסגרת.*") && !userText.contains("יחס");
-            stamped += ready ? "\n(To change this picture: picture edit, name attached" + (userText.matches("(?isu).*(^|[\\s\"'])(x|איקס|אקס)([\\s\"'.,]|$).*") ? ". An X on a thing is the step: cross THE THING red" : "") + (userText.matches("(?su).*מסגרת.*") ? ". Around the whole picture: steps frame white" : only.find(0) ? ". When one thing must stay as it is: steps gray everything except the car, or blur everything except the car (with the real thing)" : "") + ". If that does not do exactly what was asked, write it yourself with code)"
+            stamped += ready ? "\n(To change this picture: picture edit, name attached" + (userText.matches("(?isu).*(^|[\\s\"'])(x|איקס|אקס)([\\s\"'.,]|$).*") ? ". An X on a thing is the step: cross THE THING red" : "") + (userText.matches("(?su).*מסגרת.*") ? ". Around the whole picture: steps frame white" : only.find(0) ? ". When one thing must stay as it is: steps " + (userText.matches("(?su).*(טשטש|מטושטש|blur).*") ? "blur" : userText.matches("(?su).*(כהה|החש|תכהה|dark).*") ? "dark" : "gray") + " everything except the car (with the real thing instead of the car)" : "") + ". If that does not do exactly what was asked, write it yourself with code)"
                 : "\n(No ready function does this. Write JavaScript with the code tool. Its shape: " + Finder.EXAMPLE + " Do the real task the same way. When a place is not a thing that has a name, first run await look(c) or look(c,box), read the numbers, then draw. Measure and compute whatever you need: you are free to do anything here.)";
         }
         if (images != null && !images.isEmpty() && userText.matches("(?isu).*(hex|קוד (ה)?צבע|צבע (ה)?מדויק|הצבע המדויק).*")) stamped += "\n(Exact colors: code with const c = await picture('attached'); await look(c); then print(pixel(c, x, y)).)";
@@ -94,8 +96,10 @@ public class Agent {
         java.util.regex.Matcher site = SITE.matcher(userText);
         if (site.find()) stamped += "\n(Use browse to open " + site.group() + ")"; // a named site is the place to work, not something to search for
         stamped += tools.guide(said.equals(userText) ? said : userText);
+        if (only == null && (images == null || images.isEmpty())) stamped += tools.fact(userText);
+        if (CODING.matcher(userText).find()) stamped += "\n(Code: think of the edge cases first: empty, one item, repeats, negatives. The code has to run as it is.)";
         boolean hard = HARD.matcher(userText).find() && !TASK.matcher(userText).find();
-        if (hard && lv0 != Level.HIGH && lv0 != Level.MAX) stamped += "\n(Work it out in short numbered steps, then the answer.)";
+        if ((hard || deep(userText)) && lv0 != Level.HIGH && lv0 != Level.MAX && lv0 != Level.SMART) stamped += "\n(Work it out in short numbered steps, then the answer.)";
         else if (lv0 == Level.LOW) stamped += "\n(Be quick: the shortest way. Answer in one to three short lines, unless the user asked for a text, a list or a table.)";
         java.util.regex.Matcher every = Pattern.compile("(?u)כל (בוקר|יום|ערב|לילה|שעה|שבוע|יום ראשון|יום שני|יום שלישי|יום רביעי|יום חמישי|יום שישי)(?: ב-?(\\d{1,2}(?::\\d{2})?))?").matcher(userText);
         if (every.find() && TASK.matcher(userText).find()) stamped += "\n(Something that repeats: automation, action add, when " + (every.group(1).equals("שעה") ? "every, minutes 60" : every.group(1).matches("שבוע|יום .*") ? "weekly with days" : "daily") + ", time, title, and prompt = what to do each time. Saying that you will do it is not enough.)";
@@ -286,7 +290,14 @@ public class Agent {
     }
     private static String lastTool(JSONArray h) { for (int i = h.length() - 2; i >= 0; i--) { JSONObject o = h.optJSONObject(i); JSONArray t = o == null ? null : o.optJSONArray("tool_calls"); if (t != null && t.length() > 0) return t.optJSONObject(t.length() - 1).optJSONObject("function").optString("name"); } return ""; }
     private static Llm.Out one(String tool, JSONObject a) throws JSONException { Llm.Out o = new Llm.Out(); o.calls.put(new JSONObject().put("id", "a" + System.nanoTime()).put("type", "function").put("function", new JSONObject().put("name", tool).put("arguments", a.toString()))); return o; }
+    static final Pattern KEEP = Pattern.compile("(?su)^(?:קיו[, ]+)?((?:אני|יש לי|אין לי|השם שלי|קוראים לי|אשתי|אמא|אבא|הבן|הבת|המספר|הכתובת).{3,150}?)[,.]? (?:ו)?(?:תזכור|זכור|תזכרי|שתזכור)(?: את)?(?: זה| זאת)?(?: תמיד| בבקשה| לתמיד)?[ .!]*$");
     static final Pattern REMEMBER = Pattern.compile("(?u)^\\s*(?:קיו[, ]+)?(?:תזכור|זכור|תזכרי|זכרי)(?: לי| בבקשה)?(?: ש| כי |: ?|, ?)(?=\\S)");
+    static final Pattern CODING = Pattern.compile("(?iu)(פונקציה|פונקציית|סקריפט|אלגוריתם|באג|שאילתת|ביטוי רגולרי|(תכתוב|כתוב|תתקן|תן)[^.]{0,20} קוד|קוד (ב|ש|של)|\\b(python|javascript|typescript|java|c\\+\\+|c#|sql|regex|bash|html|css|function|algorithm|bug)\\b)");
+    /** Worth half a minute of thinking even when the user chose the fast level: code, and questions that have to be worked out. */
+    static boolean deep(String t) {
+        if (t.length() < 18 || Shop.asks(t) || Live.fits(t) || Fact.fits(t) || SITE.matcher(t).find() || MAKE.matcher(t).find() || t.matches("(?isu).*(משחק|אפליקציה|מזג|תזכיר|תעיר|טיימר|ליומן|קובץ).*")) return false;
+        return CODING.matcher(t).find() || HARD.matcher(t).find() && !TASK.matcher(t).find() && t.length() > 30;
+    }
     static final Pattern MAKING = Pattern.compile("(?iu)(תבנה|בנה|תיצור|צור|תכין|הכן|תעשה|build|make|create)");
     static final Pattern SHOT = Pattern.compile("(?iu)(צילום מסך|צילומי מסך|צלם מסך|סקרינשוט|סקרין שוט|screen ?shot|תצלם (לי )?(את )?(ה)?(אתר|דף|מסך))");
     static final Pattern MAKE = Pattern.compile("(?iu)(((תיצור|צור|תכין|הכן|תייצר|תעשה|תביא|ליצור|create|generate|make)( לי)?( an?)? (תמונה|תמונות|ציור|איור|לוגו|רקע|טפט|picture|image|photo|wallpaper|logo))|תצייר|צייר לי|תאייר|\\bdraw me\\b)");
@@ -331,6 +342,7 @@ public class Agent {
             java.util.regex.Matcher s = SITE.matcher(user);
             boolean at = user.length() < 400 && s.find();
             if (SHOT.matcher(user).find() && !user.matches("(?su).*(אחרון|האחרונה|כל (יום|בוקר)).*") && (at || !open.isEmpty())) { tool = "browse"; a = new JSONObject().put("action", "shot").put("url", at ? s.group() : open); }
+            else if (KEEP.matcher(user.trim()).matches() && user.length() < 200) { java.util.regex.Matcher m = KEEP.matcher(user.trim()); m.matches(); tool = "memory"; a = new JSONObject().put("action", "save").put("text", m.group(1).trim()); }
             else if (REMEMBER.matcher(user).find() && user.length() < 200 && parts(user) < 2) { java.util.regex.Matcher m = REMEMBER.matcher(user); m.find(); tool = "memory"; a = new JSONObject().put("action", "save").put("text", user.substring(m.end()).trim()); }
             else if (!at && Shop.asks(user)) { tool = "shop"; a = new JSONObject().put("product", Shop.item(user)); if (Shop.limit(user) > 0) a.put("max", (int) Shop.limit(user)); }
             else if (at && !user.matches("(?isu).*(תזכיר|תשלח|כל (בוקר|יום|ערב|שעה|שבוע)|תודיע|תעקוב|מייל|אוטומציה|מחקר|קישור ל|@).*")) { tool = "browse"; a = new JSONObject().put("action", "open").put("url", s.group()); }
@@ -519,7 +531,7 @@ public class Agent {
     }
     static final java.util.regex.Pattern HEB = java.util.regex.Pattern.compile("[\\u05d0-\\u05ea]{2,}");
     static final java.util.regex.Pattern READS = java.util.regex.Pattern.compile("web_search|web_read|web_research|screen|look|wait|ask_user|contacts|location|calculate|code");
-    static final java.util.regex.Pattern CLAIM = java.util.regex.Pattern.compile("(?iu)(^|[\\s,.:])(ו?(הצלחתי|סיימתי|הופעל|הופעלה|הושלם|הושלמה|עודכן|עודכנה|הוגדר|הוגדרה|מוכן|מוכנה|עברה עריכה|בוצע|בוצעה|אני זוכר|אני אזכור|רשמתי|שמרתי|אשמור|נשמר|נשמרה|הוספתי|שלחתי|נשלח|נשלחה|קבעתי|נקבע|יצרתי|נוצר|נוצרה|הזמנתי|קניתי|הפעלתי|הדלקתי|כיביתי|שיניתי|ציירתי|ערכתי|סימנתי|הקפתי|טשטשתי|חתכתי|הכנתי|הגדרתי|אזכור|מחקתי|פתחתי|הנה התמונה)|(i )?(have )?(successfully|saved|added|sent|booked|created|scheduled|made|edited|drew|drawn))(\\s|[.,!:]|$)");
+    static final java.util.regex.Pattern CLAIM = java.util.regex.Pattern.compile("(?iu)(^|[\\s,.:])(ו?(אני שומר|אני אקפיד|אזכור|הצלחתי|סיימתי|הופעל|הופעלה|הושלם|הושלמה|עודכן|עודכנה|הוגדר|הוגדרה|מוכן|מוכנה|עברה עריכה|בוצע|בוצעה|אני זוכר|אני אזכור|רשמתי|שמרתי|אשמור|נשמר|נשמרה|הוספתי|שלחתי|נשלח|נשלחה|קבעתי|נקבע|יצרתי|נוצר|נוצרה|הזמנתי|קניתי|הפעלתי|הדלקתי|כיביתי|שיניתי|ציירתי|ערכתי|סימנתי|הקפתי|טשטשתי|חתכתי|הכנתי|הגדרתי|אזכור|מחקתי|פתחתי|הנה התמונה)|(i )?(have )?(successfully|saved|added|sent|booked|created|scheduled|made|edited|drew|drawn))(\\s|[.,!:]|$)");
     static final java.util.regex.Pattern DEAL = java.util.regex.Pattern.compile("(?iu)(^|[\\s,.])ו?(הזמנתי|קניתי|רכשתי|שילמתי|קבעתי (לך )?תור|ההזמנה (בוצעה|הושלמה)|התור נקבע)(\\s|[.,!]|$)");
     static final java.util.regex.Pattern ADMITS = java.util.regex.Pattern.compile("(?iu)(^|\\s)(לא|נכשל|נכשלה|אי אפשר|בעיה|שגיאה|צריך|not|failed|unable|couldn.t|can.t|error)(\\s|[.,!]|$)");
     static boolean claims(String answer) { return CLAIM.matcher(answer.replaceAll("(?u)(^|\\s)(עוד |עדיין )?(לא|not) \\p{L}+", " ")).find(); }

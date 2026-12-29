@@ -231,6 +231,18 @@ public class Engine {
         Core.agent.prime(think);
         slot("save", id);
     }
+    volatile boolean reading;
+    private String saved(boolean think) {
+        String tier = Core.tier(); File w = Core.models.weights(tier);
+        return "s" + Integer.toHexString((w.getPath() + w.length() + ctx(tier) + BuildConfig.VERSION_CODE + Core.pref(tuned(tier), "") + Core.agent.fixedText()).hashCode()) + (think ? "b" : "a") + ".bin";
+    }
+    /** Is the beginning for hard questions on the disk? Without it a hard question would first wait a minute. */
+    boolean deepReady() { return Models.gguf(Core.tier()) && new File(c.getFilesDir(), "engine/slots/" + saved(true)).isFile(); }
+    void second() throws Exception {
+        if (!Models.gguf(Core.tier()) || deepReady() || !Core.pref("engineUrl", "").isEmpty()) return;
+        reading = true;
+        try { prime(true); } finally { reading = false; if (!Core.busy) prime(false); }
+    }
     private boolean slot(String act, String file) {
         try {
             HttpURLConnection h = (HttpURLConnection) new URL(llm.base + "/slots/0?action=" + act).openConnection();
