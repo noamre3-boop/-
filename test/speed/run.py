@@ -19,28 +19,18 @@ def bench(label,cmd,env={}):
             r=post([{"role":"user","content":q}],n)["timings"]; out.append((name,r["predicted_per_second"],r.get("draft_n_accepted",0),r.get("draft_n",0))); pp.append(r["prompt_per_second"])
         print(f"{label:34} write {sum(x[1] for x in out)/3:5.1f}  read {sum(pp)/3:6.1f}  load {load:4.1f}s | "+"  ".join(f"{a} {b:.1f}"+(f" ({c}/{d})" if d else "") for a,b,c,d in out),flush=True)
     except Exception as e: print(label,"FAILED",e)
+    print(' '*34,'memory',{k:v for k,v in (l.split(':\t') for l in open(f'/proc/{p.pid}/status').read().splitlines() if l.startswith(('RssAnon','RssFile')))},flush=True)
     p.kill(); p.wait(); time.sleep(1)
 A,B="/tmp/a/bin/llama-server","/tmp/b/bin/llama-server"
 M,H="m.gguf","h.gguf"
 mtp=lambda n,t="draft-mtp",*x:["-md",H,"--spec-type",t,"--spec-draft-n-max",str(n),*x]
 bench("warm up",[A,"-m",M])
 bench("plain",[A,"-m",M])
-bench("plain + helper 3 (today)",[A,"-m",M,*mtp(3)])
-bench("plain + helper 2",[A,"-m",M,*mtp(2)])
-bench("plain + helper 5",[A,"-m",M,*mtp(5)])
-bench("plain + helper 5, sure 0.5",[A,"-m",M,*mtp(5,"draft-mtp","--spec-draft-p-min","0.5")])
-bench("plain + helper 8, sure 0.6",[A,"-m",M,*mtp(8,"draft-mtp","--spec-draft-p-min","0.6")])
-bench("plain + copying",[A,"-m",M,"--spec-type","ngram-mod"])
-bench("plain + helper 3 + copying",[A,"-m",M,*mtp(3,"draft-mtp,ngram-mod")])
+bench("helper that rests",[A,"-m",M,*mtp(3)])
 bench("arm kernels",[B,"-m",M])
-bench("arm kernels + helper 3",[B,"-m",M,*mtp(3)])
-bench("arm kernels, SME + helper 3",[B,"-m",M,*mtp(3)],{"GGML_KLEIDIAI_SME":"1"})
-bench("no memory mapping + helper 3",[A,"-m",M,*mtp(3),"--no-mmap"])
-bench("poll 100 + helper 3",[A,"-m",M,*mtp(3),"--poll","100"])
-bench("poll 0 + helper 3",[A,"-m",M,*mtp(3),"--poll","0"])
-if os.path.exists("q.gguf"):
-    bench("Huihui E4B QAT",[A,"-m","q.gguf"]); bench("Huihui E4B QAT + helper",[A,"-m","q.gguf",*mtp(3)]); bench("QAT arm kernels + helper",[B,"-m","q.gguf",*mtp(3)])
-if os.path.exists("z.gguf"):
-    bench("E4B Q4_0 + helper",[A,"-m","z.gguf",*mtp(3)]); bench("E4B Q4_0 arm kernels + helper",[B,"-m","z.gguf",*mtp(3)])
+bench("arm kernels + helper that rests",[B,"-m",M,*mtp(3)])
+bench("arm kernels + helper 4 that rests",[B,"-m",M,*mtp(4)])
+bench("arm, helper, copying",[B,"-m",M,*mtp(3,"draft-mtp,ngram-mod")])
 if os.path.exists("e2.gguf"):
-    bench("Huihui E2B",[A,"-m","e2.gguf"]); bench("Huihui E2B + helper",[A,"-m","e2.gguf","-md","h2.gguf","--spec-type","draft-mtp","--spec-draft-n-max","3"])
+    E=["-md","h2.gguf","--spec-type","draft-mtp","--spec-draft-n-max","3"]
+    bench("E2B",[A,"-m","e2.gguf"]); bench("E2B arm kernels",[B,"-m","e2.gguf"]); bench("E2B arm kernels + helper",[B,"-m","e2.gguf",*E])

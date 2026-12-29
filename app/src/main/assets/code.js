@@ -49,6 +49,10 @@ Object.assign(window,{
     looked=true;const s=await ask('look',{image:o.toDataURL('image/jpeg',.9)});say(s);return s},
   /* the outline of a box; with no box, a frame around the whole picture */
   box:(c,b,color='red',width)=>{c=canvasOf(c);const x=c.ctx,w=width||Math.max(3,c.width/(b?140:28));x.save();x.strokeStyle=color;x.lineWidth=w;b?x.strokeRect(b.x,b.y,b.w,b.h):x.strokeRect(w/2,w/2,c.width-w,c.height-w);x.restore();return c},
+  circle:(c,x,y,r,color='red')=>{c=canvasOf(c);const k=c.ctx;k.save();k.fillStyle=color;k.beginPath();k.arc(x,y,r,0,7);k.fill();k.restore();return c},
+  /* color('white') and the like: some write it this way */
+  color:(...a)=>typeof a[0]=='number'?`rgba(${a[0]},${a[1]},${a[2]},${a[3]==null?1:a[3]})`:a[0],
+  rgb:(r,g,b)=>`rgb(${r},${g},${b})`,rgba:(r,g,b,a=1)=>`rgba(${r},${g},${b},${a})`,
   label:(c,text,px,py,size,color='black')=>{c=canvasOf(c);const x=c.ctx;x.save();x.font='bold '+(size||Math.round(c.width/25))+'px sans-serif';x.textAlign='center';x.textBaseline='middle';x.fillStyle=color;x.fillText(String(text),px,py);x.restore();return c},
   save:async(name,text)=>{kept=true;text=await text;const s=await ask('save',text instanceof HTMLCanvasElement?{name:String(name),image:text.toDataURL('image/png')}:{name:String(name),text:typeof text=='string'?text:JSON.stringify(text,null,1)});say(s);return s},
   /* any other tool, by the names and arguments the model already knows */

@@ -10,13 +10,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache@v4
-        with: { path: "/tmp/a/bin\n/tmp/b/bin", key: arm-v1.2.0-b }
+        with: { path: "/tmp/a/bin\n/tmp/b/bin", key: arm-v1.2.0-c }
       - name: build
         run: |
           lscpu | grep -E "Model name|Flags" | cut -c1-600; nproc
           [ -f /tmp/b/bin/llama-server ] && exit 0
           sudo apt-get install -y clang > /dev/null 2>&1 || true
           git clone -q --depth 1 -b v1.2.0 https://github.com/ggml-org/llama.cpp /tmp/lc
+          python3 -I engine/llama_fast.py /tmp/lc
           C="-DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_OPENMP=OFF -DGGML_NATIVE=OFF -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_UI=OFF -DLLAMA_BUILD_WEBUI=OFF -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+i8mm+fp16"
           cmake -S /tmp/lc -B /tmp/a $C > /dev/null && cmake --build /tmp/a -j 4 --target llama-server 2>&1 | tail -1
           cmake -S /tmp/lc -B /tmp/b $C -DGGML_CPU_KLEIDIAI=ON 2>&1 | grep -i kleidi; cmake --build /tmp/b -j 4 --target llama-server 2>&1 | tail -1
@@ -28,8 +29,6 @@ jobs:
           L mradermacher/Huihui-gemma-4-E4B-it-abliterated-GGUF
           G mradermacher/Huihui-gemma-4-E4B-it-abliterated-GGUF 'Q4_K_M' mmproj m.gguf
           G unsloth/gemma-4-E4B-it-GGUF '(^|/)mtp[^/]*gguf$' 'f16|f32' h.gguf
-          G huihui-ai/Huihui-gemma-4-E4B-it-qat-q4_0-unquantized-abliterated-GGUF 'Q4_K(_M)?[.]gguf' 'mmproj|mtp' q.gguf
-          G unsloth/gemma-4-E4B-it-GGUF 'Q4_0' 'mmproj|mtp' z.gguf
           G huihui-ai/Huihui-gemma-4-E2B-it-qat-q4_0-unquantized-abliterated-GGUF 'Q4_K(_M)?[.]gguf' 'mmproj|mtp' e2.gguf
           G unsloth/gemma-4-E2B-it-GGUF '(^|/)mtp[^/]*gguf$' 'f16|f32' h2.gguf
           ls -la *.gguf; df -h / | tail -1

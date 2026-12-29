@@ -48,7 +48,8 @@ public class Engine {
         if (!Core.models.ready(tier)) throw new IOException(tier.equals("local") ? "קובץ המודל לא נמצא בטלפון. בחר מודל אחר בהגדרות." : "המודל עוד לא ירד לטלפון. ההורדה נמצאת בהגדרות.");
         boolean gpu = Core.flag("gpu", true);
         if (Models.gguf(tier)) {
-            if (graphics() && Core.pref(tuned(tier), "").equals("gpu")) try { start(tier, true, true); return; }
+            String way = Core.pref(tuned(tier), "");
+            if (way.equals("gpu") && graphics() || way.equals("arm") && kernels()) try { start(tier, way, true); return; }
                 catch (InterruptedIOException e) { throw e; }
                 catch (Exception e) { if (Core.stopping) throw e; Core.setPref(tuned(tier), "cpu"); } // it stopped working: the ordinary way from now on
             try { start(tier, false, true); }
@@ -66,18 +67,31 @@ public class Engine {
     }
 
     boolean graphics() { return new File(c.getApplicationInfo().nativeLibraryDir, "libllama_gpu.so").isFile(); }
-    static String tuned(String tier) { File w = Core.models.weights(tier); return "way_" + Integer.toHexString((w.getPath() + w.length()).hashCode()); }
+    /** The engine with Arm's own fast arithmetic. It keeps the weights in memory in another order, so the phone needs room for that. */
+    boolean kernels() {
+        ActivityManager.MemoryInfo m = new ActivityManager.MemoryInfo();
+        c.getSystemService(ActivityManager.class).getMemoryInfo(m);
+        return m.totalMem >> 20 > 10500 && new File(c.getApplicationInfo().nativeLibraryDir, "libllama_arm.so").isFile() && Core.slurp(new File("/proc/cpuinfo")).contains(" i8mm");
+    }
+    static String tuned(String tier) { return tuned(tier, false); }
+    private static String tuned(String tier, boolean kept) { File w = Core.models.weights(tier); return (kept ? "way_" : "way2_") + Integer.toHexString((w.getPath() + w.length()).hashCode()); }
     volatile boolean tuning;
     /** Once for each model: the same short job on the processor and on the graphics chip. The faster one that also answers correctly is kept. */
     void tune(String tier) throws Exception {
-        if (!Models.gguf(tier) || !graphics() || !Core.pref(tuned(tier), "").isEmpty() || !Core.pref("engineUrl", "").isEmpty()) return;
+        if (!Models.gguf(tier) || !graphics() && !kernels() || !Core.pref(tuned(tier), "").isEmpty() || !Core.pref("engineUrl", "").isEmpty()) return;
         tuning = true;
         try {
-            double cpu = 0, gpu = 0;
+            java.util.Map<String, Double> took = new java.util.HashMap<>();
             StringBuilder note = new StringBuilder();
-            for (boolean g : new boolean[]{false, true}) {
+            List<String> ways = new ArrayList<>(Arrays.asList("cpu"));
+            if (graphics() && !Core.pref(tuned(tier, true), "").equals("cpu")) ways.add("gpu"); // an earlier version already found it slower here
+            if (kernels()) ways.add("arm"); // last, because it usually wins and then stays loaded
+            String last = "";
+            for (String g : ways) {
+                String he = g.equals("gpu") ? "גרפי" : g.equals("arm") ? "מעבד מואץ" : "מעבד";
                 try {
                     long t0 = System.currentTimeMillis();
+                    last = g;
                     start(tier, g, true);
                     double load = (System.currentTimeMillis() - t0) / 1000.0;
                     if (Core.busy) return;
@@ -88,22 +102,24 @@ public class Engine {
                     Llm.Out o = llm.chat(new org.json.JSONArray().put(new JSONObject().put("role", "user").put("content", q.toString())), null, false, 0, false, 60, 0.0, null);
                     if (Core.busy) return;
                     boolean sane = o.text.replaceAll("\\s", "").contains("1,2,3,4,5,6,7,8,9,10,11,12");
-                    if (o.tps <= 0 || o.pps <= 0 || !sane) { note.append(g ? "גרפי: לא ענה נכון" : ""); continue; }
-                    double secs = 500 / o.pps + 150 / o.tps + load / 8;
-                    if (g) gpu = secs; else cpu = secs;
-                    note.append(g ? "גרפי " : "מעבד ").append(Math.round(o.tps)).append(" לשנייה בכתיבה, ").append(Math.round(o.pps)).append(" בקריאה. ");
+                    if (o.tps <= 0 || o.pps <= 0 || !sane) { note.append(he).append(": לא ענה נכון. "); continue; }
+                    took.put(g, 500 / o.pps + 150 / o.tps + load / 16);
+                    note.append(he).append(" ").append(Math.round(o.tps)).append(" לשנייה בכתיבה, ").append(Math.round(o.pps)).append(" בקריאה. ");
                 } catch (InterruptedIOException e) { return; }
-                catch (Exception e) { if (Core.busy) return; note.append(g ? "גרפי: לא עלה בטלפון הזה." : ""); }
+                catch (Exception e) { if (Core.busy) return; if (!g.equals("cpu")) note.append(he).append(": לא עלה בטלפון הזה. "); }
             }
+            double cpu = took.getOrDefault("cpu", 1e9), arm = took.getOrDefault("arm", 1e9), gpu = took.getOrDefault("gpu", 1e9);
             // the screen is drawn by the same graphics chip, so it has to be much faster to be worth it
-            String way = gpu > 0 && (cpu == 0 || gpu < cpu * .7) ? "gpu" : "cpu";
+            String way = gpu < Math.min(cpu, arm) * .7 ? "gpu" : arm < cpu * .96 ? "arm" : "cpu";
             Core.setPref("way_note", note.toString());
             Core.setPref(tuned(tier), way);
-            if (way.equals("cpu")) kill(); // the last one started was the graphics one
+            if (!way.equals(last)) kill(); // the last one started is not the one that won
         } finally { tuning = false; }
     }
 
-    private void start(String tier, boolean gpu, boolean fast) throws Exception {
+    private void start(String tier, boolean gpu, boolean fast) throws Exception { start(tier, gpu ? "gpu" : "cpu", fast); }
+    private void start(String tier, String way, boolean fast) throws Exception {
+        boolean gpu = way.equals("gpu");
         kill(); ready = null;
         state = S.STARTING; error = "";
         Core.changed();
@@ -129,7 +145,7 @@ public class Engine {
             "--dflash2", Core.models.file(Models.DRAFT).getPath(), "--moe-spec-budget", "0", "--spec-k", "7", "--draft-conf", "0.35",
             "--mmproj", Core.models.file(Models.EYES).getPath()));
         if (Models.gguf(tier)) {
-            a = new ArrayList<>(Arrays.asList(new File(lib, gpu ? "libllama_gpu.so" : "libllama_server.so").getPath(), "--host", "127.0.0.1", "--port", "" + port, "-m", Core.models.weights(tier).getPath(), "--alias", "qwen4",
+            a = new ArrayList<>(Arrays.asList(new File(lib, gpu ? "libllama_gpu.so" : way.equals("arm") ? "libllama_arm.so" : "libllama_server.so").getPath(), "--host", "127.0.0.1", "--port", "" + port, "-m", Core.models.weights(tier).getPath(), "--alias", "qwen4",
                 "-c", "" + ctx, "-t", "" + threads(Integer.parseInt(Core.pref("threads", "0"))), "-tb", "" + Math.max(2, Math.min(7, Runtime.getRuntime().availableProcessors() - 2)), "-np", "2", "--kv-unified", "--no-cache-idle-slots", "--jinja", "-fa", "on",
                 // memory: the engine may otherwise keep gigabytes of old conversations and 32 snapshots, and Android starts closing apps
                 "--cache-ram", mib > 11000 ? "1000" : "500", "--ctx-checkpoints", "6", "--prio", "-1", "--poll", "50"));
@@ -162,7 +178,15 @@ public class Engine {
                 String l;
                 while ((l = r.readLine()) != null) synchronized (log) { if (log.size() > 300) log.removeFirst(); log.add(Web.cut(l, 300)); }
             } catch (IOException ignored) {}
-            if (proc == p && state == S.ON) { state = S.OFF; Core.changed(); } // Android closed it to free memory
+            if (proc == p && state == S.ON) {
+                state = S.OFF;
+                if (way.equals("arm") && !tuning) { // closed twice for lack of memory: the engine that needs less, from now on
+                    int n = Integer.parseInt(Core.pref("arm_closed", "0")) + 1;
+                    Core.setPref("arm_closed", "" + n);
+                    if (n >= 2) Core.setPref(tuned(tier), "cpu");
+                }
+                Core.changed();
+            } // Android closed it to free memory
         });
         t.setDaemon(true);
         t.start();
