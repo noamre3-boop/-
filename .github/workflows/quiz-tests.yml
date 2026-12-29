@@ -1,0 +1,25 @@
+name: Quiz helper tests
+on:
+  push:
+    branches: [qwen4-agent]
+    paths:
+      - test/speed/quiz.py
+      - test/speed/quiz_helpers.py
+      - test/speed/test_quiz_helpers.py
+      - .github/workflows/quiz-tests.yml
+  pull_request:
+    branches: [qwen4-agent]
+    paths:
+      - test/speed/quiz.py
+      - test/speed/quiz_helpers.py
+      - test/speed/test_quiz_helpers.py
+      - .github/workflows/quiz-tests.yml
+permissions:
+  contents: read
+jobs:
+  helpers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run quiz helper tests
+        run: python3 test/speed/test_quiz_helpers.py

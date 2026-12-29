@@ -1,5 +1,6 @@
 # Questions of the kind that model rankings use, asked to the exact model on the phone. Real public test sets, a fixed sample.
 import json,subprocess,sys,time,urllib.request,urllib.parse,re,random,os,tempfile
+from quiz_helpers import collect_exact, final_answer
 model,mode,sets,N=sys.argv[1],sys.argv[2],sys.argv[3].split(","),int(sys.argv[4])
 random.seed(int(os.environ.get('SEED','7')))
 def rows(ds,cfg,split,n,span):
@@ -9,9 +10,7 @@ def rows(ds,cfg,split,n,span):
         except Exception as e: print("retry",ds,e,flush=True); time.sleep(8*(k+1))
     return []
 def spread(ds,cfg,split,n,span):
-    out=[]
-    for i in range(max(1,n//6)): out+=rows(ds,cfg,split,6,span)
-    return out[:n]
+    return collect_exact(lambda count: rows(ds,cfg,split,count,span),n)
 cmd=["/tmp/b/bin/llama-server","-m",model,"--host","127.0.0.1","--port","8090","-c","12288","-np","1","--jinja","-fa","on","-t","4","-tb","4"]+(["-md","h.gguf","--spec-type","draft-mtp","--spec-draft-n-max","3"] if os.path.exists("h.gguf") else [])
 if os.environ.get("BIN"): cmd=os.environ["BIN"].split("|")
 subprocess.Popen(cmd,stdout=open("/tmp/s.log","w"),stderr=subprocess.STDOUT)
@@ -29,7 +28,7 @@ def ask(q,n=700):
     except Exception as e: return "ERR "+str(e)
 num=lambda s:(re.findall(r"-?\d[\d,]*\.?\d*",s.replace("$","")) or [""])[-1].replace(",","").rstrip(".")
 def final(a):
-    m=re.findall(r"(?:Answer|תשובה)\W*([A-J])\b",a); return m[-1] if m else (re.findall(r"\b([A-J])\b",a) or [""])[-1]
+    return final_answer(a)
 def report(name,ok,n,t0,bad): print(f"SCORE {name:12} {ok}/{n}  {100*ok/max(1,n):.0f}%  {time.time()-t0:.0f}s  wrong: {bad}",flush=True)
 def choice(name,items):
     ok=0;bad=[];t0=time.time()
