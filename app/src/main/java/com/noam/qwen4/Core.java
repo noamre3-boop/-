@@ -420,7 +420,7 @@ public class Core {
         CoreService s = CoreService.me;
         if (s != null) s.hold();
         CoreService.refresh();
-        main.postDelayed(idle, Math.max(1, Integer.parseInt(pref("idle", "10"))) * 60000L);
+        main.postDelayed(idle, Math.max(1, Integer.parseInt(pref("idle", "20"))) * 60000L);
     }
     /** Clear one-line commands run at once, without waking the model. Anything that needs approval, or fails, goes the usual way. */
     static boolean quick(JSONObject ch, String text) {
@@ -496,12 +496,13 @@ public class Core {
     }
     /** Loads the model ahead of time, so the first answer comes sooner. */
     static void warm() {
+        if (!flag("fastNow", false)) { setFlag("fastNow", true); setPref("level", "low"); } // speed first, as the user chose
         boost();
         if (busy || engine.state != Engine.S.OFF) return;
         if (!models.ready(tier()) && pref("engineUrl", "").isEmpty()) return;
         stopping = false;
         CoreService.start(c);
-        work.submit(() -> { try { boolean cold = engine.state != Engine.S.ON; boolean first = pref(Engine.tuned(tier()), "").isEmpty(); if (first && engine.graphics() && !busy) { status = "בודק מה הכי מהיר בטלפון שלך, פעם אחת"; changed(); engine.tune(tier()); if (!busy) status = ""; changed(); } if (busy) return; engine.ensure(); if (cold || first) engine.prime(); } catch (Exception ignored) {} main.removeCallbacks(idle); main.postDelayed(idle, Integer.parseInt(pref("idle", "10")) * 60000L); });
+        work.submit(() -> { try { boolean cold = engine.state != Engine.S.ON; boolean first = pref(Engine.tuned(tier()), "").isEmpty(); if (first && engine.graphics() && !busy) { status = "בודק מה הכי מהיר בטלפון שלך, פעם אחת"; changed(); engine.tune(tier()); if (!busy) status = ""; changed(); } if (busy) return; engine.ensure(); if (cold || first) engine.prime(); } catch (Exception ignored) {} main.removeCallbacks(idle); main.postDelayed(idle, Integer.parseInt(pref("idle", "20")) * 60000L); });
     }
 
     /** Speeds up an imported model by itself, when the phone is on Wi-Fi. */

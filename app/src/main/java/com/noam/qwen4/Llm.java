@@ -31,11 +31,13 @@ public class Llm {
     }
     public void arm() { cancelled = false; }
 
+    public volatile boolean sides; // the engine keeps two conversations apart
     public Out chat(JSONArray messages, JSONArray tools, String effort, int maxTokens, double temperature, Sink sink) throws Exception { return chat(messages, tools, !effort.equals("none"), effort.equals("none") ? 0 : 1200, true, maxTokens, temperature, sink); }
     /** deep: the instructions that allow thinking are in place. budget: how many tokens it may take; the engine itself ends it there. */
     public Out chat(JSONArray messages, JSONArray tools, boolean deep, int budget, boolean mayCall, int maxTokens, double temperature, Sink sink) throws Exception {
         String effort = !deep ? "none" : budget > 1500 ? "high" : budget > 600 ? "medium" : "low";
         JSONObject req = new JSONObject();
+        if (sides) req.put("id_slot", tools == null && messages.length() == 1 ? 1 : 0);
         if (deep) req.put("reasoning_budget_tokens", budget).put("reasoning_budget_message", "\nThat is enough thinking. Now the answer.\n");
         if (!mayCall && tools != null && tools.length() > 0) req.put("tool_choice", "none");
         req.put("model", "qwen4").put("messages", messages).put("stream", true).put("max_tokens", maxTokens)
@@ -172,8 +174,8 @@ public class Llm {
         }
     }
 
-    static final java.util.regex.Pattern WRITTEN = java.util.regex.Pattern.compile("(?s)^\\s*(?:<\\|tool_call>)?\\s*(?:call:)?\\s*([A-Za-z_]+)(?:\\.([a-z_]+))?\\s*[{(](.*)[})]\\s*(?:<tool_call\\|>)?\\s*$");
-    static final java.util.regex.Pattern ARG = java.util.regex.Pattern.compile("(?s)([a-z_]+)\\s*[:=]\\s*(?:<\\|\"\\|>(.*?)<\\|\"\\|>|\"((?:[^\"\\\\]|\\\\.)*)\"|'([^']*)'|(-?\\d+|true|false))\\s*(?:,|$)");
+    static final java.util.regex.Pattern WRITTEN = java.util.regex.Pattern.compile("(?s)^\\s*(?:<\\|tool_call>)?\\s*(?:call:)?\\s*([A-Za-z_]+)(?:[. ]([a-z_]+))?\\s*[{(](.*)[})]\\s*(?:<tool_call\\|>)?\\s*$");
+    static final java.util.regex.Pattern ARG = java.util.regex.Pattern.compile("(?s)([a-z_]+)\\s*[:=]\\s*(?:<\\|\"\\|>(.*?)<\\|\"\\|>|\"((?:[^\"\\\\]|\\\\.)*)\"|'([^']*)'|(-?\\d+|true|false)|([^\"'<{\\[][^\"{}]*?))\\s*(?:,\\s*(?=[a-z_]+\\s*[:=])|,?\\s*$)");
 
     /** Gemma at times writes the call as its whole answer, without the opening mark. It then goes through the same approval as any call. */
     static void written(Out out) throws JSONException {
@@ -189,6 +191,7 @@ public class Llm {
             if (!m.group(3).substring(end, a.start()).trim().isEmpty()) return; // something here is not understood: do nothing
             end = a.end();
             String s = a.group(2) != null ? a.group(2) : a.group(3) != null ? a.group(3).replace("\\\"", "\"").replace("\\n", "\n") : a.group(4);
+            if (s == null && a.group(6) != null) s = a.group(6).trim();
             if (s != null) args.put(a.group(1), s);
             else if (a.group(5).matches("true|false")) args.put(a.group(1), a.group(5).equals("true"));
             else args.put(a.group(1), Long.parseLong(a.group(5)));

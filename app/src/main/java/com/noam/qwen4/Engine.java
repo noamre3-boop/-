@@ -130,9 +130,9 @@ public class Engine {
             "--mmproj", Core.models.file(Models.EYES).getPath()));
         if (Models.gguf(tier)) {
             a = new ArrayList<>(Arrays.asList(new File(lib, gpu ? "libllama_gpu.so" : "libllama_server.so").getPath(), "--host", "127.0.0.1", "--port", "" + port, "-m", Core.models.weights(tier).getPath(), "--alias", "qwen4",
-                "-c", "" + ctx, "-t", "" + threads(Integer.parseInt(Core.pref("threads", "0"))), "-tb", "" + Math.max(2, Math.min(7, Runtime.getRuntime().availableProcessors() - 2)), "-np", "1", "--jinja", "-fa", "on",
+                "-c", "" + ctx, "-t", "" + threads(Integer.parseInt(Core.pref("threads", "0"))), "-tb", "" + Math.max(2, Math.min(7, Runtime.getRuntime().availableProcessors() - 2)), "-np", "2", "--kv-unified", "--jinja", "-fa", "on",
                 // memory: the engine may otherwise keep gigabytes of old conversations and 32 snapshots, and Android starts closing apps
-                "--cache-ram", mib > 11000 ? "700" : "350", "--ctx-checkpoints", "6", "--prio", "-1", "--poll", "20"));
+                "--cache-ram", mib > 11000 ? "1000" : "500", "--ctx-checkpoints", "6", "--prio", "-1", "--poll", "50"));
             Library.Meta m = Library.read(Core.models.weights(tier));
             if (m != null && !m.hasTemplate) { // converted files often lose the conversation format; without it the engine assumes Qwen's
                 if (m.arch.equals("gemma4")) a.addAll(Arrays.asList("--chat-template-file", asset("templates/gemma4.jinja", work).getPath()));
@@ -168,6 +168,7 @@ public class Engine {
         t.start();
         llm.base = "http://127.0.0.1:" + port;
         llm.key = key;
+        llm.sides = Models.gguf(tier);
         long t0 = System.currentTimeMillis();
         while (System.currentTimeMillis() - t0 < 150000) {
             Thread.sleep(200);
@@ -189,7 +190,7 @@ public class Engine {
     }
 
     /** Reads the instructions ahead of the first question. For .gguf models the result is kept on disk, so next time it loads in a moment. */
-    void prime() throws Exception { prime(Level.of(Core.pref("level", "medium")).thinks()); }
+    void prime() throws Exception { prime(Level.of(Core.pref("level", "low")).thinks()); }
     private Boolean ready; // which of the two starts is in the engine now
     /** A level that thinks begins with other instructions. Both beginnings are kept on disk, so changing the level costs a moment and not a full reading. */
     void prime(boolean think) throws Exception {

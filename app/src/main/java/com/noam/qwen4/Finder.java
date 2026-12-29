@@ -11,7 +11,7 @@ public class Finder {
     /** Two looks: a wide one, then a close one around each hit, which is what makes small things exact. */
     public static List<float[]> find(Llm llm, Zoom z, String what) throws Exception {
         List<float[]> wide = find(llm, z.part(new float[]{0, 0, 1000, 1000}), what);
-        if (wide.size() != 1) return wide;
+        if (wide.size() != 1 || quick) return wide;
         float[] w = wide.get(0);
         float mh = Math.max(170, (w[2] - w[0]) * .8f), mw = Math.max(170, (w[3] - w[1]) * .8f);
         float[] a = {Math.max(0, w[0] - mh), Math.max(0, w[1] - mw), Math.min(1000, w[2] + mh), Math.min(1000, w[3] + mw)};
@@ -38,6 +38,7 @@ public class Finder {
         }
         return out;
     }
+    public static volatile boolean quick; // one look instead of two
     static final String BOXED = "cutout|crop|circle|box|fill|highlight|blur|pixelate|arrow|cross|underline", COLOR = "red|green|blue|yellow|white|black|orange|pink|purple|#[0-9a-fA-F]{6}";
     public interface Look { List<float[]> at(String what) throws Exception; }
 

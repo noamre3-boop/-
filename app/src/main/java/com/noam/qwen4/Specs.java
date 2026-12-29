@@ -32,7 +32,7 @@ public class Specs {
         {"device", "Phone status, or change a setting. value: 0-100, on or off.", "setting:status/volume/brightness/dark_mode/flashlight/dnd/ringer/wifi/bluetooth/airplane/hotspot/battery_saver!;value:s"},
         {"media", "Control music or video that is playing.", "action:play/pause/next/previous!"},
         {"file", "Files in the phone's storage. path like Download/a.txt.", "action:list/read/write/search!;path:s;text:s;query:s"},
-        {"picture", "Pictures. list = newest or by name. see = look at one. edit = crop, mark, write on it, blur, filters. draw = your own svg drawing, alone or on top of a picture. The result is shown and saved.", "action:list/see/edit/draw!;name:s attached, latest, screenshot, page or a file name;steps:s for edit, separated by semicolons. Name the thing and it is found for you: blur the license plate / circle the dog red / cross the face red (an X on it) / arrow the door red / highlight the price / crop the face / text top white big WORDS / text bottom WORDS / gray / bright / rotate 90;svg:s for draw, a full svg with viewBox=\"0 0 1000 1000\": background, then each thing from at least 8 shapes with its real parts and colors"},
+        {"picture", "Pictures. list = newest or by name. see = look at one. edit = crop, mark, write on it, blur, filters. draw = your own svg drawing, alone or on top of a picture. The result is shown and saved.", "action:list/see/edit/draw!;name:s attached, latest, screenshot, page or a file name;steps:s for edit, separated by semicolons. Name the thing and it is found for you: blur the license plate / circle the dog red / cross the face red (an X on it) / arrow the door red / highlight the price / crop the face / text top white big מזל טוב / text bottom שלום / gray / bright / rotate 90;svg:s for draw, a full svg with viewBox=\"0 0 1000 1000\": background, then each thing from at least 8 shapes with its real parts and colors"},
         {"document", "Make a designed PDF the user keeps: report, letter, CV, table.", "name:s!;html:s! body html, may include style"},
         {"share", "Open the share window with a text or a picture.", "text:s;name:s picture name"},
         {"skill", "Extensions. use = read how to do a task listed under Skills. save = keep a new way of working the user taught you.", "action:use/save!;name:s!;when:s for save;text:s for save, the steps"},
@@ -95,6 +95,7 @@ public class Specs {
     }
     /** Small slips that have only one sensible meaning are repaired instead of sent back. */
     public static void repair(String name, JSONObject a) throws JSONException {
+        if (name.matches("send_message|call")) a.put("to", a.optString("to").replaceAll("(?iu)\\s*(ב?סמס|ב?וואטסאפ|ב?ווטסאפ|sms|whatsapp)\\s*$", "").trim());
         if (name.equals("calendar") && "add".equals(a.optString("action")) && a.optString("from").trim().isEmpty() && !a.optString("to").trim().isEmpty()) { a.put("from", a.getString("to")); a.remove("to"); }
         if (name.equals("browse") && a.optString("action").equals("find") && a.optString("text").matches("(?isu).*(זול|יקר|cheapest|rating ?[<>]|price ?[<>]|הכי מוקדם|earliest).*")) a.put("action", "choose");
         if (name.equals("picture") && !a.optString("steps").isEmpty() && !a.optString("action").equals("edit")) a.put("action", "edit");

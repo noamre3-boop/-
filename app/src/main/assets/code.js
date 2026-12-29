@@ -18,7 +18,7 @@ const canvasOf=x=>x instanceof HTMLCanvasElement?x:x&&x.canvas instanceof HTMLCa
 Object.assign(window,{
   print:say,
   /* a canvas with the picture on it: c.width, c.height, c.ctx */
-  picture:async(name='attached')=>same(await pic(await ask('picture',{name:String(name)}))),
+  picture:async(name='attached')=>{let u;try{u=await ask('picture',{name:String(name)})}catch(e){if(/no pictures|no picture is attached/i.test(e.message)){say('(no picture was attached, so this is an empty canvas)');return window.canvas()}throw e}return same(await pic(u))},
   canvas:(w=1000,h=1000,color='white')=>{const c=made('canvas');c.width=w;c.height=h;c.ctx=c.getContext('2d');if(color){c.ctx.fillStyle=color;c.ctx.fillRect(0,0,w,h)}last=c;all.push([c,'']);return same(c)},
   /* new canvases made from one that exists */
   effect:(c,filter)=>{c=canvasOf(c);const n=blank(c.width,c.height);n.ctx.filter=filter;if(filter&&filter!='none'&&n.ctx.filter=='none')throw new Error('effect does not know "'+filter+'". It takes CSS filters: grayscale(1), brightness(1.4), contrast(1.3), sepia(1), invert(1), blur(8px), saturate(2). For a mirror image use mirror(c)');n.ctx.drawImage(c,0,0);n.ctx.filter='none';all.push([n,'']);return n},
@@ -59,6 +59,9 @@ window.read=url=>window.tool('web_read',{url});window.search=q=>window.tool('web
 console.log=console.info=console.warn=console.error=say;
 window.__run=async code=>{
   let ok=true;
+  code=code.replace(/^[ \t]*#(?![0-9a-fA-F]{3,8}['"`;, ]).*$/gm,''); // notes in the manner of Python
+  /* canvas = ... without a declaration: a name of its own, so the helper stays */
+  for(const n of ['canvas','picture','line','label','box','rect','find','cut','show'])if(new RegExp('(^|[;\\n{])\\s*'+n+'\\s*=(?!=)').test(code)){code='let '+n+'_;\n'+code.replace(new RegExp('(?<![\\w.$\'"`])'+n+'\\b(?!\\s*\\()(?![\'"`])','g'),n+'_')}
   /* const canvas = canvas(...) would hide the helper from itself */
   const soon='picture|find|findAll|cut|show|look|save|tool|read|search|sleep';
   code=code.replace(/\b(const|let|var)(\s+)([A-Za-z]\w*)\s*=\s*(?:await\s+)?\3\s*\(/g,(m,k,g,x)=>typeof window[x]=='function'?`${k}${g}${x} = ${soon.split('|').includes(x)?'await ':''}window.${x}(`:m);

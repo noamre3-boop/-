@@ -9,6 +9,7 @@ import android.view.*;
 import android.webkit.*;
 import org.json.*;
 import java.io.*;
+import java.util.regex.Pattern;
 import java.util.concurrent.*;
 
 /**
@@ -40,7 +41,7 @@ final class Browser {
             @Override public void onPageFinished(WebView v, String u) { loading = false; CookieManager.getInstance().flush(); if (Core.ui != null) Core.ui.web(null); }
             @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) { if (r.isForMainFrame()) { failed = String.valueOf(e.getDescription()); loading = false; } }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return !String.valueOf(r.getUrl().getScheme()).matches("https?"); } // a site may not open apps
-            @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return local(r.getUrl()) ? new WebResourceResponse("text/plain", "utf-8", new ByteArrayInputStream(new byte[0])) : null; }
+            @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return local(r.getUrl()) || ads(r.getUrl()) ? new WebResourceResponse("text/plain", "utf-8", new ByteArrayInputStream(new byte[0])) : null; }
             @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { drop(); return true; }
         });
         w.setWebChromeClient(new WebChromeClient() {
@@ -90,6 +91,9 @@ final class Browser {
         Core.main.removeCallbacks(sleep); Core.main.removeCallbacks(close);
         Core.main.postDelayed(sleep, 1500); Core.main.postDelayed(close, 240000);
     }
+    private static final Pattern ADS = Pattern.compile("(^|\\.)(doubleclick\\.net|googlesyndication\\.com|googleadservices\\.com|google-analytics\\.com|adservice\\.google\\.[a-z.]+|facebook\\.net|taboola\\.com|outbrain\\.com|criteo\\.(com|net)|hotjar\\.com|clarity\\.ms|adnxs\\.com|amazon-adsystem\\.com|scorecardresearch\\.com|quantserve\\.com|moatads\\.com|pubmatic\\.com|rubiconproject\\.com|openx\\.net|smartadserver\\.com|tiktokcdn-analytics\\.com|analytics\\.tiktok\\.com|fullstory\\.com|mixpanel\\.com|segment\\.(io|com)|newrelic\\.com|nr-data\\.net|yandex\\.ru)$");
+    /** Ads and trackers: without them a page is ready much sooner. */
+    static boolean ads(Uri u) { return ADS.matcher(String.valueOf(u.getHost()).toLowerCase()).find(); }
     static boolean local(Uri u) {
         String h = String.valueOf(u.getHost()).toLowerCase();
         return h.equals("localhost") || h.endsWith(".localhost") || h.endsWith(".local") || h.startsWith("[")
