@@ -310,16 +310,8 @@ public class MainActivity extends Activity implements Core.Ui {
     }
     /** Registers an imported file. A vision file joins the models it fits. */
     void adopt(File f) throws Exception {
-        List<Library.Meta> all = Library.scanOwn(new File(getFilesDir(), "local"));
-        Library.Meta use = null, me = null;
-        JSONArray mine = new JSONArray();
-        for (Library.Meta x : all) if (x.kind.equals("llm")) {
-            Library.Meta e = Library.pair(x, all, "mmproj");
-            mine.put(new JSONObject().put("path", x.path).put("name", x.name).put("gb", x.bytes / 1e9).put("eyes", e == null ? "" : e.path));
-            if (x.path.equals(f.getPath())) { use = x; me = e; }
-        }
-        Core.saveList("mine", mine);
-        if (use != null) { new Bridge().useLocal(use.path, me == null ? "" : me.path, use.name); js("Q.imported(" + JSONObject.quote(use.name) + "," + (me != null) + ")"); }
+        JSONObject use = Library.register(new File(getFilesDir(), "local"), f);
+        if (use != null) { Core.useLocal(use.getString("path"), use.optString("eyes"), use.getString("name")); js("Q.imported(" + JSONObject.quote(use.getString("name")) + "," + !use.optString("eyes").isEmpty() + ")"); }
         else js("Q.toast('קובץ הראייה יובא וחובר למודל')");
     }
 
@@ -334,7 +326,7 @@ public class MainActivity extends Activity implements Core.Ui {
                     .put("dl", new JSONObject().put("on", m.running).put("phase", m.phase).put("done", m.running ? m.done.get() : m.have(tier)).put("total", m.running ? m.total : m.need(tier)).put("speed", m.speed).put("error", m.error))
                     .put("free", m.dir.getUsableSpace() / 50000000L * 50000000L).put("engine", Core.engine.state.name()).put("prep", Core.engine.percent()).put("engineError", Core.engine.error).put("busy", Core.busy).put("status", Core.status)
                     .put("runChat", Core.running == null ? "" : Core.running.optString("id")).put("tps", Core.tps).put("used", Core.ctxUsed)
-                    .put("perms", perms()).put("auto", Core.flag("auto", false)).put("speak", Core.flag("speak", false)).put("ideas", Core.flag("ideas", true)).put("level", Core.pref("level", "low")).put("way", Core.pref(Engine.tuned(Core.tier()), "")).put("pics", !Artist.bin().isFile() ? "" : Artist.ready() ? "on" : Artist.fetching ? "now" : "off").put("picsAt", Artist.fetching ? Artist.percent() : 0).put("about", Core.pref("about", "")).put("tone", Core.pref("tone", "")).put("wayNote", Core.pref("way_note", "")).put("canGpu", Core.engine.graphics() || Core.engine.kernels()).put("boost", Models.boost().isEmpty() ? "" : Core.models.file(Models.boost()).isFile() || Core.models.helper("local") != null ? "on" : Core.models.boosting ? "now" : "wifi").put("gpu", Core.flag("gpu", true)).put("boostMb", Models.boost().isEmpty() ? 0 : Math.round(Models.size(Models.boost()) / 1e6)).put("second", tier.equals("local") && !Models.gguf(tier))
+                    .put("perms", perms()).put("auto", Core.flag("auto", false)).put("speak", Core.flag("speak", false)).put("ideas", Core.flag("ideas", true)).put("level", Core.pref("level", "low")).put("way", Core.pref(Engine.tuned(Core.tier()), "")).put("pics", !Artist.bin().isFile() ? "" : Artist.ready() ? "on" : Artist.fetching ? "now" : "off").put("picsAt", Artist.fetching ? Artist.percent() : 0).put("about", Core.pref("about", "")).put("tone", Core.pref("tone", "")).put("wayNote", Core.pref("way_note", "")).put("canGpu", Core.engine.graphics() || Core.engine.kernels()).put("boost", Models.boost().isEmpty() ? "" : Core.models.file(Models.boost()).isFile() || Core.models.helper("local") != null ? "on" : Core.models.boosting ? "now" : "wifi").put("gpu", Core.flag("gpu", true)).put("boostMb", Models.boost().isEmpty() ? 0 : Math.round(Models.size(Models.boost()) / 1e6)).put("slow", tier.equals("local") && Models.gguf(tier) && Models.slow()).put("xGet", m.running ? "" : Core.pref("xfiles", "")).put("second", tier.equals("local") && !Models.gguf(tier))
                     .put("mode", Core.pref("mode", "fast")).put("ctx", "" + Engine.ctx(Core.tier())).put("threads", Core.pref("threads", "0")).put("idle", Core.pref("idle", "20")).put("engineUrl", Core.pref("engineUrl", ""))
                     .put("setup", Core.flag("setup", false)).put("memory", Core.list("memory")).put("autos", Core.list("autos")).put("mcp", mcpSafe()).put("version", BuildConfig.VERSION_NAME).put("lite", BuildConfig.LITE).put("feed", Core.list("feed")).put("apps", Core.list("apps")).put("fresh", Core.flag("fresh", false)).put("mine", Core.list("mine")).put("hubApps", Core.list("hubApps")).put("hub", Hub.server() != null).put("localPath", Core.pref("localPath", "")).put("mail", new JSONObject().put("user", Post.conf().optString("user")).put("send", Post.conf().optBoolean("send"))).put("imp", new JSONObject().put("name", impName).put("done", impDone).put("total", impTotal))
                     .put("pending", Core.pending == null ? JSONObject.NULL : Core.pending).toString();
@@ -385,9 +377,12 @@ public class MainActivity extends Activity implements Core.Ui {
             if (Core.models.running || Core.busy) return;
             Library.Meta m = Library.read(new File(path));
             if (m == null || !m.kind.equals("llm")) { js("Q.toast('זה לא קובץ מודל תקין')"); return; }
-            Core.prefs.edit().putString("localPath", path).putString("localEyes", eyes.isEmpty() ? "/none" : eyes).putString("localName", name).putString("tier", "local").apply();
-            new Thread(() -> { Core.engine.kill(); Core.changed(); Core.warm(); }).start();
+            Core.useLocal(path, eyes, name);
         }
+        @JavascriptInterface public void hfSearch(String q) { new Thread(() -> { try { js("Q.hf(" + Hugging.search(q) + ")"); } catch (Exception e) { js("Q.hf(null," + JSONObject.quote(String.valueOf(e.getMessage())) + ")"); } }).start(); }
+        @JavascriptInterface public void hfPick(String repo) { new Thread(() -> { try { ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo(); getSystemService(ActivityManager.class).getMemoryInfo(mi); js("Q.hfPick(" + Hugging.pick(repo, mi.totalMem) + ")"); } catch (Exception e) { js("Q.hfPick(null," + JSONObject.quote(String.valueOf(e.getMessage())) + ")"); } }).start(); }
+        @JavascriptInterface public void hfGet(String p) { try { Hugging.want(new JSONObject(p)); Hugging.fetch(); } catch (JSONException ignored) {} }
+        @JavascriptInterface public void hfGo() { Hugging.fetch(); }
         /** Brings a found model, with its vision file, into the app. */
         @JavascriptInterface public void importLocal(String path, String eyes) {
             File m = new File(path), e = new File(eyes.isEmpty() ? "/none" : eyes);

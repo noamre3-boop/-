@@ -73,11 +73,12 @@ public final class Opening {
         if (id.equals(in)) return true;
         File f = new File(dir, id + ".bin");
         if (f.isFile() && slot("restore", f.getName())) { f.setLastModified(System.currentTimeMillis()); in = id; held = t; return true; }
-        File best = null; int have = same(held, t);
+        // after conversations the engine no longer remembers the middle of the beginning, but the file on disk does
+        File best = null; int have = in.isEmpty() ? same(held, t) : 0;
         File[] all = dir.listFiles((d, n) -> n.startsWith(model + "_") && n.endsWith(".tok"));
         if (all != null) for (File x : all) { int[] o = load(x); int k = same(o, t); if (k > have + 64) { have = k; best = x; } }
         if (!read && t.length - have > 400) return false;
-        if (best != null) { String n = best.getName().replace(".tok", ".bin"); if (slot("restore", n)) { held = load(best); in = ""; } else { best.delete(); have = same(held, t); } }
+        if (best != null) { String n = best.getName().replace(".tok", ".bin"); if (slot("restore", n)) { held = load(best); in = ""; } else { best.delete(); have = 0; } }
         double speed = 40; int at = have;
         try {
             while (at < t.length) {

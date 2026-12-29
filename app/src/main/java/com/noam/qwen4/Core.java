@@ -616,6 +616,10 @@ public class Core {
         answerQuestion("(stopped)");
         Browser.done(false);
     }
+    static void useLocal(String path, String eyes, String name) {
+        prefs.edit().putString("localPath", path).putString("localEyes", eyes.isEmpty() ? "/none" : eyes).putString("localName", name).putString("tier", "local").apply();
+        new Thread(() -> { engine.kill(); changed(); warm(); }).start();
+    }
     /** Loads the model ahead of time, so the first answer comes sooner. */
     static void warm() {
         if (!flag("fastNow", false)) { setFlag("fastNow", true); setPref("level", "low"); } // speed first, as the user chose

@@ -23,6 +23,7 @@ final class Library {
         String path, file, arch = "", name = "", sizeLabel = "", kind = "llm"; // llm | mmproj | mtp | ple | litert
         long bytes;
         boolean hasTemplate;
+        int type;    // how the weights are packed
         int nextn;   // >0: the model has its own MTP (NextN) layer
     }
 
@@ -87,6 +88,7 @@ final class Library {
                     else if (key.equals("general.size_label")) m.sizeLabel = (String) v;
                     else if (key.equals("general.type") && "mmproj".equals(v)) m.kind = "mmproj";
                 }
+                if (key.equals("general.file_type") && v instanceof Long) m.type = (int) (long) (Long) v;
                 if (key.endsWith(".nextn_predict_layers") && v instanceof Long) m.nextn = (int) (long) (Long) v;
                 if (key.startsWith("clip.")) m.kind = "mmproj";
                 if (key.startsWith("tokenizer.ggml.tokens")) break;   // everything we need comes before the vocab
@@ -156,6 +158,18 @@ final class Library {
             if (sc > bestScore && sc >= (kind.equals("mmproj") ? 60 : 3)) { bestScore = sc; best = m; }
         }
         return best;
+    }
+
+    /** Writes down every model in the folder with its vision file, and returns the one that was asked about. */
+    static JSONObject register(File dir, File f) throws Exception {
+        List<Meta> all = scanOwn(dir); JSONArray mine = new JSONArray(); JSONObject me = null;
+        for (Meta x : all) if (x.kind.equals("llm")) {
+            Meta e = pair(x, all, "mmproj");
+            JSONObject o = new JSONObject().put("path", x.path).put("name", x.name).put("gb", x.bytes / 1e9).put("eyes", e == null ? "" : e.path);
+            mine.put(o); if (x.path.equals(f.getPath())) me = o;
+        }
+        Core.saveList("mine", mine);
+        return me;
     }
 
     static JSONObject toJson(Meta m) throws Exception {

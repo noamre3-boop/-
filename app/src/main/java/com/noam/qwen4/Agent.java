@@ -185,6 +185,8 @@ public class Agent {
                 if (lie == null && beforeUsed == used && before.length() > o.text.length() * 2 && untrue(userText, before, bad, saves, deals) == null && (BACK.matcher(o.text).find() || o.text.trim().endsWith("?") || o.text.contains("משימה"))) { o.text = before; am.put("content", before); } // the reminder only confused it: the earlier answer was the good one
                 if (lie != null) { o.text = truth(bad.keySet()); am.put("content", o.text); } // the app knows what really ran; a false report never reaches the user
                 if (o.text.trim().isEmpty()) { o.text = !bad.isEmpty() || saves == 0 && used > 0 && deals == 0 ? truth(bad.keySet()) : "מוכן."; am.put("content", o.text); } // never an empty bubble
+                String fine = pure(userText, o.text);
+                if (!fine.equals(o.text)) { o.text = fine; am.put("content", fine); }
                 history.put(am);
                 host.event("answer", new JSONObject().put("text", o.text));
                 return o.text;
@@ -468,6 +470,23 @@ public class Agent {
         return null;
     }
     /** A stray English word in front of a Hebrew answer. */
+    /** Letters of a language nobody asked for, in the middle of Hebrew. Small models slip like that. */
+    static final Pattern STRAY = Pattern.compile("[\\u0600-\\u06ff\\u0400-\\u04ff\\u3040-\\u30ff\\u4e00-\\u9fff\\uac00-\\ud7af\\u0e00-\\u0e7f\\u0900-\\u097f]|[a-z]{2,}[\\u05d0-\\u05ea]");
+    String pure(String user, String t) {
+        if (!HEB.matcher(t).find() || !STRAY.matcher(t).find() || STRAY.matcher(user).find() || Pattern.compile("(?iu)(תרגם|תרגום|translate|בערבית|בסינית|ברוסית|ביפנית|בקוריאנית|בתאית|בהינדי|איך אומרים)").matcher(user).find() || t.contains("```")) return t;
+        String[] l = t.split("(?<=[.!?\\n])"); StringBuilder b = new StringBuilder(); int n = 0;
+        for (String s : l) {
+            if (!STRAY.matcher(s).find() || s.contains("http")) { b.append(s); continue; }
+            String end = s.endsWith("\n") ? "\n" : "", fixed = null;
+            if (n++ < 3) try {
+                Llm.Out o = llm.chat(new JSONArray().put(new JSONObject().put("role", "user").put("content", "Rewrite this line in correct Hebrew only. Translate the words that are in another language. Keep names, numbers and marks. Give only the line.\n\n" + s.trim())), null, false, 0, false, 60 + s.length(), 0.2, null);
+                String r = o.text.trim();
+                if (!r.isEmpty() && !r.contains("\n") && HEB.matcher(r).find() && !STRAY.matcher(r).find() && r.length() < s.length() * 2 + 20 && r.length() * 3 > s.trim().length()) fixed = r;
+            } catch (Exception ignored) {}
+            b.append(fixed != null ? fixed + end + (end.isEmpty() ? " " : "") : s);
+        }
+        return b.toString().trim();
+    }
     static String clean(String t) { return HEB.matcher(t).find() ? t.replaceFirst("^\\s*(?:I|The|A|In|It|Here|To)\\s+(?=[\\u05d0-\\u05ea])", "") : t; }
     /** Something to work out: numbers or a puzzle. Here several independent attempts are worth their time. */
     static final Pattern HARD = Pattern.compile("(?isu)(\\d.*(כמה|מה |מתי|איזה|באיזו|בכמה|how|what|when|which)|(כמה|מה |בכמה|how|what|which).*\\d|מי (מהם|ה)|חידה|תוכיח|היגיון|puzzle|riddle|prove|solve|prime|תפתור|חשב)");
