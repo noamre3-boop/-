@@ -320,7 +320,7 @@ public final class Pc {
             case "openFile": { File f = new File(a.getString(0)); if (f.getCanonicalPath().startsWith(home.getCanonicalPath() + File.separator) && f.getName().matches("(?i).*\\.(pdf|txt|md|csv|json|html)")) browser(f.toURI().toString()); return ""; }
             case "linkOpen": try { link.start(); link.open = System.currentTimeMillis() + 180000; return ""; } catch (IOException e) { return "לא הצלחתי לפתוח את החיבור: " + e.getMessage(); }
             case "linkCode": { // for a phone that is anywhere: a picture code with the web address and a secret that works once
-                JSONObject o = new JSONObject().put("start", startsWith()).put("road", flag("road", true)); if (!flag("road", true)) return o.toString(); Road.open(); String h = Road.host; if (h.isEmpty()) return o.put("error", Road.error).toString();
+                JSONObject o = new JSONObject().put("start", startsWith()).put("road", flag("road", true)); if (!flag("road", true)) return o.toString(); Road.want = System.currentTimeMillis() + 900000; Road.open(); String h = Road.host; if (h.isEmpty()) return o.put("error", Road.error).toString();
                 if (link.ticket == null || System.currentTimeMillis() > link.till - 60000) { link.ticket = Link.random(32); link.till = System.currentTimeMillis() + 600000; } return o.put("url", "https://" + h + "/j#" + Link.hex(link.ticket)).toString(); }
             case "roadUse": setPref("road", a.getBoolean(0)); if (a.getBoolean(0)) Road.open(); else { link.ticket = null; Road.kill(); } return "";
             case "startUse": return startWith(a.getBoolean(0));
@@ -404,7 +404,7 @@ public final class Pc {
         try { link.start(); if (list("phones").length() == 0) link.open = System.currentTimeMillis() + 900000; /* the first phone may ask right away; it still needs a yes on both screens */ } catch (IOException e) { log("link " + e); }
         s.start(); g.start(); String url = "http://127.0.0.1:" + ui + "/?k=" + KEY; log("open " + url); if (own() && !Own.ready() && !Boolean.getBoolean("qiu.still")) Own.fetch(); boolean hidden = Boolean.getBoolean("qiu.hidden"); if (!hidden) warm(); if (startsWith()) startWith(true); /* the file name changes between versions */ if (list("phones").length() > 0 && flag("road", true)) Road.open();
         if (!hidden && !Boolean.getBoolean("qiu.quiet")) { File e = edge(); if (e == null) browser(url); else new ProcessBuilder(e.getPath(), "--app=" + url, "--window-size=1320,880", "--user-data-dir=" + new File(data, "window").getPath(), "--no-first-run").start(); }
-        while (true) { Thread.sleep(5000); if (Road.running() && list("phones").length() == 0 && System.currentTimeMillis() > link.till) Road.kill(); boolean shut = ears.isEmpty() && !busy && !Own.on && System.currentTimeMillis() - seen > 45000; if (Boolean.getBoolean("qiu.quiet") || !shut) continue;
+        while (true) { Thread.sleep(5000); if (Road.running() && list("phones").length() == 0 && System.currentTimeMillis() > Road.want) Road.kill(); boolean shut = ears.isEmpty() && !busy && !Own.on && System.currentTimeMillis() - seen > 45000; if (Boolean.getBoolean("qiu.quiet") || !shut) continue;
             if (list("phones").length() == 0) System.exit(0); // the window was closed
             if (Own.alive() && System.currentTimeMillis() - phoneAt > 600000) { Own.kill(); engine = "OFF"; } } // it stays for the phone, but gives the graphics card back when nobody asks
     }

@@ -10,7 +10,7 @@ import org.json.*;
 /** The free way from anywhere to this computer: Cloudflare's own small program opens an address that leads to Link's door and nowhere else. No account. The address changes, so the phones are told where it is. */
 final class Road {
     static final String URL = "https://github.com/cloudflare/cloudflared/releases/download/2026.10.7/cloudflared-windows-amd64.exe", SHA = "2493dbc168923bb3e59e5e7716f71deced92992eea9acd6e9d74f84ac7751343";
-    static volatile String host = "", error = ""; private static volatile int turn; private static volatile boolean on; private static Process p;
+    static volatile String host = "", error = ""; /** Until when a new phone may still come, while none is paired. */ static volatile long want; private static volatile int turn; private static volatile boolean on; private static Process p;
     static File file() { return new File(Own.dir, "cloudflared.exe"); }
     private static void bring() throws Exception {
         File f = file(); if (f.isFile() && Own.print(f).equals(SHA)) return; f.getParentFile().mkdirs(); File n = new File(f.getPath() + ".part"); String u = URL; HttpURLConnection c = null;
