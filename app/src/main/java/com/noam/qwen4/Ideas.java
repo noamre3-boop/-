@@ -13,6 +13,10 @@ public final class Ideas {
             else if (has(user, "חדש|חדשות|היום|אתמול")) { o.add("תשלח לי סיכום כזה כל בוקר"); o.add("תרחיב על הנושא הראשון"); }
             else { o.add("תבדוק את זה בעוד מקור"); o.add("תסכם לי את זה בשלוש שורות"); }
         }
+        if (tools.contains("game")) { o.add("תעשה אותו מהיר יותר"); o.add("תוסיף אויב שני"); o.add("תשנה את הצבעים לשקיעה"); picture = false; }
+        else if (tools.contains("project")) { o.add("תשפר את העיצוב"); o.add("תריץ ותבדוק שהכול עובד"); picture = false; }
+        if (tools.contains("create_image")) { o.add("עוד אחת"); o.add("תעשה מזה משחק פאזל"); picture = false; }
+        if (tools.contains("shop")) { o.add("תשלח צילום מסך של הדף"); o.add("תודיע לי כשהמחיר יורד"); }
         if (picture) { o.add("תשמור לי עוד גרסה בצבעים אחרים"); o.add("תוסיף מסגרת לבנה"); o.add("תהפוך לשחור לבן"); }
         if (file) { o.add("תשתף את הקובץ בוואטסאפ"); o.add("תוסיף עוד עמוד"); }
         if (tools.contains("create_app")) { o.add("תשפר את העיצוב"); o.add("תוסיף שמירה של השיא"); }

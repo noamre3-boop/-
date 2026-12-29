@@ -185,6 +185,7 @@ public class MainActivity extends Activity implements Core.Ui {
             requestPermissions(p, 5);
         } else if (i != null) try { startActivity(i); } catch (Exception e) { startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, me)); }
     }
+    volatile String docFor = "";
     String asked = ""; long askedAt;
     @Override public void onRequestPermissionsResult(int r, String[] p, int[] g) {
         // Android stops showing the question after two refusals: then only the app's settings page can turn it on
@@ -238,6 +239,7 @@ public class MainActivity extends Activity implements Core.Ui {
                     java.util.List<String> pages = new java.util.ArrayList<>();
                     String t = Docs.read(this, f, pages), n = Docs.name(this, f);
                     if (t.isEmpty() && pages.isEmpty()) throw new Exception("לא מצאתי טקסט בקובץ הזה");
+                    if (!docFor.isEmpty()) { if (t.isEmpty()) throw new Exception("הקובץ סרוק, אין בו טקסט"); Project.doc(docFor, n, t); js("Q.projDraw()"); return; }
                     if (!t.isEmpty()) { Docs.name = n; Docs.text = t; js("Q.doc(" + JSONObject.quote(n) + ")"); }
                     for (String p : pages) js("Q.image(" + JSONObject.quote(p) + ")");
                 } catch (Exception e) { js("Q.toast(" + JSONObject.quote(Web.cut(String.valueOf(e.getMessage()), 90)) + ")"); }
@@ -344,7 +346,7 @@ public class MainActivity extends Activity implements Core.Ui {
             for (int i = 0; i < a.length(); i++) { a.getJSONObject(i).put("hasKey", !a.getJSONObject(i).optString("token").isEmpty()); for (String k : new String[]{"token", "session", "refresh", "clientSecret", "clientId", "tokenUrl"}) a.getJSONObject(i).remove(k); }
             return a;
         }
-        @JavascriptInterface public String chat() { JSONObject c = Core.chat; synchronized (c) { return new JSONObject(Map.of("id", c.optString("id"), "title", c.optString("title"), "view", c.optJSONArray("view"))).toString(); } }
+        @JavascriptInterface public String chat() { JSONObject c = Core.chat; synchronized (c) { return new JSONObject(Map.of("id", c.optString("id"), "title", c.optString("title"), "project", c.optString("project"), "projectName", Project.ok(c.optString("project")) ? Project.meta(c.optString("project")).optString("name") : "", "view", c.optJSONArray("view"))).toString(); } }
         @JavascriptInterface public String chats() { return Core.chats().toString(); }
         @JavascriptInterface public void open(String id) { Core.open(id); }
         @JavascriptInterface public void fresh() { Core.chat = Core.fresh(); }
@@ -534,9 +536,25 @@ public class MainActivity extends Activity implements Core.Ui {
         @JavascriptInterface public void tick() { runOnUiThread(() -> w.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)); }
         @JavascriptInterface public void awake(boolean on) { runOnUiThread(() -> { if (on) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); }); }
         @JavascriptInterface public void retune() { if (Core.busy) return; Core.prefs.edit().remove(Engine.tuned(Core.tier())).apply(); new Thread(() -> { Core.engine.kill(); Core.warm(); }).start(); }
+        // projects and code
+        @JavascriptInterface public String projects() { return Project.all().toString(); }
+        @JavascriptInterface public String project(String id) { try { return Project.ok(id) ? Project.one(id).toString() : "{}"; } catch (Exception e) { return "{}"; } }
+        @JavascriptInterface public String projNew(String name) { try { return Project.create(name); } catch (Exception e) { return ""; } }
+        @JavascriptInterface public void projSet(String id, String name, String about) { try { if (Project.ok(id)) Project.set(id, name, about); } catch (Exception ignored) {} }
+        @JavascriptInterface public void projDel(String id) { Project.delete(id); }
+        @JavascriptInterface public void projChat(String id) { if (!Project.ok(id)) return; Core.chat = Core.fresh(); try { Core.chat.put("project", id); } catch (JSONException ignored) {} }
+        @JavascriptInterface public void projDoc(String id) { docFor = Project.ok(id) ? id : ""; if (!docFor.isEmpty()) openDoc(); }
+        @JavascriptInterface public void projDocDel(String id, String name) { if (Project.ok(id) && !name.contains("/") && !name.contains("..")) new File(Project.docs(id), name).delete(); }
+        @JavascriptInterface public String projFile(String id, String path) { try { return Project.ok(id) ? Core.slurp(Project.file(id, path)) : ""; } catch (Exception e) { return ""; } }
+        @JavascriptInterface public String projSave(String id, String path, String text) { try { if (Project.ok(id)) Project.write(id, path, text); return ""; } catch (Exception e) { return "שם הקובץ לא תקין"; } }
+        @JavascriptInterface public void projFileDel(String id, String path) { try { if (Project.ok(id)) Project.file(id, path).delete(); } catch (Exception ignored) {} }
+        @JavascriptInterface public String projUndo(String id) { try { return Project.undo(id); } catch (Exception e) { return ""; } }
+        @JavascriptInterface public void projZip(String id) { new Thread(() -> { try { js("Q.toast(" + JSONObject.quote("נשמר בהורדות: " + Project.zip(id)) + ")"); } catch (Exception e) { js("Q.toast('לא הצלחתי לייצא')"); } }).start(); }
+        @JavascriptInterface public void projTest(String id) { if (Core.busy) return; new Thread(() -> { String r; try { r = Project.test(id); } catch (Exception e) { r = String.valueOf(e.getMessage()); } js("Q.tested(" + JSONObject.quote(r) + ")"); }).start(); }
         @JavascriptInterface public String lessons() { return Learn.rules().toString(); }
         @JavascriptInterface public void lessonDel(int id) { Learn.drop(id); }
-        @JavascriptInterface public void pickDoc() { runOnUiThread(() -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/pdf", "text/*", "application/json", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.openxmlformats-officedocument.presentationml.presentation"}).addCategory(Intent.CATEGORY_OPENABLE), 11)); }
+        @JavascriptInterface public void pickDoc() { docFor = ""; openDoc(); }
+        private void openDoc() { runOnUiThread(() -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/pdf", "text/*", "application/json", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.openxmlformats-officedocument.presentationml.presentation"}).addCategory(Intent.CATEGORY_OPENABLE), 11)); }
         @JavascriptInterface public void docDrop() { Docs.name = ""; Docs.text = ""; }
         @JavascriptInterface public void pictures() { if (!Artist.ready() && !Artist.fetching && !Core.models.running) new Thread(() -> { try { Artist.fetch(); js("Q.toast('יצירת תמונות מוכנה')"); } catch (Exception e) { js("Q.toast(" + JSONObject.quote(Web.cut(Artist.trouble, 90)) + ")"); } Core.changed(); }).start(); }
         @JavascriptInterface public void picturesDrop() { Core.models.wipe(Models.SDX); Core.changed(); }

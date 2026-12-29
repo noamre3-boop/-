@@ -17,20 +17,24 @@ public class AppActivity extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         String id = String.valueOf(getIntent().getStringExtra("app"));
-        if (!id.matches("a\\d+") || !file(id).isFile()) { finish(); return; }
+        final boolean proj = Project.ok(id);
+        if (!proj && (!id.matches("a\\d+") || !file(id).isFile())) { finish(); return; }
         w = new WebView(this);
         WebSettings s = w.getSettings();
         s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setAllowFileAccess(false); s.setAllowContentAccess(false); s.setMediaPlaybackRequiresUserGesture(false);
         w.setWebChromeClient(new WebChromeClient());
         w.setWebViewClient(new WebViewClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return proj ? Project.serve(id, r.getUrl()) : null; }
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                if (proj && String.valueOf(r.getUrl().getHost()).equals(id + ".qiu.invalid")) return false; // another page of the same project
                 if (r.hasGesture() && String.valueOf(r.getUrl().getScheme()).startsWith("http")) try { startActivity(new Intent(Intent.ACTION_VIEW, r.getUrl())); } catch (Exception ignored) {}
                 return true;
             }
         });
         setTitle(getIntent().getStringExtra("name"));
         setContentView(w);
-        w.loadDataWithBaseURL("https://" + id + ".qiu.invalid/", Core.slurp(file(id)), "text/html", "utf-8", null); // its own address, so each app keeps its own data
+        if (proj) w.loadUrl("https://" + id + ".qiu.invalid/index.html");
+        else w.loadDataWithBaseURL("https://" + id + ".qiu.invalid/", Core.slurp(file(id)), "text/html", "utf-8", null); // its own address, so each app keeps its own data
     }
     @Override protected void onPause() { super.onPause(); if (w != null) w.onPause(); }
     @Override protected void onResume() { super.onResume(); if (w != null) w.onResume(); }

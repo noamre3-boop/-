@@ -20,11 +20,11 @@ final class Artist {
 
     /** Asks once, then brings the picture model. */
     static void need() throws Exception {
-        if (!bin().isFile()) throw new Exception("the picture maker is not part of this version of the app.");
+        if (!bin().isFile()) throw new Exception("the picture maker is not part of this version of the app. Draw it yourself: picture, action draw, with a full svg, or code with canvas(1000,1000,'white').");
         if (ready()) return;
         if (Core.models.running || fetching) throw new Exception("another download is running. Tell the user that pictures will work when it ends.");
         boolean cell = Core.metered();
-        if (!Core.confirm("להוריד את מודל התמונות? 683 מגה, פעם אחת." + (cell ? " שים לב: אתה על רשת סלולרית." : ""))) throw new Exception("the user did not want to download the picture model now. Say that it can be done later in הגדרות > מודל.");
+        if (!Core.confirm("להוריד את מודל התמונות? 683 מגה, פעם אחת." + (cell ? " שים לב: אתה על רשת סלולרית." : ""))) throw new Exception("the user did not want to download the picture model now. Draw it yourself now with picture, action draw, and a full svg, and say that real pictures can be turned on in הגדרות > מודל.");
         fetch();
     }
     static volatile boolean fetching; static volatile String trouble = "";

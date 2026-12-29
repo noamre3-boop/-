@@ -18,7 +18,7 @@ const canvasOf=x=>x instanceof HTMLCanvasElement?x:x&&x.canvas instanceof HTMLCa
 Object.assign(window,{
   print:say,
   /* a canvas with the picture on it: c.width, c.height, c.ctx */
-  picture:async(name='attached')=>{let u;try{u=await ask('picture',{name:String(name)})}catch(e){if(/no pictures|no picture is attached/i.test(e.message)){say('(no picture was attached, so this is an empty canvas)');return window.canvas()}throw e}return same(await pic(u))},
+  picture:async(name='attached')=>{let u;if(/^(canvas|blank|new|empty|white|page)$/i.test(String(name)))return window.canvas();try{u=await ask('picture',{name:String(name)})}catch(e){if(/no pictures|no picture is attached/i.test(e.message)){say('(no picture was attached, so this is an empty canvas)');return window.canvas()}throw e}return same(await pic(u))},
   canvas:(w=1000,h=1000,color='white')=>{const c=made('canvas');c.width=w;c.height=h;c.ctx=c.getContext('2d');if(color){c.ctx.fillStyle=color;c.ctx.fillRect(0,0,w,h)}last=c;all.push([c,'']);return same(c)},
   /* new canvases made from one that exists */
   effect:(c,filter)=>{c=canvasOf(c);const n=blank(c.width,c.height);n.ctx.filter=filter;if(filter&&filter!='none'&&n.ctx.filter=='none')throw new Error('effect does not know "'+filter+'". It takes CSS filters: grayscale(1), brightness(1.4), contrast(1.3), sepia(1), invert(1), blur(8px), saturate(2). For a mirror image use mirror(c)');n.ctx.drawImage(c,0,0);n.ctx.filter='none';all.push([n,'']);return n},

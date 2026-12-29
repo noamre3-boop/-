@@ -82,7 +82,9 @@ public class Agent {
         if (userText.matches("(?isu).*(csv|אקסל|excel|קובץ|txt|json).*") && TASK.matcher(userText).find() && !userText.matches("(?isu).*pdf.*") && (images == null || images.isEmpty())) stamped += "\n(A file: code with await save('name.csv', text). Printing it is not a file.)";
         if ((images == null || images.isEmpty()) && EDIT.matcher(userText).find() && userText.matches("(?isu).*(תמונה|צילום|picture|photo|image).*") && userText.matches("(?isu).*(אחרונה|האחרון|latest|last|newest).*")) stamped += "\n(The newest picture on the phone: picture edit, name last. Do not ask which one.)";
         if (SHOT.matcher(userText).find() && !userText.matches("(?su).*(אחרון|האחרונה).*")) stamped += "\n(A screenshot of a site: browse, action shot, with url. The user gets the picture.)";
-        if (MAKE.matcher(userText).find() && (images == null || images.isEmpty())) stamped += "\n(A new picture: create_image, prompt = one detailed English sentence: the subject, the place, the light, the style. shape tall, wide or square.)";
+        boolean shape = userText.matches("(?isu).*(עיגול|ריבוע|משולש|מלבן|קו ישר|תרשים|דיאגרמה|גרף|תרשים זרימה|circle|square|triangle|rectangle|diagram|chart|graph).*");
+        if (shape && MAKE.matcher(userText).find()) stamped += "\n(Exact shapes: picture, action draw, svg = one full <svg viewBox=\"0 0 1000 1000\"> with a background. Not create_image.)";
+        else if (MAKE.matcher(userText).find() && !userText.matches("(?isu).*(משחק|אתר|אפליקציה|game|app|site).*") && (images == null || images.isEmpty())) stamped += "\n(A new picture: create_image, prompt = one detailed English sentence: the subject, the place, the light, the style. shape tall, wide or square.)";
         if (only == null && userText.matches("(?isu).*(סוכנים|תת.?סוכ|sub.?agent|במקביל|מחקר (מעמיק|מקיף|גדול)|deep research).*")) stamped += "\n(Split it: team, tasks = 2 to 5 separate small tasks, each complete in itself, separated by |.)";
         if (only == null && userText.matches("(?isu).*(משחק|game).*") && MAKING.matcher(userText).find()) stamped += "\n(A game: when it is one of these, game makes all of it at once: runner (jumping, running), fly (flappy), catch, shooter (space), bricks (breakout), puzzle (from a photo), maze3d (first person, 3D). hero, enemy, ground, wall, floor or photo = attached, or attached: the thing, or an English description. Another kind of game: create_app, or project for several files.)";
         if (Shop.ASK.matcher(userText).find()) stamped += "\n(Prices: shop. Then one clear answer: the cheapest fitting product, its price, the shop and the link. No questions back.)";
@@ -130,7 +132,8 @@ public class Agent {
             long began = System.currentTimeMillis();
             boolean plain = used == 0 && lv0.votes > 1 && step == 0 && HARD.matcher(userText).find();
             int budget = quiet ? 0 : step == 0 ? lv0.first : lv0.next;
-            Llm.Out ahead = step == 0 && (images == null || images.isEmpty()) ? ahead(userText, host.now(), lastUrl) : null;
+            boolean more = step == 0 && userText.trim().matches("(?u)(עוד אחת|עוד אחד|עוד תמונה|עוד גרסה|תמונה אחרת|another one)[ .!]*") && lastTool(history).equals("create_image");
+            Llm.Out ahead = more ? one("create_image", new JSONObject().put("prompt", "").put("again", true)) : step == 0 && (images == null || images.isEmpty()) ? ahead(userText, host.now(), lastUrl) : null;
             Llm.Out o = ahead != null ? ahead : plain ? vote(msgs, specs, lv0) : llm.chat(msgs, specs, lv0.thinks(), budget, !last, 8192, TASK.matcher(userText).find() || SITE.matcher(userText).find() ? (lv0 == Level.LOW ? 0.1 : 0.25) : 0.6,
                 (s, th) -> { try { host.event("token", new JSONObject().put("t", s).put("th", th)); } catch (JSONException ignored) {} });
             check();
@@ -281,6 +284,8 @@ public class Agent {
             return args.has("id") ? page : tools.run(name, args); // numbers from a page that was never open mean nothing
         }
     }
+    private static String lastTool(JSONArray h) { for (int i = h.length() - 2; i >= 0; i--) { JSONObject o = h.optJSONObject(i); JSONArray t = o == null ? null : o.optJSONArray("tool_calls"); if (t != null && t.length() > 0) return t.optJSONObject(t.length() - 1).optJSONObject("function").optString("name"); } return ""; }
+    private static Llm.Out one(String tool, JSONObject a) throws JSONException { Llm.Out o = new Llm.Out(); o.calls.put(new JSONObject().put("id", "a" + System.nanoTime()).put("type", "function").put("function", new JSONObject().put("name", tool).put("arguments", a.toString()))); return o; }
     static final Pattern MAKING = Pattern.compile("(?iu)(תבנה|בנה|תיצור|צור|תכין|הכן|תעשה|build|make|create)");
     static final Pattern SHOT = Pattern.compile("(?iu)(צילום מסך|צילומי מסך|צלם מסך|סקרינשוט|סקרין שוט|screen ?shot|תצלם (לי )?(את )?(ה)?(אתר|דף|מסך))");
     static final Pattern MAKE = Pattern.compile("(?iu)(((תיצור|צור|תכין|הכן|תייצר|תעשה|תביא|ליצור|create|generate|make)( לי)?( an?)? (תמונה|תמונות|ציור|איור|לוגו|רקע|טפט|picture|image|photo|wallpaper|logo))|תצייר|צייר לי|תאייר|\\bdraw me\\b)");
