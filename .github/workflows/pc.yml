@@ -17,7 +17,7 @@ jobs:
           bash pc/build.sh out/Qiu w/jdk4py/java-runtime; ls out/Qiu; cat out/Qiu/Qiu.bat
       - run: |
           cd out/Qiu; node ../../test/standin.js loose > lm.log 2>&1 &
-          sleep 2; cd out/Qiu
+          sleep 2
           ./runtime/bin/java.exe -Xmx700m -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dqiu.quiet=true -Dqiu.dir=. -jar qiu.jar > pc.log 2>&1 &
           sleep 7; cat pc.log; U=$(grep -o "http://[^ ]*" pc.log | head -1 | tr -d '\r'); B=${U%%/\?*}; K=${U##*k=}
           curl -s "$U" | head -c 300; echo; n() { curl -s -X POST -H "X-Key: $K" -d "$2" "$B/n/$1"; echo; }
