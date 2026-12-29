@@ -42,6 +42,8 @@ public class Agent {
     public volatile int ctx = 32768;
     /** For a helper: its own short instructions and only a few tools. */
     volatile String system; volatile JSONArray only;
+    /** What another model said about the same question. Used once. */
+    volatile String hint = "";
     private volatile boolean stop;
     public volatile Level level = Level.MEDIUM;
 
@@ -117,6 +119,7 @@ public class Agent {
         if (every.find() && TASK.matcher(userText).find()) stamped += "\n(Something that repeats: automation, action add, when " + (every.group(1).equals("שעה") ? "every, minutes 60" : every.group(1).matches("שבוע|יום .*") ? "weekly with days" : "daily") + ", time, title, and prompt = what to do each time. Saying that you will do it is not enough.)";
         if (userText.matches("(?su).*(כהרחבה|הרחבה חדשה|כשאני אומר|כשאגיד).*")) stamped += "\n(A new way of working: skill, action save, with name, when, and text = the steps.)";
         if (lv0.checks > 1) stamped += "\n(Think first: what exactly is asked, which conditions must hold, what can go wrong. Then do it all.)";
+        if (!hint.isEmpty()) { stamped += hint; hint = ""; }
         JSONObject um = new JSONObject().put("role", "user");
         if (images != null && !images.isEmpty()) {
             JSONArray parts = new JSONArray();
@@ -312,6 +315,7 @@ public class Agent {
     static final Pattern REMEMBER = Pattern.compile("(?u)^\\s*(?:קיו[, ]+)?(?:תזכור|זכור|תזכרי|זכרי)(?: לי| בבקשה)?(?: ש| כי |: ?|, ?)(?=\\S)");
     static final Pattern CODING = Pattern.compile("(?iu)(פונקציה|פונקציית|סקריפט|אלגוריתם|באג|שאילתת|ביטוי רגולרי|(תכתוב|כתוב|תתקן|תן)[^.]{0,20} קוד|קוד (ב|ש|של)|\\b(python|javascript|typescript|java|c\\+\\+|c#|sql|regex|bash|html|css|function|algorithm|bug)\\b)");
     /** Worth half a minute of thinking even when the user chose the fast level: code, and questions that have to be worked out. */
+    public static boolean hard(String t) { return HARD.matcher(t).find() && !TASK.matcher(t).find(); }
     public static boolean deep(String t) {
         if (t.length() < 18 || Shop.asks(t) || Live.fits(t) || Fact.fits(t) || SITE.matcher(t).find() || MAKE.matcher(t).find() || t.matches("(?isu).*(משחק|אפליקציה|מזג|תזכיר|תעיר|טיימר|ליומן|קובץ).*")) return false;
         return CODING.matcher(t).find() || HARD.matcher(t).find() && !TASK.matcher(t).find() && t.length() > 30;

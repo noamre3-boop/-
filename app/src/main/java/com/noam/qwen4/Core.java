@@ -447,6 +447,9 @@ public class Core {
             if (auto == null && (images == null || images.isEmpty()) && !fixing && Docs.name.isEmpty() && quick(ch, text)) { /* done */ }
             else {
             CoreService.start(c);
+            String second = "duo".equals(effort) && auto == null && (images == null || images.isEmpty()) && (Agent.deep(text) || Agent.hard(text)) ? Duo.ask(text) : "";
+            if (stopping) throw new InterruptedIOException("cancelled");
+            agent.hint = second;
             status = engine.state == Engine.S.ON ? "חושב" : "מעיר את המודל";
             for (int attempt = 0; ; attempt++) {
                 engine.ensure();

@@ -11,6 +11,6 @@ public enum Level {
     Level(int f, int n, int s, int r, int c, int v) { first = f; next = n; steps = s; reads = r; checks = c; votes = v; }
     public boolean thinks() { return first > 0; }
     public static Level of(String s) {
-        switch (s == null ? "" : s) { case "low": return LOW; case "smart": return SMART; case "high": return HIGH; case "max": return MAX; default: return MEDIUM; }
+        switch (s == null ? "" : s) { case "low": return LOW; case "smart": return SMART; case "high": case "duo": return HIGH; case "max": return MAX; default: return MEDIUM; }
     }
 }
