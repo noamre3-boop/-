@@ -14,10 +14,8 @@ public enum Level {
     public static String fit(String t, boolean picture) {
         if (t.matches("(?isu).*(אולטרה|הכי (חזק|לעומק) שאפשר|\\bultra\\b).*")) return "ultra";
         if (t.matches("(?isu).*(תחשוב (טוב|לעומק|חזק)|קח את הזמן|think hard|לעומק).*")) return "max";
-        if (Gamer.fresh(t)) return "high";
-        if (Agent.hard(t)) return "high";
-        if (Agent.deep(t)) return "smart";
-        return t.length() > 500 || t.split("\\s+(ואז|וגם|ואחר כך|and then)\\s+").length > 2 ? "medium" : "low";
+        // without thinking it is quicker and invents more; a short thought is kept for what has to be exact: mending, and questions with one right answer
+        return !Gamer.fresh(t) && (Agent.hard(t) || t.matches("(?isu).*(תתקן|לתקן|תיקון|באג|שגיאה|לא עובד|\\bfix\\b|\\bbug\\b|\\berror\\b).*")) ? "smart" : "low";
     }
     public static Level of(String s) {
         switch (s == null ? "" : s) { case "low": case "auto": return LOW; case "smart": return SMART; case "high": case "duo": return HIGH; case "max": return MAX; case "ultra": return ULTRA; default: return MEDIUM; }

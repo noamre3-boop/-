@@ -29,6 +29,14 @@ public class Llm {
     public volatile JSONObject shape;
     /** May the engine guess ahead? In free Hebrew almost every guess is wrong and only costs time. */
     public volatile boolean guess = true;
+    /** After an answer that went round in circles: long passages that were already written cost more, so the next try has to go another way. */
+    public volatile boolean fresh;
+    /** Does the end of this text repeat itself? Returns where the repeating starts, or -1. Rows of a map or a table may look alike, so it has to go on for a while. */
+    static int circle(CharSequence t) {
+        int n = t.length(), w = Math.min(n, 3200); if (w < 520) return -1; char[] a = new char[w], d = new char[w]; for (int i = 0; i < w; i++) { a[i] = t.charAt(n - w + i); d[i] = Character.isDigit(a[i]) ? '0' : a[i]; }
+        for (int k = 0; k < 2; k++) { char[] s = k == 0 ? a : d; for (int p = 5; p <= 700 && p * 3 < w; p++) { int i = w - 1; while (i >= p && s[i] == s[i - p]) i--; int run = w - 1 - i; if (run >= (k == 0 ? Math.max(3 * p, 520) : Math.max(5 * p, 1500))) return n - w + i + 1; } }
+        return -1;
+    }
 
     /** Marks of a conversation format. Seen as plain text they mean that the model went on to write the user's side. */
     static final java.util.regex.Pattern MARK = java.util.regex.Pattern.compile("<\\|im_(start|end)\\|>|<(start|end)_of_turn>|<\\|turn>|<turn\\|>|<\\|(start|end)_header_id\\|>|<\\|eot_id\\|>");
@@ -69,6 +77,7 @@ public class Llm {
         if (!bare) req.put("min_p", calm ? 0.08 : 0.02).put("reasoning_effort", effort).put("chat_template_kwargs", new JSONObject().put("enable_thinking", !effort.equals("none")));
         else for (String k : new String[]{"reasoning_budget_tokens", "reasoning_budget_message", "id_slot", "return_progress"}) req.remove(k);
         if (sides) req.put("guess", guess);
+        if (fresh && !bare) req.put("dry_multiplier", 0.7).put("dry_base", 1.75).put("dry_allowed_length", 28).put("dry_penalty_last_n", 1600);
         if (shape != null) req.put("response_format", new JSONObject().put("type", "json_schema").put("json_schema", new JSONObject().put("name", "answer").put("strict", true).put("schema", shape)));
         if (tools != null && tools.length() > 0) req.put("tools", tools);
         HttpURLConnection c = (HttpURLConnection) new URL(base + "/v1/chat/completions").openConnection();
@@ -93,7 +102,7 @@ public class Llm {
             StringBuilder text = new StringBuilder(), think = new StringBuilder();
             Bytes tb = new Bytes(), hb = new Bytes();
             TreeMap<Integer, JSONObject> calls = new TreeMap<>();
-            Bytes cb = new Bytes(); int made = 0; long first = 0, told = 0, last = 0;
+            Bytes cb = new Bytes(); int made = 0; long first = 0, told = 0, last = 0; StringBuilder seen = new StringBuilder(); boolean round = false;
             try (BufferedReader r = new BufferedReader(new InputStreamReader(c.getInputStream(), StandardCharsets.ISO_8859_1))) {
                 String line;
                 while ((line = r.readLine()) != null) {
@@ -121,6 +130,7 @@ public class Llm {
                         if (made++ == 0) first = now;
                         else if (sink != null && now - told > 400_000_000L && made > 3) { told = now; sink.pace(made, (made - 1) / ((now - first) / 1e9)); }
                     }
+                    for (String q : new String[]{"content", "reasoning_content"}) if (!delta.isNull(q)) seen.append(delta.optString(q, ""));
                     if (!delta.isNull("reasoning_content")) {
                         String s = hb.add(delta.optString("reasoning_content", ""));
                         out.thought++; if (!s.isEmpty()) { think.append(s); if (sink != null) sink.token(s, true); }
@@ -147,12 +157,14 @@ public class Llm {
                             if (!f.isNull("arguments")) {
                                 Object a = f.opt("arguments");
                                 cf.put("arguments", cf.getString("arguments") + (a == null ? "" : a.toString()));
-                                if (sink != null && a != null) { String s = cb.add(a.toString()); if (!s.isEmpty()) sink.writing(cf.getString("name"), s); }
+                                if (a != null) seen.append(a); if (sink != null && a != null) { String s = cb.add(a.toString()); if (!s.isEmpty()) sink.writing(cf.getString("name"), s); }
                             }
                         }
                     }
+                    if (made % 24 == 0 && circle(seen) >= 0) { round = true; break; } // it writes the same thing again and again: stop here
                 }
             }
+            if (round) { out.finish = "loop"; calls.clear(); int cut = circle(text); if (cut > 0) text.setLength(cut); cut = circle(think); if (cut > 0) think.setLength(cut); if (out.tps == 0 && made > 3) out.tps = (made - 1) / ((last - first) / 1e9); new Thread(c::disconnect).start(); }
             if (out.tps == 0 && made > 3 && last > first) out.tps = (made - 1) / ((last - first) / 1e9); // an engine that does not tell its speed
             if (cancelled) throw new InterruptedIOException("cancelled");
             java.util.regex.Matcher mark = MARK.matcher(text);
