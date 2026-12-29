@@ -409,7 +409,8 @@ public class Agent {
     static Llm.Out ahead(String user, String now) { return ahead(user, now, ""); }
     static Llm.Out ahead(String user, String now, String open) {
         try {
-            JSONObject a = null; String tool = null;
+            JSONObject a = Gamer.of(user); String tool = null;
+            if (a != null) return one("game", a);
             java.util.regex.Matcher s = SITE.matcher(user);
             boolean at = user.length() < 400 && s.find();
             if (SHOT.matcher(user).find() && !user.matches("(?su).*(אחרון|האחרונה|כל (יום|בוקר)).*") && (at || !open.isEmpty())) { tool = "browse"; a = new JSONObject().put("action", "shot").put("url", at ? s.group() : open); }

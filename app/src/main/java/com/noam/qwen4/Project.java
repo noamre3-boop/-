@@ -22,12 +22,14 @@ final class Project {
     static File code(String id) { File d = new File(dir(id), "files"); d.mkdirs(); return d; }
     static File docs(String id) { File d = new File(dir(id), "docs"); d.mkdirs(); return d; }
     static JSONObject meta(String id) { try { return new JSONObject(Core.slurp(new File(dir(id), "meta.json"))); } catch (JSONException e) { return new JSONObject(); } }
+    /** The projects that were made while answering the current message. */
+    static final Set<String> born = Collections.synchronizedSet(new HashSet<>());
     static synchronized String create(String name) throws Exception {
         String id = "p" + System.currentTimeMillis();
         while (dir(id).exists()) id = "p" + (Long.parseLong(id.substring(1)) + 1);
         dir(id).mkdirs();
         set(id, name.trim().isEmpty() ? "פרויקט חדש" : Web.cut(name.trim(), 60), "");
-        return id;
+        born.add(id); return id;
     }
     static void set(String id, String name, String about) throws Exception { Core.spit(new File(dir(id), "meta.json"), new JSONObject().put("id", id).put("name", name).put("about", Web.cut(about, 4000)).put("ts", System.currentTimeMillis()).toString()); }
     static void delete(String id) { if (ok(id)) wipe(dir(id)); }
@@ -102,7 +104,9 @@ final class Project {
             case "list": { String id = current(false, ""); StringBuilder b = new StringBuilder(); for (String p : files(id)) b.append(p).append(" (").append(file(id, p).length()).append(")\n"); return new Agent.Result(b.length() == 0 ? "No files yet." : b.toString()); }
             case "read": { String id = current(false, ""); File f = file(id, path); if (!f.isFile()) throw new Exception("no file " + path + ". Files: " + String.join(", ", files(id))); return new Agent.Result(Web.cut(Core.slurp(f), 9000)); }
             case "write": case "edit": {
-                String id = current(true, Web.cut(Research.question, 40)); File f = file(id, path.isEmpty() ? "index.html" : path); path = path.isEmpty() ? "index.html" : path;
+                String id = current(true, Web.cut(Research.question, 40));
+                if (Gamer.fresh(Research.question) && !born.contains(id)) throw new Exception("this file belongs to another game. The user wants a new one: call game with kind and title" + (Agent.OWN.matcher(Research.question).find() ? ", or create_app with the whole page" : "") + ".");
+                File f = file(id, path.isEmpty() ? "index.html" : path); path = path.isEmpty() ? "index.html" : path;
                 if (act.equals("edit") && !f.isFile()) throw new Exception("no file " + path + ". Files: " + String.join(", ", files(id)));
                 String t = act.equals("edit") ? edit(Core.slurp(f), a.optString("find"), text) : text;
                 if (t.trim().isEmpty()) throw new Exception("text is empty");

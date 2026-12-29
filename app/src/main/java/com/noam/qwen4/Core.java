@@ -440,7 +440,7 @@ public class Core {
             view(u);
             save(ch);
             emit("begin", new JSONObject().put("item", u));
-            Picture.of(ch, images);
+            Picture.of(ch, images); Project.born.clear();
             boolean fixing = auto == null && Learn.complaint(text) && Learn.last.chat.equals(ch.optString("id")) && !Learn.last.ask.isEmpty();
             if (auto == null && !Learn.last.used.isEmpty() && Learn.last.chat.equals(ch.optString("id"))) Learn.judge(Learn.last, !fixing);
             Learn.now = new Learn.Turn(); Learn.now.chat = ch.optString("id"); Learn.now.ask = fixing ? Learn.last.ask : text;
