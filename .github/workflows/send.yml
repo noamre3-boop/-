@@ -1,0 +1,18 @@
+name: Hand over a built app
+on:
+  push:
+    branches: [qwen4-agent]
+    paths: ['.github/send']
+permissions: { contents: write, actions: read }
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    env: { GH_TOKEN: '${{ github.token }}', R: '${{ github.repository }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          read RUN N < .github/send
+          gh run download $RUN -R $R -n apk -D out; find out -type f | xargs ls -la
+          B=$(ls -d $ANDROID_HOME/build-tools/* | tail -1); for f in $(find out -name '*.apk'); do $B/apksigner verify --print-certs $f | head -3; $B/aapt2 dump badging $f | head -1; done
+          SHA=$(gh api repos/$R/actions/runs/$RUN --jq .head_sha); OLD=$(gh api repos/$R/git/ref/tags/qwen4-try-226 --jq .object.sha)
+          for T in $SHA $OLD; do gh release create qwen4-try-$N $(find out -name '*.apk') -R $R --target $T --prerelease --latest=false --title "Qiu try $N" --notes "Built by run $RUN" && break; done
