@@ -192,7 +192,8 @@ public class Core {
         JSONObject task = ch.optJSONObject("task");
         if (task == null) return;
         try {
-            task.put("status", status).put("phase", phase).put("step", step).put("updatedAt", System.currentTimeMillis());
+            task.put("status", status).put("phase", phase).put("updatedAt", System.currentTimeMillis());
+            if (step >= 0) task.put("step", step);
         } catch (JSONException ignored) {}
     }
 
@@ -392,7 +393,7 @@ public class Core {
                         lastLine = status;
                         bar(status, false);
                         view(new JSONObject().put("k", "tool").put("id", d.getString("id")).put("tool", d.getString("tool")).put("line", status).put("ts", System.currentTimeMillis()));
-                        taskState(running, "running", "tool:" + d.getString("tool"), 0);
+                        taskState(running, "running", "tool:" + d.getString("tool"), -1);
                         save(running);
                         CoreService.refresh();
                         break;
@@ -410,7 +411,7 @@ public class Core {
                         break;
                     }
                     case "say": if (!d.getString("text").trim().isEmpty()) view(new JSONObject().put("k", "say").put("text", d.getString("text"))); break;
-                    case "answer": d.put("ms", System.currentTimeMillis() - began).put("level", level).put("tps", tps); view(new JSONObject().put("k", "answer").put("text", d.getString("text")).put("tps", tps).put("ms", d.getLong("ms")).put("level", level)); taskState(running, "completed", "completed", 0); save(running); break;
+                    case "answer": d.put("ms", System.currentTimeMillis() - began).put("level", level).put("tps", tps); view(new JSONObject().put("k", "answer").put("text", d.getString("text")).put("tps", tps).put("ms", d.getLong("ms")).put("level", level)); taskState(running, "completed", "completed", -1); save(running); break;
                 }
                 emit(type, d);
             } catch (JSONException ignored) {}
@@ -498,7 +499,9 @@ public class Core {
             boolean fixing = auto == null && !resumed && Learn.complaint(text) && Learn.last.chat.equals(ch.optString("id")) && !Learn.last.ask.isEmpty();
             if (auto == null && !Learn.last.used.isEmpty() && Learn.last.chat.equals(ch.optString("id"))) Learn.judge(Learn.last, !fixing);
             Learn.now = new Learn.Turn(); Learn.now.chat = ch.optString("id"); Learn.now.ask = fixing ? Learn.last.ask : text;
-            if (auto == null && (images == null || images.isEmpty()) && !fixing && !resumed && Docs.name.isEmpty() && quick(ch, text)) { /* done */ }
+            if (auto == null && (images == null || images.isEmpty()) && !fixing && !resumed && Docs.name.isEmpty() && quick(ch, text)) {
+                taskState(ch, "completed", "completed", -1); save(ch);
+            }
             else {
             CoreService.start(c);
             String second = "duo".equals(effort) && auto == null && (images == null || images.isEmpty()) && (Agent.deep(request) || Agent.hard(request)) ? Duo.ask(request) : "";
@@ -544,7 +547,7 @@ public class Core {
             boolean cut = stopping || e instanceof InterruptedIOException;
             taskInterrupted = cut; taskError = !cut;
             String m = cut ? "נעצר." : e.getMessage() == null ? e.toString() : e.getMessage();
-            taskState(ch, cut ? "interrupted" : "failed", cut ? "interrupted" : "failed", 0);
+            taskState(ch, cut ? "interrupted" : "failed", cut ? "interrupted" : "failed", -1);
             try {
                 repair(ch.getJSONArray("msgs"));
                 view(new JSONObject().put("k", cut ? "stopped" : "error").put("text", m));
@@ -552,7 +555,7 @@ public class Core {
             } catch (JSONException ignored) {}
             answer = cut ? null : m;
         }
-        if (auto == null && !taskError && !taskInterrupted && !stopping) taskState(ch, "completed", "completed", 0);
+        if (auto == null && !taskError && !taskInterrupted && !stopping) taskState(ch, "completed", "completed", -1);
         save(ch);
         if (auto != null && answer != null) {
             try {
