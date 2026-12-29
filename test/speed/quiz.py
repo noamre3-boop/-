@@ -12,7 +12,8 @@ def spread(ds,cfg,split,n,span):
     out=[]
     for i in range(max(1,n//6)): out+=rows(ds,cfg,split,6,span)
     return out[:n]
-cmd=["/tmp/b/bin/llama-server","-m",model,"--host","127.0.0.1","--port","8090","-c","12288","-np","1","--jinja","-fa","on","-t","4","-tb","4","-md","h.gguf","--spec-type","draft-mtp","--spec-draft-n-max","3"]
+cmd=["/tmp/b/bin/llama-server","-m",model,"--host","127.0.0.1","--port","8090","-c","12288","-np","1","--jinja","-fa","on","-t","4","-tb","4"]+(["-md","h.gguf","--spec-type","draft-mtp","--spec-draft-n-max","3"] if os.path.exists("h.gguf") else [])
+if os.environ.get("BIN"): cmd=os.environ["BIN"].split("|")
 subprocess.Popen(cmd,stdout=open("/tmp/s.log","w"),stderr=subprocess.STDOUT)
 for i in range(240):
     try: urllib.request.urlopen("http://127.0.0.1:8090/health"); break

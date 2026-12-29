@@ -1,0 +1,71 @@
+name: Every model on the phone's engine
+on:
+  push:
+    branches: [qwen4-agent]
+    paths: ['.github/others']
+jobs:
+  try:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      matrix:
+        m:
+          - { id: huihui-4b, repo: mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF, file: 'Q4_K_M', real: "yes" }
+          - { id: huihui-4b-iq4xs, repo: mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF, file: 'IQ4_XS' }
+          - { id: defiant-9b, repo: DavidAU/Qwen3.5-9B-The-Defiant-Fable-Uncensored-Heretic-NEO-IMATRIX-MAX-MTP-GGUF, file: 'Q4_K_[SM]', real: "yes" }
+          - { id: qwen4-35b, repo: RTorney/Qwen4-35B-A3B-Tarkh-Mobile-GGUF, file: '128E-Turbo-Q4Core-Q2-PV', real: "yes", engine: qc }
+          - { id: qwen-4b, repo: unsloth/Qwen3.5-4B-GGUF, file: '4B-Q4_K_M' }
+          - { id: unimerge-4b, repo: Afreeman/Uni-Merge-Qwen3.5-4B-General-10in1-GGUF, file: 'Q4_K_M' }
+          - { id: megamix-4b, repo: xtools-at/Qwen3.5-4B-MultiDistill-Megamix-8xMerge-GGUF, file: 'Q4_K_M' }
+          - { id: microcoder-4b, repo: ManniX-ITA/Qwen3.5-4B-MicroCoder-GGUF, file: 'Q4_K_M' }
+          - { id: agentic-4b, repo: khazarai/Qwen3.5-4B-Agentic-Coding-GGUF, file: 'Q4_K_M' }
+          - { id: qwen-2b, repo: unsloth/Qwen3.5-2B-GGUF, file: '2B-Q4_K_M' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: actions/cache/restore@v4
+        with: { path: "/tmp/a/bin\n/tmp/b/bin", key: arm-v1.2.0-c, fail-on-cache-miss: true }
+      - name: files
+        run: |
+          df -h / | tail -1; R=${{ matrix.m.repo }}
+          curl -sSf https://huggingface.co/api/models/$R | python3 -c "import json,sys;print('\n'.join(x['rfilename'] for x in json.load(sys.stdin)['siblings']))" > f.txt; grep -iE 'gguf|pack' f.txt | head -60
+          F=$(grep -iE '${{ matrix.m.file }}' f.txt | grep -i gguf | grep -viE 'mmproj|MTP-|mtp-Q' | head -1); F=${F:-$(grep -iE 'Q4' f.txt | grep -i gguf | grep -vi mmproj | head -1)}; echo "USING $F"
+          curl -sSfL --retry 4 -o m.gguf "https://huggingface.co/$R/resolve/main/$F"
+          V=$(grep -i mmproj f.txt | grep -iE 'f16|q8' | head -1); if [ -n "$V" ]; then echo "EYES $V"; curl -sSfL --retry 4 -o mm.gguf "https://huggingface.co/$R/resolve/main/$V"; fi
+          K=$(grep -iE 'dflash2.*pack$' f.txt | head -1); if [ -n "$K" ]; then echo "PACK $K"; curl -sSfL --retry 4 -o d.pack "https://huggingface.co/$R/resolve/main/$K"; fi
+          ls -la *.gguf *.pack 2>/dev/null; df -h / | tail -1; free -m | head -2
+          curl -sSfL -o j.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar; mkdir -p o; P=app/src/main/java/com/noam/qwen4; javac -encoding UTF-8 -cp j.jar -d o $P/Specs.java $P/Research.java $P/Web.java test/speed/Dump.java; java -Dstdout.encoding=UTF-8 -cp j.jar:o com.noam.qwen4.Dump > dump.json
+      - name: second engine
+        if: ${{ matrix.m.engine == 'qc' }}
+        run: sudo apt-get install -y clang > /dev/null 2>&1; clang++ -std=c++20 -O3 -march=native -fno-math-errno -fno-trapping-math -pthread engine/quanta_core/main.cpp -ldl -o qc 2>&1 | tail -5; ls -la qc
+      - name: like the phone
+        run: |
+          E=-; [ -f mm.gguf ] && E=mm.gguf
+          if [ "${{ matrix.m.engine }}" = qc ]; then
+            echo "=== without the draft"; python3 test/speed/others.py qc cpu m.gguf $E || true; pkill qc; sleep 2
+            [ -f d.pack ] && { echo "=== with the draft"; python3 test/speed/others.py qc cpu m.gguf $E d.pack; } || true; pkill qc; sleep 2
+          else
+            echo "=== arm"; python3 test/speed/others.py llama arm m.gguf $E || true; pkill llama-server; sleep 2; rm -rf slots
+            echo "=== plain"; python3 test/speed/others.py llama plain m.gguf $E || true; pkill llama-server; sleep 2
+          fi
+      - name: questions
+        run: |
+          if [ "${{ matrix.m.engine }}" = qc ]; then export BIN="./qc|--server|--host|127.0.0.1|--port|8090|--model|m.gguf|--alias|qwen4|--ctx-size|12288|--threads|4|--compute-mode|cpu"; [ -f d.pack ] && export BIN="$BIN|--dflash2|d.pack|--spec-k|4|--draft-conf|0.45"; fi
+          python3 test/speed/quiz.py m.gguf fast "math,knowledge,science,hard,code,hebrew,orders" 24; pkill -f 8090; sleep 2
+      - name: sites
+        if: ${{ matrix.m.real }}
+        run: |
+          mkdir -p /tmp/pw && cd /tmp/pw && npm init -y > /dev/null && npm i playwright 2>&1 | tail -1 && npx playwright install --with-deps chromium 2>&1 | tail -1; cd -
+          NODE_PATH=/tmp/pw/node_modules nohup node test/sites/server.js > sites.log 2>&1 &
+          sleep 6; cat sites.log
+      - name: tasks
+        if: ${{ matrix.m.real }}
+        env: { EFFORT: low, AFTER: stay }
+        run: |
+          E=-; [ -f mm.gguf ] && E=mm.gguf
+          if [ "${{ matrix.m.engine }}" = qc ]; then H=""; [ -f d.pack ] && H=d.pack; python3 test/speed/others.py qc cpu m.gguf $E $H > /dev/null; else python3 test/speed/others.py llama arm m.gguf $E > /dev/null; fi
+          P=app/src/main/java/com/noam/qwen4; javac -encoding UTF-8 -cp j.jar -d o $P/Llm.java $P/Web.java $P/Policy.java $P/Specs.java $P/Agent.java $P/Quick.java $P/Research.java $P/Finder.java $P/Level.java $P/Ideas.java $P/Instant.java $P/Shop.java $P/Live.java $P/Team.java $P/Fact.java test/Real.java
+          java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp j.jar:o Real "levels" "0/1" 2>&1
+          java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp j.jar:o Real "hard" "0/3" 2>&1
