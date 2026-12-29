@@ -19,7 +19,7 @@ final class Picture {
     static File dir() { File d = new File(Core.c.getFilesDir(), "pics"); d.mkdirs(); return d; }
 
     static List<File> gallery(String q) throws Exception {
-        if (!Environment.isExternalStorageManager()) throw new Exception("missing permission. Tell the user to turn on \"קבצים\" in the app: הגדרות > הרשאות, or to attach the picture with +.");
+        if (!Environment.isExternalStorageManager() && !Core.grant("files")) throw new Exception("missing permission. Tell the user to turn on \"קבצים\" in the app: הגדרות > הרשאות, or to attach the picture with +.");
         File root = Environment.getExternalStorageDirectory();
         List<File> out = new ArrayList<>();
         ArrayDeque<File> d = new ArrayDeque<>(Arrays.asList(new File(root, "DCIM"), new File(root, "Pictures"), new File(root, "Download"), new File(root, "Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Images")));
@@ -49,6 +49,7 @@ final class Picture {
             byte[] b = android.util.Base64.decode(u.substring(u.indexOf(',') + 1), 0);
             return BitmapFactory.decodeByteArray(b, 0, b.length).copy(Bitmap.Config.ARGB_8888, true);
         }
+        if (q.equalsIgnoreCase("original")) return first(max);
         if (q.equalsIgnoreCase("page")) return Browser.picture();
         if (q.equalsIgnoreCase("screenshot") || q.equalsIgnoreCase("latest screenshot")) return load(gallery("screenshot").stream().findFirst().orElseThrow(() -> new Exception("no screenshots found")), max);
         if (q.equalsIgnoreCase("latest")) return load(gallery("").stream().findFirst().orElseThrow(() -> new Exception("no pictures on the phone")), max);
@@ -80,7 +81,8 @@ final class Picture {
             }
             default: {
                 Bitmap b = get(name, 2400);
-                String steps = Finder.steps(PhoneTools.str(a, "steps"), what -> { List<float[]> e = Cut.face(b, what); return e != null ? e : Finder.find(Core.llm, v -> part(b, v), what); });
+                @SuppressWarnings("unchecked") List<float[]>[] l0 = new List[1];
+                String steps = Finder.steps(PhoneTools.str(a, "steps"), what -> { List<float[]> e = Cut.face(b, what); if (e != null) return e; l0[0] = Finder.find(Core.llm, v -> part(b, v), what); return l0[0].size() == 1 ? Collections.singletonList(Cut.tight(b, l0[0].get(0))) : l0[0]; });
                 return save(edit(b, steps));
             }
         }
@@ -93,7 +95,45 @@ final class Picture {
         for (int i = 0; i < 4; i++) v[i] = Math.max(0, Math.min(1000, Float.parseFloat(p[i])));
         return new float[]{Math.min(v[1], v[3]) * b.getWidth() / 1000, Math.min(v[0], v[2]) * b.getHeight() / 1000, Math.max(v[1], v[3]) * b.getWidth() / 1000, Math.max(v[0], v[2]) * b.getHeight() / 1000};
     }
+    private static float[] part(String s) { if (!s.matches("[\\d.]+,.*")) return null; String[] v = s.split(","); float[] o = new float[4]; for (int i = 0; i < 4; i++) o[i] = Float.parseFloat(v[i]); return o; }
+    static Bitmap soft(Bitmap b) { int w = b.getWidth(), h = b.getHeight(), n = 36; Bitmap t = Bitmap.createScaledBitmap(Bitmap.createScaledBitmap(b, Math.max(1, w / 6), Math.max(1, h / 6), true), w >= h ? n : Math.max(1, n * w / h), h >= w ? n : Math.max(1, n * h / w), true); return Bitmap.createScaledBitmap(Bitmap.createScaledBitmap(t, Math.max(1, w / 5), Math.max(1, h / 5), true), w, h, true).copy(Bitmap.Config.ARGB_8888, true); }
+    /** Clearer edges: every point is pushed away from the average of the four around it. */
+    static Bitmap sharp(Bitmap s, float k) {
+        int w = s.getWidth(), h = s.getHeight(); int[] a = new int[w * h], o = new int[w * h]; s.getPixels(a, 0, w, 0, 0, w, h);
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+            int i = y * w + x, u = a[y > 0 ? i - w : i], d = a[y < h - 1 ? i + w : i], l = a[x > 0 ? i - 1 : i], r = a[x < w - 1 ? i + 1 : i], c = a[i], v = c & 0xff000000;
+            for (int z = 0; z <= 16; z += 8) { int q = c >> z & 255; float m = ((u >> z & 255) + (d >> z & 255) + (l >> z & 255) + (r >> z & 255)) / 4f; v |= Math.max(0, Math.min(255, Math.round(q + (q - m) * k * 2))) << z; }
+            o[i] = v;
+        }
+        Bitmap b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); b.setPixels(o, 0, w, 0, 0, w, h); return b;
+    }
+    /** Light and contrast by themselves: the darkest and the brightest half percent become black and white. */
+    static Bitmap levels(Bitmap s) {
+        int w = s.getWidth(), h = s.getHeight(), n = w * h; int[] a = new int[n], c = new int[256]; s.getPixels(a, 0, w, 0, 0, w, h);
+        for (int v : a) c[((v >> 16 & 255) * 3 + (v >> 8 & 255) * 6 + (v & 255)) / 10]++;
+        int lo = 0, hi = 255, t = 0; while (lo < 90 && (t += c[lo]) < n / 200) lo++; t = 0; while (hi > 150 && (t += c[hi]) < n / 200) hi--;
+        float k = Math.min(1.7f, 255f / Math.max(1, hi - lo)); ColorMatrix m = new ColorMatrix(); m.setSaturation(1.1f); m.postConcat(new ColorMatrix(new float[]{k, 0, 0, 0, -lo * k, 0, k, 0, 0, -lo * k, 0, 0, k, 0, -lo * k, 0, 0, 0, 1, 0}));
+        Bitmap o = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888); Paint p = new Paint(); p.setColorFilter(new ColorMatrixColorFilter(m)); new Canvas(o).drawBitmap(s, 0, 0, p); return o;
+    }
+    /** The picture as it came from the user, before any change. */
+    static Bitmap first(int max) throws Exception { String u = original; if (u.isEmpty()) return get("attached", max); byte[] b = android.util.Base64.decode(u.substring(u.indexOf(',') + 1), 0); return BitmapFactory.decodeByteArray(b, 0, b.length).copy(Bitmap.Config.ARGB_8888, true); }
+    static volatile String original = "", chat = "";
+    /** The pictures of this conversation: what the user sent, or the last one that was made here, so that "now add a frame" works on it. */
+    static void of(JSONObject ch, List<String> images) {
+        String id = ch.optString("id");
+        if (images != null && !images.isEmpty()) { attached = new ArrayList<>(images); original = images.get(images.size() - 1); chat = id; return; }
+        if (chat.equals(id)) return;
+        chat = id; attached = new ArrayList<>(); original = "";
+        JSONArray v = ch.optJSONArray("view");
+        for (int i = v == null ? -1 : v.length() - 1; i >= 0; i--) {
+            JSONObject x = v.optJSONObject(i); JSONArray l = x.optJSONArray("images");
+            if (l != null && l.length() > 0) { if (attached.isEmpty()) attached.add(l.optString(l.length() - 1)); original = l.optString(l.length() - 1); return; }
+            if (x.optString("k").equals("img") && attached.isEmpty()) try { attached.add(Eye.jpeg(load(new File(x.optString("src").replace("file://", "")), 1600), 1600)); } catch (Exception ignored) {}
+        }
+    }
     static int color(String s) {
+        String[][] he = {{"לבן|לבנה", "white"}, {"שחור|שחורה", "black"}, {"כחול|כחולה", "blue"}, {"ירוק|ירוקה", "green"}, {"צהוב|צהובה", "yellow"}, {"ורוד|ורודה", "pink"}, {"סגול|סגולה", "purple"}, {"כתום|כתומה", "orange"}, {"אדומה", "red"}, {"זהב|gold", "#D9A621"}, {"תכלת", "#7CC7F2"}, {"אפור|gray|grey", "#8A9491"}};
+        for (String[] h : he) if (s.matches(h[0])) s = h[1];
         switch (s.toLowerCase()) { case "red": case "אדום": return 0xFFE8362B; case "green": return 0xFF21B35A; case "blue": return 0xFF2B7DE8; case "yellow": return 0xFFFFD400; case "white": return Color.WHITE; case "black": return Color.BLACK; case "orange": return 0xFFFF8A00; case "pink": return 0xFFFF4FA3; case "purple": return 0xFF8A4FFF; }
         try { return Color.parseColor(s); } catch (Exception e) { return 0xFFE8362B; }
     }
@@ -134,6 +174,47 @@ final class Picture {
                     Bitmap only = Cut.out(b, part);
                     if (only == null) throw new Exception("the outline could not be found. Try again in a minute (the phone may still be fetching the small model for it), or use crop.");
                     Bitmap o = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888); Canvas oc = new Canvas(o); oc.drawColor(p.length > 2 ? col : Color.WHITE); oc.drawBitmap(only, 0, 0, null); b = o; break;
+                }
+                case "outline": case "sticker": case "glow": { // along the real edge of the thing
+                    Bitmap only = Cut.out(b, part(rest));
+                    if (only == null) { if (!rest.matches("[\\d.]+,.*")) throw new Exception("the outline could not be found. Use circle with the thing's name."); float[] r = box(rest, b); k.drawOval(r[0], r[1], r[2], r[3], q); break; }
+                    Bitmap edge = only.extractAlpha();
+                    Bitmap o = op.equals("sticker") ? Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888) : b;
+                    Canvas oc = new Canvas(o);
+                    if (op.equals("sticker")) oc.drawColor(Color.rgb(236, 240, 239));
+                    Paint e = new Paint(Paint.ANTI_ALIAS_FLAG); e.setColor(p.length > 2 ? col : op.equals("outline") ? 0xFFE8362B : Color.WHITE);
+                    float t = op.equals("sticker") ? th * 2.2f : th * 1.3f;
+                    if (op.equals("glow")) { e.setMaskFilter(new BlurMaskFilter(th * 6, BlurMaskFilter.Blur.NORMAL)); for (int i = 0; i < 3; i++) oc.drawBitmap(edge, 0, 0, e); }
+                    else for (int i = 0; i < 32; i++) oc.drawBitmap(edge, (float) Math.cos(i * Math.PI / 16) * t, (float) Math.sin(i * Math.PI / 16) * t, e);
+                    oc.drawBitmap(only, 0, 0, null); b = o; break;
+                }
+                case "background": { // a color, blur, gray or dark behind the thing in front
+                    Bitmap only = Cut.out(b, null);
+                    if (only == null) throw new Exception("the thing in front could not be told apart from the background in this picture.");
+                    Bitmap back = rest.matches("(?i)blur|gray|dark") ? rest.equalsIgnoreCase("blur") ? soft(b) : edit(b.copy(Bitmap.Config.ARGB_8888, true), rest.toLowerCase()) : Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
+                    Canvas oc = new Canvas(back); if (!rest.matches("(?i)blur|gray|dark")) oc.drawColor(color(rest.isEmpty() ? "white" : rest)); oc.drawBitmap(only, 0, 0, null); b = back; break;
+                }
+                case "spotlight": {
+                    Bitmap only = Cut.out(b, part(rest)), o = edit(edit(b.copy(Bitmap.Config.ARGB_8888, true), "dark"), "dark");
+                    if (only != null) new Canvas(o).drawBitmap(only, 0, 0, null); else { float[] r = box(rest, b); Rect z = new Rect((int) r[0], (int) r[1], (int) r[2], (int) r[3]); new Canvas(o).drawBitmap(b, z, z, null); }
+                    b = o; break;
+                }
+                case "enhance": b = sharp(levels(b), .45f); break;
+                case "sharpen": b = sharp(b, .8f); break;
+                case "upscale": b = sharp(Bitmap.createScaledBitmap(b, Math.min(4000, W * 2), Math.min(4000, W * 2) * H / W, true), .6f); break;
+                case "vignette": { Paint v = new Paint(); v.setShader(new RadialGradient(W / 2f, H / 2f, (float) Math.hypot(W, H) / 2, new int[]{0, 0, 0xB0000000}, new float[]{0, .55f, 1}, Shader.TileMode.CLAMP)); k.drawRect(0, 0, W, H, v); break; }
+                case "round": { int z = Math.min(W, H); Bitmap o = Bitmap.createBitmap(z, z, Bitmap.Config.ARGB_8888); Canvas oc = new Canvas(o); oc.drawColor(Color.WHITE); Path c = new Path(); c.addCircle(z / 2f, z / 2f, z / 2f, Path.Direction.CW); oc.clipPath(c); oc.drawBitmap(b, (z - W) / 2f, (z - H) / 2f, null); b = o; break; }
+                case "passport": { // 35 by 45, the face in the middle, a white background
+                    List<float[]> l = Cut.face(b, "face");
+                    if (l == null) throw new Exception("no face was found in this picture.");
+                    float[] v = l.get(0); Bitmap only = Cut.out(b, null), o = b;
+                    if (only != null) { o = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888); Canvas oc = new Canvas(o); oc.drawColor(Color.WHITE); oc.drawBitmap(only, 0, 0, null); }
+                    float fh = (v[2] - v[0]) * H / 1000, hh = fh / .62f, ww = hh * 35 / 45, cx = (v[1] + v[3]) / 2 * W / 1000, top = v[0] * H / 1000 - fh * .32f;
+                    Bitmap z = Bitmap.createBitmap(827, 1063, Bitmap.Config.ARGB_8888); Canvas zc = new Canvas(z); zc.drawColor(Color.WHITE); zc.scale(827 / ww, 1063 / hh); zc.translate(-(cx - ww / 2), -top); zc.drawBitmap(o, 0, 0, new Paint(Paint.FILTER_BITMAP_FLAG)); b = z; break;
+                }
+                case "compare": { // before and after, side by side
+                    Bitmap was = first(2400); int h2 = Math.min(1600, H), w1 = Math.max(1, was.getWidth() * h2 / was.getHeight()), w2 = Math.max(1, W * h2 / H);
+                    Bitmap o = Bitmap.createBitmap(w1 + w2 + 16, h2, Bitmap.Config.ARGB_8888); Canvas oc = new Canvas(o); oc.drawColor(Color.WHITE); Paint f = new Paint(Paint.FILTER_BITMAP_FLAG); oc.drawBitmap(was, null, new RectF(0, 0, w1, h2), f); oc.drawBitmap(b, null, new RectF(w1 + 16, 0, w1 + 16 + w2, h2), f); b = o; break;
                 }
                 case "cross": { float[] r = box(rest, b); q.setStrokeWidth(th * 1.6f); k.drawLine(r[0], r[1], r[2], r[3], q); k.drawLine(r[2], r[1], r[0], r[3], q); break; }
                 case "underline": { float[] r = box(rest, b); k.drawLine(r[0], r[3] + th, r[2], r[3] + th, q); break; }
@@ -182,7 +263,7 @@ final class Picture {
                     q.setStyle(Paint.Style.FILL); q.setColor(tc); k.drawText(t, x, y, q);
                     break;
                 }
-                default: throw new Exception("unknown step " + op + ". Steps: crop, rotate, flip, resize, circle, cross, box, underline, fill, highlight, line, arrow, blur, pixelate, text, gray, invert, bright, dark, contrast, warm, cool, sepia, vivid. For anything else write it yourself with the code tool.");
+                default: throw new Exception("unknown step " + op + ". Steps: crop, rotate, flip, resize, circle, cross, box, underline, fill, highlight, line, arrow, blur, pixelate, text, gray, invert, bright, dark, contrast, warm, cool, sepia, vivid, outline, glow, sticker, background, spotlight, enhance, sharpen, upscale, vignette, round, passport, compare. For anything else write it yourself with the code tool.");
             }
             done++;
         }
@@ -244,6 +325,7 @@ final class Picture {
             try (OutputStream o = Core.c.getContentResolver().openOutputStream(u)) { b.compress(Bitmap.CompressFormat.JPEG, 92, o); }
             where = u.toString();
         } catch (Exception ignored) {}
+        try { attached = new ArrayList<>(Collections.singletonList(Eye.jpeg(b, 1600))); if (Core.running != null) chat = Core.running.optString("id"); } catch (Exception ignored) {} // the next change goes on from here
         Core.card(new JSONObject().put("k", "img").put("src", "file://" + f.getPath()).put("uri", where).put("name", n));
         return new Agent.Result("Done. The user sees the picture. It is saved in the gallery as " + n + " (" + b.getWidth() + "x" + b.getHeight() + "). To change it again use name " + n + ".");
     }

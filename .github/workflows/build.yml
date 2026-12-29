@@ -46,6 +46,19 @@ jobs:
           cmake --build /tmp/lk -j $(nproc) --target llama-server 2>&1 | tail -5 | tee -a build.log
           cp $(find /tmp/lk -name llama-server -type f | head -1) small/libllama_arm.so
           $ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-all small/libllama_arm.so
+      - uses: actions/cache@v4
+        id: maker
+        with: { path: maker, key: picture-maker-1352-a }
+      - name: Picture maker
+        if: steps.maker.outputs.cache-hit != 'true'
+        run: |
+          set -o pipefail
+          N=$ANDROID_HOME/ndk/28.2.13676358
+          git clone -q --recursive --shallow-submodules --depth 1 -b master-1352-400a530 https://github.com/leejet/stable-diffusion.cpp /tmp/sd
+          cmake -S /tmp/sd -B /tmp/sb -DCMAKE_TOOLCHAIN_FILE=$N/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-30 -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=Release -DGGML_OPENMP=OFF -DGGML_NATIVE=OFF -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+i8mm+fp16 -DSD_WEBP=OFF -DSD_WEBM=OFF -DSD_OPENSSL=OFF -DSD_BUILD_PCH=OFF -DCMAKE_EXE_LINKER_FLAGS=-Wl,-z,max-page-size=16384 2>&1 | tail -4 | tee -a build.log
+          cmake --build /tmp/sb -j $(nproc) --target sd-cli 2>&1 | tail -4 | tee -a build.log
+          mkdir -p maker; cp $(find /tmp/sb -name sd-cli -type f | head -1) maker/libsd.so; $N/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip --strip-all maker/libsd.so
+      - run: cp maker/libsd.so app/src/main/jniLibs/arm64-v8a/; ls -la maker
       - run: cp small/libllama_server.so small/libllama_arm.so app/src/main/jniLibs/arm64-v8a/; ls -la app/src/main/jniLibs/arm64-v8a; file small/libllama_server.so
       - name: Graphics engine, when it is ready
         run: curl -sSfL -o /tmp/g.so https://github.com/${{ github.repository }}/releases/download/qwen4-gpu-engine/libllama_gpu.so && cp /tmp/g.so app/src/main/jniLibs/arm64-v8a/libllama_gpu.so && ls -la app/src/main/jniLibs/arm64-v8a || echo "not built yet"

@@ -55,6 +55,19 @@ final class Cut {
         } catch (Throwable e) { return null; }
     }
 
+    /** The box pulled in to the real edges of the thing, when the outline agrees with what was found. */
+    static float[] tight(Bitmap src, float[] v) {
+        if ((v[2] - v[0]) * (v[3] - v[1]) < 12000) return v; // small things: the close look is already exact
+        Bitmap o = out(src, v);
+        if (o == null) return v;
+        Bitmap s = small(o); int W = s.getWidth(), H = s.getHeight(), x0 = W, y0 = H, x1 = -1, y1 = -1; int[] a = new int[W];
+        for (int y = 0; y < H; y++) { s.getPixels(a, 0, W, 0, y, W, 1); for (int x = 0; x < W; x++) if ((a[x] >>> 24) > 140) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } }
+        if (x1 < 0) return v;
+        float[] n = at(s, x0, y0, x1 + 1, y1 + 1);
+        float w = Math.min(n[3], v[3]) - Math.max(n[1], v[1]), h = Math.min(n[2], v[2]) - Math.max(n[0], v[0]), both = Math.max(0, w) * Math.max(0, h), all = (n[2] - n[0]) * (n[3] - n[1]) + (v[2] - v[0]) * (v[3] - v[1]) - both;
+        return both / all > .55f ? n : v;
+    }
+
     static final String FACE = "(?iu)(the |his |her |my |all |every |a )*(faces?|heads?|פנים|הפנים|פרצוף|ראש)", PART = "(?iu).*(eyebrow|eye|nose|mouth|lips?|chin|jaw|forehead|גבה|עין|עיניים|אף|פה|שפתיים|סנטר|לסת|מצח).*";
     /** Boxes of faces and of their parts, 0-1000. null: not about a face, or no face found, and then the usual way looks for it. */
     static List<float[]> face(Bitmap src, String what) {

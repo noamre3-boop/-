@@ -22,6 +22,8 @@ public class Agent {
         /** Several people or things fit what was asked: the user picks, before anything is sent. */
         /** A way of working that fits this request, or "". */
         default String guide(String user) { return ""; }
+        /** Is there a picture in this conversation? */
+        default boolean picture() { return false; }
         default List<String> options(String name, JSONObject args) { return null; }
     }
     public interface Host {
@@ -59,10 +61,15 @@ public class Agent {
         llm.arm();
         Level lv0 = Level.of(effort);
         level = lv0;
-        Finder.quick = lv0 == Level.LOW;
         final int MAX_STEPS = lv0.steps, TOOL_CHARS = lv0.reads;
         Research.question = userText;
-        String stamped = "[" + host.now() + "]\n" + userText;
+        String said = userText, back = follow(history, userText);
+        if (!back.isEmpty()) { userText = back; Research.question = back; } // "never mind, search now" means the request before it
+        final String ut = userText;
+        boolean drawn = (images == null || images.isEmpty()) && tools.picture() && onit(userText);
+        if (drawn) images = Collections.singletonList("");
+        String stamped = "[" + host.now() + "]\n" + said + (back.isEmpty() ? "" : "\n(This goes on with the request: \"" + Web.cut(back, 300) + "\". The user does not want to choose or explain. Pick what most people mean, do it now with a tool, and give one final answer. No questions.)");
+        if (drawn) stamped += "\n(The picture is the last one in this chat. Its name for the tools is attached.)";
         if (images != null && !images.isEmpty() && EDIT.matcher(userText).find()) {
             java.util.regex.Matcher only = Pattern.compile("(?iu)(חוץ מ|מלבד|למעט|רק את|except|only the)").matcher(userText);
             boolean ready = READY.matcher(userText).find() && !FREE.matcher(userText).find() || only.find() || userText.matches("(?su).*מסגרת.*") && !userText.contains("יחס");
@@ -72,12 +79,15 @@ public class Agent {
         if (images != null && !images.isEmpty() && userText.matches("(?isu).*(hex|קוד (ה)?צבע|צבע (ה)?מדויק|הצבע המדויק).*")) stamped += "\n(Exact colors: code with const c = await picture('attached'); await look(c); then print(pixel(c, x, y)).)";
         if (userText.matches("(?isu).*(csv|אקסל|excel|קובץ|txt|json).*") && TASK.matcher(userText).find() && !userText.matches("(?isu).*pdf.*") && (images == null || images.isEmpty())) stamped += "\n(A file: code with await save('name.csv', text). Printing it is not a file.)";
         if ((images == null || images.isEmpty()) && EDIT.matcher(userText).find() && userText.matches("(?isu).*(תמונה|צילום|picture|photo|image).*") && userText.matches("(?isu).*(אחרונה|האחרון|latest|last|newest).*")) stamped += "\n(The newest picture on the phone: picture edit, name last. Do not ask which one.)";
+        if (SHOT.matcher(userText).find() && !userText.matches("(?su).*(אחרון|האחרונה).*")) stamped += "\n(A screenshot of a site: browse, action shot, with url. The user gets the picture.)";
+        if (MAKE.matcher(userText).find() && (images == null || images.isEmpty())) stamped += "\n(A new picture: create_image, prompt = one detailed English sentence: the subject, the place, the light, the style. shape tall, wide or square.)";
+        if (Shop.ASK.matcher(userText).find()) stamped += "\n(Prices: shop. Then one clear answer: the cheapest fitting product, its price, the shop and the link. No questions back.)";
         if (DAY.matcher(userText).find()) stamped += "\n(" + days(host.now()) + ")";
         if (PICK.matcher(userText).find()) stamped += "\n(To pick from a list on a site: browse choose, with all the conditions)";
         if (userText.matches("(?su).*(משלוח|delivery|shipping).*")) stamped += "\n(The delivery cost of a shop is usually written on the product's own page: click the product there.)";
         java.util.regex.Matcher site = SITE.matcher(userText);
         if (site.find()) stamped += "\n(Use browse to open " + site.group() + ")"; // a named site is the place to work, not something to search for
-        if (images == null || images.isEmpty()) stamped += tools.guide(userText);
+        stamped += tools.guide(said.equals(userText) ? said : userText);
         boolean hard = HARD.matcher(userText).find() && !TASK.matcher(userText).find();
         if (hard && lv0 != Level.HIGH && lv0 != Level.MAX) stamped += "\n(Work it out in short numbered steps, then the answer.)";
         else if (lv0 == Level.LOW) stamped += "\n(Be quick: the shortest way. Answer in one to three short lines, unless the user asked for a text, a list or a table.)";
@@ -88,7 +98,7 @@ public class Agent {
         JSONObject um = new JSONObject().put("role", "user");
         if (images != null && !images.isEmpty()) {
             JSONArray parts = new JSONArray();
-            for (String i : images) parts.put(img(i));
+            for (String i : images) if (!i.isEmpty()) parts.put(img(i));
             parts.put(new JSONObject().put("type", "text").put("text", stamped));
             um.put("content", parts);
         } else um.put("content", stamped);
@@ -116,7 +126,7 @@ public class Agent {
             long began = System.currentTimeMillis();
             boolean plain = used == 0 && lv0.votes > 1 && step == 0 && HARD.matcher(userText).find();
             int budget = quiet ? 0 : step == 0 ? lv0.first : lv0.next;
-            Llm.Out ahead = step == 0 && (images == null || images.isEmpty()) ? ahead(userText, host.now()) : null;
+            Llm.Out ahead = step == 0 && (images == null || images.isEmpty()) ? ahead(userText, host.now(), lastUrl) : null;
             Llm.Out o = ahead != null ? ahead : plain ? vote(msgs, specs, lv0) : llm.chat(msgs, specs, lv0.thinks(), budget, !last, 8192, TASK.matcher(userText).find() || SITE.matcher(userText).find() ? (lv0 == Level.LOW ? 0.1 : 0.25) : 0.6,
                 (s, th) -> { try { host.event("token", new JSONObject().put("t", s).put("th", th)); } catch (JSONException ignored) {} });
             check();
@@ -130,6 +140,7 @@ public class Agent {
             if (o.calls.length() > 0) am.put("tool_calls", o.calls);
 
             if (o.calls.length() == 0) {
+                if (used > 0 && !last) { String t0 = tidy(o.text); if (!t0.equals(o.text)) { o.text = t0; am.put("content", t0); } }
                 if (o.text.trim().isEmpty() && empty++ < 2) { // nothing usable: ask once more without keeping the empty turn
                     quiet = true;
                     continue;
@@ -215,6 +226,14 @@ public class Agent {
                     if (failed) { if (!done.contains(key)) bad.merge(key, 1, Integer::sum); }
                     else if (!refused && !stop) { done.add(key); bad.remove(key); saves++; if (name.equals("document")) made = true; if (risk > Policy.OK) deals++; }
                 }
+                if (o.calls.length() == 1 && args != null && !stop && (name.equals("shop") && lv0 != Level.HIGH && lv0 != Level.MAX && Shop.asks(ut) && r.text.startsWith("**") || name.equals("browse") && args.optString("action").equals("shot") && r.text.startsWith("Done.") && parts(ut) < 3 && !ut.contains("?"))) { // the result is already the whole answer
+                    String say = name.equals("shop") ? r.text : "הנה צילום המסך" + (args.optString("url").isEmpty() ? "." : " של " + args.optString("url").replaceAll("^https?://(www\\.)?([^/]+).*$", "$2") + ".");
+                    if (name.equals("shop")) { java.util.regex.Matcher lk = Pattern.compile("\\]\\((https?://[^)]+)\\)").matcher(say); if (lk.find()) lastUrl = lk.group(1); }
+                    history.put(new JSONObject().put("role", "tool").put("tool_call_id", call.optString("id")).put("content", "Shown to the user.")).put(new JSONObject().put("role", "assistant").put("content", say));
+                    host.event("result", new JSONObject().put("id", call.optString("id")).put("tool", name).put("ok", true).put("text", ""));
+                    host.event("answer", new JSONObject().put("text", say));
+                    return say;
+                }
                 if (lv0 == Level.LOW && o.calls.length() == 1 && saves == 1 && bad.isEmpty() && !refused && !stop && args != null && !lookBack(userText)) { // done, and what was done is known exactly: no need to let the model say it again
                     String say = finished(name, args, r.text, userText);
                     if (say != null) {
@@ -256,14 +275,51 @@ public class Agent {
             return args.has("id") ? page : tools.run(name, args); // numbers from a page that was never open mean nothing
         }
     }
+    static final Pattern SHOT = Pattern.compile("(?iu)(צילום מסך|צילומי מסך|צלם מסך|סקרינשוט|סקרין שוט|screen ?shot|תצלם (לי )?(את )?(ה)?(אתר|דף|מסך))");
+    static final Pattern MAKE = Pattern.compile("(?iu)(((תיצור|צור|תכין|הכן|תייצר|תעשה|תביא|ליצור|create|generate|make)( לי)?( an?)? (תמונה|תמונות|ציור|איור|לוגו|רקע|טפט|picture|image|photo|wallpaper|logo))|תצייר|צייר לי|תאייר|\\bdraw me\\b)");
+    /** Something to do to a picture that is already here. */
+    private static final Pattern DO = Pattern.compile("(?iu)(טשטש|סמן|הקף|תקיף|חתוך|חתכ|כתוב|תוסיף|תשים|שים|תמחק|תסתיר|תהפוך|תשפר|תחדד|תגדיל|תסובב|תצייר|צייר|תחליף|החלף|תשנה|תסיר|תוריד|תעשה|blur|circle|crop|frame|add|remove|draw|make)"), HERE = Pattern.compile("(?iu)(תמונה|עליה|עליו|על זה|אותה|אותו|הרקע|מסגרת|לשחור.לבן|מדבקה|פספורט|לפני ואחרי|הפנים|picture|image|background|\\bit\\b)");
+    static boolean onit(String t) { return DO.matcher(t).find() && HERE.matcher(t).find() && !MAKE.matcher(t).find() && !SITE.matcher(t).find(); }
+    private static final Set<String> FILL = new HashSet<>(Arrays.asList(("לא לט משנה לך תבחר אתה תעשה בדיקה כללית חפש תחפש עכשיו כבר יאללה כן תמשיך המשך בסדר אוקיי אוקי סבבה קדימה פשוט הכל הכול כל דבר לי את זה תן תביא תוצאות מה שיש שבא לי מצאת תמצא נו טוב רק בלי שאלות ok yes go on").split(" ")));
+    /** A short push such as "never mind, search now": the request it belongs to, or "". */
+    static String follow(JSONArray h, String t) {
+        String s = t.replaceAll("[^\\p{L} ]", " ").trim().toLowerCase();
+        if (s.isEmpty() || s.length() > 60 || !s.matches("(?su).*(חפש|משנה|בדיקה|תמשיך|המשך|קדימה|יאללה|תוצאות|תמצא|שאלות).*")) return "";
+        for (String w : s.split("\\s+")) if (!FILL.contains(w)) return "";
+        for (int i = h.length() - 1; i >= 0; i--) {
+            JSONObject o = h.optJSONObject(i);
+            if (o == null || !"user".equals(o.optString("role"))) continue;
+            String x = plain(o.opt("content")).replaceFirst("^\\[[^\\]]*\\]\\n", "").split("\n\\(")[0].trim();
+            if (x.isEmpty() || x.startsWith("(") || !follow(new JSONArray().put(new JSONObject(Map.of("role", "user", "content", "x"))), x).isEmpty()) continue;
+            return x;
+        }
+        return "";
+    }
+    private static final Pattern TAIL = Pattern.compile("(?isu)^[*\\s]*(אם (תרצה|תרצי|אתה רוצה|תגיד|תגידי|יש לך|תספר)|האם (תרצה|תרצי|אתה רוצה|להמשיך)|כדי (לקבוע|למצוא|שאוכל|לתת|לדייק)|אשמח (לדעת|אם)|רק תגיד|תגיד לי (אם|איזה|מה)|אנא ציין|רוצה ש|would you like|if you (want|tell|would)|let me know).*");
+    /** An answer ends with the answer: closing offers and questions back are cut, when something is left. */
+    static String tidy(String t) {
+        List<String> p = new ArrayList<>(Arrays.asList(t.trim().split("\\n\\s*\\n")));
+        while (p.size() > 1) {
+            String l = p.get(p.size() - 1).trim(), only = l.replaceAll("[*_\\s]", "");
+            boolean ask = true; for (String x : l.split("\n")) ask &= x.replaceAll("[*_\\s]+$", "").endsWith("?") || x.replaceAll("[*_\\s]+$", "").endsWith(":") && x.contains("לדעת");
+            if (!only.isEmpty() && !TAIL.matcher(l).matches() && !ask) break;
+            p.remove(p.size() - 1);
+        }
+        String o = String.join("\n\n", p).trim();
+        return o.length() >= 25 && !TAIL.matcher(o).matches() ? o : t;
+    }
     /** More than one thing was asked for, so the model has to go on. */
     static boolean lookBack(String t) { return parts(t) > 1 || t.contains("?") || t.matches("(?su).*(\\sוגם\\s|\\sואז\\s|ואחר כך|תגיד לי|תסביר|תספר).*"); }
     /** The first step, when a named site or a day in the calendar leaves only one. It saves a whole round of the model. */
-    static Llm.Out ahead(String user, String now) {
+    static Llm.Out ahead(String user, String now) { return ahead(user, now, ""); }
+    static Llm.Out ahead(String user, String now, String open) {
         try {
             JSONObject a = null; String tool = null;
             java.util.regex.Matcher s = SITE.matcher(user);
-            if (user.length() < 400 && s.find() && !user.matches("(?isu).*(תזכיר|תשלח|כל (בוקר|יום|ערב|שעה|שבוע)|תודיע|תעקוב|מייל|אוטומציה|מחקר|קישור ל|@).*")) { tool = "browse"; a = new JSONObject().put("action", "open").put("url", s.group()); }
+            boolean at = user.length() < 400 && s.find();
+            if (SHOT.matcher(user).find() && !user.matches("(?su).*(אחרון|האחרונה|כל (יום|בוקר)).*") && (at || !open.isEmpty())) { tool = "browse"; a = new JSONObject().put("action", "shot").put("url", at ? s.group() : open); }
+            else if (!at && Shop.asks(user)) { tool = "shop"; a = new JSONObject().put("product", Shop.item(user)); if (Shop.limit(user) > 0) a.put("max", (int) Shop.limit(user)); }
+            else if (at && !user.matches("(?isu).*(תזכיר|תשלח|כל (בוקר|יום|ערב|שעה|שבוע)|תודיע|תעקוב|מייל|אוטומציה|מחקר|קישור ל|@).*")) { tool = "browse"; a = new JSONObject().put("action", "open").put("url", s.group()); }
             else {
                 java.util.regex.Matcher d = Pattern.compile("(?u)^\\s*(?:קיו[, ]+)?(?:מה (?:יש|יהיה) לי|יש לי משהו|מה (?:ה)?(?:לו\"?ז|לו״ז|תוכנית)(?: שלי)?|מה (?:רשום|כתוב|קורה)(?: לי)? ביומן)(?: ביומן)? ?(היום|מחר|מחרתיים|השבוע)?(?: ביומן)?(?=[ ?.!,]|$)").matcher(user);
                 java.util.regex.Matcher n = Pattern.compile("(\\d{4}-\\d{2}-\\d{2})").matcher(now);
@@ -303,7 +359,7 @@ public class Agent {
             case "document": return result.startsWith("Saved Download/") ? "המסמך מוכן: " + a.optString("name") + "." : null;
             case "automation": return result.matches("(?s)Automation \\d+ saved: .*") ? "קבעתי: " + (t.isEmpty() ? Web.cut(a.optString("prompt"), 60) : t) + (a.optString("time").isEmpty() ? "." : ", " + when(a.optString("time")) + ".") : null;
             case "skill": return act.equals("save") && result.startsWith("Saved.") ? "שמרתי את ההרחבה: " + a.optString("name") + "." : null;
-            case "picture": return result.startsWith("Done. The user sees the picture") ? "הנה התמונה." : null;
+            case "create_image": case "picture": return result.startsWith("Done. The user sees the picture") ? "הנה התמונה." : null;
             case "code": return result.trim().equals("Shown to the user and saved in the gallery.") ? "הנה התמונה." : null;
             default: return null;
         }
@@ -365,6 +421,8 @@ public class Agent {
     static final java.util.regex.Pattern TASK = java.util.regex.Pattern.compile("(?iu)((^|[\\s,.])ו?ת(?!ודה|מיד|סביר|נסח|כתוב|ספר|רגם|קציר|אריך|שובה|וכל|רצה|מונה|ור[ \\s])[א-ת]{3,}|(^|\\s)כל (בוקר|יום|ערב|לילה|שעה|שבוע)|(^|\\s)(open|find|search|book|order|draw|make|check|send|compare|fill|edit|create|remember|remind|turn)\\s)");
     static final java.util.regex.Pattern BACK = java.util.regex.Pattern.compile("(?iu)((צריך|צריכה|אשמח|בבקשה|אנא) ש?(תציין|ציין|תגיד|תשלח|תבחר|תבהיר|תפרט|תספק|צפה)|ציין באיזו|באיזו תמונה|which (picture|image|photo)|עליך (ללחוץ|להיכנס|לבצע|להמשיך)|אני צריך לדעת|אצטרך לדעת|אנא (לחץ|ציין|אשר|ספק|תן|בחר|כתוב|הזן)|תוכל לומר|תוכל לציין|איזה מהם|איזו מהן|באיזה (עיר|אזור)|could you (please )?(tell|provide|specify)|please (tell|provide|specify|confirm)|let me know which)");
     static final java.util.regex.Pattern CANNOT = java.util.regex.Pattern.compile("(?iu)(אני לא (יכול|מסוגל)|אין לי (אפשרות|גישה|יכולת)|לא ניתן לי|אינני יכול|i can(no|')t|i am unable|i'm unable|i do not have|i don't have)");
+    /** Things that have to be looked up, also without a verb: "cheapest cola". */
+    static final Pattern NOUN = Pattern.compile("(?iu)(מחיר|זול|עולה|לקנות|קישור|(^|\\s)(חפש|מצא|בדוק|פתח|קבע|הזמן|הוסף|צלם|הראה) |cheapest|price)");
     static final Pattern EDIT = Pattern.compile("(?isu)(טשטש|סמן|הקף|חתוך|חתכ|כתוב|ערוך|צייר|תוסיף|תשים|שים|תמחק|תסתיר|תחלק|תעשה|תהפוך|תשאיר|קולאז|מסגרת|רשת|קווים|קווי|מדוד|תמדוד|blur|circle|crop|mark|draw|edit|collage|grid)");
     static final Pattern READY = Pattern.compile("(?isu)(טשטש|הקף|חתוך|חתכ|כתוב|חץ|סמן|(^|[\\s\"'])(x|איקס|אקס)([\\s\"'.,]|$)|שחור.?לבן|בהיר|blur|circle|crop|arrow|mark)");
     static final Pattern FREE = Pattern.compile("(?isu)(יחס|קווי|קווים|רשת|קולאז|לחלק|תחלק|מדוד|סימטרי|אחוז|זווית|פרופורצ|רק את|כל השאר|הרקע|כמה פעמים|בכל ריבוע|grid|collage|ratio|measure|except|only the)");
@@ -473,11 +531,12 @@ public class Agent {
     public static String push(String user, String answer, int used, int changed, boolean made) {
         boolean saves0 = changed == 0;
         if (answer.length() > 25 && HEB.matcher(user).find() && !HEB.matcher(answer).find() && !user.matches("(?is).*(אנגלית|english|תרגם|(^|\\s)ה?ב?קוד(\\s|$)|\\bcode\\b).*")) return "(Write this answer again in Hebrew. If part of the task was not done yet, do it first with a tool.)";
-        boolean task = TASK.matcher(user).find() || SITE.matcher(user).find();
+        boolean task = TASK.matcher(user).find() || SITE.matcher(user).find() || NOUN.matcher(user).find();
         if (!task) return null;
         if (Pattern.compile("(?iu)(סיסמה|סיסמא|password|קוד האימות)").matcher(answer).find() && Pattern.compile("(?iu)(אנא|ספק|תן לי|שלח|provide|give me|להתחבר|log ?in|sign ?in)").matcher(answer).find()) return "(Never ask for a password in the chat. Call browse with action user now: the page opens for the user, they sign in there, and you go on.)";
         if (used == 0 && (PROMISE.matcher(answer).find() || SITE.matcher(user).find() && !answer.contains("```") || dodge(user, answer) || BACK.matcher(answer).find())) return "(You have tools for this. Do it now with a tool, without asking and without explaining. Choose missing details yourself. If it is a task you must refuse, or no tool fits at all, repeat your answer.)";
         if (used > 0 && used < 10 && saves0 && user.matches("(?isu).*(csv|אקסל|excel|קובץ).*") && user.matches("(?isu).*(תכין|תיצור|צור|הכן|תשמור|תעשה|make|create|save).*")) return "(No file was saved. Run code that ends with await save('name.csv', text), and then say that it is ready.)";
+        if (used < 10 && NOUN.matcher(user).find() && Pattern.compile("(?iu)(אני (ממשיך|מריץ|מחפש|בודק|אמשיך)|מריץ שוב|אני מבין שאתה רוצה)").matcher(answer).find()) return "(This is not an answer. Use shop or web_research now, and answer with names, prices or facts, and links.)";
         if (used > 0 && used < 14 && PROMISE.matcher(answer).find()) return "(Do not announce what you are going to do. Do it now with a tool, and answer only with the result.)";
         if (used > 0 && used < 14 && Pattern.compile("(?iu)(נניח|בהנחה ש|לא צוין|לא מצוין|לא צוינה|לא מצאתי (מידע|את)|assum(e|ing)|not (stated|specified))").matcher(answer).find()) return "(Do not assume, and do not leave it open. The missing detail is usually one step further: open the item's own page with browse click, read folded parts, or find on the page. Get it and then answer. If you already looked there and it is not there, say so.)";
         if (answer.matches("(?is).*(pdf|מסמך).*") && user.matches("(?is).*(תכין|תכיני|צור|תיצור|הכן|תעשה|make|create)\\s.*pdf.*") && !made) return "(The PDF was not made yet. Make it now with the document tool, with what you already know, then answer.)";

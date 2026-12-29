@@ -19,6 +19,8 @@ public class Models {
     static final String G4T = "gemma-4-E4B-mtp.gguf", G2T = "gemma-4-E2B-mtp.gguf";
     /** The same Gemma E4B, trained by Google to be squeezed to 4 bits: smaller, and about as good in our own test. */
     static final String G5 = "gemma-4-E4B-qat-Q4.gguf", G5E = "gemma-4-E4B-qat-mmproj-F16.gguf", G5T = "gemma-4-E4B-qat-mtp.gguf";
+    /** Makes pictures from words: SDXS, one step, about 680 MB. */
+    static final String SDX = "sdxs-512-tinySDdistilled_Q8_0.gguf";
     static final int CHUNK = 16 << 20, LANES = 5;
 
     final File dir;
@@ -38,13 +40,15 @@ public class Models {
     File eyes(String tier) { return tier.equals("local") ? new File(Core.pref("localEyes", "/none")) : file(tier.equals("G5") ? G5E : tier.equals("G4") ? G4E : tier.equals("G2") ? G2E : tier.equals("S4") ? S4E : tier.equals("S2") ? S2E : EYES); }
     static long size(String f) { // to show progress before the server is asked; the real size comes from the server
         switch (f) {
+            case SDX: return 682847200L;
             case M: return 8544550912L; case L: return 12160714432L; case PLE: return 5443871211L; case DRAFT: return 222718361L; case G5: return 4215695776L; case G5E: return 990372672L; case G5T: return 59678016L; case G4: return 4980000000L; case G4T: return 98700000L; case G2T: return 97800000L; case G4E: return 990000000L; case G2: return 3110000000L; case G2E: return 986000000L; case S4: return 2740000000L; case S4E: return 672000000L; case S2: return 1280000000L; case S2E: return 668000000L; default: return 614151782L;
         }
     }
     static List<String> files(String tier) {
-        switch (tier) { case "local": return Collections.emptyList(); case "G5": return Arrays.asList(G5, G5E, G5T); case "G4": return Arrays.asList(G4, G4E, G4T); case "G2": return Arrays.asList(G2, G2E, G2T); case "S4": return Arrays.asList(S4, S4E); case "S2": return Arrays.asList(S2, S2E); default: return Arrays.asList(DRAFT, main(tier), PLE, EYES); }
+        switch (tier) { case "IMG": return Collections.singletonList(SDX); case "local": return Collections.emptyList(); case "G5": return Arrays.asList(G5, G5E, G5T); case "G4": return Arrays.asList(G4, G4E, G4T); case "G2": return Arrays.asList(G2, G2E, G2T); case "S4": return Arrays.asList(S4, S4E); case "S2": return Arrays.asList(S2, S2E); default: return Arrays.asList(DRAFT, main(tier), PLE, EYES); }
     }
     static String url(String f) {
+        if (f.equals(SDX)) return "https://huggingface.co/concedo/sdxs-512-tinySDdistilled-GGUF/resolve/main/" + SDX;
         if (f.startsWith("gemma-4-E4B-qat")) return "https://huggingface.co/unsloth/gemma-4-E4B-it-qat-GGUF/resolve/main/" + (f.equals(G5E) ? "mmproj-F16.gguf" : f.equals(G5T) ? "mtp-gemma-4-E4B-it.gguf" : "gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf");
         if (f.startsWith("gemma-4-")) return "https://huggingface.co/unsloth/" + f.substring(0, 11) + "-it-GGUF/resolve/main/" + (f.contains("mmproj") ? "mmproj-F16.gguf" : f.contains("-mtp") ? "mtp-" + f.substring(0, 11) + "-it.gguf" : f);
         if (f.startsWith("Qwen3.5-")) return "https://huggingface.co/unsloth/Qwen3.5-" + f.substring(8, 10) + "-GGUF/resolve/main/" + (f.contains("mmproj") ? "mmproj-F16.gguf" : f);

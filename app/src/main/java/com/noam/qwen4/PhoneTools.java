@@ -54,7 +54,7 @@ public class PhoneTools implements Agent.Tools {
         return e;
     }
     void need(String perm, String he) throws Exception {
-        if (c.checkSelfPermission(perm) != PackageManager.PERMISSION_GRANTED) throw new Exception("missing permission. Tell the user to turn on \"" + he + "\" in the app: הגדרות > הרשאות.");
+        if (c.checkSelfPermission(perm) != PackageManager.PERMISSION_GRANTED && !Core.grant(perm.endsWith("CONTACTS") ? "contacts" : perm.endsWith("CALENDAR") ? "calendar" : perm.endsWith("LOCATION") ? "location" : perm.endsWith("SMS") ? "sms" : "call")) throw new Exception("missing permission. Tell the user to turn on \"" + he + "\" in the app: הגדרות > הרשאות.");
     }
     void start(Intent i) throws Exception {
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -103,7 +103,8 @@ public class PhoneTools implements Agent.Tools {
         return Math.max(0, Math.min(1000, v)) * (x ? r.width() : r.height()) / 1000;
     }
 
-    @Override public String guide(String user) { try { return Skills.match(user); } catch (Exception e) { return ""; } }
+    @Override public boolean picture() { return !Picture.attached.isEmpty(); }
+    @Override public String guide(String user) { try { return Skills.match(user) + Learn.hint(user); } catch (Exception e) { return ""; } }
     @Override public boolean hasConnectors() { return Core.activeConnectors().length() > 0; }
     @Override public String dynamicContext() {
         StringBuilder b = new StringBuilder("Phone: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL)
@@ -116,6 +117,9 @@ public class PhoneTools implements Agent.Tools {
             for (int i = Math.max(0, m.length() - 40); i < m.length(); i++) b.append("- ").append(m.optString(i)).append('\n');
         }
         b.append(Skills.list());
+        String me = Core.pref("about", "").trim(), tone = Core.pref("tone", "");
+        if (!me.isEmpty()) b.append("The user asked you to always follow this when you answer: ").append(Web.cut(me, 1200)).append('\n');
+        if (!tone.isEmpty()) b.append("Tone: ").append(tone.equals("short") ? "as short as possible" : tone.equals("deep") ? "explain in depth, with examples" : tone.equals("pro") ? "professional and formal" : "friendly and light").append(".\n");
         JSONArray h = Hub.apps();
         if (Hub.server() != null && h.length() > 0) {
             b.append("Services: ");
@@ -153,6 +157,8 @@ public class PhoneTools implements Agent.Tools {
             case "browse": return Browser.run(a);
             case "web_research": return new Agent.Result(Research.run(str(a, "questions")));
             case "picture": return Picture.run(a);
+            case "shop": return new Agent.Result(Shop.run(str(a, "product"), a.optDouble("max", 0)));
+            case "create_image": return Artist.run(str(a, "prompt"), str(a, "shape"), a.optBoolean("again"));
             case "document": return new Agent.Result(Paper.run(str(a, "name"), a.getString("html")));
             case "skill": return Skills.run(a);
             case "share": {
@@ -462,7 +468,7 @@ public class PhoneTools implements Agent.Tools {
                 return new Agent.Result("Media volume is now " + au.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 / max + "%.");
             }
             case "brightness":
-                if (!Settings.System.canWrite(c)) throw new Exception("missing permission. Tell the user to turn on \"בהירות\" in the app: הגדרות > הרשאות.");
+                if (!Settings.System.canWrite(c) && !Core.grant("bright")) throw new Exception("missing permission. Tell the user to turn on \"בהירות\" in the app: הגדרות > הרשאות.");
                 Settings.System.putInt(c.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS_MODE, 0);
                 Settings.System.putInt(c.getContentResolver(), Settings.System.SCREEN_BRIGHTNESS, Math.max(2, 255 * pct(v) / 100));
                 return new Agent.Result("Brightness set to " + pct(v) + "%.");
@@ -477,7 +483,7 @@ public class PhoneTools implements Agent.Tools {
             }
             case "dnd": {
                 NotificationManager n = c.getSystemService(NotificationManager.class);
-                if (!n.isNotificationPolicyAccessGranted()) throw new Exception("missing permission. Tell the user to turn on \"נא לא להפריע\" in the app: הגדרות > הרשאות.");
+                if (!n.isNotificationPolicyAccessGranted() && !Core.grant("dnd")) throw new Exception("missing permission. Tell the user to turn on \"נא לא להפריע\" in the app: הגדרות > הרשאות.");
                 n.setInterruptionFilter(on(v) ? NotificationManager.INTERRUPTION_FILTER_PRIORITY : NotificationManager.INTERRUPTION_FILTER_ALL);
                 return new Agent.Result("Do not disturb is " + (on(v) ? "on." : "off."));
             }
@@ -519,7 +525,7 @@ public class PhoneTools implements Agent.Tools {
         return p.startsWith("/") ? new File(p) : new File(root, p);
     }
     Agent.Result file(JSONObject a) throws Exception {
-        if (!Environment.isExternalStorageManager()) throw new Exception("missing permission. Tell the user to turn on \"קבצים\" in the app: הגדרות > הרשאות.");
+        if (!Environment.isExternalStorageManager() && !Core.grant("files")) throw new Exception("missing permission. Tell the user to turn on \"קבצים\" in the app: הגדרות > הרשאות.");
         File root = Environment.getExternalStorageDirectory().getCanonicalFile(), f = path(str(a, "path")).getCanonicalFile();
         if (!f.getPath().equals(root.getPath()) && !f.getPath().startsWith(root.getPath() + "/")) throw new Exception("only the shared storage is available");
         StringBuilder b = new StringBuilder();

@@ -141,7 +141,7 @@ final class Browser {
         ui(() -> { make(); place(); return null; }, 8);
         acted = SystemClock.uptimeMillis(); said = "";
         if (act.matches("read|find|choose|look|see") && !url.isEmpty() && elsewhere(url, ui(() -> w.getUrl(), 5))) { JSONObject go = new JSONObject().put("action", "open").put("url", url); Agent.Result o = run(go); if (act.equals("see")) return o; }
-        if (!act.equals("open") && ui(() -> w.getUrl() == null, 5)) throw new Exception("no page is open yet. Start with action open.");
+        if (!act.equals("open") && !(act.equals("shot") && !url.isEmpty()) && ui(() -> w.getUrl() == null, 5)) throw new Exception("no page is open yet. Start with action open.");
         JSONObject id = new JSONObject().put("id", a.optInt("id")).put("text", text);
         String note = "";
         switch (act) {
@@ -186,6 +186,11 @@ final class Browser {
             case "choose": return new Agent.Result(choose(id));
             case "read": { JSONObject r = page("read", id.put("all", true)); shot(); return new Agent.Result("Text of " + r.optString("t") + " (" + r.optString("u") + "):\n" + Research.focus(r.optString("x"), text, 5400)); }
             case "look": { Bitmap b = picture(); shot(); return new Agent.Result("Picture of the page.", Eye.jpeg(b, 900)); }
+            case "shot": {
+                if (!url.isEmpty() && elsewhere(url, ui(() -> w.getUrl(), 5))) run(new JSONObject().put("action", "open").put("url", url));
+                Thread.sleep(700); // pictures on the page appear a moment after the words
+                return Picture.save(picture(1440));
+            }
             case "user": {
                 if (!hand(text.isEmpty() ? "צריך אותך בדף הזה" : text)) throw new Exception("the user did not finish this step. Do not retry; tell them what is needed.");
                 note = "(The user did their part.)\n"; settle(4000); break;
@@ -236,9 +241,10 @@ final class Browser {
         Thread.sleep(45);
         ui(() -> { MotionEvent e = MotionEvent.obtain(t, SystemClock.uptimeMillis(), MotionEvent.ACTION_UP, x, y, 0); e.setSource(InputDevice.SOURCE_TOUCHSCREEN); w.dispatchTouchEvent(e); e.recycle(); return null; }, 4);
     }
-    static Bitmap picture() throws Exception {
+    static Bitmap picture() throws Exception { return picture(900); }
+    static Bitmap picture(int wide) throws Exception {
         return ui(() -> {
-            float s = Math.min(1f, 900f / Math.max(1, w.getWidth()));
+            float s = Math.min(1f, (float) wide / Math.max(1, w.getWidth()));
             Bitmap b = Bitmap.createBitmap(Math.max(1, Math.round(w.getWidth() * s)), Math.max(1, Math.round(w.getHeight() * s)), Bitmap.Config.ARGB_8888);
             Canvas k = new Canvas(b);
             k.drawColor(Color.WHITE); k.scale(s, s); k.translate(-w.getScrollX(), -w.getScrollY());

@@ -22,7 +22,7 @@ public final class Shop {
     static String item(String t) {
         String s = " " + t.replaceAll("[?!\"״]", " ").replaceAll("(?u)[.,](?!\\d)", " ") + " ";
         s = s.replaceAll("(?u)(?<=\\s)(עד|מתחת ל-?|פחות מ-?) ?\\d[\\d,]*\\s*(שקל(ים)?|ש.?ח|₪)?(?=\\s)", " ");
-        for (int i = 0; i < 2; i++) s = s.replaceAll("(?iu)(?<=\\s)(קיו|היי|שלום|תמצא|מצא|תחפש|חפש|תביא|תן|תגיד|תראה|תבדוק|בדוק|לי|את|מה|המחיר|מחיר|מחירים|המחירים|של|הכי|זול|זולה|זולים|הזול|הזולה|ביותר|כמה|זה|עולה|עולים|איפה|אפשר|קונים|לקנות|למצוא|בישראל|בארץ|באינטרנט|אונליין|אתרים|אתר|לאתרים|לאתר|קישור|קישורים|עם|למוצר|למוצרים|לרכישה|לקנייה|בבקשה|עכשיו|היום|אני|רוצה|מחפש|צריך|בזול|איזה|חנות|חנויות|שקל|שקלים|the|cheapest|price|of|how|much|is|where|can|i|buy|to|find|me|a|an|in|israel|online)(?=\\s)", " ");
+        for (int i = 0; i < 2; i++) s = s.replaceAll("(?iu)(?<=\\s)(קיו|היי|שלום|תמצא|מצא|תחפש|חפש|תביא|תן|תגיד|תראה|תבדוק|בדוק|לי|את|מה|המחיר|מחיר|מחירים|המחירים|של|הכי|זול|זולה|זולים|הזול|הזולה|זולות|הזולים|הזולות|ביותר|כמה|זה|עולה|עולים|איפה|אפשר|קונים|לקנות|למצוא|בישראל|בארץ|באינטרנט|אונליין|אתרים|אתר|לאתרים|לאתר|קישור|קישורים|עם|למוצר|למוצרים|לרכישה|לקנייה|בבקשה|עכשיו|היום|אני|רוצה|מחפש|צריך|בזול|איזה|חנות|חנויות|שקל|שקלים|the|cheapest|price|of|how|much|is|where|can|i|buy|to|find|me|a|an|in|israel|online)(?=\\s)", " ");
         s = s.replaceAll("\\s+", " ").trim();
         if (s.matches("(?u)ל[א-ת]{3,}.*") && t.matches("(?isu).*(מחיר|קישור|זול)[^ ]* " + Pattern.quote(s.split(" ")[0]) + ".*")) s = s.substring(1); // "מחיר לאוזניות"
         return s;
@@ -40,10 +40,11 @@ public final class Shop {
             List<Future<?>> jobs = Collections.synchronizedList(new ArrayList<>());
             List<Future<?>> s = new ArrayList<>();
             // each search engine is asked once, so none of them is flooded and one that is closed does not matter
-            for (int k = 0; k < 3; k++) { final int way = k; s.add(ex.submit(() -> {
-                String x = q + (way == 1 ? " לקנות אונליין מחיר ₪" : " מחיר");
+            for (int k = 0; k < 1; k++) { final int way = k; s.add(ex.submit(() -> {
+                String x = q + " מחיר";
                 try {
-                    JSONArray r = way == 0 ? Web.ddg(x) : way == 1 ? Web.exa(x) : Web.bing(x);
+                    JSONArray r = Web.search(x);
+                    try { JSONArray m = Web.ddg(q + " לקנות אונליין ₪"); for (int i = 0; i < m.length(); i++) r.put(m.get(i)); } catch (Exception ignored) {}
                     if (talk) System.out.println("  search " + way + ": " + r.length());
                     for (int i = 0; i < r.length(); i++) {
                         JSONObject o = r.getJSONObject(i); String u = o.getString("url");

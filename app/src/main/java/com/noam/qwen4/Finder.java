@@ -11,7 +11,7 @@ public class Finder {
     /** Two looks: a wide one, then a close one around each hit, which is what makes small things exact. */
     public static List<float[]> find(Llm llm, Zoom z, String what) throws Exception {
         List<float[]> wide = find(llm, z.part(new float[]{0, 0, 1000, 1000}), what);
-        if (wide.size() != 1 || quick) return wide;
+        if (wide.size() != 1) return wide;
         float[] w = wide.get(0);
         float mh = Math.max(170, (w[2] - w[0]) * .8f), mw = Math.max(170, (w[3] - w[1]) * .8f);
         float[] a = {Math.max(0, w[0] - mh), Math.max(0, w[1] - mw), Math.min(1000, w[2] + mh), Math.min(1000, w[3] + mw)};
@@ -38,8 +38,7 @@ public class Finder {
         }
         return out;
     }
-    public static volatile boolean quick; // one look instead of two
-    static final String BOXED = "cutout|crop|circle|box|fill|highlight|blur|pixelate|arrow|cross|underline", COLOR = "red|green|blue|yellow|white|black|orange|pink|purple|#[0-9a-fA-F]{6}";
+    static final String BOXED = "outline|glow|sticker|spotlight|cutout|crop|circle|box|fill|highlight|blur|pixelate|arrow|cross|underline", COLOR = "red|green|blue|yellow|white|black|orange|pink|purple|#[0-9a-fA-F]{6}";
     public interface Look { List<float[]> at(String what) throws Exception; }
 
     /** Turns "blur the license plate" into "blur 700,400,760,600", and "text top ..." into numbers. */
@@ -72,6 +71,7 @@ public class Finder {
                     b.append("keep ").append(n(v[0])).append(',').append(n(v[1])).append(',').append(n(v[2])).append(',').append(n(v[3])).append(' ').append(rest.group(1).toLowerCase()).append("; ");
                     continue;
                 }
+                if (rest.group(1).matches("(?i)blur|gray|dark") && rest.group(2).matches("(?iu)(the )?(whole )?(background|surroundings|everything else|the rest|הרקע|רקע|השאר)")) { b.append("background ").append(rest.group(1).toLowerCase()).append("; "); continue; }
                 if (rest.group(2).matches("(?iu)(the )?(whole )?(background|surroundings|everything else|the rest|הרקע|רקע|השאר)")) throw new Exception("Say what stays as it is, in one step: " + rest.group(1) + " everything except the car (with the real thing instead of the car).");
             }
             String first = s.split("[\\s,]")[0].toLowerCase();
@@ -89,7 +89,8 @@ public class Finder {
                     float h = (v[2] - v[0]) * .3f + 14, w2 = (v[3] - v[1]) * .12f + 14;
                     v = new float[]{Math.max(0, v[0] - h), Math.max(0, v[1] - w2), Math.min(1000, v[2] + h), Math.min(1000, v[3] + w2)};
                 }
-                float pad = op.equals("circle") ? 12 : 0;
+                float pad = op.equals("circle") ? 10 : 0;
+                if (op.equals("circle")) { float h = (v[2] - v[0]) * .12f, w3 = (v[3] - v[1]) * .12f; v = new float[]{v[0] - h, v[1] - w3, v[2] + h, v[3] + w3}; }
                 String c = m.group(3) == null ? "" : " " + m.group(3);
                 if (op.equals("arrow")) { float y = (v[0] + v[2]) / 2, x = (v[1] + v[3]) / 2, fx = x > 500 ? Math.max(30, v[1] - 280) : Math.min(970, v[3] + 280), fy = Math.max(40, y - 160); b.append("arrow ").append(n(fy)).append(',').append(n(fx)).append(',').append(n(y)).append(',').append(n(x > 500 ? v[1] : v[3])).append(c).append("; "); }
                 else b.append(op).append(' ').append(n(Math.max(0, v[0] - pad))).append(',').append(n(Math.max(0, v[1] - pad))).append(',').append(n(Math.min(1000, v[2] + pad))).append(',').append(n(Math.min(1000, v[3] + pad))).append(c).append("; ");
@@ -102,14 +103,14 @@ public class Finder {
     static String plain(String raw) {
         String s = raw.trim().replaceAll("[\\[\\]()]", "").replaceAll("\\s*,\\s*", ",").replaceAll("^\\d+[.)]\\s+", "").replaceAll("[.]$", "").trim();
         String[][] a = {{"(?:draw|put|add|place|mark|make|write|צייר|תצייר|שים|תשים|סמן)?\\s*(?:an?\\s+|את\\s+)?(?:big |large |red )?[\"']?(?:x|איקס|cross)[\"']?(?:\\s+mark)?\\s+(?:on|over|through|across|to|על)\\s+(?:top of )?", "cross "}, {"(?:x|cross ?out|strike)\\s+", "cross "},
-            {"(?:draw|put|add|make|צייר|תצייר|שים|תשים)\\s+(?:an?\\s+)?(?:red )?(?:circle|עיגול)\\s+(?:around|on|over|סביב|על)\\s+", "circle "}, {"(?:הקף|תקיף|תסמן|סמן|mark|encircle|outline)\\s+(?:את\\s+)?", "circle "},
+            {"(?:draw|put|add|make|צייר|תצייר|שים|תשים)\\s+(?:an?\\s+)?(?:red )?(?:circle|עיגול)\\s+(?:around|on|over|סביב|על)\\s+", "circle "}, {"(?:הקף|תקיף|תסמן|סמן|mark|encircle)\\s+(?:את\\s+)?", "circle "},
             {"(?:draw|put|add|צייר|תצייר|שים)\\s+(?:an?\\s+)?(?:red )?(?:arrow|חץ)\\s+(?:to|at|toward|pointing (?:to|at)|אל|ל|על)\\s*", "arrow "}, {"(?:draw|put|add)\\s+(?:an?\\s+)?(?:red )?(?:box|rectangle|frame|square)\\s+(?:around|on|over)\\s+", "box "}, {"(?:rect|rectangle|frame|square)\\s+", "box "},
             {"(?:טשטש|תטשטש|hide|censor|blur out)\\s+(?:את\\s+)?", "blur "}, {"(?:חתוך|תחתוך|cut)\\s+(?:את\\s+)?", "crop "}, {"(?:הדגש|תדגיש)\\s+(?:את\\s+)?", "highlight "}, {"(?:write|add text|put text|add|כתוב|תכתוב|caption)\\s*:?\\s+", "text "},
-            {"(?:grayscale|greyscale|grey|black and white|שחור לבן)(?=$|\\s)", "gray"}, {"(?:brighten|brighter|בהיר יותר)$", "bright"}, {"(?:darken|darker)$", "dark"}, {"(?:mirror|היפוך)$", "flip"}};
+            {"(?:grayscale|greyscale|grey|black and white|שחור לבן)(?=$|\\s)", "gray"}, {"(?:brighten|brighter|בהיר יותר)$", "bright"}, {"(?:darken|darker)$", "dark"}, {"(?:mirror|היפוך)$", "flip"}, {"(?:(?:replace|change|make|set)(?: the)? background(?: to| with)?|background to|(?:תחליף|החלף|תשנה|שנה)(?: את)? ה?רקע(?: ל-?)?)\\s*", "background "}, {"(?:blur(?: the)? background|(?:תטשטש|טשטש)(?: את)? ה?רקע)$", "background blur"}, {"(?:improve|auto|תשפר|שפר|שיפור)(?: .*)?$", "enhance"}, {"(?:before and after|before/after|לפני ואחרי)$", "compare"}, {"(?:make a sticker(?: of)?|מדבקה של|תעשה מדבקה(?: מ)?)\\s*", "sticker "}};
         for (String[] x : a) { Matcher m = Pattern.compile("(?iu)^" + x[0]).matcher(s); if (m.find()) return (x[1] + s.substring(m.end())).trim(); }
         return s;
     }
-    static final Set<String> READY = new HashSet<>(Arrays.asList("crop", "rotate", "flip", "resize", "circle", "cross", "box", "frame", "keep", "cutout", "underline", "fill", "highlight", "line", "arrow", "blur", "pixelate", "text", "gray", "invert", "bright", "dark", "contrast", "warm", "cool", "sepia", "vivid"));
+    static final Set<String> READY = new HashSet<>(Arrays.asList("crop", "rotate", "flip", "resize", "circle", "cross", "box", "frame", "keep", "cutout", "underline", "fill", "highlight", "line", "arrow", "blur", "pixelate", "text", "gray", "invert", "bright", "dark", "contrast", "warm", "cool", "sepia", "vivid", "outline", "glow", "sticker", "background", "spotlight", "enhance", "sharpen", "upscale", "vignette", "round", "passport", "compare"));
     /** The shape of code that works on a picture. */
     public static final String EXAMPLE = "const c = await picture('attached'); const f = await find('the thing'); /* f.at(a,b) is a point inside it: a from 0 left to 1 right, b from 0 top to 1 bottom */ const p = f.at(0.5,0), q = f.at(0.5,1); line(c,p.x,p.y,q.x,q.y,'gold'); label(c,'words',f.cx,f.top); await show(c); Also ready: effect(c,'grayscale(1)') and mirror(c) give new canvases; paste(to,from,f) copies the box f from one canvas to the same place in another, so paste(effect(c,'blur(9px)'), await cut(c,'the thing')) changes everything except the thing; canvas(w,h) is an empty white one.";
     static final Pattern REST = Pattern.compile("(?iu)^(?:the )?(?:all|everything|everything else|whole picture|whole image|background|picture|image|entire \\w+|rest|(?:את )?(?:כל )?(?:הכול|הכל|התמונה|הרקע|השאר))\\s*(?:around|except(?: for)?|but|apart from|besides|other than|outside|חוץ|מלבד|למעט|סביב)\\s*(?:the |מ(?=ה)|את )?");

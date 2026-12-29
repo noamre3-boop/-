@@ -43,9 +43,12 @@ public final class Live {
             if (h == null) return null;
             lat = h[0]; lon = h[1]; name = "במיקום שלך";
         } else {
+            double[] big = null;
+            for (Object[] k : new Object[][]{{"תל אביב.*|ת[\"״]א", 32.08, 34.78}, {"ירושלים", 31.77, 35.21}, {"חיפה", 32.79, 34.99}, {"באר שבע", 31.25, 34.79}, {"אילת", 29.56, 34.95}, {"נתניה", 32.32, 34.85}, {"אשדוד", 31.80, 34.65}, {"אשקלון", 31.67, 34.57}, {"ראשון לציון|ראשון", 31.97, 34.79}, {"פתח תקו?וה", 32.09, 34.88}, {"טבריה", 32.79, 35.53}, {"רחובות", 31.89, 34.81}, {"קריית גת|קרית גת", 31.61, 34.77}, {"מודיעין", 31.90, 35.01}, {"הרצליה", 32.16, 34.84}}) if (city.matches((String) k[0])) big = new double[]{(double) k[1], (double) k[2]};
+            if (big != null) { lat = big[0]; lon = big[1]; name = "ב" + city; } else {
             JSONArray r = new JSONObject(Web.get("https://geocoding-api.open-meteo.com/v1/search?count=1&language=he&name=" + Web.enc(city), null)[2]).optJSONArray("results");
             if (r == null || r.length() == 0) return null;
-            JSONObject o = r.getJSONObject(0); lat = o.getDouble("latitude"); lon = o.getDouble("longitude"); name = "ב" + o.optString("name", city);
+            JSONObject o = r.getJSONObject(0); lat = o.getDouble("latitude"); lon = o.getDouble("longitude"); name = "ב" + o.optString("name", city); }
         }
         JSONObject j = new JSONObject(Web.get("https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon + "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code&timezone=auto&forecast_days=7", null)[2]);
         JSONObject d = j.getJSONObject("daily"), c = j.getJSONObject("current");

@@ -158,26 +158,9 @@ public class MainActivity extends Activity implements Core.Ui {
         for (String[] p : l) if (!BuildConfig.LITE || !p[0].matches("eye|notifs|sms|call")) o.put(new JSONObject().put("id", p[0]).put("name", p[1]).put("why", p[2]).put("on", granted(p[0])));
         return o;
     }
-    boolean granted(String id) {
-        switch (id) {
-            case "eye": return Eye.me != null;
-            case "notifs": return Notifs.me != null;
-            case "post": return Build.VERSION.SDK_INT < 33 || has(Manifest.permission.POST_NOTIFICATIONS);
-            case "battery": return getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName());
-            case "mic": return has(Manifest.permission.RECORD_AUDIO);
-            case "contacts": return has(Manifest.permission.READ_CONTACTS);
-            case "sms": return has(Manifest.permission.SEND_SMS);
-            case "call": return has(Manifest.permission.CALL_PHONE);
-            case "calendar": return has(Manifest.permission.READ_CALENDAR) && has(Manifest.permission.WRITE_CALENDAR);
-            case "location": return has(Manifest.permission.ACCESS_COARSE_LOCATION);
-            case "files": return Environment.isExternalStorageManager();
-            case "bright": return Settings.System.canWrite(this);
-            case "dnd": return getSystemService(NotificationManager.class).isNotificationPolicyAccessGranted();
-        }
-        return false;
-    }
+    boolean granted(String id) { return Core.granted(id); }
     @SuppressLint("BatteryLife")
-    void grant(String id) {
+    @Override public void grant(String id) {
         Uri me = Uri.parse("package:" + getPackageName());
         Intent i = null; String[] p = null;
         switch (id) {
@@ -206,6 +189,7 @@ public class MainActivity extends Activity implements Core.Ui {
     @Override public void onRequestPermissionsResult(int r, String[] p, int[] g) {
         // Android stops showing the question after two refusals: then only the app's settings page can turn it on
         if (g.length > 0 && g[0] != PackageManager.PERMISSION_GRANTED && SystemClock.uptimeMillis() - askedAt < 400) grant("info");
+        else Core.permAnswer = true;
         Core.changed();
         if (asked.equals("mic") && granted("mic") && wantTalk) { wantTalk = false; listen(); }
     }
@@ -243,6 +227,21 @@ public class MainActivity extends Activity implements Core.Ui {
             if (ok) startForegroundService(new Intent(this, Glance.class).putExtra("code", code).putExtra("data", d));
             java.util.concurrent.CompletableFuture<Boolean> f = Glance.wait;
             if (f != null) f.complete(ok);
+            return;
+        }
+        if (r == 11) {
+            if (code != RESULT_OK || d == null || d.getData() == null) return;
+            Uri f = d.getData();
+            js("Q.toast('קורא את הקובץ')");
+            new Thread(() -> {
+                try {
+                    java.util.List<String> pages = new java.util.ArrayList<>();
+                    String t = Docs.read(this, f, pages), n = Docs.name(this, f);
+                    if (t.isEmpty() && pages.isEmpty()) throw new Exception("לא מצאתי טקסט בקובץ הזה");
+                    if (!t.isEmpty()) { Docs.name = n; Docs.text = t; js("Q.doc(" + JSONObject.quote(n) + ")"); }
+                    for (String p : pages) js("Q.image(" + JSONObject.quote(p) + ")");
+                } catch (Exception e) { js("Q.toast(" + JSONObject.quote(Web.cut(String.valueOf(e.getMessage()), 90)) + ")"); }
+            }).start();
             return;
         }
         if (r == 8 && code == RESULT_OK && d != null && d.getData() != null) { copyModel(d.getData()); return; }
@@ -333,7 +332,7 @@ public class MainActivity extends Activity implements Core.Ui {
                     .put("dl", new JSONObject().put("on", m.running).put("phase", m.phase).put("done", m.running ? m.done.get() : m.have(tier)).put("total", m.running ? m.total : m.need(tier)).put("speed", m.speed).put("error", m.error))
                     .put("free", m.dir.getUsableSpace() / 50000000L * 50000000L).put("engine", Core.engine.state.name()).put("engineError", Core.engine.error).put("busy", Core.busy).put("status", Core.status)
                     .put("runChat", Core.running == null ? "" : Core.running.optString("id")).put("tps", Core.tps).put("used", Core.ctxUsed)
-                    .put("perms", perms()).put("auto", Core.flag("auto", false)).put("speak", Core.flag("speak", false)).put("ideas", Core.flag("ideas", true)).put("level", Core.pref("level", "low")).put("way", Core.pref(Engine.tuned(Core.tier()), "")).put("wayNote", Core.pref("way_note", "")).put("canGpu", Core.engine.graphics()).put("boost", Models.boost().isEmpty() ? "" : Core.models.helper("local") != null ? "on" : Core.models.boosting ? "now" : "wifi").put("gpu", Core.flag("gpu", true))
+                    .put("perms", perms()).put("auto", Core.flag("auto", false)).put("speak", Core.flag("speak", false)).put("ideas", Core.flag("ideas", true)).put("level", Core.pref("level", "low")).put("way", Core.pref(Engine.tuned(Core.tier()), "")).put("pics", !Artist.bin().isFile() ? "" : Artist.ready() ? "on" : Artist.fetching ? "now" : "off").put("picsAt", Artist.fetching ? Artist.percent() : 0).put("about", Core.pref("about", "")).put("tone", Core.pref("tone", "")).put("wayNote", Core.pref("way_note", "")).put("canGpu", Core.engine.graphics() || Core.engine.kernels()).put("boost", Models.boost().isEmpty() ? "" : Core.models.helper("local") != null ? "on" : Core.models.boosting ? "now" : "wifi").put("gpu", Core.flag("gpu", true))
                     .put("mode", Core.pref("mode", "fast")).put("ctx", "" + Engine.ctx(Core.tier())).put("threads", Core.pref("threads", "0")).put("idle", Core.pref("idle", "20")).put("engineUrl", Core.pref("engineUrl", ""))
                     .put("setup", Core.flag("setup", false)).put("memory", Core.list("memory")).put("autos", Core.list("autos")).put("mcp", mcpSafe()).put("version", BuildConfig.VERSION_NAME).put("lite", BuildConfig.LITE).put("feed", Core.list("feed")).put("apps", Core.list("apps")).put("fresh", Core.flag("fresh", false)).put("mine", Core.list("mine")).put("hubApps", Core.list("hubApps")).put("hub", Hub.server() != null).put("localPath", Core.pref("localPath", "")).put("mail", new JSONObject().put("user", Post.conf().optString("user")).put("send", Post.conf().optBoolean("send"))).put("imp", new JSONObject().put("name", impName).put("done", impDone).put("total", impTotal))
                     .put("pending", Core.pending == null ? JSONObject.NULL : Core.pending).toString();
@@ -424,11 +423,11 @@ public class MainActivity extends Activity implements Core.Ui {
         @JavascriptInterface public void pickModel() { runOnUiThread(() -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE), 8)); }
         @JavascriptInterface public void wipe() { if (!Core.models.running && !Core.busy) new Thread(() -> { Core.engine.kill(); Core.models.delete(Core.tier()); Core.changed(); }).start(); }
         @JavascriptInterface public void set(String k, String v) {
-            if (!k.matches("tier|mode|ctx|threads|idle|engineUrl|level") || (k.matches("ctx|threads|idle") && !v.matches("\\d{1,6}"))) return;
+            if (!k.matches("tier|mode|ctx|threads|idle|engineUrl|level|about|tone") || (k.matches("ctx|threads|idle") && !v.matches("\\d{1,6}"))) return;
             if (k.equals("tier") && (!v.matches("M|L|S2|S4|G5|G4|G2") || Core.models.running || Core.busy)) return;
             if (k.equals("level") && !v.matches("low|medium|high|max")) return;
             Core.setPref(k, v);
-            if (!k.matches("idle|level") && !Core.busy) new Thread(() -> { Core.engine.kill(); Core.changed(); }).start(); // takes effect on the next load
+            if (!k.matches("idle|level|about|tone") && !Core.busy) new Thread(() -> { Core.engine.kill(); Core.changed(); }).start(); // takes effect on the next load
             Core.changed();
         }
         @JavascriptInterface public void flag(String k, boolean v) {
@@ -535,6 +534,15 @@ public class MainActivity extends Activity implements Core.Ui {
         @JavascriptInterface public void tick() { runOnUiThread(() -> w.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)); }
         @JavascriptInterface public void awake(boolean on) { runOnUiThread(() -> { if (on) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); else getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); }); }
         @JavascriptInterface public void retune() { if (Core.busy) return; Core.prefs.edit().remove(Engine.tuned(Core.tier())).apply(); new Thread(() -> { Core.engine.kill(); Core.warm(); }).start(); }
+        @JavascriptInterface public String lessons() { return Learn.rules().toString(); }
+        @JavascriptInterface public void lessonDel(int id) { Learn.drop(id); }
+        @JavascriptInterface public void pickDoc() { runOnUiThread(() -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/pdf", "text/*", "application/json", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.openxmlformats-officedocument.presentationml.presentation"}).addCategory(Intent.CATEGORY_OPENABLE), 11)); }
+        @JavascriptInterface public void docDrop() { Docs.name = ""; Docs.text = ""; }
+        @JavascriptInterface public void pictures() { if (!Artist.ready() && !Artist.fetching && !Core.models.running) new Thread(() -> { try { Artist.fetch(); js("Q.toast('יצירת תמונות מוכנה')"); } catch (Exception e) { js("Q.toast(" + JSONObject.quote(Web.cut(Artist.trouble, 90)) + ")"); } Core.changed(); }).start(); }
+        @JavascriptInterface public void picturesDrop() { Core.models.wipe(Models.SDX); Core.changed(); }
+        @JavascriptInterface public void name(String id, String t) { Core.edit(id, "title", t); }
+        @JavascriptInterface public void pin(String id, boolean on) { Core.edit(id, "pin", on); }
+        @JavascriptInterface public void quiet() { Core.chat = Core.fresh(); try { Core.chat.put("quiet", true); } catch (JSONException ignored) {} }
         @JavascriptInterface public void wake() { Core.warm(); }
         @JavascriptInterface public void boost() { Core.models.fetchBoost(() -> { if (!Core.busy) Core.engine.kill(); Core.changed(); Core.warm(); }); Core.changed(); }
         /** Conversations that contain the words. */

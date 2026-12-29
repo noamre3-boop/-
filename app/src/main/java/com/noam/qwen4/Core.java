@@ -14,7 +14,7 @@ import java.util.concurrent.*;
 
 /** Ties it together: settings, chats, running tasks, approvals. One task runs at a time. */
 public class Core {
-    interface Ui {
+    interface Ui { void grant(String id);
         void send(JSONObject e);
         /** true opens the browser for the user, false closes it, null only refreshes its title. */
         void web(Boolean show);
@@ -115,6 +115,7 @@ public class Core {
         catch (JSONException e) { throw new RuntimeException(e); }
     }
     static void save(JSONObject ch) {
+        if (ch.optBoolean("quiet")) return; // a conversation that is not kept
         try { synchronized (ch) { ch.put("ts", System.currentTimeMillis()); spit(new File(dir(), ch.getString("id") + ".json"), ch.toString()); } } catch (Exception ignored) {}
     }
     static JSONArray chats() {
@@ -124,9 +125,11 @@ public class Core {
         Arrays.sort(l, (a, b) -> Long.compare(b.lastModified(), a.lastModified()));
         for (int i = 0; i < Math.min(l.length, 80); i++) try {
             JSONObject j = new JSONObject(slurp(l[i]));
-            o.put(new JSONObject().put("id", j.getString("id")).put("title", j.optString("title")).put("ts", j.optLong("ts")));
+            o.put(new JSONObject().put("id", j.getString("id")).put("title", j.optString("title")).put("ts", j.optLong("ts")).put("pin", j.optBoolean("pin")));
         } catch (JSONException ignored) {}
-        return o;
+        JSONArray s = new JSONArray(); // what was pinned comes first
+        for (int k = 0; k < 2; k++) for (int i = 0; i < o.length(); i++) if (o.optJSONObject(i).optBoolean("pin") == (k == 0)) s.put(o.opt(i));
+        return s;
     }
     static JSONArray seek(String q) {
         File[] l = dir().listFiles((d, n) -> n.endsWith(".json"));
@@ -150,6 +153,15 @@ public class Core {
         } catch (JSONException ignored) {}
         return o;
     }
+    /** The name of a conversation, or whether it stays on top. */
+    static void edit(String id, String key, Object v) {
+        if (!id.matches("[a-z0-9]+")) return;
+        try {
+            if (chat.optString("id").equals(id)) { chat.put(key, v); save(chat); return; }
+            File f = new File(dir(), id + ".json"); long t = f.lastModified();
+            JSONObject j = new JSONObject(slurp(f)).put(key, v); spit(f, j.toString()); f.setLastModified(t);
+        } catch (Exception ignored) {}
+    }
     static void open(String id) {
         if (!id.matches("[a-z0-9]+")) return;
         JSONObject r = running;
@@ -171,6 +183,9 @@ public class Core {
 
     static String human(String tool, JSONObject a, String target) { // short Hebrew line for what is happening now
         switch (tool) {
+            case "": return target;
+            case "shop": return "משווה מחירים: " + a.optString("product");
+            case "create_image": return "יוצר תמונה";
             case "open_app": return "פותח את " + a.optString("name");
             case "screen": return "קורא את המסך";
             case "look": return "מסתכל על המסך";
@@ -199,7 +214,7 @@ public class Core {
             case "automation": return a.optString("action").equals("add") ? "יוצר אוטומציה: " + a.optString("title") : "אוטומציות";
             case "email": return a.optString("action").equals("send") ? "מייל אל " + a.optString("to") + ": " + a.optString("subject") + "\n" + a.optString("text") : a.optString("action").equals("read") ? "קורא מייל" : a.optString("query").isEmpty() ? "בודק את המייל" : "מחפש במייל: " + a.optString("query");
             case "service": return a.optString("app") + ": " + (a.optString("step").equals("do") ? a.optString("action").replace('_', ' ').toLowerCase() + (Hub.reads(a.optString("action")) ? "" : "\n" + Hub.shown(a.opt("args"))) : a.optString("task"));
-            case "browse": { String x = a.optString("action"); return x.equals("click") ? "לוחץ באתר" + (target.isEmpty() ? "" : " על " + Web.cut(target, 50)) : x.equals("type") ? "ממלא באתר: " + Web.cut(a.optString("text"), 80) : x.equals("scroll") ? "גולל בדף" : x.equals("choose") ? "משווה את האפשרויות" : x.equals("user") ? "מחכה לך בדפדפן" : x.equals("open") || !a.optString("url").isEmpty() ? "נכנס ל-" + a.optString("url").replaceAll("^https?://", "").replaceAll("^(www\\.)?([^/]+).*$", "$2") : "קורא את הדף"; }
+            case "browse": { String x = a.optString("action"); return x.equals("shot") ? "מצלם את הדף" + (a.optString("url").isEmpty() ? "" : " של " + a.optString("url").replaceAll("^https?://(www\\.)?([^/]+).*$", "$2")) : x.equals("click") ? "לוחץ באתר" + (target.isEmpty() ? "" : " על " + Web.cut(target, 50)) : x.equals("type") ? "ממלא באתר: " + Web.cut(a.optString("text"), 80) : x.equals("scroll") ? "גולל בדף" : x.equals("choose") ? "משווה את האפשרויות" : x.equals("user") ? "מחכה לך בדפדפן" : x.equals("open") || !a.optString("url").isEmpty() ? "נכנס ל-" + a.optString("url").replaceAll("^https?://", "").replaceAll("^(www\\.)?([^/]+).*$", "$2") : "קורא את הדף"; }
             case "web_research": return "חוקר: " + Web.cut(a.optString("questions").replace("|", ", "), 90);
             case "picture": return a.optString("action").equals("draw") ? "מצייר" : a.optString("action").equals("see") ? "מסתכל על התמונה" : a.optString("action").equals("list") ? "מחפש תמונות" : "עורך תמונה";
             case "document": return "מכין PDF: " + a.optString("name");
@@ -219,6 +234,47 @@ public class Core {
             case "wifi": return "Wi-Fi"; case "bluetooth": return "בלוטות'"; case "airplane": return "מצב טיסה"; case "hotspot": return "נקודה חמה"; default: return "חיסכון בסוללה";
         }
     }
+
+    static boolean held(String p) { return c.checkSelfPermission(p) == android.content.pm.PackageManager.PERMISSION_GRANTED; }
+    static boolean granted(String id) {
+        switch (id) {
+            case "eye": return Eye.me != null;
+            case "notifs": return Notifs.me != null;
+            case "post": return Build.VERSION.SDK_INT < 33 || held(android.Manifest.permission.POST_NOTIFICATIONS);
+            case "battery": return c.getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(c.getPackageName());
+            case "mic": return held(android.Manifest.permission.RECORD_AUDIO);
+            case "contacts": return held(android.Manifest.permission.READ_CONTACTS);
+            case "sms": return held(android.Manifest.permission.SEND_SMS);
+            case "call": return held(android.Manifest.permission.CALL_PHONE);
+            case "calendar": return held(android.Manifest.permission.READ_CALENDAR) && held(android.Manifest.permission.WRITE_CALENDAR);
+            case "location": return held(android.Manifest.permission.ACCESS_COARSE_LOCATION);
+            case "files": return Environment.isExternalStorageManager();
+            case "bright": return android.provider.Settings.System.canWrite(c);
+            case "dnd": return c.getSystemService(NotificationManager.class).isNotificationPolicyAccessGranted();
+        }
+        return false;
+    }
+    static volatile boolean permAnswer;
+    /** Asks for a missing permission on the spot, when the app is in front, and waits for the answer. */
+    static boolean grant(String id) {
+        if (granted(id)) return true;
+        Ui a = ui;
+        if (a == null || !uiVisible) return false;
+        permAnswer = false;
+        String was = status; status = "מחכה לאישור שלך"; changed();
+        main.post(() -> a.grant(id));
+        boolean left = false; long end = SystemClock.uptimeMillis() + 90000, back = 0;
+        while (SystemClock.uptimeMillis() < end && !stopping) {
+            SystemClock.sleep(250);
+            if (granted(id)) break;
+            if (permAnswer) break; // refused
+            if (!uiVisible) { left = true; back = 0; } else if (left) { if (back == 0) back = SystemClock.uptimeMillis(); else if (SystemClock.uptimeMillis() - back > 900) break; } // came back from the settings page without it
+        }
+        status = was; changed();
+        return granted(id);
+    }
+    static boolean metered() { android.net.ConnectivityManager n = c.getSystemService(android.net.ConnectivityManager.class); return n == null || n.isActiveNetworkMetered(); }
+    static boolean confirm(String line) { return new Host().approve("", new JSONObject(), line, false); }
 
     static volatile CompletableFuture<Boolean> approval;
     static volatile CompletableFuture<String> question;
@@ -259,7 +315,7 @@ public class Core {
     }
 
     static class Host implements Agent.Host {
-        String lastLine = "";
+        String lastLine = ""; JSONObject lastArgs;
         long lastTok; final StringBuilder tok = new StringBuilder(), th = new StringBuilder();
         void flush() {
             if (!uiVisible) { th.setLength(0); if (tok.length() < 60000) return; } // nobody is looking: nothing to draw
@@ -280,6 +336,7 @@ public class Core {
                     case "thought": view(new JSONObject().put("k", "think").put("text", d.getString("text")).put("ms", d.getLong("ms"))); break;
                     case "speed": tps = d.optDouble("tps"); ctxUsed = d.optInt("ctx"); break;
                     case "tool":
+                        lastArgs = d.getJSONObject("args");
                         if (android.util.Log.isLoggable("Qiu", android.util.Log.DEBUG)) android.util.Log.d("Qiu", d.getString("tool") + " " + d.getJSONObject("args"));
                         status = human(d.getString("tool"), d.getJSONObject("args"), d.optString("target"));
                         d.put("line", status);
@@ -289,6 +346,7 @@ public class Core {
                         CoreService.refresh();
                         break;
                     case "result": {
+                        if (lastArgs != null || !d.getBoolean("ok")) Learn.step(d.getString("tool"), lastArgs, d.getBoolean("ok"), d.getBoolean("ok") ? "" : d.getString("text"));
                         if (android.util.Log.isLoggable("Qiu", android.util.Log.DEBUG)) android.util.Log.d("Qiu", d.getString("tool") + " -> " + d.getString("text").replace('\n', ' ')); // only when a developer turned it on over a cable
                         if (!lastLine.isEmpty() && !d.getString("tool").matches("screen|look|wait|calculate|code")) { // what was done, kept for the user to look back at
                             JSONArray l = list("acts"), k = new JSONArray().put(new JSONObject().put("line", lastLine).put("ok", d.getBoolean("ok")).put("ts", System.currentTimeMillis()));
@@ -362,11 +420,15 @@ public class Core {
             began = System.currentTimeMillis(); level = Level.of(effort).name().toLowerCase(Locale.US);
             JSONObject u = new JSONObject().put("k", "user").put("text", text).put("ts", began);
             if (images != null && !images.isEmpty()) u.put("images", new JSONArray(images));
+            if (auto == null && !Docs.name.isEmpty()) u.put("doc", Docs.name);
             view(u);
             save(ch);
             emit("begin", new JSONObject().put("item", u));
-            if (images != null && !images.isEmpty()) Picture.attached = new ArrayList<>(images);
-            if (auto == null && (images == null || images.isEmpty()) && quick(ch, text)) { /* done */ }
+            Picture.of(ch, images);
+            boolean fixing = auto == null && Learn.complaint(text) && Learn.last.chat.equals(ch.optString("id")) && !Learn.last.ask.isEmpty();
+            if (auto == null && !Learn.last.used.isEmpty() && Learn.last.chat.equals(ch.optString("id"))) Learn.judge(Learn.last, !fixing);
+            Learn.now = new Learn.Turn(); Learn.now.chat = ch.optString("id"); Learn.now.ask = fixing ? Learn.last.ask : text;
+            if (auto == null && (images == null || images.isEmpty()) && !fixing && Docs.name.isEmpty() && quick(ch, text)) { /* done */ }
             else {
             CoreService.start(c);
             status = engine.state == Engine.S.ON ? "חושב" : "מעיר את המודל";
@@ -375,7 +437,7 @@ public class Core {
                 engine.prime(Level.of(effort).thinks()); // from the disk, in a moment
                 status = "חושב";
                 int mark = ch.getJSONArray("msgs").length();
-                try { answer = agent.run(ch.getJSONArray("msgs"), text, images, effort); break; }
+                try { answer = agent.run(ch.getJSONArray("msgs"), text + Docs.take(text) + (fixing ? Learn.look(ch.optString("id"), text) : ""), images, fixing && Level.of(effort) == Level.LOW ? "medium" : effort); break; }
                 catch (InterruptedIOException e) { throw e; }
                 catch (IOException e) { // the engine fell. Retry only if nothing was done on the phone yet
                     JSONArray m = ch.getJSONArray("msgs");
@@ -387,7 +449,13 @@ public class Core {
                 }
             }
             }
+            if (auto == null && answer != null && !stopping) { // what went wrong and then right is kept for next time
+                List<String> had = Learn.now.steps;
+                if (!had.isEmpty()) { if (fixing) { status = "לומד מהטעות"; changed(); } String r = Learn.after(text, answer, fixing); if (!r.isEmpty()) { JSONObject it = new JSONObject().put("k", "learned").put("text", r); view(it); emit("card", new JSONObject().put("item", it)); } }
+            }
+            Learn.last = Learn.now;
         } catch (Exception e) {
+            Learn.last = Learn.now;
             boolean cut = stopping || e instanceof InterruptedIOException;
             String m = cut ? "נעצר." : e.getMessage() == null ? e.toString() : e.getMessage();
             try {
@@ -430,6 +498,18 @@ public class Core {
             c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             done = place[1];
         } catch (Exception e) { return false; } // this phone has no such page: the model finds another way
+        if (done == null && (Checkup.ASK.matcher(text).matches() || Live.fits(text))) try {
+            boolean all = Checkup.ASK.matcher(text).matches();
+            String line = all ? "בודק את כל הכלים" : "מביא נתונים עדכניים";
+            view(new JSONObject().put("k", "tool").put("id", "q").put("line", line).put("ts", System.currentTimeMillis()));
+            emit("tool", new JSONObject().put("id", "q").put("line", line));
+            String r = null;
+            try { r = all ? Checkup.run() : Live.answer(text, () -> { if (!grant("location")) return null; android.location.LocationManager m = c.getSystemService(android.location.LocationManager.class); android.location.Location b = null; for (String p : m.getProviders(true)) { android.location.Location l = m.getLastKnownLocation(p); if (l != null && (b == null || l.getTime() > b.getTime())) b = l; } return b == null ? null : new double[]{b.getLatitude(), b.getLongitude()}; }); } catch (Exception e) { if (all) r = "הבדיקה נעצרה באמצע: " + e.getMessage(); }
+            emit("result", new JSONObject().put("id", "q").put("ok", r != null).put("text", ""));
+            JSONArray v = ch.getJSONArray("view"); for (int i = v.length() - 1; i >= 0; i--) if (v.getJSONObject(i).optString("id").equals("q")) { v.getJSONObject(i).put("ok", r != null).put("ms", System.currentTimeMillis() - began); break; }
+            if (r == null) return false;
+            done = r;
+        } catch (JSONException e) { return false; }
         if (done != null) try {
             ch.getJSONArray("msgs").put(new JSONObject().put("role", "user").put("content", text)).put(new JSONObject().put("role", "assistant").put("content", done));
             view(new JSONObject().put("k", "answer").put("text", done));
