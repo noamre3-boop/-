@@ -677,11 +677,22 @@ public class Core {
         catch (TimeoutException e) { throw new Exception("the calculation took too long"); }
         finally { main.post(() -> { if (h[0] != null) h[0].destroy(); }); }
     }
+    /** A page that draws in 3D gets the library inside it, so that it also works without the internet. */
+    static String solid(String html) {
+        if (!html.contains("THREE.")) return html;
+        String t = html.replaceAll("(?is)<script[^>]*src=[^>]*three[^>]*>\\s*</script>", "").replaceAll("(?is)<script[^>]*type=[\"']?importmap[^>]*>.*?</script>", "").replaceAll("(?m)^\\s*import .*three.*$", "").replaceAll("(?i)<script type=[\"']module[\"']>", "<script>");
+        try (InputStream i = c.getAssets().open("three.js")) {
+            String lib = "<script>" + Web.readAll(i, 1 << 20).replace("</script", "<\\/script") + "</script>";
+            int at = t.toLowerCase(Locale.ROOT).indexOf("<script");
+            return at < 0 ? t : t.substring(0, at) + lib + t.substring(at);
+        } catch (IOException e) { return html; }
+    }
     /** Saves a made app and opens it once out of sight, so that the model hears about its own mistakes. */
     static String saveApp(String name, String html) throws Exception {
         if (name.isEmpty()) throw new Exception("name is missing");
         if (!html.toLowerCase().contains("<") || html.length() < 80) throw new Exception("html must be a complete page");
         if (!html.toLowerCase().contains("viewport")) html = "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>" + html.replaceFirst("(?i)<!doctype[^>]*>", "");
+        html = solid(html);
         JSONArray a = list("apps"), k = new JSONArray();
         String id = "a" + System.currentTimeMillis();
         for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).optString("name").equalsIgnoreCase(name)) id = a.getJSONObject(i).getString("id"); else k.put(a.get(i));

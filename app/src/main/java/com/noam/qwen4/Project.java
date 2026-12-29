@@ -107,6 +107,7 @@ final class Project {
                 String t = act.equals("edit") ? edit(Core.slurp(f), a.optString("find"), text) : text;
                 if (t.trim().isEmpty()) throw new Exception("text is empty");
                 write(id, path, t);
+                if (t.contains("three.js") && !new File(code(id), "three.js").isFile()) try (InputStream i = Core.c.getAssets().open("three.js")) { Core.spit(new File(code(id), "three.js"), Web.readAll(i, 1 << 20)); }
                 if (!path.matches("(?i).*\\.(html?|js|css|json|svg)")) return new Agent.Result("Saved " + path + ".");
                 if (!new File(code(id), "index.html").isFile()) return new Agent.Result("Saved " + path + ". There is no index.html yet: write it, it is the start page.");
                 return new Agent.Result("Saved " + path + ". " + test(id), null);
