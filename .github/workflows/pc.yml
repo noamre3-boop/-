@@ -1,12 +1,13 @@
-name: Computer version on a real Windows
+name: Phone and computer in different networks
 on:
   push:
     branches: [qwen4-agent]
     paths: ['.github/pc']
+permissions: { contents: read, actions: read }
 jobs:
-  try:
+  computer:
     runs-on: windows-latest
-    timeout-minutes: 50
+    timeout-minutes: 40
     defaults: { run: { shell: bash } }
     steps:
       - uses: actions/checkout@v4
@@ -14,9 +15,26 @@ jobs:
         with: { distribution: temurin, java-version: "21" }
       - run: |
           pip download jdk4py==25.0.5.1 --no-deps -d w; python -c "import zipfile,glob;zipfile.ZipFile(glob.glob('w/*.whl')[0]).extractall('w')"
-          bash pc/build.sh out/Qiu w/jdk4py/java-runtime; ls out/Qiu; npm i playwright > /dev/null 2>&1; df -h /c | tail -1
-      - name: A phone that is somewhere else uses this computer
+          bash pc/build.sh out/Qiu w/jdk4py/java-runtime; mkdir -p out/t; javac -nowarn -encoding UTF-8 -cp out/Qiu/qiu.jar -d out/t test/RoadTry.java; ls out/Qiu
+      - name: Start and show a code
         run: |
-          set +e +o pipefail; mkdir -p out/t; javac -nowarn -encoding UTF-8 -cp out/Qiu/qiu.jar -d out/t test/RoadTry.java; cd out/Qiu
-          ./runtime/bin/javaw.exe -Xmx900m -Dfile.encoding=UTF-8 -Dqiu.quiet=true -Dqiu.dir=. -cp "qiu.jar;../t" com.noam.qwen4.RoadTry &
-          for i in $(seq 1 150); do sleep 10; grep -q FINISHED road.txt && break; done; cut -c1-500 road.txt
+          cd out/Qiu; (./runtime/bin/javaw.exe -Xmx900m -Dfile.encoding=UTF-8 -Dqiu.quiet=true -Dqiu.dir=. -cp "qiu.jar;../t" com.noam.qwen4.RoadTry pc > /dev/null 2>&1 &)
+          for i in $(seq 1 180); do sleep 5; test -f code.txt && break; grep -q FINISHED pc.txt && break; done; cut -c1-400 pc.txt; test -f code.txt
+      - uses: actions/upload-artifact@v4
+        with: { name: code, path: out/Qiu/code.txt } # works once, for minutes, on a machine that is thrown away
+      - name: Wait for the phone
+        if: always()
+        run: |
+          cd out/Qiu; for i in $(seq 1 90); do grep -q FINISHED pc.txt && break; sleep 5; done; cut -c1-400 pc.txt
+  phone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - run: |
+          (cd engine/road && cargo build --release --locked --target-dir /tmp/rt 2>&1 | tail -3); bash pc/build.sh out/Qiu; mkdir -p out/t; javac -nowarn -encoding UTF-8 -cp out/Qiu/qiu.jar -d out/t test/RoadTry.java
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          for i in $(seq 1 180); do gh run download ${{ github.run_id }} -n code -D c > /dev/null 2>&1 && break; sleep 5; done; java -cp out/Qiu/qiu.jar:out/t com.noam.qwen4.RoadTry phone /tmp/rt/release/qiu-road "$(cat c/code.txt)"; cut -c1-400 phone.txt

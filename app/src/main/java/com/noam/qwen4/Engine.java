@@ -19,7 +19,7 @@ public class Engine {
     final ArrayDeque<String> log = new ArrayDeque<>();
     volatile long loadedAt;
 
-    Engine(Context c, Llm l) { this.c = c; llm = l; }
+    Engine(Context c, Llm l) { this.c = c; llm = l; Road.bin = new File(c.getApplicationInfo().nativeLibraryDir, "libroad.so"); }
 
     /** The fast cores, less one or two that stay free for the screen. With every core taken the whole phone stutters, and the engine gains almost nothing. */
     static int threads(int asked) {
@@ -44,13 +44,18 @@ public class Engine {
     String farCard() { return far; }
     static JSONObject pair() { try { String t = Core.pref("pc", ""); return t.isEmpty() || !Core.flag("pcOn", true) ? null : new JSONObject(t); } catch (org.json.JSONException e) { return null; } }
     private void home() { far = ""; Llm.shift = 0; llm.sides = true; if (door != null) { door.close(); door = null; } }
+    private boolean ears; private volatile JSONObject found; private volatile long foundAt;
+    /** Without this the way to the computer would only notice a new network when it stops answering. */
+    private void moved() { if (ears) return; ears = true; try { c.getSystemService(android.net.ConnectivityManager.class).registerDefaultNetworkCallback(new android.net.ConnectivityManager.NetworkCallback() { @Override public void onAvailable(android.net.Network n) { sure = 0; new Thread(() -> Link.road.tell("net")).start(); } }); } catch (RuntimeException ignored) {} }
     /** Moves to the computer when it is there, and back to the phone when it is not. */
     private boolean computer() {
-        JSONObject pc = pair(); long now = System.currentTimeMillis(); if (pc == null) { if (door != null) { home(); state = S.OFF; } return false; }
+        JSONObject pc = pair(); long now = System.currentTimeMillis(); if (pc != null) moved(); if (pc == null) { if (door != null) { home(); state = S.OFF; } return false; }
         if (door != null && state == S.ON && now - sure < 15000) return true;
-        if (door == null && state == S.ON && now - looked < 30000) return false; looked = now; // the phone's own model is working: the computer is looked for now and then
+        JSONObject here = now - foundAt < 60000 ? found : null; found = null;
+        if (door == null && state == S.ON && here == null) { // the phone's own model is working, so nobody waits: the computer is looked for on the side
+            if (now - looked > 30000) { looked = now; final JSONObject to = pc; new Thread(() -> { JSONObject f = Link.reach(to, 14000); if (f == null) return; foundAt = System.currentTimeMillis(); found = f; Core.work.submit(() -> { try { if (!Core.busy) ensure(); } catch (Exception ignored) {} }); }).start(); } return false; }
         try {
-            JSONObject p = Link.reach(pc, door == null && state == S.ON ? 4000 : 9000); if (p == null) throw new IOException("המחשב לא עונה, לא בבית ולא דרך האינטרנט"); if (!p.toString().equals(pc.toString())) Core.setPref("pc", p.toString()); pc = p;
+            JSONObject p = here != null ? here : Link.reach(pc, 12000); if (p == null) throw new IOException("המחשב לא עונה, לא בבית ולא דרך האינטרנט"); if (!p.toString().equals(pc.toString())) Core.setPref("pc", p.toString()); pc = p;
             if (door == null) { Core.status = "מתחבר למחשב"; Core.changed(); } JSONObject e = Link.say(pc, "engine", 2500, 110000); if (e.has("error")) throw new IOException(e.getString("error"));
             if (door == null) { kill(); state = S.STARTING; door = new Link.Door(pc); } else door.to = pc;
             llm.base = "http://127.0.0.1:" + door.port(); llm.key = e.getString("key"); llm.sides = true; Llm.shift = e.optInt("shift", 2); Core.agent.ctx = e.optInt("ctx", 24576); opening = null; far = e.optString("card", "המחשב"); state = S.ON; sure = System.currentTimeMillis(); error = ""; Core.setPref("pcWhy", ""); Core.changed(); return true;

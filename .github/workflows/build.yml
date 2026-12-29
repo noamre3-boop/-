@@ -30,6 +30,19 @@ jobs:
           (one libquanta_core_i8mm.so armv8.2-a+dotprod+i8mm+fp16) 2>&1 | tail -20 | tee -a build.log
           ls -la $O; test -s $O/libquanta_core.so && test -s $O/libquanta_core_i8mm.so
       - uses: actions/cache/restore@v4
+        id: road
+        with: { path: road, key: "road-${{ hashFiles('engine/road/**') }}" }
+      - name: The way to the computer
+        if: steps.road.outputs.cache-hit != 'true'
+        run: |
+          set -o pipefail; B=$ANDROID_HOME/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin; rustup toolchain install 1.100.1 --profile minimal -t aarch64-linux-android 2>&1 | tail -2
+          export CC_aarch64_linux_android=$B/aarch64-linux-android30-clang AR_aarch64_linux_android=$B/llvm-ar CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$B/aarch64-linux-android30-clang RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384"
+          (cd engine/road && cargo +1.100.1 build --release --locked --target aarch64-linux-android --target-dir /tmp/rt) 2>&1 | tail -15 | tee -a build.log; mkdir -p road; cp /tmp/rt/aarch64-linux-android/release/qiu-road road/libroad.so; file road/libroad.so; ls -la road
+      - uses: actions/cache/save@v4
+        if: steps.road.outputs.cache-hit != 'true'
+        with: { path: road, key: "road-${{ hashFiles('engine/road/**') }}" }
+      - run: cp road/libroad.so app/src/main/jniLibs/arm64-v8a/
+      - uses: actions/cache/restore@v4
         id: small
         with: { path: small, key: llama-server-v1.2.0-c }
       - name: Engine for small models
