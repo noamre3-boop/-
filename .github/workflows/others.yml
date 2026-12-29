@@ -13,7 +13,8 @@ jobs:
         m:
           - { id: huihui-4b, repo: mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF, file: 'Q4_K_M', real: "yes" }
           - { id: huihui-4b-iq4xs, repo: mradermacher/Huihui-Qwen3.5-4B-abliterated-GGUF, file: 'IQ4_XS' }
-          - { id: defiant-9b, repo: DavidAU/Qwen3.5-9B-The-Defiant-Fable-Uncensored-Heretic-NEO-IMATRIX-MAX-MTP-GGUF, file: 'Q4_K_[SM]', real: "yes" }
+          - { id: defiant-9b, repo: DavidAU/Qwen3.5-9B-The-Defiant-Fable-Uncensored-Heretic-NEO-IMATRIX-MAX-MTP-GGUF, file: 'NEO-MAX-IQ4_XS', real: "yes" }
+          - { id: defiant-9b-mtp, repo: DavidAU/Qwen3.5-9B-The-Defiant-Fable-Uncensored-Heretic-NEO-IMATRIX-MAX-MTP-GGUF, file: 'NEO-MAX-MTP-Q4_K_S', own: "own" }
           - { id: qwen4-35b, repo: RTorney/Qwen4-35B-A3B-Tarkh-Mobile-GGUF, file: '128E-Turbo-Q4Core-Q2-PV', real: "yes", engine: qc }
           - { id: qwen-4b, repo: unsloth/Qwen3.5-4B-GGUF, file: '4B-Q4_K_M' }
           - { id: unimerge-4b, repo: Afreeman/Uni-Merge-Qwen3.5-4B-General-10in1-GGUF, file: 'Q4_K_M' }
@@ -31,11 +32,11 @@ jobs:
         run: |
           df -h / | tail -1; R=${{ matrix.m.repo }}
           curl -sSf https://huggingface.co/api/models/$R | python3 -c "import json,sys;print('\n'.join(x['rfilename'] for x in json.load(sys.stdin)['siblings']))" > f.txt; grep -iE 'gguf|pack' f.txt | head -60
-          F=$(grep -iE '${{ matrix.m.file }}' f.txt | grep -i gguf | grep -viE 'mmproj|MTP-|mtp-Q' | head -1); F=${F:-$(grep -iE 'Q4' f.txt | grep -i gguf | grep -vi mmproj | head -1)}; echo "USING $F"
+          F=$(grep -iE '${{ matrix.m.file }}' f.txt | grep -i gguf | grep -viE 'mmproj|/mtp|^mtp' | head -1); F=${F:-$(grep -iE 'Q4' f.txt | grep -i gguf | grep -vi mmproj | head -1)}; echo "USING $F"
           curl -sSfL --retry 4 -o m.gguf "https://huggingface.co/$R/resolve/main/$F"
           V=$(grep -i mmproj f.txt | grep -iE 'f16|q8' | head -1); if [ -n "$V" ]; then echo "EYES $V"; curl -sSfL --retry 4 -o mm.gguf "https://huggingface.co/$R/resolve/main/$V"; fi
           K=$(grep -iE 'dflash2.*pack$' f.txt | head -1); if [ -n "$K" ]; then echo "PACK $K"; curl -sSfL --retry 4 -o d.pack "https://huggingface.co/$R/resolve/main/$K"; fi
-          ls -la *.gguf *.pack 2>/dev/null; df -h / | tail -1; free -m | head -2
+          ls -la *.gguf *.pack 2>/dev/null || true; df -h / | tail -1; free -m | head -2
           curl -sSfL -o j.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar; mkdir -p o; P=app/src/main/java/com/noam/qwen4; javac -encoding UTF-8 -cp j.jar -d o $P/Specs.java $P/Research.java $P/Web.java test/speed/Dump.java; java -Dstdout.encoding=UTF-8 -cp j.jar:o com.noam.qwen4.Dump > dump.json
       - name: second engine
         if: ${{ matrix.m.engine == 'qc' }}
@@ -47,8 +48,8 @@ jobs:
             echo "=== without the draft"; python3 test/speed/others.py qc cpu m.gguf $E || true; pkill qc; sleep 2
             [ -f d.pack ] && { echo "=== with the draft"; python3 test/speed/others.py qc cpu m.gguf $E d.pack; } || true; pkill qc; sleep 2
           else
-            echo "=== arm"; python3 test/speed/others.py llama arm m.gguf $E || true; pkill llama-server; sleep 2; rm -rf slots
-            echo "=== plain"; python3 test/speed/others.py llama plain m.gguf $E || true; pkill llama-server; sleep 2
+            echo "=== arm"; python3 test/speed/others.py llama arm m.gguf $E ${{ matrix.m.own }} || true; pkill llama-server; sleep 2; rm -rf slots
+            echo "=== plain"; python3 test/speed/others.py llama plain m.gguf $E ${{ matrix.m.own }} || true; pkill llama-server; sleep 2
           fi
       - name: questions
         run: |
