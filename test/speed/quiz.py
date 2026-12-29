@@ -84,7 +84,7 @@ for s in sets:
         for q in Q:
             a=ask("ענה בעברית. "+q,260); odd+=len(re.findall(r"[\u0600-\u06ff\u0400-\u04ff\u4e00-\u9fff]+|[a-z]{2,}[\u05d0-\u05ea]",a)); words+=[w for w in re.findall(r"[\u05d0-\u05ea]{2,}(?:['\"\u05f3\u05f4][\u05d0-\u05ea]+)?",a)]; out.append(a)
         try:
-            r=subprocess.run(["hspell","-l"],input="\n".join(w for w in words if '"' not in w and "'" not in w).encode("iso8859-8","ignore"),capture_output=True).stdout.decode("iso8859-8","ignore").split()
+            r=subprocess.run(["hspell"],input="\n".join(w for w in words if '"' not in w and "'" not in w).encode("iso8859-8","ignore"),capture_output=True).stdout.decode("iso8859-8","ignore").split()
             bad=set(r); n=sum(w in bad for w in words); print(f"SCORE fluency      {len(words)-n-odd*3}/{len(words)}  {100*(len(words)-n-odd*3)/max(1,len(words)):.1f}%  {time.time()-t0:.0f}s  not words: {sorted(bad)[:14]} other letters: {odd}",flush=True)
         except Exception as e: print("no hspell",e)
         print("SAYS",out[1][:260].replace("\n"," / "),flush=True)

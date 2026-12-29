@@ -70,6 +70,8 @@ public class Specs {
         if (asked.matches("(?isu).*(שנשמר|שמירה|לשמור|שיא|high ?score|save).*") && !h.contains("localstorage")) return "the user asked for something to be kept and nothing is saved. Use localStorage. Send the whole page again.";
         if (h.contains("keydown") && !h.matches("(?s).*(touchstart|touchend|touchmove|pointerdown|pointerup|onclick|<button|'click'|\"click\").*"))
             return "it can only be played with a keyboard, and a phone has none. Add touch control: touchstart and touchend swipes, or buttons on the screen. Send the whole page again.";
+        java.util.regex.Matcher dead = java.util.regex.Pattern.compile("(\\w+)\\.style\\.pointerevents\\s*=\\s*['\"]none").matcher(h);
+        while (dead.find()) if (java.util.regex.Pattern.compile("\\b" + dead.group(1) + "\\.(addeventlistener\\(\\s*['\"](touch|pointer|click|mouse)|on(touch|pointer|click))").matcher(h).find()) return "the button " + dead.group(1) + " has pointerEvents 'none', so a finger never reaches it. Remove that line and send the whole page again.";
         if (h.contains("<canvas") && !h.contains("getcontext")) return "the canvas is never drawn on. Send the whole page again with the missing script.";
         if (h.contains("<script") && !h.contains("</script>")) return "the page was cut in the middle. Send a shorter, complete page.";
         return null;
