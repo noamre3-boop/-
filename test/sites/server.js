@@ -9,7 +9,7 @@ async function see(){const r=await J('snap');return `Page: ${r.t}\n${r.u}\n${r.x
 async function run(a){const act=a.action||(a.url?'open':'see'),id={id:a.id,text:a.text||''};const N=u=>u.replace(/^https?:\/\//i,'').replace(/^www\./,'').replace(/[#?].*$/,'').replace(/\/$/,'').toLowerCase();if(/^(read|find|choose|look|see)$/.test(act)&&a.url&&N(a.url)!=N(p.url())){const o=await run({action:'open',url:a.url});if(act=='see')return o}if(act!='open'&&p.url()=='about:blank')throw new Error('no page is open yet. Start with action open.');
   if(act=='open'){let u=a.url||a.text;if(!/^https?:/.test(u))u='https://'+u;try{await p.goto(u,{timeout:9000})}catch(e){throw new Error('the page did not open')}await settle()}
   else if(act=='click'){const t=await J('aim',id),was=(await J('ready')).n;if(t.ok){await p.touchscreen.tap(t.x,t.y);await w(220)}let h={};try{h=await J('hit')}catch(e){}if(h.hit===false)await J('press',id);await w(150);await settle();for(let i=0;i<9;i++){let n;try{n=(await J('ready')).n}catch(e){break}if(n!==was)break;await w(200)}await settle(3000)}
-  else if(act=='type'){const r=await J('type',id);if(r.page){await w(150);await settle();return see()}if(!a.submit)return `Field ${a.id} now has: ${r.now}`;await w(200);await J('enter',id);await w(300);await settle()}
+  else if(act=='type'){const r=await J('type',id);if(r.id)id.id=r.id;if(r.page){await w(150);await settle();return see()}if(!a.submit&&!r.go)return `Field ${a.id} now has: ${r.now}`;await w(200);await J('enter',id);await w(300);await settle()}
   else if(act=='scroll'){await J('scroll',{text:a.text||'down'});await w(200)}
   else if(act=='back'){await p.goBack();await settle()}
   else if(act=='find')return(await J('find',id)).x||'Not found on this page.';

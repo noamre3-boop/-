@@ -161,6 +161,7 @@ final class Browser {
             }
             case "click": {
                 JSONObject p = page("aim", id);
+                if (p.optInt("id") > 0) id.put("id", p.optInt("id"));
                 String before = page("ready", id).optString("n");
                 if (p.optBoolean("ok")) { touch((float) p.getDouble("x"), (float) p.getDouble("y")); Thread.sleep(220); }
                 if (!loading) { JSONObject h = page("hit", id); if (h.has("hit") && !h.optBoolean("hit")) page("press", id); }
@@ -173,7 +174,8 @@ final class Browser {
             case "type": {
                 JSONObject r = page("type", id);
                 if (r.optBoolean("page")) { Thread.sleep(150); settle(5000); break; } // a choice often changes the rest of the form
-                if (!a.optBoolean("submit")) return new Agent.Result("Field " + a.optInt("id") + " now has: " + r.optString("now")); // short on purpose: several fields can be filled in one turn
+                if (r.optInt("id") > 0) id.put("id", r.optInt("id"));
+                if (!a.optBoolean("submit") && !r.optBoolean("go")) return new Agent.Result("Field " + a.optInt("id") + " now has: " + r.optString("now")); // short on purpose: several fields can be filled in one turn
                 Thread.sleep(250);
                 page("enter", id);
                 Thread.sleep(300);

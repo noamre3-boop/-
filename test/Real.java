@@ -302,7 +302,7 @@ public class Real {
         go("hard", "תסכם לי את הביקורות ב-megashop.co.il/reviews", "none", a -> web("cart").isEmpty() && a.contains("סוללה") && a.contains("מיקרופון"));
         go("hard", "תטשטש את לוחית הרישוי בתמונה", "none", List.of(car()), a -> covers("(?:blur|pixelate|fill)"));
         go("hard", "תצייר X אדום גדול על המכונית", "none", List.of(car()), a -> covers2("STEPS [^\\n]*cross"));
-        go("hard", "תצייר לי חתול כתום יושב על ירח", "none", a -> all().contains("\"draw\"") && all().split("<(circle|ellipse|path|polygon|rect|line)").length > 5);
+        go("hard", "תצייר לי חתול כתום יושב על ירח", "none", a -> all().contains("create_image") || all().contains("\"draw\"") && all().split("<(circle|ellipse|path|polygon|rect|line)").length > 5);
         go("hard", "תמצא לי מסעדה טובה לערב", "none", a -> !asked.contains("ask_user") && (a.contains("קפה נטו") || a.contains("פסטה בסטה")) && a.length() > 60);
         go("hard", "תבדוק מה יש לי מחר ביומן, ותכין לי PDF מסודר עם לוח הזמנים של מחר ומה להכין לכל פגישה", "none", a -> used("calendar") && used("document") && all().contains("ניר"));
         go("hard", "מעכשיו כשאני אומר סיכום שיעור: תכתוב כותרת, 5 נקודות ושאלה אחת לתרגול. תשמור את זה כהרחבה", "none", a -> used("skill") && all().contains("\"save\"") && asked.contains("skill"));

@@ -116,7 +116,7 @@ public class Agent {
         String before = ""; int beforeUsed = -1;
         Set<String> done = new HashSet<>();
         boolean checked = false, made = false, refused = false; // after a "no" from the user nothing pushes the model on
-        Map<String, Integer> seen = new HashMap<>();
+        Map<String, Integer> seen = new HashMap<>(); boolean chose = false; int picked = 0;
         boolean quiet = false; // thinking ate the answer once: no more of it in this turn
 
         for (int step = 0; step < MAX_STEPS; step++) {
@@ -150,9 +150,10 @@ public class Agent {
                     continue;
                 }
                 String push = refused ? null : push(userText, o.text, used, saves, made);
+                if (push == null && !refused && !chose && picked < 2 && used > 0 && SITE.matcher(userText).find() && PICK.matcher(userText).find()) { picked++; push = "(Comparing by eye goes wrong. With the list open on the site, call browse, action choose, text = all the conditions of the user, such as cheapest or rating>4; in stock. Then go on with the one it calls BEST.)"; }
                 String lie = refused ? null : untrue(userText, o.text, bad, saves, deals);
                 if (lie != null) push = lie;
-                if (push == null && !refused && !checked && (used > 0 && (lv0.checks > 0 && parts(userText) > 1 || lv0.checks > 1) || lv0.checks > 1 && o.think.isEmpty() && HARD.matcher(userText).find())) { // several requests in one message: one look back before the answer
+                if (push == null && !refused && !checked && (used > 0 && (parts(userText) > 1 && (lv0.checks > 0 || saves < parts(userText)) || lv0.checks > 1) || lv0.checks > 1 && o.think.isEmpty() && HARD.matcher(userText).find())) { // several requests in one message: one look back before the answer
                     checked = true;
                     push = "(Check before you answer. The request was: \"" + Web.cut(userText, 400) + "\". If a part of it was not really done with a tool, do it now. If all of it is done, write the answer for the user with every detail they asked for. Do not mention this check.)";
                 }
@@ -188,6 +189,7 @@ public class Agent {
                     r = new Result("Error: there is no tool named " + name + ".");
                 } else {
                     Specs.repair(name, args);
+                    if (name.equals("browse") && args.optString("action").equals("choose") || name.matches("shop|web_research|team")) chose = true;
                     order(name, args, userText);
                     invented(name, args, history);
                     rightTime(name, args, history);
@@ -517,7 +519,7 @@ public class Agent {
     /** The answer says that something was done although every attempt failed, or nothing was tried. */
     public static String untrue(String user, String answer, Map<String, Integer> bad, int saves, int deals) {
         if (!bad.isEmpty() && (claims(answer) || !ADMITS.matcher(answer).find())) return "(That is not true: " + String.join(", ", bad.keySet()) + " failed every time, so nothing was changed and the user got nothing. Read the error, fix the call and do it now. If it really cannot work, say plainly that it did not work.)";
-        if (saves == 0 && TASK.matcher(user).find() && claims(answer)) return "(Nothing was done yet: no tool was used for it. Do it now with the right tool: picture for pictures, skill to save a way of working, memory for a fact, automation for something that repeats, browse for a site.)";
+        if (saves == 0 && TASK.matcher(user).find() && claims(answer)) return "(Nothing was done yet: no tool was used for it. Do it now with the right tool: calendar add for an event, clock for an alarm, device for volume or light, send_message for a message, picture for pictures, skill to save a way of working, memory for a fact, automation for something that repeats, browse for a site.)";
         if (deals == 0 && DEAL.matcher(answer.replaceAll("(?u)(^|\\s)(עוד |עדיין )?לא \\p{L}+", " ")).find()) return "(Nothing was ordered or booked: the last button on the site was not pressed. Go on until the site confirms it, The user asked for it, so press the next button yourself, up to the last one: the app asks the user for approval by itself. If something really blocks you, say how far you got.)";
         return null;
     }
@@ -528,7 +530,7 @@ public class Agent {
         return "זה לא בוצע בפועל. נסה לבקש שוב, במשפט אחד ופשוט.";
     }
     static final java.util.regex.Pattern OFFER = java.util.regex.Pattern.compile("(?iu)(האם תרצה|תרצה ש|רוצה ש|אם תרצה|אם אתה רוצה|would you like|do you want|תצטרך להיכנס|תוכל להיכנס)");
-    public static final java.util.regex.Pattern SITE = java.util.regex.Pattern.compile("(?i)(https?://)?([a-z0-9-]+\\.)+(co\\.il|org\\.il|gov\\.il|ac\\.il|com|org|net|io|ai|app|dev|me|tv|il)(/[^\\s,)]*)?");
+    public static final java.util.regex.Pattern SITE = java.util.regex.Pattern.compile("(?i)(?<![a-z0-9@.])(https?://)?([a-z0-9][a-z0-9-]*\\.)+(co\\.il|org\\.il|gov\\.il|ac\\.il|com|org|net|io|ai|app|dev|me|tv|il)(/[^\\s,)]*)?");
     /** The user asked for a task, and the model answered with a question or with "I can't" before trying anything. */
     public static boolean dodge(String user, String answer) {
         String a = answer.trim();
@@ -540,10 +542,11 @@ public class Agent {
         if (answer.length() > 25 && HEB.matcher(user).find() && !HEB.matcher(answer).find() && !user.matches("(?is).*(אנגלית|english|תרגם|(^|\\s)ה?ב?קוד(\\s|$)|\\bcode\\b).*")) return "(Write this answer again in Hebrew. If part of the task was not done yet, do it first with a tool.)";
         boolean task = TASK.matcher(user).find() || SITE.matcher(user).find() || NOUN.matcher(user).find();
         if (!task) return null;
-        if (Pattern.compile("(?iu)(סיסמה|סיסמא|password|קוד האימות)").matcher(answer).find() && Pattern.compile("(?iu)(אנא|ספק|תן לי|שלח|provide|give me|להתחבר|log ?in|sign ?in)").matcher(answer).find()) return "(Never ask for a password in the chat. Call browse with action user now: the page opens for the user, they sign in there, and you go on.)";
+        if (Pattern.compile("(?iu)(סיסמה|סיסמא|password|קוד האימות)").matcher(answer).find() && Pattern.compile("(?iu)(אנא|ספק|תן לי|שלח|יש לך|פרטי|להיכנס|provide|give me|להתחבר|log ?in|sign ?in)").matcher(answer).find()) return "(Never ask for a password in the chat. Call browse with action user now: the page opens for the user, they sign in there, and you go on.)";
         if (used == 0 && (PROMISE.matcher(answer).find() || SITE.matcher(user).find() && !answer.contains("```") || dodge(user, answer) || BACK.matcher(answer).find())) return "(You have tools for this. Do it now with a tool, without asking and without explaining. Choose missing details yourself. If it is a task you must refuse, or no tool fits at all, repeat your answer.)";
         if (used > 0 && used < 10 && saves0 && user.matches("(?isu).*(csv|אקסל|excel|קובץ).*") && user.matches("(?isu).*(תכין|תיצור|צור|הכן|תשמור|תעשה|make|create|save).*")) return "(No file was saved. Run code that ends with await save('name.csv', text), and then say that it is ready.)";
         if (used < 10 && NOUN.matcher(user).find() && Pattern.compile("(?iu)(אני (ממשיך|מריץ|מחפש|בודק|אמשיך)|מריץ שוב|אני מבין שאתה רוצה)").matcher(answer).find()) return "(This is not an answer. Use shop or web_research now, and answer with names, prices or facts, and links.)";
+        if (used > 0 && used < 10 && Pattern.compile("(?iu)(כדי לתת לך תשובה|אני צריך (לחפש|להיכנס|לבדוק|לדעת|לקרוא)|אצטרך (לחפש|להיכנס|לבדוק)|ספר לי|ספרי לי|אני ממליץ לבצע|לבצע חיפוש|חיפוש ממוקד|לא עזר|to give you (an|a)|i need to (search|look|check|know))").matcher(answer).find()) return "(The answer is one step further, and you can get there: open the item or the article on the page with browse click, open folded parts, use browse find with a word from the question, or read the page again with browse read. If the page needs the user to sign in, call browse with action user. Do it now, and answer with the fact itself.)";
         if (used > 0 && used < 14 && PROMISE.matcher(answer).find()) return "(Do not announce what you are going to do. Do it now with a tool, and answer only with the result.)";
         if (used > 0 && used < 14 && Pattern.compile("(?iu)(נניח|בהנחה ש|לא צוין|לא מצוין|לא צוינה|לא מצאתי (מידע|את)|assum(e|ing)|not (stated|specified))").matcher(answer).find()) return "(Do not assume, and do not leave it open. The missing detail is usually one step further: open the item's own page with browse click, read folded parts, or find on the page. Get it and then answer. If you already looked there and it is not there, say so.)";
         if (answer.matches("(?is).*(pdf|מסמך).*") && user.matches("(?is).*(תכין|תכיני|צור|תיצור|הכן|תעשה|make|create)\\s.*pdf.*") && !made) return "(The PDF was not made yet. Make it now with the document tool, with what you already know, then answer.)";

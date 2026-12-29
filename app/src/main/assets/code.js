@@ -67,6 +67,7 @@ window.__run=async code=>{
   /* canvas = ... without a declaration: a name of its own, so the helper stays */
   for(const n of ['canvas','picture','line','label','box','rect','find','cut','show'])if(new RegExp('(^|[;\\n{])\\s*'+n+'\\s*=(?!=)').test(code)){code='let '+n+'_;\n'+code.replace(new RegExp('(?<![\\w.$\'"`])'+n+'\\b(?!\\s*\\()(?![\'"`])','g'),n+'_')}
   /* const canvas = canvas(...) would hide the helper from itself */
+  if(/^\s*(from\s+[\w.]+\s+import\s|import\s+[\w., ]+$|def\s+\w+\s*\(.*\)\s*(->.*)?:\s*$|print\s+['"\w])/m.test(code)&&!/\b(const|let|function)\b/.test(code)){say('Error: this is Python, and only JavaScript runs here. Write it in JavaScript: const a = new Date(\'2026-12-28\'), b = new Date(\'2027-03-14\'); print(Math.round((b-a)/864e5)); lists are arrays, print(...) prints.');window.__post(0,'failed',JSON.stringify({text:out.join('\n')}));return}
   const soon='picture|find|findAll|cut|show|look|save|tool|read|search|sleep';
   code=code.replace(/\b(const|let|var)(\s+)([A-Za-z]\w*)\s*=\s*(?:await\s+)?\3\s*\(/g,(m,k,g,x)=>typeof window[x]=='function'?`${k}${g}${x} = ${soon.split('|').includes(x)?'await ':''}window.${x}(`:m);
   const awaited=code.replace(/(^|[^\w.$])(?<!await\s)(?<!function\s)(picture|find|findAll|cut|show|look|save|tool|read|search|sleep)\s*\(/g,(m,a,b)=>`${a}await ${b}(`).replace(/await\s+await/g,'await'),lines=code.split('\n');
