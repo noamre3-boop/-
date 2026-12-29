@@ -13,5 +13,6 @@ jobs:
         with: { path: "/tmp/a/bin\n/tmp/b/bin", key: arm-v1.2.0-c, fail-on-cache-miss: true }
       - run: |
           curl -sSfL --retry 4 -o m.gguf https://huggingface.co/xtools-at/Qwen3.5-4B-MultiDistill-Megamix-8xMerge-GGUF/resolve/main/Qwen3.5-4B-MultiDistill-Megamix-8xMerge-Q4_K_M.gguf &
-          curl -sSfL --retry 4 -o side.gguf https://huggingface.co/ttindall/Qwen3.5-4B-MTP-Sidecar-GGUF/resolve/main/Qwen3.5-4B-MTP-sidecar-Q8_0.gguf; wait; ls -l *.gguf; sha256sum side.gguf
+          F=$(curl -sSf https://huggingface.co/api/models/oneiron-dev/Qwen3.5-4B-DFlash2-GGUF | python3 -c "import json,sys;l=[x['rfilename'] for x in json.load(sys.stdin)['siblings'] if x['rfilename'].endswith('gguf')];print('\n'.join(l),file=sys.stderr);print(([x for x in l if 'Q4_0' in x] or l)[0])"); echo "USING $F"
+          curl -sSfL --retry 4 -o d2.gguf "https://huggingface.co/oneiron-dev/Qwen3.5-4B-DFlash2-GGUF/resolve/main/$F"; wait; ls -l *.gguf; sha256sum d2.gguf
       - run: python3 test/speed/ahead.py /tmp/b/bin/llama-server

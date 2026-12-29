@@ -10,12 +10,12 @@ JOBS = {
  "change": ("Here is a page:\n" + SNAKE + "\nReturn the whole page again, complete, with one change: the snake is orange and the score text is bigger.", 900),
  "tool": ("Answer only with JSON: a list of 12 calendar events for a student's week, each with title, date (YYYY-MM-DD), start, end, place.", 500),
 }
-WAYS = [("plain", []), ("mtp2", ["-md", "side.gguf", "--spec-type", "draft-mtp", "--spec-draft-n-max", "2"]), ("mtp3", ["-md", "side.gguf", "--spec-type", "draft-mtp", "--spec-draft-n-max", "3"]),
- ("ngram", ["--spec-type", "ngram-mod"]), ("mtp3+ngram", ["-md", "side.gguf", "--spec-type", "ngram-mod,draft-mtp", "--spec-draft-n-max", "3"])]
+D2 = ["-md", "d2.gguf", "--spec-type"]
+WAYS = [("plain", []), ("dflash2-7", D2 + ["draft-dflash2", "--spec-draft-n-max", "7"]), ("dflash2-4", D2 + ["draft-dflash2", "--spec-draft-n-max", "4"]), ("d2-7+ngram", D2 + ["ngram-mod,draft-dflash2", "--spec-draft-n-max", "7"]), ("d2-7-sure", D2 + ["draft-dflash2", "--spec-draft-n-max", "7", "--spec-draft-p-min", "0.6"])]
 base = {}
 for name, extra in WAYS:
     log = open(f"log-{name}.txt", "w")
-    p = subprocess.Popen([BIN, "--host", "127.0.0.1", "--port", "8080", "-m", "m.gguf", "-c", "16384", "-t", "4", "-tb", "4", "-np", "2", "--kv-unified", "--no-cache-idle-slots", "--jinja", "-fa", "on", "--cache-ram", "1000", "--ctx-checkpoints", "6", "-ngl", "0"] + extra, stdout=log, stderr=log)
+    p = subprocess.Popen([BIN, "--host", "127.0.0.1", "--port", "8080", "-m", "m.gguf", "-c", "16384", "-t", "4", "-tb", "4", "-np", "1", "--jinja", "-fa", "on", "--cache-ram", "1000", "--ctx-checkpoints", "6", "-ngl", "0"] + extra, stdout=log, stderr=log)
     for _ in range(200):
         try: urllib.request.urlopen("http://127.0.0.1:8080/health", timeout=2); break
         except Exception: time.sleep(.5)
