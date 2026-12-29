@@ -190,6 +190,8 @@ public class Real {
                 case "skill": return new Agent.Result(a.optString("action").equals("use") ? skill(a.optString("name")) : "Saved. It works from the next message.");
                 case "create_app": { String t = Specs.phoneIssues(a.getString("html"), Research.question); if (t != null) throw new Exception(t); return new Agent.Result("Saved and opens without errors. The user has a button to open it."); }
                 case "ask_user": return new Agent.Result("");
+                case "create_image": return new Agent.Result("Done. The user sees the picture. It is saved in the gallery as qiu-1.jpg (1024x1024).");
+                case "shop": return new Agent.Result("NO PRICES FOUND for this. Use web_research with other words, or browse a shop.");
                 default: return new Agent.Result("Done.");
             }
         }

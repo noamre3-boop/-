@@ -1,16 +1,26 @@
-name: Qiu shops
+name: Qiu model quiz
 on:
   push:
     branches: [qwen4-agent]
     paths: ['.github/shop']
 jobs:
-  shop:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+  quiz:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        m: [his, google]
+        c:
+          - { mode: fast, sets: "math,knowledge,science,hard,code,hebrew,orders", n: 24 }
+          - { mode: think, sets: "math,code,hebrew,orders", n: 18 }
+          - { mode: think, sets: "knowledge,hard,science", n: 18 }
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with: { path: "/tmp/a/bin\n/tmp/b/bin", key: arm-v1.2.0-c, fail-on-cache-miss: true }
       - run: |
-          curl -sSfL -o j.jar https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar
-          mkdir o; javac -encoding UTF-8 -cp j.jar -d o app/src/main/java/com/noam/qwen4/{Shop,Web,Research,Live,Instant}.java
-          java -Dstdout.encoding=UTF-8 -Dfile.encoding=UTF-8 -cp j.jar:o com.noam.qwen4.Shop "קולה פחית 330 הכי זול" "כמה עולה אוזניות Sony WH-1000XM5" "אייפון 17 128 מחיר" "מחיר למקלדת לוגיטק MX Keys" "איפה לקנות חלב תנובה 3% 1 ליטר" "אוזניות JBL Tune 770NC עד 300 שקל"
-          java -Dstdout.encoding=UTF-8 -Dfile.encoding=UTF-8 -cp j.jar:o com.noam.qwen4.Live
+          G() { F=$(curl -sSf https://huggingface.co/api/models/$1 | python3 -c "import json,sys;print('\n'.join(x['rfilename'] for x in json.load(sys.stdin)['siblings']))" | grep -iE "$2" | grep -viE "$3" | head -1); echo "$4 = $1 / $F"; curl -sSfL --retry 4 -o $4 "https://huggingface.co/$1/resolve/main/$F"; }
+          if [ ${{ matrix.m }} = his ]; then G mradermacher/Huihui-gemma-4-E4B-it-abliterated-GGUF 'Q4_K_M' mmproj m.gguf; else G unsloth/gemma-4-E4B-it-GGUF 'E4B-it-Q4_K_M' mmproj m.gguf; fi
+          G unsloth/gemma-4-E4B-it-GGUF '(^|/)mtp[^/]*gguf$' 'f16|f32' h.gguf
+      - run: python3 test/speed/quiz.py m.gguf ${{ matrix.c.mode }} "${{ matrix.c.sets }}" ${{ matrix.c.n }}
