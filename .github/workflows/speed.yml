@@ -1,0 +1,36 @@
+name: Speed on ARM
+on:
+  push:
+    branches: [qwen4-agent]
+    paths: ['.github/speed']
+jobs:
+  speed:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: { path: "/tmp/a/bin\n/tmp/b/bin", key: arm-v1.2.0-b }
+      - name: build
+        run: |
+          lscpu | grep -E "Model name|Flags" | cut -c1-600; nproc
+          [ -f /tmp/b/bin/llama-server ] && exit 0
+          sudo apt-get install -y clang > /dev/null 2>&1 || true
+          git clone -q --depth 1 -b v1.2.0 https://github.com/ggml-org/llama.cpp /tmp/lc
+          C="-DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DGGML_OPENMP=OFF -DGGML_NATIVE=OFF -DLLAMA_CURL=OFF -DLLAMA_OPENSSL=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_UI=OFF -DLLAMA_BUILD_WEBUI=OFF -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+i8mm+fp16"
+          cmake -S /tmp/lc -B /tmp/a $C > /dev/null && cmake --build /tmp/a -j 4 --target llama-server 2>&1 | tail -1
+          cmake -S /tmp/lc -B /tmp/b $C -DGGML_CPU_KLEIDIAI=ON 2>&1 | grep -i kleidi; cmake --build /tmp/b -j 4 --target llama-server 2>&1 | tail -1
+          ls -la /tmp/a/bin/llama-server /tmp/b/bin/llama-server
+      - name: models
+        run: |
+          L() { curl -sSf https://huggingface.co/api/models/$1 | python3 -c "import json,sys;print('\n'.join(x['rfilename'] for x in json.load(sys.stdin)['siblings']))"; }
+          G() { F=$(L $1 | grep -iE "$2" | grep -viE "$3" | head -1); echo "$4 = $1 / $F"; [ -n "$F" ] && curl -sSfL --retry 4 -o $4 "https://huggingface.co/$1/resolve/main/$F" || true; }
+          L mradermacher/Huihui-gemma-4-E4B-it-abliterated-GGUF
+          G mradermacher/Huihui-gemma-4-E4B-it-abliterated-GGUF 'Q4_K_M' mmproj m.gguf
+          G unsloth/gemma-4-E4B-it-GGUF '(^|/)mtp[^/]*gguf$' 'f16|f32' h.gguf
+          G huihui-ai/Huihui-gemma-4-E4B-it-qat-q4_0-unquantized-abliterated-GGUF 'Q4_K(_M)?[.]gguf' 'mmproj|mtp' q.gguf
+          G unsloth/gemma-4-E4B-it-GGUF 'Q4_0' 'mmproj|mtp' z.gguf
+          G huihui-ai/Huihui-gemma-4-E2B-it-qat-q4_0-unquantized-abliterated-GGUF 'Q4_K(_M)?[.]gguf' 'mmproj|mtp' e2.gguf
+          G unsloth/gemma-4-E2B-it-GGUF '(^|/)mtp[^/]*gguf$' 'f16|f32' h2.gguf
+          ls -la *.gguf; df -h / | tail -1
+      - run: python3 test/speed/run.py
