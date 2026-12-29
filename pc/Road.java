@@ -26,7 +26,7 @@ final class Road {
         ScheduledExecutorService again = Executors.newSingleThreadScheduledExecutor(r -> { Thread t = new Thread(r, "road"); t.setDaemon(true); return t; });
         try (BufferedReader r = new BufferedReader(new InputStreamReader(q.getInputStream()))) { String l; while ((l = r.readLine()) != null) { last.add(Web.cut(l, 300)); if (last.size() > 12) last.poll();
             Matcher m = a.matcher(l); if (h.isEmpty() && m.find() && !m.group(1).startsWith("api.")) h = m.group(1); if (l.contains("ERR")) Pc.log("road: " + Web.cut(l, 200));
-            if (!up && !h.isEmpty() && l.contains("Registered tunnel connection")) { up = true; final String now = h; Thread.sleep(2500); host = now; error = ""; Pc.log("road open"); Pc.changed(); again.scheduleWithFixedDelay(Road::tell, 0, 3, TimeUnit.HOURS); } } }
+            if (!up && !h.isEmpty() && l.contains("Registered tunnel connection")) { up = true; final String now = h; InetAddress at = null; for (int i = 0; i < 40 && at == null; i++) { Thread.sleep(2000); try { at = Link.where(now); } catch (IOException x) { if (i > 4) break; } } host = now; error = ""; Pc.log("road open"); Pc.changed(); again.scheduleWithFixedDelay(Road::tell, 0, 3, TimeUnit.HOURS); } } }
         finally { again.shutdownNow(); q.destroyForcibly(); }
         for (String x : last) Pc.log("road> " + x); throw new IOException("the way was closed, " + (q.waitFor(3, TimeUnit.SECONDS) ? q.exitValue() : -1));
     }

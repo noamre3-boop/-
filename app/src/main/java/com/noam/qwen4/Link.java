@@ -73,10 +73,15 @@ public final class Link {
     }
     static final java.util.regex.Pattern ROAD = java.util.regex.Pattern.compile("[a-z0-9]+(-[a-z0-9]+)+\\.trycloudflare\\.com");
     static String line(InputStream i) throws IOException { StringBuilder b = new StringBuilder(); int c; while ((c = i.read()) >= 0 && c != '\n') { if (c != '\r') b.append((char) c); if (b.length() > 8000) throw new IOException("too long"); } if (c < 0 && b.length() == 0) throw new EOFException(); return b.toString(); }
+    /** Asks Cloudflare itself where the address is. A new address is not known everywhere at once, and a "no such name" would be remembered for minutes. null when it is not there yet. */
+    static InetAddress where(String host) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL("https://1.1.1.1/dns-query?type=A&name=" + host).openConnection(); c.setConnectTimeout(5000); c.setReadTimeout(5000); c.setRequestProperty("Accept", "application/dns-json");
+        try (InputStream i = c.getInputStream()) { ByteArrayOutputStream b = new ByteArrayOutputStream(); byte[] p = new byte[4096]; int n; while ((n = i.read(p)) > 0 && b.size() < 60000) b.write(p, 0, n); JSONArray a = new JSONObject(b.toString("UTF-8")).optJSONArray("Answer"); for (int k = 0; a != null && k < a.length(); k++) if (a.getJSONObject(k).optInt("type") == 1 && a.getJSONObject(k).optString("data").matches("[\\d.]{7,15}")) return InetAddress.getByName(a.getJSONObject(k).getString("data")); return null; } catch (JSONException e) { return null; }
+    }
     /** From the phone to the computer over the web. */
     private static Pipe web(String host, int ms) throws Exception {
         if (!ROAD.matcher(host).matches()) throw new IOException("not an address of the link"); Socket t = new Socket(); javax.net.ssl.SSLSocket s = null;
-        try { t.connect(new InetSocketAddress(host, 443), ms); s = (javax.net.ssl.SSLSocket) ((javax.net.ssl.SSLSocketFactory) javax.net.ssl.SSLSocketFactory.getDefault()).createSocket(t, host, 443, true); s.setSoTimeout(8000); javax.net.ssl.SSLParameters q = s.getSSLParameters(); q.setEndpointIdentificationAlgorithm("HTTPS"); s.setSSLParameters(q); s.startHandshake();
+        try { InetAddress at; try { at = InetAddress.getByName(host); } catch (UnknownHostException x) { at = where(host); if (at == null) throw x; } t.connect(new InetSocketAddress(at, 443), ms); s = (javax.net.ssl.SSLSocket) ((javax.net.ssl.SSLSocketFactory) javax.net.ssl.SSLSocketFactory.getDefault()).createSocket(t, host, 443, true); s.setSoTimeout(8000); javax.net.ssl.SSLParameters q = s.getSSLParameters(); q.setEndpointIdentificationAlgorithm("HTTPS"); s.setSSLParameters(q); s.startHandshake();
             OutputStream o = s.getOutputStream(); InputStream i = new BufferedInputStream(s.getInputStream(), MAX); String k = Base64.getEncoder().encodeToString(random(16));
             o.write(("GET /link HTTP/1.1\r\nHost: " + host + "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: " + k + "\r\nSec-WebSocket-Version: 13\r\nUser-Agent: Qiu\r\n\r\n").getBytes(StandardCharsets.US_ASCII)); o.flush();
             String l = line(i); if (!l.contains(" 101")) throw new IOException("the way answered " + l); while (!line(i).isEmpty()) {} Ws w = new Ws(i, o, true); return new Pipe(s, w.in, w.out);
