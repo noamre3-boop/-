@@ -308,6 +308,8 @@ public class Agent {
         StringBuilder b = new StringBuilder();
         String u = " " + user + " ";
         boolean day = did.contains("calendar:add");
+        if (Pattern.compile("(?iu)^[^?]{0,40}(תבנה|בנה|תיצור|צור|build|make|create)( לי| me)? [^?]{0,24}(משחק|אפליקציה|game|app)(?![\\p{L}])").matcher(u).find() && !did.contains("game:") && !did.contains("create_app:") && !did.contains("project:write"))
+            return "(Nothing was built yet. This is a new one, not the project that is already open. Build it now: game, with kind and title, when it is runner, fly, catch, shooter, bricks, puzzle, maze3d, snake, merge, blocks or memory; anything else with create_app. Then answer in one sentence.)";
         if (Pattern.compile("(?u)(תשים|שים|תנמיך|תגביר|תעביר|תוריד|תעלה|תכוון|ו?)[^.]{0,12}(ה?עוצמה|ה?ווליום|ה?בהירות) (על|ל-?) ?\\d").matcher(u).find() && !did.contains("device:")) b.append("the volume or brightness (tool device, with setting and value)");
         else if (Pattern.compile("(?u)(ליומן|ביומן שלי)").matcher(u).find() && Pattern.compile("(?u)(תוסיף|תכניס|תרשום|תקבע|תשים|הוסף)").matcher(u).find() && !day || Pattern.compile("(?u)ו?תוסיף לי (אימון|פגישה|שיעור|תור|אירוע)").matcher(u).find() && !day) b.append("the calendar (tool calendar, action add, with title and from = YYYY-MM-DD HH:MM)");
         else if (Pattern.compile("(?u)(תעיר אותי|שעון מעורר)").matcher(u).find() && !did.contains("clock:alarm") && !did.contains("automation:add")) b.append("the alarm (tool clock, action alarm, time HH:MM)");

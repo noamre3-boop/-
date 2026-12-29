@@ -165,7 +165,7 @@ final class Project {
         write(id, "index.html", PAGE.replace("TITLE", title.replace("<", "")));
         write(id, "main.js", "QIU(" + cfg.toString(2).replace("\\/", "/") + ");\n");
         String t = test(id);
-        return new Agent.Result((t.contains("without errors") ? "The game is ready: " : "Error: ") + title + ". " + t + (n.length() > 0 ? " Note: " + n : "") + " To change it: project edit main.js.");
+        return new Agent.Result((t.contains("without errors") ? "The game is ready: " : "Error: ") + title + ". " + t + (n.length() > 0 ? " Note: " + n : "") + " (Tell the user only that it is ready and that they can ask for changes. No file names.)");
     }
 
     // ---- running
