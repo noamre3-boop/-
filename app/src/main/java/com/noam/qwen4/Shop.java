@@ -38,18 +38,20 @@ public final class Shop {
         try {
             Set<String> seen = ConcurrentHashMap.newKeySet();
             List<Future<?>> jobs = Collections.synchronizedList(new ArrayList<>());
-            for (String u : new String[]{"https://www.zap.co.il/search.aspx?keyword=" + Web.enc(q), "https://www.ivory.co.il/catalog.php?act=cat&q=" + Web.enc(q), "https://ksp.co.il/m_action/api/category/?search=" + Web.enc(q)}) jobs.add(ex.submit(() -> page(u, "", "", q, all)));
             List<Future<?>> s = new ArrayList<>();
-            for (String x : new String[]{q + " מחיר", q + " לקנות אונליין ₪", q + " השוואת מחירים"}) s.add(ex.submit(() -> {
+            // each search engine is asked once, so none of them is flooded and one that is closed does not matter
+            for (int k = 0; k < 3; k++) { final int way = k; s.add(ex.submit(() -> {
+                String x = q + (way == 1 ? " לקנות אונליין מחיר ₪" : " מחיר");
                 try {
-                    JSONArray r = Web.search(x); if (talk) System.out.println("  search " + x + ": " + r.length());
+                    JSONArray r = way == 0 ? Web.ddg(x) : way == 1 ? Web.exa(x) : Web.bing(x);
+                    if (talk) System.out.println("  search " + way + ": " + r.length());
                     for (int i = 0; i < r.length(); i++) {
                         JSONObject o = r.getJSONObject(i); String u = o.getString("url");
                         if (u.matches("(?i).*(youtube|facebook|instagram|tiktok|pinterest|wikipedia|reddit|twitter|linkedin)\\..*") || !seen.add(u) || seen.size() > 16) continue;
                         jobs.add(ex.submit(() -> page(u, o.optString("title"), o.optString("snippet"), q, all)));
                     }
-                } catch (Exception e) { if (talk) System.out.println("  search " + x + " " + e); }
-            }));
+                } catch (Exception e) { if (talk) System.out.println("  search " + way + " " + e); }
+            })); }
             for (Future<?> f : s) try { f.get(Math.max(1, end - 4000 - System.currentTimeMillis()), TimeUnit.MILLISECONDS); } catch (Exception ignored) {}
             for (Future<?> f : new ArrayList<>(jobs)) try { f.get(Math.max(1, end - System.currentTimeMillis()), TimeUnit.MILLISECONDS); } catch (Exception ignored) {}
         } finally { ex.shutdownNow(); }
@@ -97,8 +99,7 @@ public final class Shop {
         try {
             Web.visit(url);
             String[] r = Web.get(url, null);
-            if (r[2].trim().startsWith("{")) ksp(new JSONObject(r[2]), out);
-            else read(r[2], r[0], q, out);
+            read(r[2], r[0], q, out);
         if (talk) { int n = 0; Matcher m = PRICE.matcher(r[2]); while (m.find()) n++; synchronized (out) { System.out.println("  page " + url + " letters " + r[2].length() + " prices " + n + " found " + out.size()); } }
         } catch (Exception e) { if (talk) System.out.println("  page " + url + " " + e); }
         if (out.size() == before && !snippet.isEmpty()) { // the page is closed to us: what the search engine shows of it
@@ -106,13 +107,9 @@ public final class Shop {
             if (m.find()) add(out, title, url, url, m.group(1) != null ? m.group(1) : m.group(2), false);
         }
     }
-    static void ksp(JSONObject j, List<P> out) {
-        JSONObject r = j.optJSONObject("result"); JSONArray a = r == null ? null : r.optJSONArray("items");
-        for (int i = 0; a != null && i < Math.min(25, a.length()); i++) { JSONObject o = a.optJSONObject(i); if (o != null) add(out, o.optString("name"), "https://ksp.co.il/web/item/" + o.optString("uin"), "https://ksp.co.il", String.valueOf(o.optDouble("min_price", o.optDouble("price", 0))), true); }
-    }
     static void add(List<P> out, String name, String link, String page, String price, boolean exact) {
         P p = new P();
-        p.name = Web.cut(Web.strip(name).replaceAll("\\s*[|–-]\\s*[^|–-]{0,30}$", m(name)), 110); p.price = num(price); p.exact = exact;
+        p.name = Web.cut(Web.strip(name).replaceFirst("^[\\d. ()]+(?=\\p{L})", "").replaceFirst("(?su)\\s*(0 מ. |משלוח חינם|רכישה בבית העסק|לפרטים נוספים|הוסף לסל|הוספה לסל|לרכישה).*$", "").replaceAll("\\s*[|–-]\\s*[^|–-]{0,30}$", m(name)), 110); p.price = num(price); p.exact = exact;
         try { URL u = new URL(new URL(page), Web.unescape(link)); if (!u.getProtocol().startsWith("http")) return; p.url = u.toString(); p.store = store(u.getHost()); } catch (Exception e) { return; }
         if (p.price > 0 && !p.name.isEmpty()) out.add(p);
     }
@@ -165,9 +162,10 @@ public final class Shop {
     static String cheapest(String t) {
         Matcher m = PRICE.matcher(Web.cut(t, 700));
         String best = null;
-        int n = 0;
+        int n = 0, was = 0;
         while (m.find() && n < 3) {
-            String b = t.substring(Math.max(0, m.start() - 16), m.start()), a = t.substring(m.end(), Math.min(t.length(), m.end() + 14)), v = m.group(1) != null ? m.group(1) : m.group(2);
+            String b = t.substring(Math.max(was, m.start() - 16), m.start()), a = t.substring(m.end(), Math.min(t.length(), m.end() + 14)), v = m.group(1) != null ? m.group(1) : m.group(2);
+            was = m.end();
             if (b.matches("(?su).*(במקום|קודם|לפני|משלוח|חיסכון|חסכת|הנחה|קופון|תשלומים של|x |X ).*") || a.matches("(?su).*(לחודש|בחודש|הנחה|ל-?100|ליחידה).*") || num(v) <= 0) continue;
             n++;
             if (best == null || num(v) < num(best) && num(v) > num(best) * .35) best = v;
