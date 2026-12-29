@@ -130,7 +130,7 @@ public class Engine {
             "--mmproj", Core.models.file(Models.EYES).getPath()));
         if (Models.gguf(tier)) {
             a = new ArrayList<>(Arrays.asList(new File(lib, gpu ? "libllama_gpu.so" : "libllama_server.so").getPath(), "--host", "127.0.0.1", "--port", "" + port, "-m", Core.models.weights(tier).getPath(), "--alias", "qwen4",
-                "-c", "" + ctx, "-t", "" + threads(Integer.parseInt(Core.pref("threads", "0"))), "-tb", "" + Math.max(2, Math.min(7, Runtime.getRuntime().availableProcessors() - 2)), "-np", "2", "--kv-unified", "--jinja", "-fa", "on",
+                "-c", "" + ctx, "-t", "" + threads(Integer.parseInt(Core.pref("threads", "0"))), "-tb", "" + Math.max(2, Math.min(7, Runtime.getRuntime().availableProcessors() - 2)), "-np", "2", "--kv-unified", "--no-cache-idle-slots", "--jinja", "-fa", "on",
                 // memory: the engine may otherwise keep gigabytes of old conversations and 32 snapshots, and Android starts closing apps
                 "--cache-ram", mib > 11000 ? "1000" : "500", "--ctx-checkpoints", "6", "--prio", "-1", "--poll", "50"));
             Library.Meta m = Library.read(Core.models.weights(tier));
