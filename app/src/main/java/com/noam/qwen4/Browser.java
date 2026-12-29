@@ -81,7 +81,14 @@ final class Browser {
             w.measure(View.MeasureSpec.makeMeasureSpec(x, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(y, View.MeasureSpec.EXACTLY));
             w.layout(0, 0, x, y);
         }
-        w.onResume(); w.resumeTimers();
+        Core.main.removeCallbacks(sleep); Core.main.removeCallbacks(close);
+        w.onResume();
+    }
+    private static final Runnable sleep = () -> { if (w != null && !shown && !Core.busy) w.onPause(); }, close = () -> { if (w != null && !shown && !Core.busy) { said = ""; drop(); } };
+    /** After a task: sites full of moving ads must not keep the phone busy. The page stays open for a few minutes, and then its memory is returned too. */
+    static void rest() {
+        Core.main.removeCallbacks(sleep); Core.main.removeCallbacks(close);
+        Core.main.postDelayed(sleep, 1500); Core.main.postDelayed(close, 240000);
     }
     static boolean local(Uri u) {
         String h = String.valueOf(u.getHost()).toLowerCase();

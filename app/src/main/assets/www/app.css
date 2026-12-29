@@ -21,9 +21,9 @@ h1{font-size:30px;line-height:1.2;font-weight:700;margin:0 0 6px;letter-spacing:
 #state{display:flex;flex-direction:column;align-items:center}#face{width:58px;height:58px;display:block}#face svg{width:100%;height:100%;stroke:none}
 #pill{background:var(--deep);border-radius:13px;padding:3px 12px;margin-top:-4px;font-size:13px;line-height:1.5;color:var(--dim);max-width:58vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body:not([data-tab=chat]) #top{display:none}
-#face .body{fill:var(--go);transition:fill .4s}#face .tail{stroke:var(--gold);stroke-width:13;stroke-linecap:round;transform-box:fill-box;transform-origin:0 0}#face .mask{fill:#f3fbf7}#face .eyes{fill:#08191c;transform-box:fill-box;transform-origin:center;animation:blink 5s infinite}#face .mouth{stroke:#08191c;stroke-width:2.6;fill:none}
-#face.sleep .eyes{transform:scaleY(.12);animation:none}#face.sleep .body{fill:#3a8f82}#face.work .eyes{animation:look 2.2s ease-in-out infinite}#face.work .tail{animation:wave .8s ease-in-out infinite alternate}#face.wait .body{fill:var(--gold)}#face.wait .tail{stroke:var(--go)}#face.bad .body{fill:var(--stop)}
-@keyframes blink{0%,94%,100%{transform:none}97%{transform:scaleY(.1)}}@keyframes look{0%,100%{transform:translateX(-4px)}50%{transform:translateX(4px)}}@keyframes wave{to{transform:rotate(-20deg)}}
+#face .body{fill:var(--go);transition:fill .4s}#face .tail{stroke:var(--gold);stroke-width:13;stroke-linecap:round;transform-box:fill-box;transform-origin:0 0}#face .mask{fill:#f3fbf7}#face .eyes{fill:#08191c;transform-box:fill-box;transform-origin:center}#face.blink .eyes{transform:scaleY(.1)}#face .mouth{stroke:#08191c;stroke-width:2.6;fill:none}
+#face.sleep .eyes{transform:scaleY(.12)}#face.sleep .body{fill:#3a8f82}#face.work{animation:rock 1.3s ease-in-out infinite alternate;will-change:transform}#face.wait .body{fill:var(--gold)}#face.wait .tail{stroke:var(--go)}#face.bad .body{fill:var(--stop)}
+@keyframes rock{from{transform:rotate(-7deg)}to{transform:rotate(7deg)}}
 /* pages */
 main{flex:1;min-height:0;position:relative}
 .page{position:absolute;inset:0;overflow-y:auto;padding:22px 16px 32px;display:none;overscroll-behavior:contain;scrollbar-width:none}.page::-webkit-scrollbar,#log::-webkit-scrollbar{display:none}
@@ -77,7 +77,7 @@ input::placeholder,textarea::placeholder{color:#74847f}
 /* what is happening now */
 .panel{background:var(--deep);border-radius:22px;padding:12px 16px;max-width:92%}.panel .head{display:flex;align-items:center;gap:11px;min-height:26px}.panel .head span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.panel .head .num,.tm{color:var(--dim);font-size:13px;font-style:normal}
 .panel .route{padding:12px 0 0}.panel .stop:last-of-type{padding-bottom:2px}.tm{margin-right:8px;white-space:nowrap;unicode-bidi:isolate}.stop.now{color:var(--text)}.stop.now:after{animation:dot 1.1s infinite}.route>.stop:first-child:before{top:12px}.route>.stop:last-child:before,.route>.stop:nth-last-child(2):has(+.more1):before{bottom:calc(100% - 12px)}
-#th{color:var(--dim);font-size:14px;line-height:1.5;max-height:86px;overflow:hidden;margin-top:10px;white-space:pre-wrap;unicode-bidi:plaintext;text-align:start;mask-image:linear-gradient(transparent,#000 40%);-webkit-mask-image:linear-gradient(transparent,#000 40%)}
+#th{color:var(--dim);font-size:14px;line-height:1.5;height:66px;overflow:hidden;margin-top:10px;white-space:pre-wrap;unicode-bidi:plaintext;text-align:start;display:flex;flex-direction:column;justify-content:flex-end;contain:content}
 .sites{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.sites button{direction:ltr;font-size:13px;line-height:1.4;color:var(--text);background:var(--lift);border-radius:10px;padding:5px 10px}
 .mind summary{cursor:pointer;list-style:none}.mind summary::-webkit-details-marker{display:none}.mind p{font-size:14px;white-space:pre-wrap;unicode-bidi:plaintext;text-align:start;margin:6px 0 0;max-height:300px;overflow:auto}.stop.mind:after{background:var(--dim)}
 .more1{color:var(--go);font-size:14px;padding:8px 28px 2px 0}
@@ -85,3 +85,8 @@ input::placeholder,textarea::placeholder{color:#74847f}
 #lvl{flex:none;align-self:center;color:var(--go);font-size:14px;font-weight:500;padding:10px 8px}
 .acts .txt{width:auto;padding:0 10px;font-size:13px}.try.all{background:none;border:1.5px solid var(--lift);color:var(--go)}
 .cans{display:flex;flex-wrap:wrap;gap:8px}.cans button{background:var(--lift);border-radius:16px;padding:8px 13px;font-size:14px;text-align:right}#cL h2{margin-top:20px}
+
+/* only what is on the screen is laid out and painted */
+#log{contain:strict}.b{content-visibility:auto;contain-intrinsic-size:auto 90px}.b:nth-last-child(-n+5){content-visibility:visible}.page{contain:layout paint style}
+.ans.live{width:92%;contain:layout style}.ans.live>div:empty{display:none}.ans.live>div:not(:last-child)>:last-child{margin-bottom:10px}
+#in textarea{field-sizing:content}.dots b,.stop.now:after{will-change:transform,opacity}

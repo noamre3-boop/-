@@ -20,18 +20,20 @@ public class Engine {
 
     Engine(Context c, Llm l) { this.c = c; llm = l; }
 
+    /** The fast cores, less one or two that stay free for the screen. With every core taken the whole phone stutters, and the engine gains almost nothing. */
     static int threads(int asked) {
         if (asked > 0) return asked;
-        int n = 0;
+        int n = 0, all = Runtime.getRuntime().availableProcessors();
         long max = 0;
         List<Long> f = new ArrayList<>();
-        for (int i = 0; i < Runtime.getRuntime().availableProcessors(); i++) try {
+        for (int i = 0; i < all; i++) try {
             long v = Long.parseLong(Core.slurp(new File("/sys/devices/system/cpu/cpu" + i + "/cpufreq/cpuinfo_max_freq")).trim());
             f.add(v); max = Math.max(max, v);
         } catch (Exception ignored) {}
         for (long v : f) if (v * 10 >= max * 6) n++; // skip only the slow efficiency cores
-        return Math.max(4, Math.min(6, n == 0 ? 6 : n));
+        return Math.max(2, Math.min(6, Math.min(n == 0 ? all - 2 : n, all - 2)));
     }
+    static int ctx(String tier) { return Integer.parseInt(Core.pref("ctx", Models.gguf(tier) ? "16384" : "32768")); }
 
     synchronized void ensure() throws Exception {
         String remote = Core.pref("engineUrl", "");
@@ -81,9 +83,9 @@ public class Engine {
                     if (Core.busy) return;
                     llm.arm();
                     StringBuilder q = new StringBuilder("Here is a list of words.\n");
-                    for (int i = 0; i < 60; i++) q.append("apple river stone cloud table green ");
-                    q.append("\nIgnore the list. Write the numbers from 1 to 40 separated by commas. Nothing else.");
-                    Llm.Out o = llm.chat(new org.json.JSONArray().put(new JSONObject().put("role", "user").put("content", q.toString())), null, false, 0, false, 110, 0.0, null);
+                    for (int i = 0; i < 24; i++) q.append("apple river stone cloud table green ");
+                    q.append("\nIgnore the list. Write the numbers from 1 to 20 separated by commas. Nothing else.");
+                    Llm.Out o = llm.chat(new org.json.JSONArray().put(new JSONObject().put("role", "user").put("content", q.toString())), null, false, 0, false, 60, 0.0, null);
                     if (Core.busy) return;
                     boolean sane = o.text.replaceAll("\\s", "").contains("1,2,3,4,5,6,7,8,9,10,11,12");
                     if (o.tps <= 0 || o.pps <= 0 || !sane) { note.append(g ? "גרפי: לא ענה נכון" : ""); continue; }
@@ -93,7 +95,8 @@ public class Engine {
                 } catch (InterruptedIOException e) { return; }
                 catch (Exception e) { if (Core.busy) return; note.append(g ? "גרפי: לא עלה בטלפון הזה." : ""); }
             }
-            String way = gpu > 0 && (cpu == 0 || gpu < cpu * .92) ? "gpu" : "cpu";
+            // the screen is drawn by the same graphics chip, so it has to be much faster to be worth it
+            String way = gpu > 0 && (cpu == 0 || gpu < cpu * .7) ? "gpu" : "cpu";
             Core.setPref("way_note", note.toString());
             Core.setPref(tuned(tier), way);
             if (way.equals("cpu")) kill(); // the last one started was the graphics one
@@ -115,7 +118,7 @@ public class Engine {
         ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
         c.getSystemService(ActivityManager.class).getMemoryInfo(mi);
         int mib = (int) (mi.totalMem >> 20);
-        int ctx = Integer.parseInt(Core.pref("ctx", "32768"));
+        int ctx = ctx(tier);
         Core.agent.ctx = ctx;
         List<String> a = new ArrayList<>(Arrays.asList(bin.getPath(), "--server", "--host", "127.0.0.1", "--port", "" + port,
             "--model", Core.models.file(Models.main(tier)).getPath(), "--alias", "qwen4", "--ctx-size", "" + ctx,
@@ -127,7 +130,9 @@ public class Engine {
             "--mmproj", Core.models.file(Models.EYES).getPath()));
         if (Models.gguf(tier)) {
             a = new ArrayList<>(Arrays.asList(new File(lib, gpu ? "libllama_gpu.so" : "libllama_server.so").getPath(), "--host", "127.0.0.1", "--port", "" + port, "-m", Core.models.weights(tier).getPath(), "--alias", "qwen4",
-                "-c", "" + ctx, "-t", "" + threads(Integer.parseInt(Core.pref("threads", "0"))), "-tb", "" + Math.max(4, Math.min(8, Runtime.getRuntime().availableProcessors())), "-np", "1", "--jinja", "-fa", "on")); // reading uses every core, writing only the fast ones
+                "-c", "" + ctx, "-t", "" + threads(Integer.parseInt(Core.pref("threads", "0"))), "-tb", "" + Math.max(2, Math.min(7, Runtime.getRuntime().availableProcessors() - 2)), "-np", "1", "--jinja", "-fa", "on",
+                // memory: the engine may otherwise keep gigabytes of old conversations and 32 snapshots, and Android starts closing apps
+                "--cache-ram", mib > 11000 ? "700" : "350", "--ctx-checkpoints", "6", "--prio", "-1", "--poll", "20"));
             Library.Meta m = Library.read(Core.models.weights(tier));
             if (m != null && !m.hasTemplate) { // converted files often lose the conversation format; without it the engine assumes Qwen's
                 if (m.arch.equals("gemma4")) a.addAll(Arrays.asList("--chat-template-file", asset("templates/gemma4.jinja", work).getPath()));
@@ -193,7 +198,7 @@ public class Engine {
         ready = think;
         if (!Models.gguf(tier) || !Core.pref("engineUrl", "").isEmpty()) { Core.agent.prime(think); return; }
         File w = Core.models.weights(tier), slots = new File(c.getFilesDir(), "engine/slots");
-        String id = "s" + Integer.toHexString((w.getPath() + w.length() + Core.pref("ctx", "") + BuildConfig.VERSION_CODE + Core.pref(tuned(tier), "") + Core.agent.fixedText()).hashCode()), other = id + (think ? "a" : "b") + ".bin";
+        String id = "s" + Integer.toHexString((w.getPath() + w.length() + ctx(tier) + BuildConfig.VERSION_CODE + Core.pref(tuned(tier), "") + Core.agent.fixedText()).hashCode()), other = id + (think ? "a" : "b") + ".bin";
         id += (think ? "b" : "a") + ".bin";
         if (new File(slots, id).isFile() && slot("restore", id)) return;
         File[] old = slots.listFiles();

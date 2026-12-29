@@ -34,7 +34,7 @@ const step=v=>v&&/^(tool|say|think)$/.test(v.k);
 const LV={low:['נמוך','הכי מהיר. בלי לחשוב מראש, בדרך הקצרה ביותר'],medium:['בינוני','לרוב הדברים. עושה, ובודק שכל חלקי הבקשה בוצעו'],high:['גבוה','חושב לפני כל צעד ובודק את עצמו בסוף'],max:['מקס','חושב הכי הרבה. שאלות קשות הוא פותר כמה פעמים ומשווה']};
 const UP={low:'medium',medium:'high',high:'max'};
 const secs=ms=>{const s=Math.max(1,Math.round(ms/1000));return s<60?s+' שניות':`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')} דקות`};
-let drawn=[],lastHome='';
+let drawn=[],lastHome='';const memo=new WeakMap();
 function put(el,h){if(el._h!==h){el._h=h;el.innerHTML=h;return true}return false}
 function drawChat(jump=true){
   $('#box').hidden=!S.ready&&!view.length;
@@ -45,8 +45,8 @@ function drawChat(jump=true){
   /* everything done for one message is one panel, also when cards came in between */
   const B=[];let cur=null,turn=0;view.forEach((v,i)=>{if(v.k=='user'){cur=null;turn++}if(v.k=='ideas'&&i<view.length-1)return;if(step(v)){if(cur)cur.l.push(v);else B.push(cur={s:1,at:i,l:[v],turn});return}if(v.k=='answer'&&cur)cur.end=v;B.push({at:i})});
   const end=$('#live');
-  B.forEach((b,n)=>{const h=b.s?steps(b,b.turn==turn):item(view[b.at],b.at);
-    if(!drawn[n]){const d=document.createElement('div');d.className='b in';g.insertBefore(d,end);drawn[n]=d}put(drawn[n],h)});
+  B.forEach((b,n)=>{let h;if(b.s)h=steps(b,b.turn==turn);else{const v=view[b.at],k=b.at+(v.k=='answer'?(b.at==view.length-1||view[b.at+1].k=='ideas')+(S.level||''):'');h=memo.get(v);if(!h||h.k!=k||h.t!=v.text){memo.set(v,h={k,t:v.text,h:item(v,b.at)})}h=h.h}
+    if(!drawn[n]){const d=document.createElement('div');d.className=n>=B.length-2?'b in':'b';g.insertBefore(d,end);drawn[n]=d}put(drawn[n],h)});
   while(drawn.length>B.length)drawn.pop().remove();
   drawLive();if(jump)down()}
 const chips=l=>l&&l.length?`<div class="sites">${[...new Map(l.map(x=>[x.host,x])).values()].map(x=>`<button data-url="${esc(x.url)}">${esc(x.host)}</button>`).join('')}</div>`:'';
@@ -61,7 +61,7 @@ function steps(b,last){
   return `<button class="sum ${bad?'bad':''}" data-g="${b.at}" aria-expanded="${open}">${ic(n?'ok':'think')}<span>${esc(what)}</span></button>${open?`<div class="route">${all.map(stop1).join('')}</div>`:''}`}
 setInterval(()=>{const c=$('#clk');if(c&&live)c.textContent=clock()},1000);
 /* the last lines of what it is thinking right now */
-function drawMind(){const e=$('#th');if(!e||!live)return;const t=live.th.trim();e.hidden=!t||!!live.text.trim();if(!e.hidden){e.textContent=t.slice(-420);e.scrollTop=e.scrollHeight}}
+function drawMind(){const e=$('#th');if(!e||!live)return;const t=live.th.trim();e.hidden=!t||!!live.text.trim();if(!e.hidden){e.firstChild?e.firstChild.nodeValue=t.slice(-260):e.textContent=t.slice(-260)}}
 function item(v,i){
   if(v.k=='user')return `<div class="me" data-me="${i}">${(v.images||[]).map(s=>`<img src="${esc(s)}" alt="">`).join('')}${esc(v.text)}</div>`;
   if(v.k=='app')return `<button class="made" data-a="${esc(v.id)}" data-n="${esc(v.name)}">${ic('play')}<span><b>${esc(v.name)}</b><span class="sm">לפתוח</span></span></button>`;
@@ -75,7 +75,14 @@ function item(v,i){
 function drawLive(){const e=$('#live');if(!e)return;let w=$('#wait');if(!w){w=document.createElement('div');w.id='wait';e.after(w)}put(w,line.map(t=>`<div class="me later">${esc(t)}</div>`).join(''));if(!live){put(e,'');return}
   const t=/^\s*(<\|tool|call:|[a-z]+(_[a-z]+)*\s*[{(])/i.test(live.text)?'':live.text.replace(/<\|?tool_call[\s\S]*$/,'');
   let has=false;for(let i=view.length-1;i>=0&&view[i].k!='user';i--)if(step(view[i]))has=true;
-  put(e,t.trim()?`<div class="ans">${md(t)}</div>`:has?'':now(S.engine=='ON'||S.engineUrl?'חושב':'מעיר את המודל'));drawMind()}
+  if(t.trim()){stream(e,t);return}
+  put(e,has?'':now(S.engine=='ON'||S.engineUrl?'חושב':'מעיר את המודל'));drawMind()}
+/* finished paragraphs are drawn once; only the last one changes */
+function stream(e,t){let a=e._a;if(!a||!a.isConnected){e._h='*';e.innerHTML='<div class="ans live"><div></div><div></div></div>';a=e._a=e.firstChild;a._n=0}
+  let cut=t.lastIndexOf('\n\n');while(cut>0&&(t.slice(0,cut).split('```').length%2==0))cut=t.lastIndexOf('\n\n',cut-1);
+  if(cut>a._n&&!/^\s*\|/.test(t.slice(cut).trim())){const d=document.createElement('div');d.innerHTML=md(t.slice(a._n,cut));a.insertBefore(d,a.lastChild);a._n=cut}
+  if(cut<a._n&&t.length<a._n){e._a=null;return stream(e,t)}
+  a.lastChild.innerHTML=md(t.slice(a._n))}
 const near=()=>{const g=$('#log');return g.scrollHeight-g.scrollTop-g.clientHeight<160},down=()=>{const g=$('#log');g.scrollTo({top:g.scrollHeight,behavior:live&&live.text?'auto':'smooth'})};
 function need(p){const n=$('#need');if(!p){n.hidden=true;return}n.hidden=false;
   if(p.hand){n.innerHTML=`<b>צריך אותך בדפדפן</b><div class="t">${esc(p.hand)}</div><div class="row"><button class="y">פתח את הדף</button><button class="n">דלג</button></div>`;$('.y',n).onclick=()=>N.webShow();$('.n',n).onclick=()=>{N.webDone(false);need(null)};return}
@@ -89,7 +96,8 @@ function send(){
   if(S.busy){line.push(t||'תמונה');drawLive();setTimeout(down,30)}N.hush();S.busy=true;const im=pics;pics=[];$('#t').value='';grow();drawPics();goBtn();
   N.send(t||'מה רואים בתמונה?',JSON.stringify(im),S.level||'medium')}
 function goBtn(){const b=$('#go'),m=$('#t').value.trim()||pics.length?'up':S.busy?'halt':'mic';if(b._m!==m){b._m=m;b.className='ic '+m;b.innerHTML=ic(m);b.setAttribute('aria-label',{halt:'עצור',up:'שלח',mic:'דבר'}[m])}}
-function grow(){const t=$('#t');t.style.height='auto';t.style.height=Math.min(150,t.scrollHeight)+'px';goBtn()}
+const fits=CSS.supports('field-sizing','content');
+function grow(){if(fits){goBtn();return}const t=$('#t');t.style.height='auto';t.style.height=Math.min(150,t.scrollHeight)+'px';goBtn()}
 function drawPics(){$('#pics').innerHTML=pics.map((p,i)=>`<button data-p="${i}" aria-label="הסר תמונה"><img src="${p}" alt=""></button>`).join('');$('#pics').hidden=!pics.length;goBtn()}
 
 /* ---------- choosing a model ---------- */
@@ -223,7 +231,8 @@ function go(t){const root=SUB.includes(t)?'set':t;tab=t;document.querySelectorAl
 function draw(){({chat:()=>{},feed:drawFeed,idea:drawIdea,link:drawLink,set:drawSet,model:drawModel,perm:drawPerm,mem:drawMem,help:drawHelp,ext:drawExt})[tab]()}
 function head(){const d=S.dl||{};let c='sleep',t='קיו ישן';if(S.pending){c='wait';t='מחכה לך'}else if(S.busy){c='work';t=S.status||'חושב'}else if(d.on){c='work';t=d.phase=='verify'?'בודק את הקובץ':'מוריד '+Math.floor(d.done/d.total*100)+'%'}else if(S.engine=='ON'||S.ready&&S.engineUrl){c='';t='קיו'}else if(S.engine=='STARTING'){c='work';t='מתעורר'}else if(!S.ready)t='עוד לא ירד';else if(S.engine=='FAILED'){c='bad';t='לא עלה'}
   $('#face').className=c;$('#pill').textContent=t.length>26?t.slice(0,26)+'…':t;$('#pill').hidden=t=='קיו'||t=='קיו ישן';document.querySelector('nav [data-t=feed]').classList.toggle('dot',!!S.fresh)}
-function pull(){const was=S.ready;S=JSON.parse(N.state());drawImp();lvl();if(waitScan&&(S.perms||[]).some(p=>p.id=='files'&&p.on)){waitScan=false;localSheet()}head();goBtn();need(S.pending);if(!view.length&&!live&&(!S.ready||was!==S.ready))drawChat(false);if(tab!='chat'&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))draw()}
+function pull(){take(JSON.parse(N.state()))}
+function take(s){const was=S.ready;S=s;drawImp();lvl();if(waitScan&&(S.perms||[]).some(p=>p.id=='files'&&p.on)){waitScan=false;localSheet()}head();goBtn();need(S.pending);if(!view.length&&!live&&(!S.ready||was!==S.ready))drawChat(false);if(tab!='chat'&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))draw()}
 const chatRow=c=>`<div class="item"><div data-h="${esc(c.id)}"><b>${esc(c.title||'בלי שם')}</b><span class="dim sm">${c.hit?esc(c.hit):new Date(c.ts).toLocaleString('he-IL',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'})}</span></div><button class="ic" data-q="${esc(c.id)}" aria-label="מחק שיחה">${ic('x')}</button></div>`;
 function hist(){sheet(`<h1>שיחות</h1><div class="f"><input id="hF" placeholder="חיפוש בכל השיחות" aria-label="חיפוש בכל השיחות"></div><div id="hL"></div>`);let q='';const show=()=>{const l=JSON.parse(q?N.seek(q):N.chats());$('#hL').innerHTML=l.map(chatRow).join('')||`<p class="dim">${q?'לא נמצא.':'עוד לא היו שיחות.'}</p>`;
   document.querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>{N.open(b.dataset.h);close();Q.reload()});document.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>{N.drop(b.dataset.q);show();if(b.dataset.q==cid)Q.reload()})};
@@ -244,9 +253,10 @@ window.Q={about(t){go('chat');$('#t').value='\n\n'+t;grow();$('#t').focus();$('#
   level(v){const m=$('#go');if(talking)m.style.transform=`scale(${1+Math.max(0,Math.min(10,v))/40})`},
   heard(t,end,err){if(t){$('#t').value=t;grow()}if(end){talking=false;$('#go').classList.remove('on');$('#go').style.transform='';if(err)toast(err);else if(t){spoke=true;send()}}},
   on(e){
-    if(e.type=='state'){pull();return}
+    if(e.type=='state'){if(e.s)take(e.s);else pull();return}
     if(e.type=='approve'||e.type=='ask'||e.type=='hand'){S.pending=e;need(e);head();return}if(e.type=='approved'){S.pending=null;need(null);head();return}
     if(e.chat!==cid){if(e.type=='end')pull();return}
+    if(e.type=='token'){if(live){live[e.th?'th':'text']+=e.t;soon()}return}
     const n=near();
     switch(e.type){
       case 'begin':line.shift();t0=Date.now();view=view.filter(v=>v.k!='ideas');view.push(e.item);live={text:'',th:''};S.busy=true;N.awake(true);goBtn();drawChat();return;
@@ -267,8 +277,11 @@ window.Q={about(t){go('chat');$('#t').value='\n\n'+t;grow();$('#t').focus();$('#
       case 'speed':S.tps=e.tps;break;
       case 'error':live=null;view.push({k:e.stopped?'stopped':'error',text:e.text});drawChat();return;
       case 'end':live=null;S.busy=false;N.awake(false);N.tick();pull();drawChat(near());return}
-    drawLive();if(n)down()}};
+    soon()}};
+let waits=0,lastDraw=0;
+function soon(){if(waits)return;waits=1;const go=()=>{waits=0;lastDraw=performance.now();const n=near();drawLive();if(n)down()};setTimeout(()=>requestAnimationFrame(go),Math.max(0,95-(performance.now()-lastDraw)))}
 let spoke=false;
+setInterval(()=>{const f=$('#face');if(document.hidden||f.className)return;f.className='blink';setTimeout(()=>{if(f.className=='blink')f.className=''},160)},6500);
 function mic(){if(talking){N.hush();return}talking=true;$('#go').classList.add('on');N.listen()}
 
 $('#pages').innerHTML=`<section class="page on" id="pChat"><div id="log"></div><div id="need" hidden></div><button id="upd" hidden></button><div id="box"><div id="pics" hidden></div><div id="in"><button class="ic" id="more" aria-label="עוד">${ic('plus')}</button><button id="lvl" aria-label="רמת המאמץ"></button><textarea id="t" rows="1" placeholder="הודעה" aria-label="הודעה"></textarea><button class="ic" id="go"></button></div></div></section>`+['Feed','Idea','Set','Link','Model','Perm','Mem','Help','Ext'].map(p=>`<section class="page" id="p${p}"></section>`).join('');

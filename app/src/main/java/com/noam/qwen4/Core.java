@@ -262,6 +262,7 @@ public class Core {
         String lastLine = "";
         long lastTok; final StringBuilder tok = new StringBuilder(), th = new StringBuilder();
         void flush() {
+            if (!uiVisible) { th.setLength(0); if (tok.length() < 60000) return; } // nobody is looking: nothing to draw
             try {
                 if (th.length() > 0) emit("token", new JSONObject().put("t", th.toString()).put("th", true));
                 if (tok.length() > 0) emit("token", new JSONObject().put("t", tok.toString()).put("th", false));
@@ -271,7 +272,7 @@ public class Core {
         }
         @Override public void event(String type, JSONObject d) {
             try {
-                if (type.equals("token")) { (d.getBoolean("th") ? th : tok).append(d.getString("t")); if (SystemClock.uptimeMillis() - lastTok > 60) flush(); return; }
+                if (type.equals("token")) { (d.getBoolean("th") ? th : tok).append(d.getString("t")); if (SystemClock.uptimeMillis() - lastTok > 110) flush(); return; }
                 flush();
                 switch (type) {
                     case "thinking": status = "חושב"; bar(status, false); break;
@@ -337,7 +338,6 @@ public class Core {
     // ---- running ----
     static void send(String text, List<String> images, String effort) {
         JSONObject ch = chat;
-        if (guessing) agent.stop();
         if (engine.tuning) llm.cancel(); // the user comes first; it will be measured another time
         busy = true;
         final int mine = turn; // Stop also drops whatever was waiting
@@ -411,11 +411,12 @@ public class Core {
                 .setContentIntent(PendingIntent.getActivity(c, 0, i, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT)).build());
         }
         if (auto == null && answer != null && !uiVisible) alert("קיו סיים", Web.cut(answer.replaceAll("[*#`|]", ""), 300));
+        if (auto == null && answer != null && !stopping && flag("ideas", true)) guess(ch, text, answer);
+        Browser.rest();
         bar(null, false);
         busy = false; running = null; status = "";
         emit("end", new JSONObject());
         changed();
-        if (auto == null && answer != null && !stopping && uiVisible && engine.state == Engine.S.ON && !Level.of(effort).equals(Level.LOW) && flag("ideas", true)) guess(ch, Level.of(effort).thinks());
         CoreService s = CoreService.me;
         if (s != null) s.hold();
         CoreService.refresh();
@@ -460,19 +461,24 @@ public class Core {
             return;
         }
     }
-    static volatile boolean guessing;
-    /** After an answer: what could come next. Runs only while nobody waits for anything. */
-    static void guess(JSONObject ch, boolean deep) {
-        int mine = turn;
-        guessing = true;
+    static void guess(JSONObject ch, String user, String answer) {
         try {
-            List<String> l = busy ? new ArrayList<>() : agent.ideas(ch.getJSONArray("msgs"), deep);
-            if (busy || mine != turn || l.isEmpty()) return;
+            List<String> used = new ArrayList<>();
+            boolean pic = false, file = false;
+            JSONArray v = ch.getJSONArray("view");
+            for (int i = v.length() - 1; i >= 0; i--) {
+                JSONObject x = v.getJSONObject(i);
+                String k = x.optString("k");
+                if (k.equals("user")) break;
+                if (k.equals("tool")) used.add(x.optString("tool"));
+                pic |= k.equals("img"); file |= k.equals("file");
+            }
+            List<String> l = Ideas.after(user, answer, used, pic, file);
+            if (l.isEmpty()) return;
             JSONObject it = new JSONObject().put("k", "ideas").put("l", new JSONArray(l));
-            synchronized (ch) { ch.getJSONArray("view").put(it); }
-            save(ch);
+            synchronized (ch) { v.put(it); }
             emit("ideas", new JSONObject().put("item", it).put("chat", ch.optString("id")));
-        } catch (Exception ignored) {} finally { guessing = false; }
+        } catch (Exception ignored) {}
     }
     static final Runnable idle = Core::unload;
     static void unload() {

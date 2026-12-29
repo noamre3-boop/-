@@ -2,7 +2,7 @@ name: Build Qiu APK
 on:
   push:
     branches: [qwen4-agent]
-    paths-ignore: ['test/Real.java', 'test/Unit.java', 'test/sites/**', '.github/workflows/check.yml']
+    paths-ignore: ['test/Real.java', 'test/Unit.java', 'test/sites/**', '.github/bench', '.github/workflows/check.yml']
   workflow_dispatch:
 permissions:
   contents: write

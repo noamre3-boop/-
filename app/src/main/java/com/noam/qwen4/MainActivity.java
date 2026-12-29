@@ -34,7 +34,7 @@ public class MainActivity extends Activity implements Core.Ui {
         WebSettings s = w.getSettings();
         s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setTextZoom(100);
         s.setAllowFileAccess(true); s.setAllowContentAccess(false);
-        w.addJavascriptInterface(new Bridge(), "N");
+        w.addJavascriptInterface(bridge, "N");
         w.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView v, String u) { loaded = true; for (String x : early) v.evaluateJavascript(x, null); early.clear(); }
             // the bridge is only for our own page: any link opens in the real browser
@@ -100,20 +100,30 @@ public class MainActivity extends Activity implements Core.Ui {
         if (im != null) new Thread(() -> { try (java.io.InputStream in = getContentResolver().openInputStream(im)) { Bitmap b = BitmapFactory.decodeStream(in); if (b != null) js("Q.image(" + JSONObject.quote(Eye.jpeg(b, 1600)) + ")"); } catch (Exception e) { js("Q.toast('התמונה לא נפתחה')"); } }).start();
         if (Intent.ACTION_SEND.equals(i.getAction()) && i.getStringExtra(Intent.EXTRA_TEXT) != null) js("Q.fill(" + JSONObject.quote(i.getStringExtra(Intent.EXTRA_TEXT)) + ")");
     }
-    @Override protected void onResume() { super.onResume(); Core.uiVisible = true; Core.ui = this; Core.bar(null, false); Core.changed(); Core.warm(); }
-    @Override protected void onPause() { super.onPause(); Core.uiVisible = false; if (Core.busy) Core.bar(Core.status, Core.approval != null); }
+    @Override protected void onResume() { super.onResume(); boolean back = !Core.uiVisible; Core.uiVisible = true; w.onResume(); lastState = ""; if (back && Core.busy) js("Q.reload()"); Core.ui = this; Core.bar(null, false); Core.changed(); Core.warm(); }
+    @Override protected void onPause() { super.onPause(); Core.uiVisible = false; w.onPause(); if (Core.busy) Core.bar(Core.status, Core.approval != null); }
     @Override protected void onDestroy() {
         if (Core.ui == this) { Core.ui = null; Browser.stage = null; Browser.shown = false; Browser.place(); }
         if (ear != null) ear.destroy();
         if (mouth != null) mouth.shutdown();
         w.destroy();
         super.onDestroy();
+        aside.shutdown();
     }
     @Override public void onBackPressed() {
         if (Browser.shown) { if (Browser.w != null && Browser.w.canGoBack()) Browser.w.goBack(); else web(false); return; } w.evaluateJavascript("Q.back()", v -> { if (!"true".equals(v)) moveTaskToBack(true); }); }
 
     void js(String x) { runOnUiThread(() -> { if (isDestroyed()) return; if (loaded) w.evaluateJavascript(x, null); else early.add(x); }); }
-    @Override public void send(JSONObject e) { js("Q.on(" + e.toString().replace("\u2028", "\\u2028").replace("\u2029", "\\u2029") + ")"); }
+    private final java.util.concurrent.ScheduledExecutorService aside = java.util.concurrent.Executors.newSingleThreadScheduledExecutor();
+    private final java.util.concurrent.atomic.AtomicBoolean due = new java.util.concurrent.atomic.AtomicBoolean();
+    private final Bridge bridge = new Bridge();
+    private String lastState = "";
+    /** Many changes in a moment become one, and one that changed nothing is not sent at all. */
+    private void pushState() {
+        if (aside.isShutdown() || !due.compareAndSet(false, true)) return;
+        aside.schedule(() -> { due.set(false); if (!Core.uiVisible) return; String s = bridge.state(); if (!s.equals(lastState)) { lastState = s; js("Q.on({type:'state',s:" + s.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029") + "})"); } }, 120, java.util.concurrent.TimeUnit.MILLISECONDS);
+    }
+    @Override public void send(JSONObject e) { if (e.optString("type").equals("state")) { pushState(); return; } js("Q.on(" + e.toString().replace("\u2028", "\\u2028").replace("\u2029", "\\u2029") + ")"); }
 
     void update() {
         try {
@@ -321,10 +331,10 @@ public class MainActivity extends Activity implements Core.Ui {
                 getSystemService(ActivityManager.class).getMemoryInfo(mi);
                 return new JSONObject().put("ready", m.ready(tier) || !Core.pref("engineUrl", "").isEmpty()).put("tier", tier).put("model", Models.title(tier)).put("have", haveTiers()).put("ram", Math.round(mi.totalMem / 1e9))
                     .put("dl", new JSONObject().put("on", m.running).put("phase", m.phase).put("done", m.running ? m.done.get() : m.have(tier)).put("total", m.running ? m.total : m.need(tier)).put("speed", m.speed).put("error", m.error))
-                    .put("free", m.dir.getUsableSpace()).put("engine", Core.engine.state.name()).put("engineError", Core.engine.error).put("busy", Core.busy).put("status", Core.status)
+                    .put("free", m.dir.getUsableSpace() / 50000000L * 50000000L).put("engine", Core.engine.state.name()).put("engineError", Core.engine.error).put("busy", Core.busy).put("status", Core.status)
                     .put("runChat", Core.running == null ? "" : Core.running.optString("id")).put("tps", Core.tps).put("used", Core.ctxUsed)
                     .put("perms", perms()).put("auto", Core.flag("auto", false)).put("speak", Core.flag("speak", false)).put("ideas", Core.flag("ideas", true)).put("level", Core.pref("level", "medium")).put("way", Core.pref(Engine.tuned(Core.tier()), "")).put("wayNote", Core.pref("way_note", "")).put("canGpu", Core.engine.graphics()).put("boost", Models.boost().isEmpty() ? "" : Core.models.helper("local") != null ? "on" : Core.models.boosting ? "now" : "wifi").put("gpu", Core.flag("gpu", true))
-                    .put("mode", Core.pref("mode", "fast")).put("ctx", Core.pref("ctx", "32768")).put("threads", Core.pref("threads", "0")).put("idle", Core.pref("idle", "10")).put("engineUrl", Core.pref("engineUrl", ""))
+                    .put("mode", Core.pref("mode", "fast")).put("ctx", "" + Engine.ctx(Core.tier())).put("threads", Core.pref("threads", "0")).put("idle", Core.pref("idle", "10")).put("engineUrl", Core.pref("engineUrl", ""))
                     .put("setup", Core.flag("setup", false)).put("memory", Core.list("memory")).put("autos", Core.list("autos")).put("mcp", mcpSafe()).put("version", BuildConfig.VERSION_NAME).put("lite", BuildConfig.LITE).put("feed", Core.list("feed")).put("apps", Core.list("apps")).put("fresh", Core.flag("fresh", false)).put("mine", Core.list("mine")).put("hubApps", Core.list("hubApps")).put("hub", Hub.server() != null).put("localPath", Core.pref("localPath", "")).put("mail", new JSONObject().put("user", Post.conf().optString("user")).put("send", Post.conf().optBoolean("send"))).put("imp", new JSONObject().put("name", impName).put("done", impDone).put("total", impTotal))
                     .put("pending", Core.pending == null ? JSONObject.NULL : Core.pending).toString();
             } catch (JSONException e) { return "{}"; }

@@ -53,26 +53,6 @@ public class Agent {
             .put(new JSONObject().put("role", "user").put("content", "hi")), Specs.tools(tools.hasConnectors()), think, 0, true, 1, 0.1, null);
     }
 
-    /** Short things the user could ask next. The conversation itself is not changed, and it is dropped the moment the user writes. */
-    public List<String> ideas(JSONArray history, boolean deep) {
-        List<String> out = new ArrayList<>();
-        try {
-            stop = false; llm.arm();
-            JSONArray m = new JSONArray().put(new JSONObject().put("role", "system").put("content", Specs.system() + "\n<cwd>phone</cwd>\n" + tools.dynamicContext()));
-            for (int i = 0; i < history.length(); i++) m.put(history.get(i));
-            m.put(new JSONObject().put("role", "user").put("content", "(Not from the user. Write 3 different things the user may want to ask you next, that you can really do with your tools and that follow from this conversation. Write each as the user would say it to you, in the user's language, at most 7 words, one per line. No numbers, no other text.)"));
-            return lines(llm.chat(m, Specs.tools(tools.hasConnectors()), deep, 0, false, 90, 0.7, null).text);
-        } catch (Exception e) { return out; }
-    }
-    public static List<String> lines(String t) {
-        List<String> out = new ArrayList<>();
-        for (String l : t.split("\n")) {
-            l = l.replaceAll("^[\\s\\-*•\\d.)\"]+|[\"\\s]+$", "").replace("**", "").trim();
-            if (l.length() > 5 && l.length() < 70 && !l.contains("{") && !l.endsWith(":") && !out.contains(l) && out.size() < 3) out.add(l);
-        }
-        return out;
-    }
-
     /** history is the chat's message list; it grows in place so that it can be saved at any moment. */
     public String run(JSONArray history, String userText, List<String> images, String effort) throws Exception {
         stop = false;
