@@ -14,7 +14,7 @@ final class Mind {
     private String code = "", request = "", first = "", phase = ""; private boolean three, he; private JSONObject game = new JSONObject(); private JSONArray film;
     private final long begun = System.nanoTime(); private double minutes() { return (System.nanoTime() - begun) / 6e10; }
     private boolean slow() { return Studio.alone || s.last > 0 && s.last < 22; }
-    private boolean late() { return minutes() > (ultra ? 20 : deep ? 12 : slow() ? 9 : 5); }
+    private boolean late() { return minutes() > (ultra ? 20 : deep ? 14 : s.large() || slow() ? 9 : 5); }
     Mind(Studio s, Studio.Place at, boolean deep, boolean ultra) { this.s = s; this.at = at; this.deep = deep; this.ultra = ultra; }
 
     // ---- the page: an empty stage and the code of the model
@@ -126,15 +126,17 @@ final class Mind {
     }
 
     // ---- the whole way
-    private int think() { return Studio.alone ? 0 : ultra ? 4000 : deep ? 2500 : 0; }
+    private int think() { return Studio.alone ? 0 : s.large() ? ultra ? 6000 : deep ? 3500 : 1400 : ultra ? 4000 : deep ? 2500 : 0; }
     private boolean whole() { return code.matches("(?s).*\\bfunction\\s+(init|start)\\s*\\(.*") && code.matches("(?s).*\\bfunction\\s+(update|step)\\s*\\(.*") && code.matches("(?s).*\\bfunction\\s+draw\\s*\\(.*"); }
     /** The first lines are given, so that it goes on with the script and does not begin with a page. */
     private String write(Studio by, double temp) throws Exception {
+        if (s.large()) return clean(by.talk(new JSONArray().put(line("system", stage())).put(line("user", first + "\nAnswer with one ```js block and nothing else.")), 12000, temp, true, think()));
         String top = "const GAME = { title: '" + game.optString("kind").replaceAll("[^A-Za-z0-9 -]", "") + "' };\n\n// everything that changes\nlet score = 0;\nlet ", a = by.talk(new JSONArray().put(line("system", stage())).put(line("user", first)).put(line("assistant", "```js\n" + top)), Studio.alone ? 5000 : 9000, temp, true, 0);
         if (a.trim().startsWith("```")) a = a.substring(a.indexOf('\n') + 1); if (a.startsWith("const GAME")) top = ""; return clean("```js\n" + top + (a.contains("```") ? a.substring(0, a.indexOf("```")) : a) + "\n```");
     }
     private static boolean whole(String c) { return c.matches("(?s).*\\bupdate\\b.*") && c.matches("(?s).*\\bdraw\\w*\\s*\\(.*") && c.length() > 900; }
-    private JSONObject take(String c) throws Exception { code = c.replaceFirst("(?m)^const GAME = .*$", Matcher.quoteReplacement(head())); if (!code.contains("const GAME = ")) code = head() + "\n" + code; return run(); }
+    private JSONObject take(String c) throws Exception { int a = c.indexOf("const GAME"), e = a < 0 ? -1 : c.indexOf('{', a), d = 0; char in = 0; for (; e >= 0 && e < c.length(); e++) { char q = c.charAt(e); if (in != 0) { if (q == '\\') e++; else if (q == in) in = 0; } else if (q == '\'' || q == '"' || q == '`') in = q; else if (q == '{') d++; else if (q == '}' && --d == 0) { e++; if (e < c.length() && c.charAt(e) == ';') e++; break; } }
+        code = head() + "\n" + (a >= 0 && e > a && d == 0 ? c.substring(0, a) + c.substring(e) : c).trim(); return run(); }
     /** Better is what runs, answers the finger, shows more and gives points. */
     private static double worth(JSONObject r) { return -cost(r) * 10 + Math.min(70, r.optInt("colors")) / 4.0 + (r.optDouble("score") > 0 ? 6 : 0) - Math.min(10, r.optInt("falls")) + (r.optInt("ends") > 0 ? 2 : 0); }
     String build(String ask) throws Exception {
@@ -166,9 +168,9 @@ final class Mind {
     /** A wish for a game that is there. */
     String change(String ask, String page) throws Exception {
         he = page.contains("<html lang=\"he\""); three = page.contains("src=\"three.js\""); code = code(page); know(code); Matcher ti = Pattern.compile("<title>([^<]*)</title>").matcher(page); if (ti.find()) game.put("title", ti.group(1)); { Matcher st = Pattern.compile("stick: ?(true|false)").matcher(code); if (st.find()) game.put("stick", st.group(1).equals("true")); Matcher bt = Pattern.compile("buttons: ?\\{([^}]*)\\}").matcher(code); JSONArray bl = new JSONArray(); if (bt.find()) { Matcher bn = Pattern.compile("(\\w+) ?:").matcher(bt.group(1)); while (bn.find()) bl.put(new JSONObject().put("name", bn.group(1))); } game.put("buttons", bl); } s.plan = game; request = ask; first = "Write the script of the game " + game.optString("title") + ".";
-        say("קורא את הקוד שיש"); JSONObject r0 = run(); String was = code; int c0 = cost(r0);
+        say("קורא את הקוד שיש"); JSONObject r0 = run(); String was = code; int c0 = cost(r0); String miss = "";
         for (int k = 0; k < 2; k++) {
-            say(k == 0 ? "משנה רק מה שצריך" : "מנסה בדרך אחרת"); code = was; if (put(go("The user asks: " + ask + "\nDo exactly this, completely, and nothing else.", 5000, k == 0 ? .3 : .55, ultra ? 2500 : deep ? 1200 : 0)) == 0) continue; show(Web.cut(ask, 60)); say("משחק בו כדי לבדוק"); JSONObject r = mend(run(), 2); if (cost(r) <= c0) return end(r, "The game was changed.");
+            say(k == 0 ? "משנה רק מה שצריך" : "מנסה בדרך אחרת"); code = was; if (put(go("The user asks: " + ask + "\nDo exactly this, completely, and nothing else." + miss, 5000, k == 0 ? .3 : .55, ultra ? 2500 : deep ? 1200 : k > 0 && s.large() ? 900 : 0)) == 0) { miss = " An earlier answer held no whole function. Write whole functions, each with its name as it is in the script."; continue; } show(Web.cut(ask, 60)); say("משחק בו כדי לבדוק"); JSONObject r = mend(run(), 2); if (cost(r) <= c0) return end(r, "The game was changed."); miss = " An earlier try broke the game: " + Web.cut(String.join("; ", wrong(r)), 500) + ". Do it in another way that keeps everything working.";
         }
         code = was; end(run(), ""); return "Error: the change did not work out, so the game stays as it was.";
     }

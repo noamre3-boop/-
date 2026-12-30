@@ -192,5 +192,13 @@ public class Specs {
         .replaceAll("(?m)^- (Prefer the direct tool|browse:|Choosing by a condition|Never press a pay|Never type passwords).*\n", "").replace(" Doing something on a site: browse.", "").replace(" \"Every day...\" or \"when a message comes...\" means the automation tool.", "")
         .replace("If there is no ready tool for it, write it yourself with code. If the code fails, read the error, fix it and run it again.", "If there is no ready tool for it, build a small page that does it with create_app.")
         + "Pages you build open in a window beside the conversation: use the whole width, mouse and keyboard, and touch too.\n";
-    public static String system() { if (pc) return PC_SYSTEM; return lite ? SYSTEM : SYSTEM + SCREEN; }
+    /** A large model that is set to make no mistakes. */
+    public static volatile boolean exact;
+    static final String EXACT = "\nBeing right comes before everything:\n"
+        + "- A number, name, date, price or link appears in the answer only if the user gave it, a tool returned it, or you are certain. Otherwise look it up, or say in a few words what you are not sure of. Never fill a gap with a guess.\n"
+        + "- Before answering, go over the request once more in silence: every part, every condition, every number. Do sums step by step and check them backwards.\n"
+        + "- Do exactly what was asked. Add no ideas, features or changes of your own.\n"
+        + "- Code is complete: every name exists before it is used, no part is left out, nothing says \"the rest stays the same\".\n"
+        + "- Few words, all of them needed. No introduction and no summary at the end.\n";
+    public static String system() { if (pc) return exact ? PC_SYSTEM + EXACT : PC_SYSTEM; return lite ? SYSTEM : SYSTEM + SCREEN; }
 }

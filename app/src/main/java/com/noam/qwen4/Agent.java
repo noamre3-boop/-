@@ -571,7 +571,9 @@ public class Agent {
         List<Llm.Out> all = new ArrayList<>();
         for (int i = 0; i < l.votes; i++) {
             if (i > 0) host.event("again", new JSONObject().put("n", i + 1));
-            Llm.Out o = llm.chat(msgs, specs, true, ctx >= 30000 ? l.first : Math.min(5000, l.first), true, l == Level.ULTRA && ctx >= 30000 ? 16384 : 8192, i == 0 ? 0.3 : 0.8, (s, th) -> { if (th) try { host.event("token", new JSONObject().put("t", s).put("th", true)); } catch (JSONException ignored) {} });
+            JSONArray q = msgs; if (i > 0 && llm.exact) { // the likeliest words again would be the same words again, so the second look goes by another road
+                q = new JSONArray(); for (int k = 0; k < msgs.length(); k++) q.put(msgs.get(k)); JSONObject u = new JSONObject(msgs.getJSONObject(msgs.length() - 1).toString()); if (u.opt("content") instanceof String) q.put(msgs.length() - 1, u.put("content", u.getString("content") + (i == 1 ? "\n(Solve it by a different way than the first one that comes to mind, and put the result back into the question to see that every condition holds.)" : "\n(Start from the end: which result would hold for every condition? Test each possible one.)"))); }
+            Llm.Out o = llm.chat(q, specs, true, ctx >= 30000 ? l.first : Math.min(5000, l.first), true, l == Level.ULTRA && ctx >= 30000 ? 16384 : 8192, i == 0 ? 0.3 : 0.8, (s, th) -> { if (th) try { host.event("token", new JSONObject().put("t", s).put("th", true)); } catch (JSONException ignored) {} });
             check();
             if (o.calls.length() > 0) { if (all.isEmpty()) return o; continue; } // it wants to look something up: that is a task, not a riddle
             if (o.text.trim().isEmpty()) continue;

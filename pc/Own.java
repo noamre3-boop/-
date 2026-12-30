@@ -22,7 +22,49 @@ final class Own {
     static Process engine; static int port; /** Without it any page in the browser could use the engine. */ static final String key = UUID.randomUUID().toString(); static volatile boolean ahead;
 
     static boolean nvidia() { if (Boolean.getBoolean("qiu.cuda")) return true; String r = System.getenv("SystemRoot"); return r != null && new File(r, "System32/nvcuda.dll").isFile(); }
-    static List<Part> parts() { List<Part> l = new ArrayList<>(nvidia() ? List.of(CUDA, CUDART) : List.of(VULKAN)); l.add(MEGA); l.add(AHEAD); l.add(EYES); return l; }
+    /** Qwen4 35B, the large model. When its files are here it does everything, and Megamix is not started at all. */
+    static final String QWEN = "Qwen4-35B-A3B-UD-IQ2_XS-00001-of-00002.gguf", QWEN2 = "Qwen4-35B-A3B-UD-IQ2_XS-00002-of-00002.gguf", QWEND = "dflash-Qwen4-35B-A3B-Q4_K_M.gguf";
+    /** Newer engines, the first that its publisher still has. */ static final String TAGS = "b13793|b13741|b13725|b13714|b13708";
+    static File newer() { for (String g : TAGS.split("\\|")) { File b = new File(dir, "bin-" + g); if (new File(b, "ok").isFile()) return b; } return null; }
+    static boolean qwen() { return Pc.flag("qwen", true) && nvidia() && new File(dir, QWEN).length() > 12_000_000_000L && new File(dir, QWEN2).length() > 11_000_000_000L; }
+    static String title() { return qwen() ? "Qwen4 35B" : "Megamix 4B"; }
+    /** The ways to start it. {n}: a newer engine, when it is here. The model guesses its own next words, and goes on guessing only while it is sure: in code almost every guess is right, in free Hebrew it stops early and loses nothing. */
+    private static final String QBASE = "-ngl 99 -np 2 --kv-unified -fa on -ctk q8_0 -ctv q8_0 --load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU -t 6 -b 2048 ";
+    private static final String DEEP = "--spec-type ngram-mod,draft-mtp --spec-draft-n-max 4 --spec-draft-p-min 0.7", TWO = "--spec-type ngram-mod,draft-mtp --spec-draft-n-max 2";
+    private static final String[] QWAYS = {"{n} -ub 1024 --n-cpu-moe 26 " + DEEP, "{n} -ub 1024 --n-cpu-moe 26 -md {d} -ngld 99 --spec-type ngram-mod,draft-dflash2 --spec-draft-n-max 5 --spec-draft-p-min 0", "{n} -ub 1024 --n-cpu-moe 25 " + TWO, "-ub 512 --n-cpu-moe 26 " + DEEP, "-ub 512 --n-cpu-moe 25 " + TWO, "-ub 512 --n-cpu-moe 32 -c 16384 --spec-type ngram-mod"};
+    /** Words a second in code and in Hebrew: what is expected before there is anything better. */
+    private static final double[][] HOPE = {{54, 32}, {50, 13}, {46, 30}, {50, 31}, {42, 30}, {20, 16}};
+    private static volatile String way = "";
+    private static String name(String w) { return (w.startsWith("{n}") && newer() != null ? newer().getName() + " " : "") + w; }
+    /** How quick a way is in all, half code and half Hebrew: from the user's own work, else from what was measured once here, else what is expected. */
+    private static double score(int k) {
+        double c = HOPE[k][0], h = HOPE[k][1]; JSONObject o = Pc.prefs.optJSONObject("ways"), x = o == null ? null : o.optJSONObject(name(QWAYS[k]));
+        if (k == 1 || k == 2) { java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\b" + (k - 1) + ": (\\d+(?:\\.\\d+)?)").matcher(Pc.slurp(new File(dir, "qwen-speed.txt"))); if (m.find()) c = Double.parseDouble(m.group(1)); }
+        if (x != null) { c = x.optDouble("c", c); h = x.optDouble("h", h); } return 2 / (1 / Math.max(1, c) + 1 / Math.max(1, h));
+    }
+    /** Nothing is measured on purpose. Every real answer teaches how quick this way is, and the next start takes the quickest one. */
+    static void learn(Llm.Out o) {
+        String w = way; if (w.isEmpty() || o.outTokens < 120 || o.tps < 1 || !qwen()) return; String t = o.text + o.think + o.calls; int he = 0, all = 0; for (int i = 0; i < t.length(); i++) { char ch = t.charAt(i); if (ch >= 0x5d0 && ch <= 0x5ea) he++; if (Character.isLetter(ch)) all++; }
+        String k = he * 10 > all * 4 ? "h" : "c"; synchronized (Pc.prefs) { JSONObject a = Pc.prefs.optJSONObject("ways"); if (a == null) a = new JSONObject(); JSONObject x = a.optJSONObject(name(w)); if (x == null) x = new JSONObject(); x.put(k, Math.round((x.has(k) ? x.getDouble(k) * .7 + o.tps * .3 : o.tps) * 10) / 10.0); a.put(name(w), x); Pc.setPref("ways", a); }
+    }
+    private static String large() throws Exception {
+        if (newer() == null && !Boolean.getBoolean("qiu.still")) try { say("מוריד את המנוע החדש"); engine(TAGS); } catch (Exception e) { Pc.log("newer engine: " + e); }
+        List<Integer> l = new ArrayList<>(); double[] v = new double[QWAYS.length]; for (int k = 0; k < v.length; k++) { v[k] = score(k); l.add(k); } l.sort((a, b) -> Double.compare(v[b], v[a])); List<String> ways = new ArrayList<>(); for (int k : l) ways.add(QWAYS[k]);
+        long free = ((com.sun.management.OperatingSystemMXBean) java.lang.management.ManagementFactory.getOperatingSystemMXBean()).getFreeMemorySize() >> 20; say("מעלה את Qwen4 35B" + (free < 8000 ? ". פנויים " + Math.round(free / 102.4) / 10.0 + " GB זיכרון, סגירת Chrome ומשחקים תאיץ אותו" : "")); return large(ways);
+    }
+    private static void say(String s) { Pc.status = s; Pc.changed(); }
+    private static String large(List<String> ways) throws Exception {
+        String why = ""; Own.way = ""; now = plan(); now.ctx = 24576; for (String way : ways) {
+            File bin = newer(); if (way.startsWith("{n}") && bin == null) continue; if (!way.startsWith("{n}")) bin = new File(dir, "bin"); if (way.contains("{d}") && !new File(dir, QWEND).isFile()) continue;
+            try (ServerSocket s = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) { port = s.getLocalPort(); } List<String> a = new ArrayList<>(List.of(new File(bin, "llama-server.exe").getPath(), "--host", "127.0.0.1", "--port", "" + port, "--jinja", "--prio", "2", "--ctx-checkpoints", "4", "--cache-ram", "200", "-m", new File(dir, QWEN).getPath()));
+            for (String x : (QBASE + way.replace("{n}", "")).trim().split("\\s+")) a.add(x.equals("{d}") ? new File(dir, QWEND).getPath() : x); if (!way.contains("-c ")) a.addAll(List.of("-c", "" + now.ctx)); else now.ctx = Integer.parseInt(way.replaceAll("^.*-c (\\d+).*$", "$1"));
+            File log = new File(dir, "engine.log"); ProcessBuilder pb = new ProcessBuilder(a).directory(bin).redirectErrorStream(true).redirectOutput(log); pb.environment().put("LLAMA_API_KEY", key); Process p = engine = pb.start(); p.getOutputStream().close();
+            for (int i = 0; i < 600 && p.isAlive(); i++) { Thread.sleep(250); try { Pc.get("http://127.0.0.1:" + port + "/health", 1500); Own.way = way; Pc.log("Qwen4 on: " + way); card = "RTX"; return "http://127.0.0.1:" + port; } catch (IOException ignored) {} }
+            why = Web.cut(Pc.slurp(log).replaceAll("(?s)^.*(.{400})$", "$1").replaceAll("\\s+", " "), 400); Pc.log("Qwen4 did not start: " + why); kill();
+        }
+        throw new IOException("Qwen4 לא עלה. כנראה אין מספיק זיכרון פנוי. כדאי לסגור את Chrome ומשחקים ולנסות שוב. " + why);
+    }
+    static List<Part> parts() { if (qwen()) return List.of(CUDA, CUDART); List<Part> l = new ArrayList<>(nvidia() ? List.of(CUDA, CUDART) : List.of(VULKAN)); l.add(MEGA); l.add(AHEAD); l.add(EYES); return l; }
     static boolean zip(Part p) { return p.file().endsWith(".zip"); }
     /** Where the file is, or null when it still has to come. An engine that was unpacked leaves a mark with its fingerprint. */
     static File have(Part p) {
@@ -58,7 +100,8 @@ final class Own {
             finally { on = false; phase = ""; speed = 0; Pc.changed(); }
         }).start();
     }
-    private static void one(Part p) throws IOException {
+    private static void one(Part p) throws IOException { one(p, new File(dir, "bin")); }
+    private static void one(Part p, File bin) throws IOException {
         File f = new File(dir, p.file() + ".part"); long at = f.length();
         if (at < p.size()) {
             HttpURLConnection c = null; String u = p.url();
@@ -70,9 +113,9 @@ final class Own {
             }
             if (f.length() < p.size()) throw new IOException("the connection was cut");
         }
-        phase = "verify"; Pc.changed(); if (!print(f).equals(p.sha())) { f.delete(); phase = ""; throw new IOException("the file arrived damaged"); }
+        phase = "verify"; Pc.changed(); if (!p.sha().isEmpty() && !print(f).equals(p.sha())) { f.delete(); phase = ""; throw new IOException("the file arrived damaged"); }
         if (zip(p)) {
-            File bin = new File(dir, "bin"); bin.mkdirs();
+            bin.mkdirs();
             try (ZipInputStream z = new ZipInputStream(new BufferedInputStream(new FileInputStream(f)))) { ZipEntry e; while ((e = z.getNextEntry()) != null) { String n = new File(e.getName().replace('\\', '/')).getName(); if (!e.isDirectory() && n.matches("[\\w.+-]+\\.(dll|exe)")) Files.copy(z, new File(bin, n).toPath(), StandardCopyOption.REPLACE_EXISTING); } }
             Files.writeString(new File(bin, p.file() + ".ok").toPath(), p.sha()); f.delete();
         } else Files.move(f.toPath(), new File(dir, p.file()).toPath(), StandardCopyOption.REPLACE_EXISTING);
@@ -83,6 +126,16 @@ final class Own {
     static Part ask(String file, String url) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection(); c.setRequestMethod("HEAD"); c.setInstanceFollowRedirects(false); c.setConnectTimeout(20000); c.setReadTimeout(20000); c.setRequestProperty("User-Agent", "Qiu"); int s = c.getResponseCode(); String n = c.getHeaderField("X-Linked-Size"), e = String.valueOf(c.getHeaderField("X-Linked-ETag")).replace("\"", "");
         if (s >= 400 || n == null || !e.matches("[0-9a-f]{64}")) throw new IOException("no fingerprint for " + file + " (" + s + ")"); return new Part(file, url, Long.parseLong(n), e);
+    }
+    /** The llama.cpp of one release, with the fingerprint that GitHub gives for it. The libraries of the graphics card are taken from the engine that is here. */
+    static File engine(String tags) throws Exception { if (newer() != null) return newer(); Exception bad = null; for (String g : tags.split("\\|")) try { return engine1(g); } catch (Exception e) { Pc.log(String.valueOf(e)); bad = e; } throw bad; }
+    private static File engine1(String tag) throws Exception {
+        File b = new File(dir, "bin-" + tag);
+        String n = "llama-" + tag + "-bin-win-cuda-12.4-x64.zip", u = "https://github.com/ggml-org/llama.cpp/releases/download/" + tag + "/" + n; Part p = null;
+        try { HttpURLConnection c = (HttpURLConnection) new URL("https://api.github.com/repos/ggml-org/llama.cpp/releases/tags/" + tag).openConnection(); c.setConnectTimeout(20000); c.setReadTimeout(20000); c.setRequestProperty("User-Agent", "Qiu"); JSONArray l = new JSONObject(Web.readAll(c.getInputStream(), 20_000_000)).getJSONArray("assets"); for (int i = 0; i < l.length(); i++) if (l.getJSONObject(i).getString("name").equals(n)) p = new Part(n, u, l.getJSONObject(i).getLong("size"), l.getJSONObject(i).optString("digest").replace("sha256:", "")); Pc.log("engine " + tag + ": " + l.length() + " files, " + p); } catch (Exception e) { Pc.log("engine list " + e); }
+        if (p == null) { HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection(); c.setRequestMethod("HEAD"); c.setConnectTimeout(20000); c.setReadTimeout(20000); c.setRequestProperty("User-Agent", "Qiu"); long size = c.getContentLengthLong(); if (c.getResponseCode() != 200 || size < 100_000_000L) throw new IOException("the engine " + tag + " is not there (" + c.getResponseCode() + ", " + size + ")"); p = new Part(n, u, size, ""); }
+        for (int i = 0; ; i++) try { one(p, b); break; } catch (IOException e) { Pc.log(n + " " + e); if (i >= 12) throw e; Thread.sleep(1000L << Math.min(i, 4)); }
+        for (String f : new String[]{"cublas64_12.dll", "cublasLt64_12.dll", "cudart64_12.dll"}) if (!new File(b, f).isFile()) Files.copy(new File(dir, "bin/" + f).toPath(), new File(b, f).toPath()); Files.writeString(new File(b, "ok").toPath(), tag); return b;
     }
     /** Brings one more file, and goes on from where it stopped. */
     static File bring(Part p) throws Exception {
@@ -147,6 +200,7 @@ final class Own {
     static synchronized String ensure() throws Exception {
         if (alive()) return "http://127.0.0.1:" + port;
         if (!ready()) throw new IOException("המודל עוד לא ירד. ההורדה ממשיכה, ואפשר לראות אותה במסך הראשון.");
+        if (qwen()) return large();
         String why = ""; Device.Plan plan = now = plan(); Pc.log("plan " + plan.say());
         for (int way = 0; way < 3; way++) {
             try (ServerSocket s = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) { port = s.getLocalPort(); }

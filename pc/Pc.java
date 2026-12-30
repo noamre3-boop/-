@@ -44,21 +44,21 @@ public final class Pc {
     static void changed() { emit("state", new JSONObject().put("s", state())); }
     static void view(JSONObject i) { JSONObject c = running == null ? chat : running; synchronized (c) { c.getJSONArray("view").put(i); } }
     static JSONObject state() {
-        JSONArray mine = new JSONArray(); boolean own = own(); String use = own ? "own" : pref("model", ""); String name = own ? "Megamix 4B" : "";
-        if (OWN) mine.put(new JSONObject().put("name", "Megamix 4B").put("path", "own").put("eyes", "1").put("gb", 0));
-        for (int i = 0; i < models.length(); i++) { JSONObject m = models.getJSONObject(i); String id = m.getString("id"); if (id.equals(use)) name = title(id); mine.put(new JSONObject().put("name", title(id) + (m.optString("quantization").isEmpty() ? "" : " " + m.optString("quantization"))).put("path", id).put("eyes", m.optString("type").equals("vlm") ? "1" : "").put("gb", 0)); }
+        JSONArray mine = new JSONArray(); boolean own = own(); String use = own ? "own" : pref("model", ""); String name = own ? Own.title() : "";
+        if (OWN) mine.put(new JSONObject().put("name", Own.title()).put("path", "own").put("eyes", Own.qwen() ? "" : "1").put("gb", 0));
+        for (int i = 0; i < models.length() && !(OWN && Own.qwen()); i++) { JSONObject m = models.getJSONObject(i); String id = m.getString("id"); if (id.equals(use)) name = title(id); mine.put(new JSONObject().put("name", title(id) + (m.optString("quantization").isEmpty() ? "" : " " + m.optString("quantization"))).put("path", id).put("eyes", m.optString("type").equals("vlm") ? "1" : "").put("gb", 0)); }
         return new JSONObject().put("ready", !own || Own.ready()).put("lite", true).put("hub", false).put("hubApps", new JSONArray()).put("tier", "local").put("localPath", use).put("model", name.isEmpty() ? "אין מודל" : name).put("ram", 16).put("have", new JSONArray()).put("mine", mine)
             .put("dl", own && !Own.ready() ? Own.state() : new JSONObject().put("on", false).put("done", 0).put("total", 0)).put("free", 9e10).put("engine", engine).put("engineError", error).put("prep", 100).put("busy", busy).put("status", status).put("runChat", running == null ? "" : running.optString("id")).put("tps", tps).put("used", 0)
             .put("perms", new JSONArray()).put("auto", prefs.optBoolean("auto")).put("speak", false).put("ideas", prefs.optBoolean("ideas", true)).put("level", pref("level", "auto")).put("way", "").put("wayNote", "").put("canGpu", false).put("boost", "").put("pics", "").put("about", pref("about", "")).put("tone", pref("tone", ""))
             .put("mode", "fast").put("ctx", "" + (own && Own.now != null ? Own.now.ctx : 16384)).put("plan", own && Own.now != null ? Own.now.say() : "").put("threads", "0").put("idle", "20").put("autos", new JSONArray()).put("mcp", new JSONArray()).put("memory", list("memory")).put("feed", new JSONArray()).put("apps", list("apps")).put("version", "PC 7").put("mail", new JSONObject().put("user", "")).put("imp", new JSONObject().put("name", ""))
-            .put("pending", pending == null ? JSONObject.NULL : pending).put("setup", true).put("duo", false).put("second", false).put("pc", true).put("folder", home.getPath()).put("megamix", true);
+            .put("pending", pending == null ? JSONObject.NULL : pending).put("setup", true).put("duo", false).put("second", false).put("pc", true).put("folder", home.getPath()).put("megamix", true).put("large", own && Own.qwen());
     }
     static boolean has(String w) { for (int i = 0; i < models.length(); i++) if (models.getJSONObject(i).getString("id").toLowerCase().contains(w)) return true; return false; }
     static String title(String id) { String s = id.substring(id.lastIndexOf('/') + 1); return s.toLowerCase().contains("megamix") ? "Megamix 4B" : s; }
 
     static final boolean OWN = System.getProperty("qiu.engine") == null;
     /** Its own engine, unless the user chose a model of LM Studio. */
-    static boolean own() { return OWN && pref("model", "own").equals("own"); }
+    static boolean own() { return OWN && (Own.qwen() || pref("model", "own").equals("own")); }
 
     // ---- LM Studio, for whoever wants another model ----
     static final String LM = System.getProperty("qiu.engine", "http://127.0.0.1:1234");
@@ -87,8 +87,8 @@ public final class Pc {
     static JSONObject model(String id) { for (int i = 0; i < models.length(); i++) if (models.getJSONObject(i).getString("id").equals(id)) return models.getJSONObject(i); return null; }
     static synchronized void ensure() throws Exception {
         if (own()) {
-            if (!Own.alive()) { engine = "STARTING"; status = "מעלה את Megamix על כרטיס המסך"; changed(); }
-            llm.base = Own.ensure(); llm.key = Own.key; llm.model = ""; llm.sides = true; llm.calm = true; agent.ctx = Own.now == null ? 24576 : Own.now.ctx; engine = "ON"; error = ""; return;
+            if (!Own.alive()) { engine = "STARTING"; status = "מעלה את " + Own.title() + ", זה לוקח כמה שניות"; changed(); }
+            llm.base = Own.ensure(); llm.key = Own.key; llm.model = ""; llm.sides = true; llm.calm = true; llm.exact = llm.one = Specs.exact = Own.qwen(); Llm.done = Own::learn; agent.ctx = Own.now == null ? 24576 : Own.now.ctx; engine = "ON"; error = ""; return;
         }
         Own.kill(); llm.sides = false; llm.key = "";
         if (!look()) {
@@ -113,11 +113,17 @@ public final class Pc {
         room = m == null ? 0 : m.optInt("loaded_context_length", 0); agent.ctx = room > 0 ? Math.min(room, 32768) : 16384;
         llm.base = LM; llm.model = use; llm.calm = use.toLowerCase().contains("qwen") || use.toLowerCase().contains("megamix"); engine = "ON"; error = "";
     }
-    static void warm() { if (starting || busy || own() && !Own.ready()) return; starting = true; new Thread(() -> { try { ensure(); } catch (Exception e) { engine = "FAILED"; error = String.valueOf(e.getMessage()); } finally { starting = false; if (!busy) status = ""; changed(); } }).start(); }
+    private static volatile Llm reader; private static volatile String readAt = "";
+    /** Reads the long fixed instructions while nobody waits, so that the first answer starts at once. A question that comes in the middle goes first and keeps what was read. */
+    static void ahead() {
+        if (!own() || !Own.qwen() || busy || reader != null || llm.base.equals(readAt)) return; Llm r = new Llm(); r.base = llm.base; r.key = llm.key; r.model = ""; r.sides = r.exact = r.one = true; reader = r;
+        try { long t = System.currentTimeMillis(); JSONObject b = agent.opening(false); JSONArray m = b.getJSONArray("messages"); m.getJSONObject(1).put("content", "."); r.chat(m, b.getJSONArray("tools"), false, 0, true, 1, 0, null); readAt = r.base; log("read ahead in " + (System.currentTimeMillis() - t) + " ms"); } catch (Exception e) { log("read ahead stopped: " + e.getMessage()); } finally { reader = null; }
+    }
+    static void warm() { if (starting || busy || own() && !Own.ready()) return; starting = true; new Thread(() -> { try { ensure(); } catch (Exception e) { engine = "FAILED"; error = String.valueOf(e.getMessage()); } finally { starting = false; if (!busy) status = ""; changed(); } ahead(); }).start(); }
 
     // ---- a question ----
     static void send(String text, List<String> images, String want) {
-        if (busy) return; busy = true; stopping = false; running = chat;
+        if (busy) return; busy = true; stopping = false; running = chat; { Llm r = reader; if (r != null) r.cancel(); }
         work.submit(() -> {
             JSONObject c = running; String answer = null;
             try {
@@ -128,7 +134,7 @@ public final class Pc {
                 if (quick == null && images.isEmpty() && Live.fits(text)) try { quick = Live.answer(text, () -> null); } catch (Exception ignored) {}
                 if (quick != null) { answer = quick; c.getJSONArray("msgs").put(new JSONObject().put("role", "user").put("content", text)).put(new JSONObject().put("role", "assistant").put("content", quick)); host.event("answer", new JSONObject().put("text", quick)); }
                 else {
-                    ensure(); JSONObject m = own() ? null : model(llm.model); if (!images.isEmpty() && m != null && !m.optString("type").equals("vlm")) throw new IOException("המודל " + title(llm.model) + " לא רואה תמונות ב-LM Studio. בהגדרות, תחת מודל, אפשר לבחור מודל עם ראייה.");
+                    ensure(); if (!images.isEmpty() && own() && Own.qwen()) throw new IOException("Qwen4 עוד לא רואה תמונות כאן. אפשר לכתוב במילים מה יש בתמונה."); JSONObject m = own() ? null : model(llm.model); if (!images.isEmpty() && m != null && !m.optString("type").equals("vlm")) throw new IOException("המודל " + title(llm.model) + " לא רואה תמונות ב-LM Studio. בהגדרות, תחת מודל, אפשר לבחור מודל עם ראייה.");
                     status = "חושב"; changed(); answer = agent.run(c.getJSONArray("msgs"), text, images.isEmpty() ? null : images, effort);
                 }
             } catch (Exception e) {
@@ -355,7 +361,7 @@ public final class Pc {
         public JSONArray phones() { return list("phones"); } public void phones(JSONArray l) { setPref("phones", l); changed(); }
         public boolean same(String phone, String number) { sameNumber = new CompletableFuture<>(); emit("link", new JSONObject().put("ask", number).put("name", phone)); try { return sameNumber.get(110, TimeUnit.SECONDS); } catch (Exception e) { return false; } }
         public JSONObject build(boolean on) throws Exception { if (on) Own.build(); else Own.talk(); return engine(); }
-        public JSONObject engine() throws Exception { if (!own()) throw new Exception("במחשב נבחר מודל של LM Studio. צריך לבחור שם את Megamix."); String u = Own.ensure(); phoneAt = askedAt = Own.buildAt = System.currentTimeMillis(); if (!engine.equals("ON") && !busy) { engine = "ON"; error = ""; changed(); } return new JSONObject().put("builder", Own.building ? Own.builder : "").put("port", Own.port).put("key", Own.key).put("ctx", Own.now.ctx).put("shift", ONLY ? 0 : 2).put("tps", pref("tps", "")).put("card", Own.now.why.isEmpty() || Own.now.layers.isEmpty() ? "המחשב" : Own.now.why.get(0)); }
+        public JSONObject engine() throws Exception { if (!own()) throw new Exception("במחשב נבחר מודל של LM Studio. צריך לבחור שם את Megamix."); String u = Own.ensure(); phoneAt = askedAt = Own.buildAt = System.currentTimeMillis(); if (!engine.equals("ON") && !busy) { engine = "ON"; error = ""; changed(); } return new JSONObject().put("builder", Own.building ? Own.builder : "").put("one", Own.qwen()).put("port", Own.port).put("key", Own.key).put("ctx", Own.now.ctx).put("shift", ONLY ? 0 : 2).put("tps", pref("tps", "")).put("card", Own.now.why.isEmpty() || Own.now.layers.isEmpty() ? "המחשב" : Own.now.why.get(0)); }
         public void used(String phone) { phoneAt = System.currentTimeMillis(); }
         public void joined(String phone) { try { emit("link", new JSONObject().put("joined", phone)); } catch (JSONException ignored) {} changed(); if (ONLY) Link.run(() -> { try { Thread.sleep(7000); } catch (InterruptedException e) { return; } if (small != null) small.destroy(); warm(); }); if (flag("road", true)) way(); }
         public String web() { return road.id; }

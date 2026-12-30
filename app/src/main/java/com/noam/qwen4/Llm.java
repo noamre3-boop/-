@@ -19,6 +19,10 @@ public class Llm {
     }
     /** Models that wander when they are too free: less chance, and no words that are hardly likely. */
     public volatile boolean calm;
+    /** exact: always the likeliest word, nothing is left to chance. one: a large model that answers one question at a time. */
+    public volatile boolean exact, one;
+    /** Hears about every answer that was finished. */
+    public static volatile java.util.function.Consumer<Out> done;
     /** What the engine calls the model. LM Studio wants the exact name. */
     public volatile String model = "qwen4";
     /** An engine that knows only the ordinary fields. Found out by itself when it refuses the others. */
@@ -71,10 +75,10 @@ public class Llm {
         if (deep) req.put("reasoning_budget_tokens", budget).put("reasoning_budget_message", "\nThat is enough thinking. Now the answer.\n");
         if (!mayCall && tools != null && tools.length() > 0) req.put("tool_choice", "none");
         req.put("model", model).put("messages", messages).put("stream", true).put("max_tokens", maxTokens)
-           .put("temperature", calm ? temperature * 0.55 : temperature).put("top_p", 0.9)
+           .put("temperature", exact ? fresh ? 0.4 : 0 : calm ? temperature * 0.55 : temperature).put("top_p", exact && !fresh ? 1 : 0.9)
            .put("stop", new JSONArray().put("<|im_start|>").put("<|im_end|>").put("<start_of_turn>").put("<|turn>"))
            .put("stream_options", new JSONObject().put("include_usage", true));
-        if (!bare) req.put("min_p", calm ? 0.08 : 0.02).put("reasoning_effort", effort).put("chat_template_kwargs", new JSONObject().put("enable_thinking", !effort.equals("none")));
+        if (!bare) req.put("min_p", exact ? 0.1 : calm ? 0.08 : 0.02).put("reasoning_effort", effort).put("chat_template_kwargs", new JSONObject().put("enable_thinking", !effort.equals("none")));
         else for (String k : new String[]{"reasoning_budget_tokens", "reasoning_budget_message", "id_slot", "return_progress"}) req.remove(k);
         if (sides) req.put("guess", guess);
         if (fresh && !bare) req.put("dry_multiplier", 0.7).put("dry_base", 1.75).put("dry_allowed_length", 28).put("dry_penalty_last_n", 1600);
@@ -181,6 +185,7 @@ public class Llm {
             }
             if (out.calls.length() == 0) salvage(out);
             if (out.calls.length() == 0) written(out);
+            java.util.function.Consumer<Out> d = done; if (d != null) try { d.accept(out); } catch (RuntimeException ignored) {}
             return out;
         } catch (IOException e) {
             if (cancelled) throw new InterruptedIOException("cancelled");

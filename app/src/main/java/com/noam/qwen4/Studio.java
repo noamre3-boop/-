@@ -26,7 +26,7 @@ public final class Studio {
         default JSONObject peek(String page) throws Exception { return null; }
     }
     private final Llm llm; private final Place at; private final boolean deep, ultra; private final Agent.Host host;
-    public Studio(Llm main, Place p, String level, Agent.Host h) { ultra = "ultra".equals(level); deep = ultra || "max".equals(level); llm = new Llm(); llm.base = main.base; llm.key = main.key; llm.sides = main.sides; llm.model = main.model; llm.calm = true; llm.bare = main.bare; llm.slot = 1; at = p; host = h; now = this; }
+    public Studio(Llm main, Place p, String level, Agent.Host h) { ultra = "ultra".equals(level); deep = ultra || "max".equals(level); llm = new Llm(); llm.base = main.base; llm.key = main.key; llm.sides = main.sides; llm.model = main.model; llm.calm = true; llm.exact = main.exact; llm.one = main.one; llm.bare = main.bare; llm.slot = 1; at = p; host = h; now = this; }
     /** Is a new game asked for, and not a change in the one that is open? */
     static boolean another(String t) {
         if (t.matches("(?isu).*(משחק (חדש|אחר|נוסף)|עוד משחק|מאפס|new game|another game).*")) return true; boolean this1 = t.matches("(?isu).*([הבל]משחק|\\b(the|this|that|my) game\\b).*");
@@ -42,7 +42,8 @@ public final class Studio {
     private volatile Studio twin;
     Studio twin() { if (twin == null) { Studio was = now; twin = new Studio(llm, at, ultra ? "ultra" : deep ? "max" : "low", host); now = was; twin.llm.slot = 0; twin.llm.calm = llm.calm; twin.wish = wish; } return twin; }
     /** Can two be answered at the same time here? Only where the engine keeps places apart, and not on a phone alone, where they would only wait for each other. */
-    boolean pair() { return llm.sides && last > 45; }
+    boolean pair() { return llm.sides && !llm.one && last > 45; }
+    /** A large model thinks before it writes, and needs no first lines. */ boolean large() { return llm.one; }
 
     String ask(String sys, String user, int max, double temp, JSONObject shape, boolean show) throws Exception { return ask(sys, user, max, temp, shape, show, 0); }
     String ask(String sys, String user, int max, double temp, JSONObject shape, boolean show, int think) throws Exception {
