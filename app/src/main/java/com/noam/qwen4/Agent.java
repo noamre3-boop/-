@@ -9,6 +9,7 @@ import java.util.regex.Pattern;
 public class Agent {
     public static class Result {
         public final String text; public final String image; // image: data URL or null
+        public String more; // a second one, for close-ups
         public Result(String t) { this(t, null); }
         public Result(String t, String i) { text = t; image = i; }
     }
@@ -339,7 +340,7 @@ public class Agent {
                     text += "\n(You already did exactly this and got the same result. Do not repeat it. Answer the user now, or try something really different.)";
                 }
                 JSONObject tm = new JSONObject().put("role", "tool").put("tool_call_id", call.optString("id"));
-                if (r.image != null) tm.put("content", new JSONArray().put(img(r.image)).put(new JSONObject().put("type", "text").put("text", text)));
+                if (r.image != null) tm.put("content", (r.more == null ? new JSONArray().put(img(r.image)) : new JSONArray().put(img(r.image)).put(img(r.more))).put(new JSONObject().put("type", "text").put("text", text)));
                 else tm.put("content", text);
                 if (args != null && !stop && !refused) { // a tool that failed and then worked: the call that worked is kept as the solution
                     if (text.startsWith("Error")) slip.put(name, new String[]{Web.cut(text, 400), Web.cut(name + " " + args, 2000)});

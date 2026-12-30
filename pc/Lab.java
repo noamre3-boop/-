@@ -70,7 +70,7 @@ final class Lab {
     static void builds(JSONArray jobs, File out, StringBuilder sum) throws Exception {
         for (int i = 0; i < jobs.length(); i++) {
             JSONObject j = jobs.getJSONObject(i); File d = new File(out, j.getString("name")); d.mkdirs(); PrintStream log = new PrintStream(new FileOutputStream(new File(d, "log.txt")), true, "UTF-8"); long t0 = System.nanoTime(); Eye[] eye = {null};
-            for (String f : new String[]{"three.js", "stage.js", "mend.js"}) Files.copy(new File(Pc.www, f).toPath(), new File(d, f).toPath(), StandardCopyOption.REPLACE_EXISTING); final int[] turn = {0};
+            Pc.spit(new File(d, "kit.js"), Pc.kit()); for (String f : new String[]{"three.js", "stage.js", "mend.js"}) Files.copy(new File(Pc.www, f).toPath(), new File(d, f).toPath(), StandardCopyOption.REPLACE_EXISTING); final int[] turn = {0};
             Studio.Place at = new Studio.Place() {
                 public void write(String f, String t) throws Exception { Pc.spit(new File(d, f), t); if (f.equals("index.html")) Pc.spit(new File(d, "v" + ++turn[0] + ".html"), t); }
                 public JSONObject play() throws Exception { if (eye[0] == null) eye[0] = new Eye(System.getProperty("qiu.eye") == null ? Pc.edge() : new File(System.getProperty("qiu.eye")), new File(Pc.data, "lab-browser-" + System.currentTimeMillis()), System.getProperty("qiu.eyeargs", "--disable-extensions").split(" ")); JSONObject r = Lab.play(eye[0], new File(d, "index.html")); log.println("PLAYED " + r); return r; }
