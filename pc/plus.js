@@ -2,6 +2,8 @@
 (()=>{
 const $$=(q,e=document)=>e.querySelector(q),desk=$$('#desk'),T=$$('#t'),mem={get:(k,d)=>{try{const v=localStorage.getItem('p_'+k);return v===null?d:JSON.parse(v)}catch(e){return d}},set:(k,v)=>{try{localStorage.setItem('p_'+k,JSON.stringify(v))}catch(e){}}};
 const main=()=>desk.querySelector('iframe:not(.pre)'),say=m=>{const f=main();f&&f.contentWindow.postMessage({qiuDo:m},'*')},root=document.documentElement.style;
+/* while the model writes, the open game leaves it the graphics card */
+let easy=null;setInterval(()=>{let b=false;try{b=!!S.busy}catch(e){}if(b!==easy||b){easy=b;if(!desk.hidden)say(b?'calm':'lively')}},900);
 /* looks */
 const ACC={'#4fd1b5':'ירוק','#6ea8fe':'כחול','#b392f0':'סגול','#ff8fab':'ורוד','#ffb454':'כתום','#9be564':'ליים'};
 const look=()=>{const b=document.body.classList,l=mem.get('light',0);b.toggle('light',!!l);b.toggle('dense',!!mem.get('dense',0));b.toggle('wide',!!mem.get('wide',0));b.toggle('calm',!!mem.get('calm',0));b.toggle('sharp',!!mem.get('sharp',0));root.setProperty('--go',mem.get('acc','#4fd1b5'));document.body.style.zoom=mem.get('zoom',1);if(mem.get('deskW',0))root.setProperty('--deskW',mem.get('deskW',54)+'vw')};look();
