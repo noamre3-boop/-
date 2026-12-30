@@ -163,7 +163,7 @@ final class Project {
                 @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return serve(id, r.getUrl()); }
                 @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { f.complete("{\"errors\":[{\"file\":\"\",\"text\":\"the page used too much memory\"}]}"); return true; }
                 @Override public void onPageFinished(WebView v, String u) { v.evaluateJavascript("window.__r='';G.report().then(r=>{window.__r=JSON.stringify(r)})", null); ask(0); }
-                void ask(int n) { Core.main.postDelayed(() -> { if (h[0] == null || f.isDone()) return; h[0].evaluateJavascript("window.__r||''", v -> { String r = Core.unquote(v); if (r.startsWith("{")) f.complete(r); else if (n < 24) ask(n + 1); else f.complete(""); }); }, 400); }
+                void ask(int n) { Core.main.postDelayed(() -> { if (h[0] == null || f.isDone()) return; h[0].evaluateJavascript("window.__r||''", v -> { String r = Core.unquote(v); if (r.startsWith("{")) f.complete(r); else if (n < 44) ask(n + 1); else f.complete(""); }); }, 400); }
             });
             w.loadUrl("https://" + id + ".qiu.invalid/index.html?test");
         });
