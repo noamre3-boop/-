@@ -46,6 +46,8 @@ public class Agent {
     public volatile int ctx = 32768;
     /** The engine has not read this conversation yet: when it is long, it is shortened once before the first word, so that nobody waits minutes for the reading. 0: it is already read. */
     public volatile int cold;
+    /** The thinking word this conversation began with. "" : choose now. */
+    public volatile String keep = "";
     /** How long one answer may be. With a large room there is no need to stop in the middle. */
     private int most(boolean wide) { return llm.exact && ctx >= 60000 ? 32768 : wide ? 16384 : 8192; }
     /** A resumed task may have been interrupted between an action and its saved result. */
@@ -111,7 +113,7 @@ public class Agent {
         llm.arm();
         Level lv0 = Level.of(effort);
         level = lv0;
-        final int MAX_STEPS = llm.exact ? lv0.steps * 10 : lv0.steps, TOOL_CHARS = lv0.reads; llm.mood = lv0 == Level.ULTRA ? "xhigh" : lv0.first >= 2500 ? "high" : "low";
+        final int MAX_STEPS = llm.exact ? lv0.steps * 10 : lv0.steps, TOOL_CHARS = lv0.reads; llm.mood = lv0 == Level.ULTRA ? "xhigh" : lv0.first >= 2500 ? "high" : "low"; if (llm.exact && !keep.isEmpty()) llm.mood = keep;
         Research.question = userText;
         String said = userText, back = follow(history, userText);
         if (!back.isEmpty()) { userText = back; Research.question = back; } // "never mind, search now" means the request before it
@@ -209,7 +211,7 @@ public class Agent {
             if (ahead == null) host.event("speed", new JSONObject().put("tps", o.tps).put("pps", o.pps).put("ctx", o.promptTokens + o.outTokens).put("max", ctx));
 
             if (!o.think.trim().isEmpty()) host.event("thought", new JSONObject().put("text", Web.cut(o.think.trim(), 9000)).put("n", o.thought).put("ms", System.currentTimeMillis() - began));
-            if (o.finish.equals("barred")) { bars[0]++; history.put(new JSONObject().put("role", "user").put("content", "(The page is already saved. Do not write it again. If its code is not in front of you, read it first: file, action read, path = its name with .html. Then call create_app with the same name, find = only the lines that are wrong, put = the new lines. If nothing is wrong, answer.)")); continue; }
+            if (o.finish.equals("barred")) { bars[0]++; history.put(new JSONObject().put("role", "user").put("content", "(The page is already saved. Do not write it again. If its code is not in front of you, read it first: file, action read, path = its name with .html. Then call create_app with the same name and code = only the functions that change, each one whole, or find and put for a few lines. If nothing is wrong, answer.)")); continue; }
             o.text = clean(o.text);
             JSONObject am = new JSONObject().put("role", "assistant").put("content", o.text);
             if (!o.think.isEmpty()) am.put("reasoning_content", o.think);

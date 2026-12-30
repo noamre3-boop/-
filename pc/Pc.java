@@ -139,9 +139,9 @@ public final class Pc {
                     JSONArray ms = c.getJSONArray("msgs"); boolean old = ms.toString().contains("\"image_url\"");
                     if (own() && Own.qwen() && (old || !images.isEmpty())) { status = "פותח עיניים"; changed(); try { Own.look(false); } catch (Exception e) { if (!images.isEmpty()) throw e; log("no eyes: " + e); } }
                     ensure(); if (own() && Own.qwen() && !Own.see) { if (!images.isEmpty()) throw new IOException("הראייה לא עלתה, כנראה אין מספיק זיכרון פנוי. כדאי לסגור את Chrome ומשחקים ולשלוח שוב."); if (old) blind(ms); }
-                    { String h = c.optString("id") + "@" + llm.base; agent.cold = h.equals(held) ? 0 : 22000; held = h; } JSONObject m = own() ? null : model(llm.model); if (!images.isEmpty() && m != null && !m.optString("type").equals("vlm")) throw new IOException("המודל " + title(llm.model) + " לא רואה תמונות ב-LM Studio. בהגדרות, תחת מודל, אפשר לבחור מודל עם ראייה.");
+                    { String h = c.optString("id") + "@" + llm.base; agent.cold = h.equals(held) ? 0 : 22000; if (agent.cold > 0) c.remove("facts"); held = h; agent.keep = agent.cold > 0 || !want.equals("auto") && !want.equals(c.optString("asked")) ? "" : c.optString("mood"); c.put("asked", want); } JSONObject m = own() ? null : model(llm.model); if (!images.isEmpty() && m != null && !m.optString("type").equals("vlm")) throw new IOException("המודל " + title(llm.model) + " לא רואה תמונות ב-LM Studio. בהגדרות, תחת מודל, אפשר לבחור מודל עם ראייה.");
                     status = "חושב"; changed(); List<String> near = parts; parts = List.of(); List<String> all = new ArrayList<>(images); String ask = text; if (own() && Own.see && !images.isEmpty() && !near.isEmpty()) { all.addAll(near); ask += "\n(The first " + (images.size() == 1 ? "picture is" : images.size() + " pictures are") + " whole. The " + near.size() + " after are close-ups of the last whole one, row by row from the top left, with a small overlap. Take the layout from the whole and the details from the close-ups.)"; }
-                    answer = agent.run(c.getJSONArray("msgs"), ask, all.isEmpty() ? null : all, effort);
+                    answer = agent.run(c.getJSONArray("msgs"), ask, all.isEmpty() ? null : all, effort); c.put("mood", llm.mood);
                 }
             } catch (Exception e) {
                 boolean cut = stopping || e instanceof InterruptedIOException; String s = cut ? "נעצר." : e.getMessage() == null ? e.toString() : e.getMessage(); if (!cut) log("failed: " + e);
@@ -209,7 +209,7 @@ public final class Pc {
         @Override public String earlier(String user, boolean folded) { JSONObject r = running; if (r == null) return ""; boolean past = Recall.PAST.matcher(user).find(); return Recall.find(past ? said() : List.of(r), r.optString("id"), user, past ? 3200 : 1800, 3); }
         @Override public boolean saved(String name) { JSONArray l = list("apps"); for (int i = 0; i < l.length(); i++) if (l.getJSONObject(i).optString("name").equalsIgnoreCase(name.trim()) && !l.getJSONObject(i).optString("file").contains("/")) return true; return false; }
         @Override public String dynamicContext() {
-            StringBuilder b = new StringBuilder("Computer: Windows, language he, time zone ").append(TimeZone.getDefault().getID()).append(". The user's files for you are in Documents/Qiu.\n"); JSONArray m = list("memory");
+            StringBuilder b = new StringBuilder("Computer: Windows, language he, time zone ").append(TimeZone.getDefault().getID()).append(". The user's files for you are in Documents/Qiu.\n"); JSONArray m = list("memory"); if (running != null && Own.qwen()) { if (running.optJSONArray("facts") == null) running.put("facts", new JSONArray(m.toString())); m = running.getJSONArray("facts"); } // a fact that is saved in the middle is in the conversation anyway. Written here at once, everything would be read again
             if (m.length() > 0) { b.append("Facts to remember about the user:\n"); for (int i = Math.max(0, m.length() - 40); i < m.length(); i++) b.append("- ").append(m.optString(i)).append('\n'); }
             String me = pref("about", "").trim(), tone = pref("tone", ""); if (!me.isEmpty()) b.append("The user asked you to always follow this when you answer: ").append(Web.cut(me, 1200)).append('\n');
             if (!tone.isEmpty()) b.append("Tone: ").append(tone.equals("short") ? "as short as possible" : tone.equals("deep") ? "explain in depth, with examples" : tone.equals("pro") ? "professional and formal" : "friendly and light").append(".\n");
@@ -225,7 +225,8 @@ public final class Pc {
                 case "shop": return new Agent.Result(Shop.run(str(a, "product"), a.optDouble("max", 0)));
                 case "team": return new Agent.Result(Team.run(str(a, "tasks"), llm, this, host));
                 case "open_url": { String u = str(a, "url"); if (!u.matches("(?i)^https?://.*")) u = "https://" + u; browser(u); return new Agent.Result("Opened " + u); }
-                case "create_app": if (str(a, "html").length() < 80 && !str(a, "find").isEmpty()) return new Agent.Result(patch(str(a, "name"), a.optString("find"), a.optString("put")));
+                case "create_app": if (str(a, "html").length() < 80 && !str(a, "code").isEmpty()) return new Agent.Result(swap(str(a, "name"), a.getString("code")));
+                    if (str(a, "html").length() < 80 && !str(a, "find").isEmpty()) return new Agent.Result(patch(str(a, "name"), a.optString("find"), a.optString("put")));
                     { String x = Specs.phoneIssues(a.getString("html"), Research.question); if (x != null) throw new Exception(x); } return new Agent.Result(page(str(a, "name"), a.getString("html")));
                 case "game": return game(a);
                 case "document": return document(str(a, "name"), a.getString("html"));
@@ -283,6 +284,12 @@ public final class Pc {
         larger(true); String r, title; try { Studio s = new Studio(llm, place(id, at), level, host); r = s.build(idea); title = s.plan.optString("title", n); } finally { larger(false); } JSONArray k = list("apps"); for (int i = 0; i < k.length(); i++) if (k.getJSONObject(i).getString("id").equals(id)) k.getJSONObject(i).put("name", title); setPref("apps", k); running.put("game", id);
         emit("app", new JSONObject().put("id", id).put("name", title)); view(new JSONObject().put("k", "app").put("id", id).put("name", title));
         return new Agent.Result(r + " It is open beside the conversation. (Tell the user it is ready, in one or two sentences: what kind of game, what one does in it. No file names.)");
+    }
+    /** Whole functions that arrive take the place of those with their names, so nothing old has to be written. */
+    static String swap(String name, String code) throws Exception {
+        JSONArray a = list("apps"); File f = null; for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).optString("name").equalsIgnoreCase(name)) f = new File(home, a.getJSONObject(i).getString("file"));
+        if (f == null || !f.isFile()) throw new Exception("there is no saved page named " + name); List<String[]> l = new ArrayList<>(); String was = slurp(f), now = Patch.merge(was, "```js\n" + code.trim().replaceAll("(?s)^```\\w*\\n|\\n?```$", "") + "\n```", l);
+        if (now.equals(was)) throw new Exception("nothing was changed. Send whole functions with the names they have in the page, or use find and put."); return "Changed " + l.size() + " parts. " + page(name, now);
     }
     static String patch(String name, String find, String put) throws Exception { JSONArray a = list("apps"); File f = null; for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).optString("name").equalsIgnoreCase(name) || a.length() == 1) { if (a.getJSONObject(i).getString("file").contains("/")) throw new Exception("this is a game: change it with the tool game, idea = what to change"); f = new File(home, a.getJSONObject(i).getString("file")); } if (f == null || !f.isFile()) throw new Exception("there is no saved page named " + name + ". Send the whole page as html."); return page(name, Patch.edit(slurp(f), find, put)); }
     static final Map<String, CompletableFuture<JSONObject>> checks = new ConcurrentHashMap<>();
