@@ -117,3 +117,4 @@ input::placeholder,textarea::placeholder{color:#74847f}
 #build li.bad,.rules li.bad{opacity:1}#build li.bad:before,.rules li.bad:before{border:0;background:#e0503f}
 #build .pace{display:block;margin-top:8px}.rules{margin:8px 0;padding:12px 14px;border-radius:18px;background:var(--card,#8881)}.rules b{display:block;margin-bottom:6px}
 @keyframes bt{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){#build li.now:before{animation:none}}
+#build #film:not([hidden])+.dots{display:none}#build #film[hidden]{display:none}
