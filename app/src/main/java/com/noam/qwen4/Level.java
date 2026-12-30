@@ -6,7 +6,7 @@ package com.noam.qwen4;
  */
 public enum Level {
     //    think first, think between steps, steps, reads, checks, answers to compare
-    LOW(0, 0, 20, 2800, 0, 1), /** chosen by itself: a hard question at the fast level thinks once */ SMART(900, 200, 30, 4000, 1, 1), MEDIUM(700, 150, 45, 6000, 1, 1), HIGH(2500, 700, 60, 6000, 2, 1), MAX(5000, 1500, 90, 9000, 3, 2), /** thinks the longest, and then goes over its own work in rounds until nothing is left to mend */ ULTRA(8000, 2500, 140, 12000, 4, 3);
+    LOW(0, 0, 20, 2800, 0, 1), /** chosen by itself: a hard question at the fast level thinks once */ SMART(900, 200, 30, 4000, 1, 1), MEDIUM(700, 150, 45, 6000, 1, 1), HIGH(2500, 700, 60, 6000, 2, 1), MAX(5000, 1500, 90, 9000, 3, 2), /** thinks the longest, and then goes over its own work in rounds until nothing is left to mend */ ULTRA(8000, 2500, 140, 12000, 4, 3), /** the model thinks as much as it wants at the effort it was built with */ OWN(4000, 4000, 400, 12000, 0, 1);
     public final int first, next, steps, reads, checks, votes;
     Level(int f, int n, int s, int r, int c, int v) { first = f; next = n; steps = s; reads = r; checks = c; votes = v; }
     public boolean thinks() { return first > 0; }

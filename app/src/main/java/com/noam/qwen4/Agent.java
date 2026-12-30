@@ -112,9 +112,9 @@ public class Agent {
     public String run(JSONArray history, String userText, List<String> images, String effort) throws Exception {
         stop = false;
         llm.arm();
-        Level lv0 = Level.of(effort);
+        final boolean pure = Llm.natural && llm.exact; Level lv0 = pure ? Level.OWN : Level.of(effort);
         level = lv0;
-        final int MAX_STEPS = llm.exact ? lv0.steps * 10 : lv0.steps, TOOL_CHARS = lv0.reads; llm.mood = lv0 == Level.ULTRA ? "xhigh" : lv0.first >= 2500 ? "high" : "low"; if (llm.exact && !keep.isEmpty()) llm.mood = keep;
+        final int MAX_STEPS = llm.exact ? lv0.steps * 10 : lv0.steps, TOOL_CHARS = lv0.reads; llm.mood = pure ? effort.matches("xhigh|ultra|max") ? "xhigh" : effort.matches("low|high") ? effort : MAKING.matcher(userText).find() || CODING.matcher(userText).find() || images != null && !images.isEmpty() ? "high" : "low" : lv0 == Level.ULTRA ? "xhigh" : lv0.first >= 2500 ? "high" : "low"; if (llm.exact && !keep.isEmpty()) llm.mood = keep;
         Research.question = userText;
         String said = userText, back = follow(history, userText);
         if (!back.isEmpty()) { userText = back; Research.question = back; } // "never mind, search now" means the request before it
@@ -473,7 +473,7 @@ public class Agent {
         if (Specs.pc) return null; // these shortcuts lead to tools of the phone
         try {
             JSONObject a = Gamer.of(user); String tool = null;
-            if (a != null) return one("game", a);
+            if (a != null && !Llm.natural) return one("game", a);
             java.util.regex.Matcher s = SITE.matcher(user);
             boolean at = user.length() < 400 && s.find();
             if (SHOT.matcher(user).find() && !user.matches("(?su).*(אחרון|האחרונה|כל (יום|בוקר)).*") && (at || !open.isEmpty())) { tool = "browse"; a = new JSONObject().put("action", "shot").put("url", at ? s.group() : open); }

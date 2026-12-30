@@ -77,22 +77,24 @@ public class Llm {
     public void arm() { cancelled = false; }
 
     public volatile int slot; // a helper has a place of its own in the engine
+    /** The computer with the large model: no limit on thinking, only the effort the model knows. */
+    public static volatile boolean natural;
     public volatile boolean sides; // the engine keeps two conversations apart
     public Out chat(JSONArray messages, JSONArray tools, String effort, int maxTokens, double temperature, Sink sink) throws Exception { return chat(messages, tools, !effort.equals("none"), effort.equals("none") ? 0 : 1200, true, maxTokens, temperature, sink); }
     /** deep: the instructions that allow thinking are in place. budget: how many tokens it may take; the engine itself ends it there. */
     public Out chat(JSONArray messages, JSONArray tools, boolean deep, int budget, boolean mayCall, int maxTokens, double temperature, Sink sink) throws Exception {
         boolean fixed = exact && !bare; String effort = pick(fixed ? mood.isEmpty() ? "low" : mood : !deep ? "none" : budget > 1500 ? "high" : budget > 600 ? "medium" : "low");
-        JSONObject req = new JSONObject();
+        final boolean pure = natural && fixed && !mood.equals("") && slot == 0; JSONObject req = new JSONObject();
         if (sides) req.put("id_slot", (slot > 0 || tools == null && messages.length() == 1 ? 1 : 0) + shift);
         if (sides && sink != null) req.put("return_progress", true);
-        if (deep) req.put("reasoning_budget_tokens", budget).put("reasoning_budget_message", "\nThat is enough thinking. Now the answer.\n");
+        if (pure) { } else if (deep) req.put("reasoning_budget_tokens", budget).put("reasoning_budget_message", "\nThat is enough thinking. Now the answer.\n");
         else if (fixed) req.put("reasoning_budget_tokens", 0).put("reasoning_budget_message", "");
         if (!mayCall && tools != null && tools.length() > 0) req.put("tool_choice", "none");
         req.put("model", model).put("messages", messages).put("stream", true).put("max_tokens", maxTokens)
-           .put("temperature", exact ? fresh ? Math.max(0.4, heat) : heat : calm ? temperature * 0.55 : temperature).put("top_p", exact && !fresh ? 1 : 0.9)
+           .put("temperature", pure && !effort.equals("low") ? 0.6 : exact ? fresh ? Math.max(0.4, heat) : heat : calm ? temperature * 0.55 : temperature).put("top_p", pure && !effort.equals("low") ? 0.95 : exact && !fresh ? 1 : 0.9)
            .put("stop", new JSONArray().put("<|im_start|>").put("<|im_end|>").put("<start_of_turn>").put("<|turn>"))
            .put("stream_options", new JSONObject().put("include_usage", true));
-        if (!bare) req.put("min_p", exact ? 0.1 : calm ? 0.08 : 0.02).put("reasoning_effort", effort).put("chat_template_kwargs", new JSONObject().put("enable_thinking", !effort.equals("none")));
+        if (!bare) req.put("min_p", pure && !effort.equals("low") ? 0 : exact ? 0.1 : calm ? 0.08 : 0.02).put("reasoning_effort", effort).put("chat_template_kwargs", new JSONObject().put("enable_thinking", !effort.equals("none")));
         else for (String k : new String[]{"reasoning_budget_tokens", "reasoning_budget_message", "id_slot", "return_progress"}) req.remove(k);
         if (sides) req.put("guess", guess);
         if (fresh && !bare) req.put("dry_multiplier", 0.7).put("dry_base", 1.75).put("dry_allowed_length", 28).put("dry_penalty_last_n", 1600);
