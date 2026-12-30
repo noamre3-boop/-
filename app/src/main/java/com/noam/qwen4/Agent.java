@@ -49,7 +49,7 @@ public class Agent {
     /** The thinking word this conversation began with. "" : choose now. */
     public volatile String keep = "";
     /** How long one answer may be. With a large room there is no need to stop in the middle. */
-    private int most(boolean wide) { return llm.exact && ctx >= 60000 ? 32768 : wide ? 16384 : 8192; }
+    private int most(boolean wide) { return llm.exact ? ctx >= 60000 ? 32768 : Math.max(8192, ctx / 2) : wide ? 16384 : 8192; }
     /** A resumed task may have been interrupted between an action and its saved result. */
     public volatile boolean resuming;
     /** For a helper: its own short instructions and only a few tools. */

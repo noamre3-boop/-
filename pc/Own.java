@@ -27,7 +27,15 @@ final class Own {
     /** Newer engines, the first that its publisher still has. */ static final String TAGS = "b13793|b13741|b13725|b13714|b13708";
     static File newer() { for (String g : TAGS.split("\\|")) { File b = new File(dir, "bin-" + g); if (new File(b, "ok").isFile()) return b; } return null; }
     static boolean qwen() { return Pc.flag("qwen", true) && nvidia() && new File(dir, QWEN).length() > 12_000_000_000L && new File(dir, QWEN2).length() > 11_000_000_000L; }
-    static String title() { return qwen() ? "Qwen4 35B" : "Megamix 4B"; }
+    /** The quick one: small enough to sit whole on the card, so it writes three times as fast, and makes more mistakes. Pictures and long conversations go to the large one. */
+    private static final String ORN = "Ornith-1.5-9B-Q4_K_M.gguf", ORND = "ornith-1.5-9b-dflash2-q4mix-d2t98k-Q4_0.gguf";
+    private static final String[] QUICK = {"{n} {f} -ngl 99 -ub 512 -md {o} -ngld 99 --spec-type ngram-mod,draft-dflash2 --spec-draft-n-max 6 --spec-draft-p-min 0 -c 24576", "{f} -ngl 99 -ub 512 -md {o} -ngld 99 --spec-type ngram-mod,draft-dflash2 --spec-draft-n-max 6 --spec-draft-p-min 0 -c 16384", "{n} {f} -ngl 99 -ub 512 --spec-type ngram-mod -c 24576"};
+    static volatile boolean heavy, slow; private static volatile boolean quickRuns;
+    static boolean hasQuick() { return new File(dir, ORN).length() > 5_700_000_000L && new File(dir, ORND).length() > 1_100_000_000L; }
+    static boolean fast() { return qwen() && Pc.pref("q_model", "fast").equals("fast") && !heavy && !slow && !tuning && hasQuick(); }
+    /** Before every question: which of the two takes it. */
+    static void choose(int tokens, boolean picture) { synchronized (Own.class) { heavy = picture || tokens > 16000; if (alive() && quickRuns != fast()) { Pc.log("changing model, " + tokens + " tokens, picture " + picture); kill(); } } }
+    static String title() { return fast() ? "Ornith 9B" : qwen() ? "Qwen4 35B" : "Megamix 4B"; }
     /** The ways to start it. {n}: a newer engine, when it is here. The model guesses its own next words, and goes on guessing only while it is sure: in code almost every guess is right, in free Hebrew it stops early and loses nothing. */
     private static final String QBASE = "-np 2 --kv-unified -fa on -ctk q8_0 -ctv q8_0 --load-mode mmap --lazy-mode on -t 6 -b 2048 ",
         /* the engine itself counts what the conversation, the guessing and the eyes take, and fills the rest of the card with the model */ FIT = "--fit on --fit-target {room} -c {big} ", HAND = "-ngl 99 -ot per_layer_token_embd=CPU ";
@@ -50,6 +58,7 @@ final class Own {
         String k = he * 10 > all * 4 ? "h" : "c"; synchronized (Pc.prefs) { JSONObject a = Pc.prefs.optJSONObject("ways"); if (a == null) a = new JSONObject(); JSONObject x = a.optJSONObject(name(w)); if (x == null) x = new JSONObject(); x.put(k, Math.round((x.has(k) ? x.getDouble(k) * .7 + o.tps * .3 : o.tps) * 10) / 10.0); a.put(name(w), x); Pc.setPref("ways", a); }
     }
     private static String large() throws Exception {
+        if (fast()) try { say("מעלה את Ornith 9B, המהיר"); return large(List.of(QUICK), 24576); } catch (IOException e) { slow = true; Pc.log("the quick one did not start: " + e.getMessage()); }
         if (newer() == null && !Boolean.getBoolean("qiu.still")) try { say("מוריד את המנוע החדש"); engine(TAGS); } catch (Exception e) { Pc.log("newer engine: " + e); }
         List<Integer> l = new ArrayList<>(); double[] v = new double[QWAYS.length]; for (int k = 0; k < v.length; k++) { v[k] = score(k); l.add(k); } l.sort((a, b) -> Double.compare(v[b], v[a])); List<String> ways = new ArrayList<>(); for (int k : l) ways.add(QWAYS[k]);
         long free = ((com.sun.management.OperatingSystemMXBean) java.lang.management.ManagementFactory.getOperatingSystemMXBean()).getFreeMemorySize() >> 20; say("מעלה את Qwen4 35B" + (free < 8000 ? ". פנויים " + Math.round(free / 102.4) / 10.0 + " GB זיכרון, סגירת Chrome ומשחקים תאיץ אותו" : "")); if (Pc.ONLY && eyes()) want = true;
@@ -82,6 +91,7 @@ final class Own {
     static volatile int room = 65536;
     static int most() { String s = Pc.pref("q_ctx", "auto"); return s.matches("\\d+") ? Integer.parseInt(s) : 131072; }
     static void fitRoom(int tokens, boolean cold) {
+        if (fast()) return;
         int max = most(), want = Math.min(65536, max); while (want < max && tokens * 4L > want * 3L) want *= 2;
         synchronized (Own.class) { if (want > room || want < room && cold) { boolean up = alive(); room = want; Pc.log("room " + want + " for " + tokens + " tokens"); if (up && now != null && now.ctx != want) { boolean w = Own.want; kill(); Own.want = w; } } }
     }
@@ -111,12 +121,12 @@ final class Own {
     }
     private static String large(List<String> ways, int big) throws Exception {
         String why = ""; Own.way = ""; now = plan(); now.ctx = 24576; for (String way : ways) {
-            File bin = newer(); if (way.startsWith("{n}") && bin == null) continue; if (!way.startsWith("{n}")) bin = new File(dir, "bin"); if (way.contains("{d}") && !new File(dir, QWEND).isFile()) continue;
-            try (ServerSocket s = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) { port = s.getLocalPort(); } List<String> a = new ArrayList<>(List.of(new File(bin, "llama-server.exe").getPath(), "--host", "127.0.0.1", "--port", "" + port, "--jinja", "--prio", "2", "--ctx-checkpoints", "4", "--cache-ram", "200", "-m", new File(dir, QWEN).getPath()));
-            String line = QBASE + way.replace("{n}", "").replace("{big}", "" + big).replace("{room}", Pc.pref("q_room", "0").equals("1") ? "1800" : "450"); if (!line.contains("-c ")) line += " -c 24576"; now.ctx = Integer.parseInt(line.replaceAll("^.*-c (\\d+).*$", "$1"));
-            for (String x : line.trim().split("\\s+")) a.add(x.equals("{d}") ? new File(dir, QWEND).getPath() : x.equals("{m}") ? new File(dir, QWENE).getPath() : x);
+            File bin = newer(); if (way.startsWith("{n}") && bin == null) continue; if (!way.startsWith("{n}")) bin = new File(dir, "bin"); if (way.contains("{d}") && !new File(dir, QWEND).isFile()) continue; boolean quick = way.contains("{f}");
+            try (ServerSocket s = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) { port = s.getLocalPort(); } List<String> a = new ArrayList<>(List.of(new File(bin, "llama-server.exe").getPath(), "--host", "127.0.0.1", "--port", "" + port, "--jinja", "--prio", "2", "--ctx-checkpoints", "4", "--cache-ram", "200", "-m", new File(dir, quick ? ORN : QWEN).getPath()));
+            String line = QBASE + way.replace("{n}", "").replace("{f}", "").replace("{big}", "" + big).replace("{room}", Pc.pref("q_room", "0").equals("1") ? "1800" : "450"); if (!line.contains("-c ")) line += " -c 24576"; now.ctx = Integer.parseInt(line.replaceAll("^.*-c (\\d+).*$", "$1"));
+            for (String x : line.trim().split("\\s+")) a.add(x.equals("{o}") ? new File(dir, ORND).getPath() : x.equals("{d}") ? new File(dir, QWEND).getPath() : x.equals("{m}") ? new File(dir, QWENE).getPath() : x);
             File log = new File(dir, "engine.log"); try { if (log.length() > 3000 && !tuning) Files.copy(log.toPath(), new File(dir, "engine-before.log").toPath(), StandardCopyOption.REPLACE_EXISTING); } catch (IOException ignored) {} ProcessBuilder pb = new ProcessBuilder(a).directory(bin).redirectErrorStream(true).redirectOutput(log); pb.environment().put("LLAMA_API_KEY", key); Process p = engine = pb.start(); p.getOutputStream().close();
-            for (int i = 0; i < 600 && p.isAlive(); i++) { Thread.sleep(250); try { Pc.get("http://127.0.0.1:" + port + "/health", 1500); Own.way = way; see = way.contains("{m}"); want = see; Pc.log("Qwen4 on, room " + now.ctx + ": " + way); card = "RTX"; return "http://127.0.0.1:" + port; } catch (IOException ignored) {} }
+            for (int i = 0; i < 600 && p.isAlive(); i++) { Thread.sleep(250); try { Pc.get("http://127.0.0.1:" + port + "/health", 1500); Own.way = way; see = way.contains("{m}"); want = see; quickRuns = quick; Pc.log("Qwen4 on, room " + now.ctx + ": " + way); card = "RTX"; return "http://127.0.0.1:" + port; } catch (IOException ignored) {} }
             why = Web.cut(Pc.slurp(log).replaceAll("(?s)^.*(.{400})$", "$1").replaceAll("\\s+", " "), 400); Pc.log("Qwen4 did not start: " + why); kill();
         }
         throw new IOException("Qwen4 לא עלה. כנראה אין מספיק זיכרון פנוי. כדאי לסגור את Chrome ומשחקים ולנסות שוב. " + why);
