@@ -42,6 +42,10 @@ public class Agent {
     
     final Llm llm; final Tools tools; final Host host;
     public volatile int ctx = 32768;
+    /** The engine has not read this conversation yet: when it is long, it is shortened once before the first word, so that nobody waits minutes for the reading. 0: it is already read. */
+    public volatile int cold;
+    /** How long one answer may be. With a large room there is no need to stop in the middle. */
+    private int most(boolean wide) { return llm.exact && ctx >= 60000 ? 32768 : wide ? 16384 : 8192; }
     /** A resumed task may have been interrupted between an action and its saved result. */
     public volatile boolean resuming;
     /** For a helper: its own short instructions and only a few tools. */
@@ -105,7 +109,7 @@ public class Agent {
         llm.arm();
         Level lv0 = Level.of(effort);
         level = lv0;
-        final int MAX_STEPS = lv0.steps, TOOL_CHARS = lv0.reads;
+        final int MAX_STEPS = llm.exact ? lv0.steps * 10 : lv0.steps, TOOL_CHARS = lv0.reads; llm.mood = lv0 == Level.ULTRA ? "xhigh" : lv0.first >= 2500 ? "high" : "low";
         Research.question = userText;
         String said = userText, back = follow(history, userText);
         if (!back.isEmpty()) { userText = back; Research.question = back; } // "never mind, search now" means the request before it
@@ -192,7 +196,7 @@ public class Agent {
             boolean more = step == 0 && userText.trim().matches("(?u)(עוד אחת|עוד אחד|עוד תמונה|עוד גרסה|תמונה אחרת|another one)[ .!]*") && lastTool(history).equals("create_image");
             Llm.Out ahead = more ? one("create_image", new JSONObject().put("prompt", "").put("again", true)) : step == 0 && (images == null || images.isEmpty()) ? ahead(userText, host.now(), lastUrl) : null;
             llm.guess = MAKING.matcher(userText).find() || CODING.matcher(userText).find() || !userText.matches("(?su).*[\\u05d0-\\u05ea].*") || step > 0 && !quiet;
-            Llm.Out o = ahead != null ? ahead : plain ? vote(msgs, specs, lv0) : llm.chat(msgs, specs, lv0.thinks(), budget, !last, wide ? 16384 : 8192, TASK.matcher(userText).find() || SITE.matcher(userText).find() ? (lv0 == Level.LOW ? 0.1 : 0.25) : 0.6,
+            Llm.Out o = ahead != null ? ahead : plain ? vote(msgs, specs, lv0) : llm.chat(msgs, specs, lv0.thinks(), budget, !last, most(wide), TASK.matcher(userText).find() || SITE.matcher(userText).find() ? (lv0 == Level.LOW ? 0.1 : 0.25) : 0.6,
                 live(host));
             check();
             if (last) o.calls = new JSONArray();
@@ -573,7 +577,7 @@ public class Agent {
             if (i > 0) host.event("again", new JSONObject().put("n", i + 1));
             JSONArray q = msgs; if (i > 0 && llm.exact) { // the likeliest words again would be the same words again, so the second look goes by another road
                 q = new JSONArray(); for (int k = 0; k < msgs.length(); k++) q.put(msgs.get(k)); JSONObject u = new JSONObject(msgs.getJSONObject(msgs.length() - 1).toString()); if (u.opt("content") instanceof String) q.put(msgs.length() - 1, u.put("content", u.getString("content") + (i == 1 ? "\n(Solve it by a different way than the first one that comes to mind, and put the result back into the question to see that every condition holds.)" : "\n(Start from the end: which result would hold for every condition? Test each possible one.)"))); }
-            Llm.Out o = llm.chat(q, specs, true, ctx >= 30000 ? l.first : Math.min(5000, l.first), true, l == Level.ULTRA && ctx >= 30000 ? 16384 : 8192, i == 0 ? 0.3 : 0.8, (s, th) -> { if (th) try { host.event("token", new JSONObject().put("t", s).put("th", true)); } catch (JSONException ignored) {} });
+            Llm.Out o = llm.chat(q, specs, true, ctx >= 30000 ? l.first : Math.min(5000, l.first), true, most(l == Level.ULTRA && ctx >= 30000), i == 0 ? 0.3 : 0.8, (s, th) -> { if (th) try { host.event("token", new JSONObject().put("t", s).put("th", true)); } catch (JSONException ignored) {} });
             check();
             if (o.calls.length() > 0) { if (all.isEmpty()) return o; continue; } // it wants to look something up: that is a task, not a riddle
             if (o.text.trim().isEmpty()) continue;
@@ -797,8 +801,9 @@ public class Agent {
         int fixed = tokens(system) + tokens(specs.toString()), total = fixed;
         for (int i = 0; i < h.length(); i++) total += tokens(h.getJSONObject(i));
         int limit = ctx - (level == Level.ULTRA && ctx >= 30000 ? 17000 : 5000);
+        if (llm.exact) limit = ctx - Math.max(5000, Math.min(34000, ctx / 4)); if (cold > 0) { limit = Math.min(limit, Math.max(cold, fixed + 9000)); cold = 0; }
         if (total <= limit) return;
-        int goal = limit / 2;
+        int goal = llm.exact ? Math.min(limit / 2 + fixed / 2, fixed + 9000) : limit / 2; // what is left is read again, so in a large room only the freshest part stays word for word
         for (int i = 0; i < h.length() - 6 && total > goal; i++) { // old tool results and thinking first
             JSONObject m = h.getJSONObject(i);
             int was = tokens(m);
@@ -814,7 +819,7 @@ public class Agent {
         }
         if (gone.length() > 0) {
             JSONObject f = h.getJSONObject(0); Object c = f.opt("content"); String had = plain(c); StringBuilder all = new StringBuilder(gone); int a = had.indexOf(Recall.OPEN), z = had.indexOf(Recall.END); if (a >= 0 && z > a) had = had.substring(0, a) + had.substring(z + Recall.END.length());
-            String w = Recall.wrap(all.toString(), Math.max(500, ctx / 14));
+            String w = Recall.wrap(all.toString(), Math.max(500, Math.min(4500, ctx / 14)));
             if (c instanceof JSONArray) { JSONArray q = new JSONArray(); JSONArray k = (JSONArray) c; for (int i = 0; i < k.length(); i++) if (!"text".equals(k.getJSONObject(i).optString("type"))) q.put(k.get(i)); q.put(new JSONObject().put("type", "text").put("text", w + had)); f.put("content", q); } else f.put("content", w + had);
         }
         host.event("trimmed", new JSONObject());

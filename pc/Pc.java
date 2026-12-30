@@ -45,11 +45,11 @@ public final class Pc {
     static void view(JSONObject i) { JSONObject c = running == null ? chat : running; synchronized (c) { c.getJSONArray("view").put(i); } }
     static JSONObject state() {
         JSONArray mine = new JSONArray(); boolean own = own(); String use = own ? "own" : pref("model", ""); String name = own ? Own.title() : "";
-        if (OWN) mine.put(new JSONObject().put("name", Own.title()).put("path", "own").put("eyes", Own.qwen() ? "" : "1").put("gb", 0));
+        if (OWN) mine.put(new JSONObject().put("name", Own.title()).put("path", "own").put("eyes", "1").put("gb", 0));
         for (int i = 0; i < models.length() && !(OWN && Own.qwen()); i++) { JSONObject m = models.getJSONObject(i); String id = m.getString("id"); if (id.equals(use)) name = title(id); mine.put(new JSONObject().put("name", title(id) + (m.optString("quantization").isEmpty() ? "" : " " + m.optString("quantization"))).put("path", id).put("eyes", m.optString("type").equals("vlm") ? "1" : "").put("gb", 0)); }
         return new JSONObject().put("ready", !own || Own.ready()).put("lite", true).put("hub", false).put("hubApps", new JSONArray()).put("tier", "local").put("localPath", use).put("model", name.isEmpty() ? "אין מודל" : name).put("ram", 16).put("have", new JSONArray()).put("mine", mine)
-            .put("dl", own && !Own.ready() ? Own.state() : new JSONObject().put("on", false).put("done", 0).put("total", 0)).put("free", 9e10).put("engine", engine).put("engineError", error).put("prep", 100).put("busy", busy).put("status", status).put("runChat", running == null ? "" : running.optString("id")).put("tps", tps).put("used", 0)
-            .put("perms", new JSONArray()).put("auto", prefs.optBoolean("auto")).put("speak", false).put("ideas", prefs.optBoolean("ideas", true)).put("level", pref("level", "auto")).put("way", "").put("wayNote", "").put("canGpu", false).put("boost", "").put("pics", "").put("about", pref("about", "")).put("tone", pref("tone", ""))
+            .put("dl", own && !Own.ready() ? Own.state() : own && Own.eyeDone() >= 0 ? new JSONObject().put("on", true).put("done", Own.eyeDone()).put("total", 100).put("phase", "") : new JSONObject().put("on", false).put("done", 0).put("total", 0)).put("free", 9e10).put("engine", engine).put("engineError", error).put("prep", 100).put("busy", busy).put("status", busy && Own.waiting && Own.eyeDone() >= 0 ? "מוריד את הראייה, " + Own.eyeDone() + "%" : status).put("runChat", running == null ? "" : running.optString("id")).put("tps", tps).put("used", 0)
+            .put("perms", new JSONArray()).put("auto", prefs.optBoolean("auto")).put("speak", false).put("ideas", prefs.optBoolean("ideas", !(OWN && Own.qwen()))).put("level", pref("level", "auto")).put("way", "").put("wayNote", "").put("canGpu", false).put("boost", "").put("pics", "").put("about", pref("about", "")).put("tone", pref("tone", ""))
             .put("mode", "fast").put("ctx", "" + (own && Own.now != null ? Own.now.ctx : 16384)).put("plan", own && Own.now != null ? Own.now.say() : "").put("threads", "0").put("idle", "20").put("autos", new JSONArray()).put("mcp", new JSONArray()).put("memory", list("memory")).put("feed", new JSONArray()).put("apps", list("apps")).put("version", "PC 7").put("mail", new JSONObject().put("user", "")).put("imp", new JSONObject().put("name", ""))
             .put("pending", pending == null ? JSONObject.NULL : pending).put("setup", true).put("duo", false).put("second", false).put("pc", true).put("folder", home.getPath()).put("megamix", true).put("large", own && Own.qwen());
     }
@@ -119,7 +119,7 @@ public final class Pc {
         if (!own() || !Own.qwen() || busy || reader != null || llm.base.equals(readAt)) return; Llm r = new Llm(); r.base = llm.base; r.key = llm.key; r.model = ""; r.sides = r.exact = r.one = true; reader = r;
         try { long t = System.currentTimeMillis(); JSONObject b = agent.opening(false); JSONArray m = b.getJSONArray("messages"); m.getJSONObject(1).put("content", "."); r.chat(m, b.getJSONArray("tools"), false, 0, true, 1, 0, null); readAt = r.base; log("read ahead in " + (System.currentTimeMillis() - t) + " ms"); } catch (Exception e) { log("read ahead stopped: " + e.getMessage()); } finally { reader = null; }
     }
-    static void warm() { if (starting || busy || own() && !Own.ready()) return; starting = true; new Thread(() -> { try { ensure(); } catch (Exception e) { engine = "FAILED"; error = String.valueOf(e.getMessage()); } finally { starting = false; if (!busy) status = ""; changed(); } ahead(); }).start(); }
+    static void warm() { if (starting || busy || own() && !Own.ready()) return; starting = true; new Thread(() -> { try { ensure(); } catch (Exception e) { engine = "FAILED"; error = String.valueOf(e.getMessage()); } finally { starting = false; if (!busy) status = ""; changed(); } if (own() && Own.qwen() && !Own.eyes() && !Boolean.getBoolean("qiu.still")) new Thread(() -> { try { Own.bringEyes(); } catch (Exception e) { log("eyes: " + e); } }).start(); ahead(); }).start(); }
 
     // ---- a question ----
     static void send(String text, List<String> images, String want) {
@@ -134,7 +134,10 @@ public final class Pc {
                 if (quick == null && images.isEmpty() && Live.fits(text)) try { quick = Live.answer(text, () -> null); } catch (Exception ignored) {}
                 if (quick != null) { answer = quick; c.getJSONArray("msgs").put(new JSONObject().put("role", "user").put("content", text)).put(new JSONObject().put("role", "assistant").put("content", quick)); host.event("answer", new JSONObject().put("text", quick)); }
                 else {
-                    ensure(); if (!images.isEmpty() && own() && Own.qwen()) throw new IOException("Qwen4 עוד לא רואה תמונות כאן. אפשר לכתוב במילים מה יש בתמונה."); JSONObject m = own() ? null : model(llm.model); if (!images.isEmpty() && m != null && !m.optString("type").equals("vlm")) throw new IOException("המודל " + title(llm.model) + " לא רואה תמונות ב-LM Studio. בהגדרות, תחת מודל, אפשר לבחור מודל עם ראייה.");
+                    JSONArray ms = c.getJSONArray("msgs"); boolean old = ms.toString().contains("\"image_url\"");
+                    if (own() && Own.qwen() && (old || !images.isEmpty())) { status = "פותח עיניים"; changed(); try { Own.look(false); } catch (Exception e) { if (!images.isEmpty()) throw e; log("no eyes: " + e); } }
+                    ensure(); if (own() && Own.qwen() && !Own.see) { if (!images.isEmpty()) throw new IOException("הראייה לא עלתה, כנראה אין מספיק זיכרון פנוי. כדאי לסגור את Chrome ומשחקים ולשלוח שוב."); if (old) blind(ms); }
+                    { String h = c.optString("id") + "@" + llm.base; agent.cold = h.equals(held) ? 0 : 22000; held = h; } JSONObject m = own() ? null : model(llm.model); if (!images.isEmpty() && m != null && !m.optString("type").equals("vlm")) throw new IOException("המודל " + title(llm.model) + " לא רואה תמונות ב-LM Studio. בהגדרות, תחת מודל, אפשר לבחור מודל עם ראייה.");
                     status = "חושב"; changed(); answer = agent.run(c.getJSONArray("msgs"), text, images.isEmpty() ? null : images, effort);
                 }
             } catch (Exception e) {
@@ -142,10 +145,13 @@ public final class Pc {
                 if (e instanceof ConnectException) s = "המנוע נסגר באמצע. אפשר לשאול שוב, ואני אפעיל אותו.";
                 repair(c.getJSONArray("msgs")); view(new JSONObject().put("k", cut ? "stopped" : "error").put("text", s)); emit("error", new JSONObject().put("text", s).put("stopped", cut));
             }
-            if (answer != null && !stopping && prefs.optBoolean("ideas", true)) ideas(c, text, answer);
+            if (answer != null && !stopping && prefs.optBoolean("ideas", !(OWN && Own.qwen()))) ideas(c, text, answer);
             save(c); emit("end", new JSONObject()); busy = false; running = null; status = ""; changed();
         });
     }
+    private static String held = "";
+    /** Old pictures become words when nothing here can see them. */
+    static void blind(JSONArray m) { for (int i = 0; i < m.length(); i++) { JSONObject o = m.getJSONObject(i); if (o.opt("content") instanceof JSONArray) o.put("content", Agent.plain(o.opt("content")) + " (picture removed)"); } }
     static void repair(JSONArray m) { for (int i = m.length() - 1; i >= 0; i--) { JSONObject o = m.getJSONObject(i); if (!"assistant".equals(o.optString("role"))) continue; JSONArray t = o.optJSONArray("tool_calls"); for (int k = m.length() - 1 - i; t != null && k < t.length(); k++) m.put(new JSONObject().put("role", "tool").put("tool_call_id", t.getJSONObject(k).optString("id")).put("content", "Stopped before a result.")); return; } }
     static void ideas(JSONObject c, String user, String answer) {
         List<String> used = new ArrayList<>(); JSONArray v = c.getJSONArray("view"); for (int i = v.length() - 1; i >= 0 && !v.getJSONObject(i).optString("k").equals("user"); i--) if (v.getJSONObject(i).optString("k").equals("tool")) used.add(v.getJSONObject(i).optString("tool"));
@@ -326,6 +332,7 @@ public final class Pc {
             case "source": { File f = appFile(a.getString(0)); return f == null ? "" : slurp(f); }
             case "download": Own.fetch(); return ""; case "pause": Own.stop = true; return "";
             case "wake": warm(); return "";
+            case "eyes": if (own() && Own.qwen() && !Own.see) new Thread(() -> { try { Own.look(true); } catch (Exception e) { log("eyes: " + e); } warm(); }).start(); return "";
             case "appUrl": return url(a.getString(0));
             case "appOut": { File f = appFile(a.getString(0)); if (f != null) browser(f.toURI().toString()); return ""; }
             case "appDel": { JSONArray m = list("apps"), k = new JSONArray(); for (int i = 0; i < m.length(); i++) if (!m.getJSONObject(i).getString("id").equals(a.getString(0))) k.put(m.get(i)); setPref("apps", k); changed(); return ""; } // the file itself stays in Documents/Qiu

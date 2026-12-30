@@ -21,6 +21,15 @@ public class Llm {
     public volatile boolean calm;
     /** exact: always the likeliest word, nothing is left to chance. one: a large model that answers one question at a time. */
     public volatile boolean exact, one;
+    /** The thinking level that is written in the first line of the conversation. It stays the same from question to question: another word there, and the engine has to read everything again from the beginning. How long it really thinks is set by the budget. */
+    public volatile String mood = "";
+    /** The levels this model knows, in its own words. Learned from its first refusal. */
+    private static volatile String levels = "";
+    private static final List<String> RANK = Arrays.asList("none", "minimal", "low", "medium", "high", "xhigh", "max");
+    static String pick(String want) {
+        String l = levels; if (l.isEmpty() || want.equals("none")) return want; List<String> has = Arrays.asList(l.split("\\s*,\\s*")); int at = RANK.indexOf(want); if (has.contains(want) || at < 0) return want;
+        for (int i = at; i > 0; i--) if (has.contains(RANK.get(i))) return RANK.get(i); for (int i = at; i < RANK.size(); i++) if (has.contains(RANK.get(i))) return RANK.get(i); return has.get(0);
+    }
     /** Hears about every answer that was finished. */
     public static volatile java.util.function.Consumer<Out> done;
     /** What the engine calls the model. LM Studio wants the exact name. */
@@ -68,11 +77,12 @@ public class Llm {
     public Out chat(JSONArray messages, JSONArray tools, String effort, int maxTokens, double temperature, Sink sink) throws Exception { return chat(messages, tools, !effort.equals("none"), effort.equals("none") ? 0 : 1200, true, maxTokens, temperature, sink); }
     /** deep: the instructions that allow thinking are in place. budget: how many tokens it may take; the engine itself ends it there. */
     public Out chat(JSONArray messages, JSONArray tools, boolean deep, int budget, boolean mayCall, int maxTokens, double temperature, Sink sink) throws Exception {
-        String effort = !deep ? "none" : budget > 1500 ? "high" : budget > 600 ? "medium" : "low";
+        boolean fixed = exact && !bare; String effort = pick(fixed ? mood.isEmpty() ? "low" : mood : !deep ? "none" : budget > 1500 ? "high" : budget > 600 ? "medium" : "low");
         JSONObject req = new JSONObject();
         if (sides) req.put("id_slot", (slot > 0 || tools == null && messages.length() == 1 ? 1 : 0) + shift);
         if (sides && sink != null) req.put("return_progress", true);
         if (deep) req.put("reasoning_budget_tokens", budget).put("reasoning_budget_message", "\nThat is enough thinking. Now the answer.\n");
+        else if (fixed) req.put("reasoning_budget_tokens", 0).put("reasoning_budget_message", "");
         if (!mayCall && tools != null && tools.length() > 0) req.put("tool_choice", "none");
         req.put("model", model).put("messages", messages).put("stream", true).put("max_tokens", maxTokens)
            .put("temperature", exact ? fresh ? 0.4 : 0 : calm ? temperature * 0.55 : temperature).put("top_p", exact && !fresh ? 1 : 0.9)
@@ -98,7 +108,8 @@ public class Llm {
             try (OutputStream o = c.getOutputStream()) { o.write(body); }
             int code = c.getResponseCode();
             if (code != 200) {
-                InputStream es = c.getErrorStream();
+                InputStream es = c.getErrorStream(); String told0 = es == null ? "" : Web.readAll(es, 4000); es = new ByteArrayInputStream(told0.getBytes(StandardCharsets.UTF_8));
+                java.util.regex.Matcher lv = java.util.regex.Pattern.compile("supported levels: ([a-z, ]+)").matcher(told0); if (code == 400 && lv.find() && !lv.group(1).trim().equals(levels)) { levels = lv.group(1).trim(); return chat(messages, tools, deep, budget, mayCall, maxTokens, temperature, sink); }
                 if ((code == 400 || code == 422) && !bare && !sides) { String why = es == null ? "" : Web.readAll(es, 4000); if (!why.matches("(?is).*(context|too long|exceed|not found|no models?|load).*")) { bare = true; return chat(messages, tools, deep, budget, mayCall, maxTokens, temperature, sink); } throw new IOException("engine " + code + ": " + why); }
                 throw new IOException("engine " + code + ": " + (es == null ? "" : Web.readAll(es, 4000)));
             }

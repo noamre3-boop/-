@@ -29,11 +29,12 @@ final class Own {
     static boolean qwen() { return Pc.flag("qwen", true) && nvidia() && new File(dir, QWEN).length() > 12_000_000_000L && new File(dir, QWEN2).length() > 11_000_000_000L; }
     static String title() { return qwen() ? "Qwen4 35B" : "Megamix 4B"; }
     /** The ways to start it. {n}: a newer engine, when it is here. The model guesses its own next words, and goes on guessing only while it is sure: in code almost every guess is right, in free Hebrew it stops early and loses nothing. */
-    private static final String QBASE = "-ngl 99 -np 2 --kv-unified -fa on -ctk q8_0 -ctv q8_0 --load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU -t 6 -b 2048 ";
+    private static final String QBASE = "-np 2 --kv-unified -fa on -ctk q8_0 -ctv q8_0 --load-mode mmap --lazy-mode on -t 6 -b 2048 ",
+        /* the engine itself counts what the conversation, the guessing and the eyes take, and fills the rest of the card with the model */ FIT = "--fit on --fit-target 450 -c {big} ", HAND = "-ngl 99 -ot per_layer_token_embd=CPU ";
     private static final String DEEP = "--spec-type ngram-mod,draft-mtp --spec-draft-n-max 4 --spec-draft-p-min 0.7", TWO = "--spec-type ngram-mod,draft-mtp --spec-draft-n-max 2";
-    private static final String[] QWAYS = {"{n} -ub 1024 --n-cpu-moe 26 " + DEEP, "{n} -ub 1024 --n-cpu-moe 26 -md {d} -ngld 99 --spec-type ngram-mod,draft-dflash2 --spec-draft-n-max 5 --spec-draft-p-min 0", "{n} -ub 1024 --n-cpu-moe 25 " + TWO, "-ub 512 --n-cpu-moe 26 " + DEEP, "-ub 512 --n-cpu-moe 25 " + TWO, "-ub 512 --n-cpu-moe 32 -c 16384 --spec-type ngram-mod"};
+    private static final String[] QWAYS = {"{n} -ub 1024 " + FIT + DEEP, "{n} -ub 1024 " + FIT + "-md {d} -ngld 99 --spec-type ngram-mod,draft-dflash2 --spec-draft-n-max 5 --spec-draft-p-min 0", "{n} -ub 1024 " + FIT + TWO, "-ub 512 " + FIT + DEEP, "{n} -ub 1024 " + HAND + "--n-cpu-moe 26 " + DEEP, "-ub 512 " + HAND + "--n-cpu-moe 25 " + TWO, "-ub 512 " + HAND + "--n-cpu-moe 32 -c 16384 --spec-type ngram-mod"};
     /** Words a second in code and in Hebrew: what is expected before there is anything better. */
-    private static final double[][] HOPE = {{54, 32}, {50, 13}, {46, 30}, {50, 31}, {42, 30}, {20, 16}};
+    private static final double[][] HOPE = {{54, 32}, {50, 13}, {46, 30}, {50, 31}, {42, 28}, {38, 28}, {20, 16}};
     private static volatile String way = "";
     private static String name(String w) { return (w.startsWith("{n}") && newer() != null ? newer().getName() + " " : "") + w; }
     /** How quick a way is in all, half code and half Hebrew: from the user's own work, else from what was measured once here, else what is expected. */
@@ -50,16 +51,40 @@ final class Own {
     private static String large() throws Exception {
         if (newer() == null && !Boolean.getBoolean("qiu.still")) try { say("מוריד את המנוע החדש"); engine(TAGS); } catch (Exception e) { Pc.log("newer engine: " + e); }
         List<Integer> l = new ArrayList<>(); double[] v = new double[QWAYS.length]; for (int k = 0; k < v.length; k++) { v[k] = score(k); l.add(k); } l.sort((a, b) -> Double.compare(v[b], v[a])); List<String> ways = new ArrayList<>(); for (int k : l) ways.add(QWAYS[k]);
-        long free = ((com.sun.management.OperatingSystemMXBean) java.lang.management.ManagementFactory.getOperatingSystemMXBean()).getFreeMemorySize() >> 20; say("מעלה את Qwen4 35B" + (free < 8000 ? ". פנויים " + Math.round(free / 102.4) / 10.0 + " GB זיכרון, סגירת Chrome ומשחקים תאיץ אותו" : "")); return large(ways);
+        long free = ((com.sun.management.OperatingSystemMXBean) java.lang.management.ManagementFactory.getOperatingSystemMXBean()).getFreeMemorySize() >> 20; say("מעלה את Qwen4 35B" + (free < 8000 ? ". פנויים " + Math.round(free / 102.4) / 10.0 + " GB זיכרון, סגירת Chrome ומשחקים תאיץ אותו" : "")); if (Pc.ONLY && eyes()) want = true;
+        if (want && eyes()) { List<String> e = new ArrayList<>(); for (String w : ways) e.add(more(w) + SEE); e.add(ways.get(0) + SEE + " --no-mmproj-offload"); e.addAll(ways); ways = e; } return large(ways, free >= 8500 ? 131072 : 65536);
     }
     private static void say(String s) { Pc.status = s; Pc.changed(); }
-    private static String large(List<String> ways) throws Exception {
+    // ---- seeing: the eyes are a file of their own. They take room on the card, so they come in only with the first picture ----
+    static final String QWENE = "qwen4-eyes.gguf"; private static final String SEE = " --mmproj {m} --image-max-tokens 1400"; static volatile boolean see, want, waiting; private static volatile long eyeAll; private static final Object EYE = new Object();
+    private static String more(String w) { java.util.regex.Matcher m = java.util.regex.Pattern.compile("--n-cpu-moe (\\d+)").matcher(w); return m.find() ? w.replace(m.group(), "--n-cpu-moe " + (Integer.parseInt(m.group(1)) + 5)) : w; }
+    static boolean eyes() { File f = new File(dir, QWENE); return f.isFile() && f.length() == Pc.prefs.optLong("eyesize", -1); }
+    /** How much of the eyes has come, in percent, or -1 when nothing is on its way. */
+    static int eyeDone() { long n = eyeAll; return n <= 0 ? -1 : (int) Math.min(99, new File(dir, QWENE + ".part").length() * 100 / n); }
+    static void bringEyes() throws Exception {
+        synchronized (EYE) {
+            if (eyes()) return; Part p = null; Exception bad = null;
+            for (int go = 0; go < 3 && p == null; go++) for (String[] r : new String[][]{{"ggml-org/Qwen4-35B-A3B-GGUF", "(?i)mmproj.*q8_0\\.gguf"}, {"unsloth/Qwen4-35B-A3B-GGUF", "(?i)mmproj-F16\\.gguf"}}) try {
+                JSONArray l = new JSONArray(Pc.get("https://huggingface.co/api/models/" + r[0] + "/tree/main", 20000));
+                for (int i = 0; i < l.length() && p == null; i++) { JSONObject f = l.getJSONObject(i), g = f.optJSONObject("lfs"); if (f.optString("path").matches(r[1]) && g != null && g.optString("oid").matches("[0-9a-f]{64}")) p = new Part(QWENE, H + r[0] + "/resolve/main/" + f.getString("path"), f.getLong("size"), g.getString("oid")); } if (p != null) break;
+            } catch (Exception e) { Pc.log("eyes " + r[0] + " " + e); bad = e; }
+            if (p == null) throw new IOException("קובץ הראייה לא נמצא" + (bad == null ? "." : ": " + bad.getMessage()));
+            try { eyeAll = p.size(); Pc.changed(); bring(p); Pc.setPref("eyesize", p.size()); Pc.log("eyes are here: " + p.url()); } finally { eyeAll = 0; Pc.changed(); }
+        }
+    }
+    /** From now on it can see. early: nobody waits yet, so an answer in the middle is not disturbed. */
+    static void look(boolean early) throws Exception {
+        if (!qwen() || see && alive()) return; waiting = true; try { bringEyes(); } finally { waiting = false; }
+        synchronized (Own.class) { if (see && alive() || early && Pc.busy) return; want = true; kill(); }
+    }
+    private static String large(List<String> ways, int big) throws Exception {
         String why = ""; Own.way = ""; now = plan(); now.ctx = 24576; for (String way : ways) {
             File bin = newer(); if (way.startsWith("{n}") && bin == null) continue; if (!way.startsWith("{n}")) bin = new File(dir, "bin"); if (way.contains("{d}") && !new File(dir, QWEND).isFile()) continue;
             try (ServerSocket s = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) { port = s.getLocalPort(); } List<String> a = new ArrayList<>(List.of(new File(bin, "llama-server.exe").getPath(), "--host", "127.0.0.1", "--port", "" + port, "--jinja", "--prio", "2", "--ctx-checkpoints", "4", "--cache-ram", "200", "-m", new File(dir, QWEN).getPath()));
-            for (String x : (QBASE + way.replace("{n}", "")).trim().split("\\s+")) a.add(x.equals("{d}") ? new File(dir, QWEND).getPath() : x); if (!way.contains("-c ")) a.addAll(List.of("-c", "" + now.ctx)); else now.ctx = Integer.parseInt(way.replaceAll("^.*-c (\\d+).*$", "$1"));
+            String line = QBASE + way.replace("{n}", "").replace("{big}", "" + big); if (!line.contains("-c ")) line += " -c 24576"; now.ctx = Integer.parseInt(line.replaceAll("^.*-c (\\d+).*$", "$1"));
+            for (String x : line.trim().split("\\s+")) a.add(x.equals("{d}") ? new File(dir, QWEND).getPath() : x.equals("{m}") ? new File(dir, QWENE).getPath() : x);
             File log = new File(dir, "engine.log"); ProcessBuilder pb = new ProcessBuilder(a).directory(bin).redirectErrorStream(true).redirectOutput(log); pb.environment().put("LLAMA_API_KEY", key); Process p = engine = pb.start(); p.getOutputStream().close();
-            for (int i = 0; i < 600 && p.isAlive(); i++) { Thread.sleep(250); try { Pc.get("http://127.0.0.1:" + port + "/health", 1500); Own.way = way; Pc.log("Qwen4 on: " + way); card = "RTX"; return "http://127.0.0.1:" + port; } catch (IOException ignored) {} }
+            for (int i = 0; i < 600 && p.isAlive(); i++) { Thread.sleep(250); try { Pc.get("http://127.0.0.1:" + port + "/health", 1500); Own.way = way; see = way.contains("{m}"); want = see; Pc.log("Qwen4 on, room " + now.ctx + ": " + way); card = "RTX"; return "http://127.0.0.1:" + port; } catch (IOException ignored) {} }
             why = Web.cut(Pc.slurp(log).replaceAll("(?s)^.*(.{400})$", "$1").replaceAll("\\s+", " "), 400); Pc.log("Qwen4 did not start: " + why); kill();
         }
         throw new IOException("Qwen4 לא עלה. כנראה אין מספיק זיכרון פנוי. כדאי לסגור את Chrome ומשחקים ולנסות שוב. " + why);
@@ -178,7 +203,7 @@ final class Own {
     }
     static volatile Device.Plan now;
     static boolean alive() { return engine != null && engine.isAlive(); }
-    static void kill() { Process p = engine; engine = null; if (p != null) { p.destroy(); try { if (!p.waitFor(4, TimeUnit.SECONDS)) p.destroyForcibly(); } catch (InterruptedException ignored) {} } }
+    static void kill() { see = false; Process p = engine; engine = null; if (p != null) { p.destroy(); try { if (!p.waitFor(4, TimeUnit.SECONDS)) p.destroyForcibly(); } catch (InterruptedException ignored) {} } }
     /** A larger model that is there only for building games. It is used when its files are here, and Megamix comes back right after. The first way that starts is taken. */
     record Builder(String name, String[] files, int ctx, String... ways) {}
     static final Builder[] BUILDERS = {};

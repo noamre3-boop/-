@@ -19,7 +19,7 @@ public final class Team {
             for (String t : l) {
                 if (t.trim().isEmpty() || n >= 5) continue;
                 final int k = ++n; final int of = Math.min(5, all);
-                Llm m = new Llm(); m.base = main.base; m.key = main.key; m.sides = main.sides; m.slot = 1;
+                Llm m = new Llm(); m.base = main.base; m.key = main.key; m.sides = main.sides; m.exact = main.exact; m.one = main.one; m.calm = main.calm; m.slot = 1;
                 Agent a = now = new Agent(m, new Agent.Tools() {
                     @Override public Agent.Result run(String name, JSONObject x) throws Exception { if (!name.matches("web_research|web_read|shop")) throw new Exception("not available here"); return tools.run(name, x); }
                     @Override public String target(String name, JSONObject x) { return ""; }

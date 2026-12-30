@@ -23,7 +23,7 @@ public final class Opening {
 
     public static JSONObject body(String system, JSONArray tools, boolean think) throws JSONException {
         return new JSONObject().put("messages", new JSONArray().put(new JSONObject().put("role", "system").put("content", system)).put(new JSONObject().put("role", "user").put("content", MARK)))
-            .put("tools", tools).put("reasoning_effort", think ? "medium" : "none").put("chat_template_kwargs", new JSONObject().put("enable_thinking", think));
+            .put("tools", tools).put("reasoning_effort", think ? Llm.pick("medium") : "none").put("chat_template_kwargs", new JSONObject().put("enable_thinking", think));
     }
 
     JSONObject post(String path, JSONObject b) throws Exception {

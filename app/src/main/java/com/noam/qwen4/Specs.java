@@ -199,6 +199,7 @@ public class Specs {
         + "- Before answering, go over the request once more in silence: every part, every condition, every number. Do sums step by step and check them backwards.\n"
         + "- Do exactly what was asked. Add no ideas, features or changes of your own.\n"
         + "- Code is complete: every name exists before it is used, no part is left out, nothing says \"the rest stays the same\".\n"
+        + "- A picture: look at all of it before you answer, read the text in it letter by letter, and say what is too small or unclear to read.\n"
         + "- Few words, all of them needed. No introduction and no summary at the end.\n";
     public static String system() { if (pc) return exact ? PC_SYSTEM + EXACT : PC_SYSTEM; return lite ? SYSTEM : SYSTEM + SCREEN; }
 }

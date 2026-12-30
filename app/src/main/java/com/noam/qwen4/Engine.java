@@ -43,7 +43,7 @@ public class Engine {
     boolean far() { return !far.isEmpty() && state == S.ON; }
     String farCard() { return far; }
     static JSONObject pair() { try { String t = Core.pref("pc", ""); return t.isEmpty() || !Core.flag("pcOn", true) ? null : new JSONObject(t); } catch (org.json.JSONException e) { return null; } }
-    private void home() { far = ""; Llm.shift = 0; llm.sides = true; if (door != null) { door.close(); door = null; } }
+    private void home() { far = ""; Llm.shift = 0; llm.exact = llm.one = false; llm.sides = true; if (door != null) { door.close(); door = null; } }
     private boolean ears; private volatile JSONObject found; private volatile long foundAt;
     /** Without this the way to the computer would only notice a new network when it stops answering. */
     private void moved() { if (ears) return; ears = true; try { c.getSystemService(android.net.ConnectivityManager.class).registerDefaultNetworkCallback(new android.net.ConnectivityManager.NetworkCallback() { @Override public void onAvailable(android.net.Network n) { sure = 0; new Thread(() -> Link.road.tell("net")).start(); } }); } catch (RuntimeException ignored) {} }
@@ -58,7 +58,7 @@ public class Engine {
             JSONObject p = here != null ? here : Link.reach(pc, 12000); if (p == null) throw new IOException("המחשב לא עונה, לא בבית ולא דרך האינטרנט"); if (!p.toString().equals(pc.toString())) Core.setPref("pc", p.toString()); pc = p;
             if (door == null) { Core.status = "מתחבר למחשב"; Core.changed(); } JSONObject e = Link.say(pc, "engine", 2500, 110000); if (e.has("error")) throw new IOException(e.getString("error"));
             if (door == null) { kill(); state = S.STARTING; door = new Link.Door(pc); } else door.to = pc;
-            llm.base = "http://127.0.0.1:" + door.port(); llm.key = e.getString("key"); llm.sides = true; Llm.shift = e.optInt("shift", 2); Core.agent.ctx = e.optInt("ctx", 24576); opening = null; far = e.optString("card", "המחשב"); state = S.ON; sure = System.currentTimeMillis(); error = ""; Core.setPref("pcWhy", ""); Core.setPref("pcTps", e.optString("tps")); Core.changed(); return true;
+            llm.base = "http://127.0.0.1:" + door.port(); llm.key = e.getString("key"); llm.sides = true; Llm.shift = e.optInt("shift", 2); llm.exact = llm.one = e.optBoolean("one"); Core.agent.ctx = e.optInt("ctx", 24576); opening = null; far = e.optString("card", "המחשב"); state = S.ON; sure = System.currentTimeMillis(); error = ""; Core.setPref("pcWhy", ""); Core.setPref("pcTps", e.optString("tps")); Core.changed(); return true;
         } catch (Exception e) { Core.setPref("pcWhy", String.valueOf(e.getMessage())); if (door != null || state == S.STARTING) { home(); state = S.OFF; Core.changed(); } return false; }
     }
 
