@@ -372,7 +372,8 @@ public class Core {
         @Override public void event(String type, JSONObject d) {
             try {
                 if (type.equals("token")) { (d.getBoolean("th") ? th : tok).append(d.getString("t")); if (SystemClock.uptimeMillis() - lastTok > 110) flush(); return; }
-                if (type.matches("writing|pace|reading")) { if (type.equals("reading")) status = "קורא, " + d.getInt("p") + "%"; if (uiVisible) emit(type, d); return; }
+                if (type.equals("build") && d.has("done")) { JSONObject v = new JSONObject().put("k", "rules").put("title", d.optString("title")).put("rules", d.getJSONArray("rules")); view(v); emit("build", d); emit("card", new JSONObject().put("item", v)); return; }
+            if (type.matches("writing|pace|reading|build")) { if (type.equals("reading")) status = "קורא, " + d.getInt("p") + "%"; if (uiVisible) emit(type, d); return; }
                 flush();
                 switch (type) {
                     case "checkpoint":

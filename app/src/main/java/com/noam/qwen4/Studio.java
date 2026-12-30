@@ -20,6 +20,10 @@ public final class Studio {
         /** The lines that were just changed: [{a: before, b: after}]. */
         void changed(String job, JSONArray hunks);
         boolean stopped();
+        /** The state of the building: its rules, what works, and small moving pictures of the game as it is now. */
+        default void live(JSONObject state) {}
+        /** Opens a page out of sight only to take small moving pictures of it. */
+        default JSONObject peek(String page) throws Exception { return null; }
     }
     private final Llm llm; private final Place at; private final boolean deep, ultra; private final Agent.Host host;
     public Studio(Llm main, Place p, String level, Agent.Host h) { ultra = "ultra".equals(level); deep = ultra || "max".equals(level); llm = new Llm(); llm.base = main.base; llm.key = main.key; llm.sides = main.sides; llm.model = main.model; llm.calm = true; llm.bare = main.bare; llm.slot = 1; at = p; host = h; now = this; }
@@ -32,7 +36,12 @@ public final class Studio {
     }
     /** On the computer the toolbox is used too. */ static final boolean ALL = true;
     /** Only for looking into how it works, in the test on the computer. */ static java.util.function.Consumer<String> spy;
-    static volatile Studio now; static void stop() { Studio s = now; if (s != null) s.llm.cancel(); }
+    static volatile Studio now; static void stop() { Studio s = now; if (s != null) { s.llm.cancel(); Studio t = s.twin; if (t != null) t.llm.cancel(); } }
+    /** A second pair of hands: the engine answers two questions at once quicker than one after the other. */
+    private volatile Studio twin;
+    Studio twin() { if (twin == null) { Studio was = now; twin = new Studio(llm, at, ultra ? "ultra" : deep ? "max" : "low", host); now = was; twin.llm.slot = 0; twin.llm.calm = llm.calm; twin.wish = wish; } return twin; }
+    /** Can two be answered at the same time here? Only where the engine keeps places apart, and not on a phone alone, where they would only wait for each other. */
+    boolean pair() { return llm.sides && last > 45; }
 
     String ask(String sys, String user, int max, double temp, JSONObject shape, boolean show) throws Exception { return ask(sys, user, max, temp, shape, show, 0); }
     String ask(String sys, String user, int max, double temp, JSONObject shape, boolean show, int think) throws Exception {
@@ -50,7 +59,7 @@ public final class Studio {
         final Llm.Sink in = Agent.live(host); final StringBuilder b = new StringBuilder(); final long[] at = {0}; final int[] n = {++turn};
         return new Llm.Sink() {
             private void go() { if (b.length() == 0) return; at[0] = System.nanoTime(); try { host.event("writing", new JSONObject().put("tool", "game").put("turn", n[0]).put("plain", true).put("add", b.toString())); } catch (JSONException ignored) {} b.setLength(0); }
-            @Override public void token(String s, boolean th) { if (th) return; b.append(s); if (System.nanoTime() - at[0] > 180_000_000L) go(); }
+            @Override public void token(String s, boolean th) { if (th) { try { host.event("token", new JSONObject().put("t", s).put("th", true)); } catch (JSONException ignored) {} return; } b.append(s); if (System.nanoTime() - at[0] > 180_000_000L) go(); }
             @Override public void writing(String name, String piece) {}
             @Override public void pace(int k, double v) { go(); in.pace(k, v); }
             @Override public void reading(int p) { in.reading(p); }

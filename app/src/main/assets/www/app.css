@@ -105,3 +105,15 @@ input::placeholder,textarea::placeholder{color:#74847f}
 .wr pre{direction:ltr;text-align:left;unicode-bidi:plaintext;font:12px/17px JB,monospace;min-height:51px;max-height:153px;margin:0;overflow:hidden;white-space:pre;color:#bfe9de;background:var(--ink);border-radius:10px;padding:10px 12px;box-sizing:content-box}
 .df{direction:ltr;text-align:left;font:12px/18px JB,monospace;white-space:pre;overflow:auto;background:var(--ink);border-radius:10px;padding:8px 0;margin:8px 0;max-height:340px}.df i{display:block;font-style:normal;padding:0 12px;min-width:max-content}.df .o{color:#ff9c93;background:#ff5b4d1f}.df .o:before{content:'− '}.df .n{color:#8ff0c4;background:#2fd89a1c}.df .n:before{content:'+ '}.df hr{border:0;border-top:1px dashed #ffffff30;margin:6px 0}
 .pm{font-size:12.5px;margin-inline-start:6px;white-space:nowrap}.pm b{color:#8ff0c4;font-weight:600}.pm s{color:#ff9c93;text-decoration:none}.stop.chg summary{cursor:pointer}.wr pre.df{padding:8px 0;overflow:hidden}
+
+#build{display:flex;gap:14px;margin:10px 0 12px;padding:12px;border-radius:20px;background:var(--card,#8881);align-items:flex-start}
+#build .bs{position:relative;flex:none;width:118px;height:256px;border-radius:16px;overflow:hidden;background:#0d1b2e;display:grid;place-items:center}
+#build #film{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#build .bi{min-width:0;flex:1}#build .bi>b{font-size:17px}#build .bi>p{margin:3px 0 8px;font-size:14px;line-height:1.4;opacity:.8}
+#build ul,.rules ul{list-style:none;margin:0;padding:0}#build li,.rules li{position:relative;padding:3px 22px 3px 0;font-size:14px;line-height:1.35;opacity:.62}
+#build li:before,.rules li:before{content:"";position:absolute;right:2px;top:8px;width:9px;height:9px;border-radius:50%;border:1.6px solid currentColor;box-sizing:border-box}
+#build li.now{opacity:1;font-weight:600}#build li.now:before{border-top-color:transparent;animation:bt 0.9s linear infinite}
+#build li.ok,.rules li.ok{opacity:1}#build li.ok:before,.rules li.ok:before{border:0;background:#2fae63}
+#build li.bad,.rules li.bad{opacity:1}#build li.bad:before,.rules li.bad:before{border:0;background:#e0503f}
+#build .pace{display:block;margin-top:8px}.rules{margin:8px 0;padding:12px 14px;border-radius:18px;background:var(--card,#8881)}.rules b{display:block;margin-bottom:6px}
+@keyframes bt{to{transform:rotate(1turn)}}@media(prefers-reduced-motion:reduce){#build li.now:before{animation:none}}

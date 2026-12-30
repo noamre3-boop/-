@@ -160,7 +160,8 @@ public final class Pc {
         private void flush() { if (th.length() > 0) emit("token", new JSONObject().put("t", th.toString()).put("th", true)); if (tok.length() > 0) emit("token", new JSONObject().put("t", tok.toString()).put("th", false)); th.setLength(0); tok.setLength(0); last = System.currentTimeMillis(); }
         @Override public synchronized void event(String type, JSONObject d) {
             if (type.equals("token")) { (d.getBoolean("th") ? th : tok).append(d.getString("t")); if (System.currentTimeMillis() - last > 60) flush(); return; }
-            if (type.matches("writing|pace|reading")) { emit(type, d); return; }
+            if (type.equals("build") && d.has("done")) { JSONObject v = new JSONObject().put("k", "rules").put("title", d.optString("title")).put("rules", d.getJSONArray("rules")); view(v); emit("build", d); emit("card", new JSONObject().put("item", v)); return; }
+            if (type.matches("writing|pace|reading|build")) { emit(type, d); return; }
             flush();
             switch (type) {
                 case "agent": { String t = d.optString("tool"); JSONObject x = d.optJSONObject("args"); String h = (d.getInt("of") == 0 ? "" : "סוכן " + d.getInt("n") + " מתוך " + d.getInt("of") + ": ") + (t.isEmpty() ? Web.cut(d.optString("task"), 70) : human(t, x == null ? new JSONObject() : x)), id = "ag" + d.getInt("n") + (t.isEmpty() ? "" : "-" + System.nanoTime()); view(new JSONObject().put("k", "tool").put("id", id).put("line", h).put("ok", true)); emit("tool", new JSONObject().put("id", id).put("line", h)); emit("result", new JSONObject().put("id", id).put("ok", true).put("text", "")); return; }
@@ -248,6 +249,7 @@ public final class Pc {
             public void changed(String job, JSONArray h) { host.event("changed", new JSONObject().put("line", job).put("diff", h)); }
             public void step(String l) { host.event("agent", new JSONObject().put("n", 0).put("of", 0).put("task", l)); }
             public boolean stopped() { return stopping; }
+            public void live(JSONObject d) { host.event("build", d); }
         };
     }
     /** A new game, planned and written from scratch. */

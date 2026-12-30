@@ -137,6 +137,8 @@ final class Project {
             public void changed(String job, JSONArray h) { try { Core.host.event("changed", new JSONObject().put("line", job).put("diff", h).put("pid", me)); } catch (JSONException ignored) {} }
             public void step(String line) { try { Core.host.event("agent", new JSONObject().put("n", 0).put("of", 0).put("task", line)); } catch (JSONException ignored) {} }
             public boolean stopped() { return Core.stopping; }
+            public void live(JSONObject d) { Core.host.event("build", d); }
+            public JSONObject peek(String page) throws Exception { Core.spit(file(me, "live.html"), page); try { return Project.play(me, "live.html", "film"); } finally { file(me, "live.html").delete(); } }
         };
     }
     /** A new game: planned and written from scratch. */
@@ -154,7 +156,8 @@ final class Project {
     }
     /** Opens the game out of sight, lets it be played for a few seconds and returns what was seen. */
     @SuppressLint("SetJavaScriptEnabled")
-    static JSONObject play(String id) throws Exception {
+    static JSONObject play(String id) throws Exception { return play(id, "index.html", "report"); }
+    private static JSONObject play(String id, String file, String what) throws Exception {
         CompletableFuture<String> f = new CompletableFuture<>(); WebView[] h = new WebView[1];
         Core.main.post(() -> {
             WebView w = h[0] = new WebView(Core.c); WebSettings s = w.getSettings(); s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setAllowFileAccess(false); s.setAllowContentAccess(false);
@@ -162,10 +165,10 @@ final class Project {
             w.setWebViewClient(new WebViewClient() {
                 @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return serve(id, r.getUrl()); }
                 @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { f.complete("{\"errors\":[{\"file\":\"\",\"text\":\"the page used too much memory\"}]}"); return true; }
-                @Override public void onPageFinished(WebView v, String u) { v.evaluateJavascript("window.__r='';G.report().then(r=>{window.__r=JSON.stringify(r)})", null); ask(0); }
+                @Override public void onPageFinished(WebView v, String u) { v.evaluateJavascript("window.__r='';G." + what + "().then(r=>{window.__r=JSON.stringify(r)})", null); ask(0); }
                 void ask(int n) { Core.main.postDelayed(() -> { if (h[0] == null || f.isDone()) return; h[0].evaluateJavascript("window.__r||''", v -> { String r = Core.unquote(v); if (r.startsWith("{")) f.complete(r); else if (n < 44) ask(n + 1); else f.complete(""); }); }, 400); }
             });
-            w.loadUrl("https://" + id + ".qiu.invalid/index.html?test");
+            w.loadUrl("https://" + id + ".qiu.invalid/" + file + "?test");
         });
         try { String r = f.get(20, TimeUnit.SECONDS); return r.startsWith("{") ? new JSONObject(r) : null; } catch (TimeoutException e) { return new JSONObject("{\"errors\":[],\"frozen\":true,\"frames\":0}"); } finally { Core.main.post(() -> { if (h[0] != null) { h[0].destroy(); h[0] = null; } }); }
     }

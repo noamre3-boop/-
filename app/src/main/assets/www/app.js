@@ -68,6 +68,7 @@ function item(v,i){
   if(v.k=='user')return `<div class="me" data-me="${i}">${(v.images||[]).map(s=>`<img src="${esc(s)}" alt="">`).join('')}${v.doc?`<span class="doc">${ic('file')}${esc(v.doc)}</span>`:''}${esc(v.text)}</div>`;
   if(v.k=='app')return `<button class="made" data-a="${esc(v.id)}" data-n="${esc(v.name)}">${ic('play')}<span><b>${esc(v.name)}</b><span class="sm">לפתוח</span></span></button>`;
   if(v.k=='proj')return `<div class="pcard"><button class="made" data-run="${esc(v.id)}" data-n="${esc(v.name)}">${ic('play')}<span><b>${esc(v.name)}</b><span class="sm">להפעיל</span></span></button></div>`;
+  if(v.k=='rules')return `<div class="rules"><b>${esc(v.title)}</b><ul>${v.rules.map(r=>`<li class="${r.s==2?'ok':r.s==3||r.s==1?'bad':''}">${esc(r.t)}</li>`).join('')}</ul></div>`;
   if(v.k=='web')return `<button class="web" data-web><img src="${esc(v.img)}" alt=""><span>${ic('web')}<b>${esc(v.host)}</b><i>לפתוח</i></span></button>`;
   if(v.k=='img')return `<button class="shot" data-uri="${esc(v.uri)}" data-mime="image/jpeg" aria-label="פתח את התמונה"><img src="${esc(v.src)}" alt=""></button>`;
   if(v.k=='file')return `<button class="made" data-uri="${esc(v.uri)}" data-mime="${esc(v.mime)}">${ic('file')}<span><b>${esc(v.name)}</b><span class="sm">לפתוח</span></span></button>`;
@@ -76,7 +77,13 @@ function item(v,i){
   if(v.k=='ideas')return `<div class="ideas">${v.l.map(t=>`<button data-idea>${esc(t)}</button>`).join('')}</div>`;
   if(v.k=='answer')return `<div class="ans">${md(v.text)}</div>${v.tps>0?`<p class="pace">${v.tps.toFixed(1)} טוקנים לשנייה${v.far?', על המחשב':''}</p>`:''}${i==view.length-1||/^(ideas|learned)$/.test(view[i+1].k)?`<div class="acts"><button data-c="${i}" aria-label="העתק">${ic('copy')}</button><button data-s="${i}" aria-label="הקרא">${ic('say')}</button><button data-sh="${i}" aria-label="שתף">${ic('share')}</button><button data-re aria-label="לנסות שוב">${ic('again')}</button><button data-bad aria-label="זה לא הצליח">${ic('bad')}</button><button data-chg aria-label="לשנות את התשובה">${ic('more')}</button><button data-up2 class="txt">לחשוב על זה יותר</button></div>`:''}`;
   return `<div class="note ${v.k=='stopped'?'':'err'}">${esc(v.text)}</div>`}
-function drawLive(){const e=$('#live');if(!e)return;let w=$('#wait');if(!w){w=document.createElement('div');w.id='wait';e.after(w)}put(w,line.map(t=>`<div class="me later">${esc(t)}</div>`).join(''));if(!live){put(e,'');return}
+/* a game while it is built: small moving pictures of it as it is now, and the rules one after the other */
+const RS=['','now','ok','bad'];let filmN=0;
+setInterval(()=>{const m=$('#film');if(!m||!live||!live.b||!live.b.film||document.hidden)return;const f=live.b.film;m.src=f[filmN++%f.length];if(m.hidden)m.hidden=false},150);
+function drawBuild(e){let d=$('#build');const b=live&&live.b;if(!b){if(d)d.remove();return}if(!d){d=document.createElement('div');d.id='build';e.before(d)}
+  if(!d.firstChild)d.innerHTML='<div class="bs"><img id="film" alt="" hidden><i class="dots"><b></b><b></b><b></b></i></div><div class="bi"><b></b><p></p><ul></ul><span class="pace"></span></div>';
+  const i=d.children[1].children,set=(x,v)=>{if(x.textContent!=v)x.textContent=v};set(i[0],b.title||'משחק חדש');set(i[1],b.phase||'');put(i[2],b.rules.map(r=>`<li class="${RS[r.s]||''}">${esc(r.t)}</li>`).join(''));const ok=b.rules.filter(r=>r.s==2).length;set(i[3],[b.rules.length&&b.rules.some(r=>r.s>1)?ok+' מתוך '+b.rules.length+' עובדים':'',paceText(live)].filter(Boolean).join(' · '))}
+function drawLive(){const e=$('#live');if(!e)return;drawBuild(e);drawMind();let w=$('#wait');if(!w){w=document.createElement('div');w.id='wait';e.after(w)}put(w,line.map(t=>`<div class="me later">${esc(t)}</div>`).join(''));if(!live){put(e,'');return}
   const t=/^\s*(<\|tool|call:|[a-z]+(_[a-z]+)*\s*[{(])/i.test(live.text)?'':live.text.replace(/<\|?tool_call[\s\S]*$/,'');
   let has=false;for(let i=view.length-1;i>=0&&view[i].k!='user';i--)if(step(view[i]))has=true;
   if(live.w&&drawWrite(e))return;
@@ -339,6 +346,7 @@ window.Q={link(d){linkE(d)},projDraw(){if(tab=='proj')drawProj();toast('נוסף
     if(e.chat!==cid){if(e.type=='end')pull();return}
     if(e.type=='token'){if(live){live[e.th?'th':'text']+=e.t;soon()}return}
     if(e.type=='writing'){if(live){const w=live.w&&live.w.tool==e.tool&&live.w.turn==e.turn?live.w:(live.w={tool:e.tool,raw:'',plain:e.plain,turn:e.turn});w.raw+=e.add;soon()}return}
+    if(e.type=='build'){if(e.done){if(live)live.b=null;soon();return}if(live){const was=live.b;live.b={title:e.title,phase:e.phase,rules:e.rules,film:e.film||(was&&was.film)};soon()}return}
     if(e.type=='pace'){if(live){live.n=e.n;live.v=e.v;soon()}return}
     if(e.type=='reading'){if(live){live.read=e.p;soon()}return}
     if(e.type=='link'){linkE(e);return}
@@ -361,7 +369,7 @@ window.Q={link(d){linkE(d)},projDraw(){if(tab=='proj')drawProj();toast('נוסף
       case 'site':for(let i=view.length-1;i>=0;i--)if(view[i].id==e.id){(view[i].sites=view[i].sites||[]).push({host:e.host,url:e.url});break}drawChat(n);return;
       case 'say':if(e.text.trim())view.push({k:'say',text:e.text});live={text:'',th:''};drawChat();return;
       case 'tool':view.push({k:'tool',id:e.id,line:e.line});S.status=e.line;head();drawChat();return;
-      case 'result':for(let i=view.length-1;i>=0;i--)if(view[i].id==e.id){view[i].ok=e.ok;view[i].text=e.text;view[i].ms=e.ms;break}live={text:'',th:''};drawChat();return;
+      case 'result':for(let i=view.length-1;i>=0;i--)if(view[i].id==e.id){view[i].ok=e.ok;view[i].text=e.text;view[i].ms=e.ms;break}live={text:'',th:'',b:live&&live.b,n:live&&live.n,v:live&&live.v};drawChat();return;
       case 'answer':view.push({k:'answer',far:e.far,text:e.text,tps:e.tps,n:e.n,ms:e.ms});live=null;drawChat();if(S.speak&&spoke)N.speak(e.text);spoke=false;return;
       case 'speed':S.tps=e.tps;break;
       case 'error':live=null;view.push({k:e.stopped?'stopped':'error',text:e.text});drawChat();return;
