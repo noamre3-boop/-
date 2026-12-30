@@ -13,6 +13,6 @@ const own={
  listen(){Q.heard('',true,'הקלטת קול עוד לא קיימת במחשב')},tick(){},awake(){},
 };
 window.N=new Proxy(own,{get:(t,k)=>t[k]||((...a)=>READ.test(k)?call(k,a):NOW.test(k)?call(k,a):void post(k,a))});
-const es=new EventSource('/events?k='+KEY);es.onmessage=e=>{const d=JSON.parse(e.data);if(d.type=='check')return Desk.check(d);if(window.Q)Q.on(d);if(d.type=='app')setTimeout(()=>Desk.show(d.id,d.name),0)};
+const es=new EventSource('/events?k='+KEY);es.onmessage=e=>{const d=JSON.parse(e.data);if(d.type=='check')return Desk.check(d);if(d.type=='pair')return Desk.pair(d);if(d.type=='note')return Q.toast(d.t);try{Desk.live(d)}catch(e){}if(window.Q)Q.on(d);if(d.type=='app')setTimeout(()=>Desk.show(d.id,d.name),0)};
 let lost=0;es.onerror=()=>{if(++lost==4)document.body.insertAdjacentHTML('beforeend','<div id="gone">קיו נסגר. אפשר לפתוח אותו שוב מהקובץ Qiu.bat</div>')};es.onopen=()=>{lost=0;const g=document.getElementById('gone');if(g)g.remove()};
 })();

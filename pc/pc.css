@@ -14,3 +14,6 @@ button,textarea,input{cursor:pointer}textarea,input{cursor:text}
 #gone{position:fixed;inset-inline:0;bottom:0;background:#b3261e;color:#fff;text-align:center;padding:12px;z-index:99}
 
 body.only>*:not(#sheet):not(#toast):not(script){display:none!important}body.only>#sheet{background:none;align-items:center}
+#desk .pre{position:absolute;inset:56px 0 0;height:calc(100% - 56px);z-index:1}#desk .pre[hidden],.pair[hidden],.now[hidden]{display:none}
+.pair{background:#1b1b1b;color:#fff;padding:10px 14px;border-top:1px solid var(--line)}.pair div{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:14px}.pair b{flex:1}.pair button{background:var(--lift);color:inherit;border:0;border-radius:18px;padding:6px 14px;font:inherit}.pair img{width:100%;max-height:34vh;object-fit:contain;display:block}
+.now{position:relative;z-index:2;background:#111;color:#fff;padding:10px 14px;font-size:15px;line-height:1.5;max-height:6.5em;overflow:auto;white-space:pre-wrap;border-top:1px solid var(--line)}
