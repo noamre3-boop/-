@@ -13,6 +13,11 @@ final class Mind {
     private final Studio s; private final Studio.Place at; private final boolean deep, ultra;
     private String code = "", request = ""; private boolean three, he; private JSONArray rules = new JSONArray(), tests = new JSONArray(); private final Map<String, String> about = new LinkedHashMap<>();
     private JSONObject game = new JSONObject();
+    /** Everything has its time: a game is there to be played, and what is left over is said openly. */
+    private final long begun = System.nanoTime(); private double minutes() { return (System.nanoTime() - begun) / 6e10; }
+    /** On a phone alone a word takes long, so there the same way is gone in fewer and larger steps. */
+    private boolean slow() { return s.last > 0 && s.last < 45; }
+    private boolean late() { return minutes() > (ultra ? 25 : deep ? 12 : slow() ? 7 : 4); }
     Mind(Studio s, Studio.Place at, boolean deep, boolean ultra) { this.s = s; this.at = at; this.deep = deep; this.ultra = ultra; }
 
     // ---- the page: an empty stage, the code of the model, and the rules it has to keep
@@ -44,7 +49,7 @@ final class Mind {
     // ---- 1. understand
     private JSONObject understanding() throws JSONException {
         JSONObject b = whole(new JSONObject().put("name", t("string").put("pattern", "^[a-z]{2,10}$")).put("label", t("string").put("maxLength", 12)), "name", "label");
-        return whole(new JSONObject().put("asked", words(10, 700)).put("rules", t("array").put("minItems", 6).put("maxItems", 12).put("items", words(20, 190))).put("three", t("boolean")).put("stick", t("boolean")).put("buttons", t("array").put("maxItems", 3).put("items", b))
+        return whole(new JSONObject().put("asked", words(10, 700)).put("rules", t("array").put("minItems", 5).put("maxItems", ultra ? 12 : 10).put("items", words(20, 190))).put("three", t("boolean")).put("stick", t("boolean")).put("buttons", t("array").put("maxItems", 3).put("items", b))
             .put("title", t("string").put("maxLength", 28)).put("how", t("string").put("maxLength", 110)), "asked", "rules", "three", "stick", "buttons", "title", "how");
     }
     static final String READER = "You read what a user asks for and turn it into rules that a game can be tested with. You leave nothing out and you soften nothing.\n"
@@ -71,12 +76,12 @@ final class Mind {
     private List<String> todo() { List<String> l = new ArrayList<>(); for (String x : Patch.items(code)) { String n = name(x); if (!n.isEmpty() && !n.matches("start|step|draw") && bare(body(x)).replaceAll("^return[^;]{0,12};?$", "").isEmpty()) l.add(n); } return l; }
     private void plan() throws Exception {
         String best = ""; int most = -1;
-        for (int k = 0; k < 3 && most < 4; k++) {
+        for (int k = 0; k < 3 && most < 3; k++) {
             at.step(k == 0 ? "מתכנן את מבנה הקוד" : "מתכנן שוב, מסודר יותר");
             String a = clean(s.ask(stage(), rules() + "\nPlan the code of this game. Think about which facts have to be remembered so that every rule can be kept, and in which order things happen in one step. Then write only the skeleton, in one ```js block:\n"
                 + "let S = {};\nfunction start() { complete: every field of S with its first value, and behind each one a comment that says what it is. What is seen has x, y" + (three ? ", z" : "") + " and its size. Levels and maps are written out as data here or in a const above. }\n"
                 + "function step(dt) { complete: it only calls the functions below, in the right order. }\n"
-                + "Then 5 to 10 more functions, each with its parameters and an empty body that holds only a comment: what it does exactly, which fields of S it reads and changes, and the numbers of the rules it takes care of. Each does one thing and will need at most 30 lines. Every rule is taken care of by one of them. Nothing about drawing.", 2600, k == 0 ? .3 : .6, null, true, ultra ? 3000 : deep ? 1600 : 700));
+                + "Then 5 to 10 more functions, each with its parameters and an empty body that holds only a comment: what it does exactly, which fields of S it reads and changes, and the numbers of the rules it takes care of. Each does one thing and will need at most 30 lines. Every rule is taken care of by one of them. Nothing about drawing.", 2600, k == 0 ? .3 : .6, null, true, ultra ? 3000 : deep ? 1600 : slow() ? 0 : 500));
             code = ""; put(a); int n = todo().size(); boolean ok = code.contains("function start(") && code.contains("function step("); if (!ok) n = 0; if (n > most) { most = n; best = code; }
         }
         code = best; if (!code.contains("function start(") || !code.contains("function step(")) throw new Exception("the code could not be planned");
@@ -111,10 +116,13 @@ final class Mind {
             + "Test what the rule says and nothing more; leave room for small differences. At most 14 lines, one ```js block." + more + "\n\nThe rule to test is number " + (i + 1) + ": " + rules.getString(i), 700, more.isEmpty() ? .2 : .5, null, false));
         for (String x : Patch.items(a)) if (name(x).equals("test") && Studio.open(x) == 0 && x.contains("return")) return x; return "";
     }
-    private void tests() throws Exception { tests = new JSONArray(); for (int i = 0; i < rules.length(); i++) { at.step("כותב בדיקה לכלל " + (i + 1) + " מתוך " + rules.length()); String x = test(i, ""); if (x.isEmpty()) x = test(i, " Answer with function test() only."); if (!x.isEmpty()) tests.put(new JSONObject().put("n", i + 1).put("rule", rules.getString(i)).put("code", x)); } }
+    private int skipped;
+    private void tests() throws Exception { tests = new JSONArray(); for (int i = 0; i < rules.length() && !(slow() && i >= 4) && !late(); i++) { at.step("כותב בדיקה לכלל " + (i + 1) + " מתוך " + rules.length()); String x = test(i, ""); if (x.isEmpty() && !slow()) x = test(i, " Answer with function test() only."); if (!x.isEmpty()) tests.put(new JSONObject().put("n", i + 1).put("rule", rules.getString(i)).put("code", x)); } skipped = rules.length() - tests.length(); }
 
     // ---- 4. one part after the other
     private void write() throws Exception {
+        if (slow()) { at.step("כותב את כל הקוד"); StringBuilder j = new StringBuilder(); for (String f : todo()) j.append("- ").append(f).append(": ").append(about.getOrDefault(f, "")).append('\n');
+            put(clean(s.ask(stage(), rules() + "\nThe code so far:\n```js\n" + code + "```\nWrite these functions now, all of them, each one complete:\n" + j + "Use the fields of S exactly as start() names them. Do not write anything again that is there already. One ```js block.", 2600, .2, null, true))); show("הקוד"); }
         List<String> l = todo(); int n = 0;
         for (String f : l) {
             at.step("כותב חלק " + ++n + " מתוך " + l.size() + ": " + f); String before = code;
@@ -134,21 +142,21 @@ final class Mind {
     /** The function a line of the page belongs to. */
     private String owner(int n) { int i = n - 1 - ABOVE, at = 0, k = 0; String c = code.trim(); while (k < i && at >= 0) { at = c.indexOf('\n', at) + 1; k++; if (at == 0) return ""; } for (String x : Patch.items(c)) { int p = c.indexOf(x); if (at >= p && at < p + x.length()) return name(x); } return ""; }
     private JSONObject mistakes(JSONObject r, int times) throws Exception {
-        for (int k = 0; k < times && bad(r) > 0; k++) {
+        for (int k = 0; k < (slow() ? Math.min(2, times) : times) && bad(r) > 0; k++) {
             JSONArray e = r.optJSONArray("errors"); StringBuilder b = new StringBuilder(); if (r.optBoolean("frozen")) b.append("- the page froze: there is a loop that never ends\n"); for (int i = 0; e != null && i < Math.min(3, e.length()); i++) { JSONObject x = e.optJSONObject(i); int n = x.optInt("line"); String l = line(n), f = owner(n); b.append("- ").append(x.optString("text")).append(f.isEmpty() ? "" : ", in the function " + f).append(l.isEmpty() ? "" : ", in the line: " + Web.cut(l, 200)).append('\n'); }
             String was = code; at.step("מתקן שגיאה: " + Web.cut(b.toString().trim().replaceFirst("^- ", ""), 70));
-            int n = put(clean(s.ask(stage(), rules() + "\nThe code:\n```js\n" + code + "```\nWhen it ran, this went wrong:\n" + b + "Find the real reason; it can be in another place than where it stopped. Then write again only the functions that have to change, each one complete, in one ```js block.", 2400, k == 0 ? .15 : .5, null, true, ultra ? 2000 : 500))); if (n == 0) continue;
+            int n = put(clean(s.ask(stage(), rules() + "\nThe code:\n```js\n" + code + "```\nWhen it ran, this went wrong:\n" + b + "Find the real reason; it can be in another place than where it stopped. Then write again only the functions that have to change, each one complete, in one ```js block.", 2400, k == 0 ? .15 : .5, null, true, ultra ? 2000 : slow() ? 0 : 400))); if (n == 0) continue;
             show("תיקון"); JSONObject now = run(); if (worth(now) >= worth(r) || bad(now) < bad(r)) r = now; else code = was;
         }
         return r;
     }
     private JSONObject prove(JSONObject r, int rounds) throws Exception {
-        Map<Integer, Integer> tried = new HashMap<>(); int left = ultra ? 40 : deep ? 24 : 12;
-        while (left-- > 0) {
+        Map<Integer, Integer> tried = new HashMap<>(); int left = ultra ? 40 : deep ? 24 : slow() ? 2 : 10;
+        while (left-- > 0 && !late()) {
             JSONArray l = r.optJSONArray("tests"); int i = -1, least = rounds; for (int k = 0; l != null && k < l.length(); k++) if (!l.optJSONObject(k).optBoolean("ok") && tried.getOrDefault(k, 0) < least) { least = tried.getOrDefault(k, 0); i = k; } if (i < 0) break;
             JSONObject x = l.getJSONObject(i), t = tests.getJSONObject(i); tried.merge(i, 1, Integer::sum); at.step("כלל " + t.optInt("n", i + 1) + " עוד לא עובד. חושב למה"); String was = code, wt = t.getString("code");
             String a = clean(s.ask(stage(), rules() + "\nThe code:\n```js\n" + logic() + "```\nRule " + t.optInt("n", i + 1) + " was tried out: " + t.getString("rule") + "\nThe test:\n```js\n" + wt + "\n```\nIt said: " + x.optString("said") + "\nWhat happened, step by step:\n" + x.optString("trace") + "\nS at the end: " + x.optString("state")
-                + "\n\nGo through the test line by line with the values above, and find the first moment where something else happens than the rule says. Is the reason in the code? Then write again the functions that have to change, each one complete. Is the code right, and the test asks for something the rule does not say, or puts things where they cannot be? Then write function test() again instead. One ```js block.", 2400, least == 0 ? .15 : .6, null, true, ultra ? 3000 : deep ? 1800 : 900));
+                + "\n\nGo through the test line by line with the values above, and find the first moment where something else happens than the rule says. Is the reason in the code? Then write again the functions that have to change, each one complete. Is the code right, and the test asks for something the rule does not say, or puts things where they cannot be? Then write function test() again instead. One ```js block.", 2400, least == 0 ? .15 : .6, null, true, ultra ? 3000 : deep ? 1800 : slow() ? 250 : 600));
             boolean mended = false; for (String y : Patch.items(a)) if (name(y).equals("test") && Studio.open(y) == 0 && y.contains("return") && y.contains("run(")) { t.put("code", y); mended = true; } int n = put(a); if (n == 0 && !mended) continue;
             JSONObject now = run(); if (bad(now) > bad(r)) now = mistakes(now, 1); if (worth(now) > worth(r)) { if (n > 0) show("כלל " + t.optInt("n", i + 1)); r = now; at.step("עובדים " + kept(r) + " מתוך " + tests.length() + " כללים"); } else { code = was; t.put("code", wt); hunks = new JSONArray(); }
         }
@@ -159,6 +167,7 @@ final class Mind {
 
     // ---- 6. what is seen: every thing is drawn on its own
     private void draw() throws Exception {
+        if (slow() && !three) { at.step("מצייר את המשחק"); put(clean(s.ask(stage() + " c is the canvas 2D context of the whole screen, already sharp.", rules() + "\nThe state of the game:\n```js\n" + outline() + "```\nWrite function draw() and small functions it calls, one for each kind of thing: the background over the whole screen with a gradient and something in the distance, everything in S that the player has to see, each built of 4 to 8 shapes with a light and a dark side and an outline, and at the top, between y 50 and y 100, the numbers that matter. Names begin with draw. It changes nothing in S. One ```js block, at most 110 lines.", 3000, .4, null, true))); show("הציורים"); if (code.contains("function draw(")) return; }
         at.step("מחליט מה רואים על המסך"); JSONObject one = whole(new JSONObject().put("name", t("string").put("pattern", "^[A-Z][A-Za-z]{2,16}$")).put("from", t("string").put("pattern", "^S(\\.[A-Za-z]{1,20}){1,3}$")).put("list", t("boolean")).put("what", words(30, 260)), "name", "from", "list", "what");
         JSONObject form = whole(new JSONObject().put("place", words(40, 300)).put("things", t("array").put("minItems", 2).put("maxItems", 8).put("items", one)).put("info", words(5, 160)), "place", "things", "info"), g = null;
         for (int i = 0; g == null; i++) try { g = read(s.ask("You decide how a game looks. Your pictures are your own, clear and full of character.", rules() + "\nThe code:\n```js\n" + logic() + "```\nSay what is seen, as JSON.\nplace: the background: where this is, the light, the colors, what is far and what is near.\nthings: everything in S that the player has to see, from the back to the front. from: where it is in S, for example S.hero or S.coins; list: true when that is an array. what: how it looks: its shape made of simple parts, its colors, what shows its state, and how it moves.\ninfo: which numbers of S the player has to see at the top.", 1500, i == 0 ? .6 : .3, form, false, 0)); } catch (JSONException e) { if (i == 2) throw new Exception("the look could not be decided"); }
@@ -176,13 +185,12 @@ final class Mind {
     // ---- the whole way
     private String told(JSONObject r) {
         StringBuilder y = new StringBuilder(), n = new StringBuilder(); JSONArray l = r.optJSONArray("tests"); for (int i = 0; l != null && i < l.length(); i++) { JSONObject x = l.optJSONObject(i); (x.optBoolean("ok") ? y : n).append("\n- ").append(x.optString("rule")); }
-        int k = kept(r), all = tests.length(); JSONArray e = r.optJSONArray("errors"); return " It was written from nothing, and every rule was tried out by running it: " + k + " of " + all + " work." + (y.length() == 0 ? "" : "\nThese work:" + y) + (n.length() == 0 ? "" : "\nThese do NOT work yet, say so to the user openly and offer to go on with them:" + n) + (e != null && e.length() > 0 ? "\nThere is still a mistake in it: " + e.optJSONObject(0).optString("text") : "");
+        int k = kept(r), all = tests.length(); JSONArray e = r.optJSONArray("errors"); return " It was written from nothing, and every rule was tried out by running it: " + k + " of " + all + " work." + (skipped > 0 ? " " + skipped + " more rules were built but not tried out, say that too." : "") + (y.length() == 0 ? "" : "\nThese work:" + y) + (n.length() == 0 ? "" : "\nThese do NOT work yet, say so to the user openly and offer to go on with them:" + n) + (e != null && e.length() > 0 ? "\nThere is still a mistake in it: " + e.optJSONObject(0).optString("text") : "");
     }
     private void finish(JSONObject r) throws Exception { at.write("index.html", page()); s.result = r; JSONArray l = r.optJSONArray("tests"); for (int i = 0; l != null && i < l.length(); i++) if (!l.optJSONObject(i).optBoolean("ok")) Problems.note("rule", request, l.optJSONObject(i).optString("rule") + ": " + l.optJSONObject(i).optString("said"), "", "", false); }
     String build(String ask) throws Exception {
-        request = ask; he = ask.matches("(?s).*[\\u05d0-\\u05ea].*"); understand(); plan(); String planned = code; tests(); write(); at.step("מריץ את הכללים"); JSONObject r = mistakes(run(), ultra ? 6 : 3); at.step("עובדים " + kept(r) + " מתוך " + tests.length() + " כללים"); r = prove(r, ultra ? 5 : deep ? 3 : 2);
-        String sound = code; JSONObject good = r; draw(); at.step("מריץ עם הציורים"); r = mistakes(run(), ultra ? 6 : 3); if (r.optInt("colors") < 3 && bad(r) == 0) { put(clean(s.ask(stage(), "The code:\n```js\n" + code + "```\nIt runs, but the screen stays empty. Find out why nothing is seen and write again the functions that have to change, complete, in one ```js block.", 2400, .2, null, true, 700))); r = run(); }
-        if (kept(r) < tests.length()) r = prove(r, 1); finish(r); return "The game is ready: " + game.optString("title") + ". " + (three ? "3D" : "2D") + "." + told(r);
+        request = ask; he = ask.matches("(?s).*[\\u05d0-\\u05ea].*"); understand(); plan(); String planned = code; tests(); write(); at.step("מריץ את הכללים"); JSONObject r = mistakes(run(), ultra ? 6 : 3); at.step("עובדים " + kept(r) + " מתוך " + tests.length() + " כללים"); draw(); at.step("אפשר כבר לשחק. ממשיך לשפר"); r = mistakes(run(), ultra ? 6 : 3); r = prove(r, ultra ? 5 : deep ? 3 : 2); if (r.optInt("colors") < 3 && bad(r) == 0) { put(clean(s.ask(stage(), "The code:\n```js\n" + code + "```\nIt runs, but the screen stays empty. Find out why nothing is seen and write again the functions that have to change, complete, in one ```js block.", 2400, .2, null, true, 700))); r = run(); }
+        finish(r); return "The game is ready: " + game.optString("title") + ". " + (three ? "3D" : "2D") + "." + told(r);
     }
     /** A wish for a game that is there: it becomes rules too, and what worked before has to go on working. */
     String change(String ask, String page) throws Exception {
