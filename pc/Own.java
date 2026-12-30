@@ -56,7 +56,7 @@ final class Own {
         String acc = Pc.pref("q_accel", "auto"); if (!acc.equals("auto")) { String mark = acc.equals("mtp") ? DEEP : acc.equals("dflash") ? "{d}" : "none"; List<String> f = new ArrayList<>(); if (acc.equals("off")) f.add("{n} -ub 1024 " + FIT); for (String w : ways) if (w.contains(mark)) f.add(w); for (String w : ways) if (!f.contains(w)) f.add(w); ways = f; }
         if (Pc.pref("q_eyes", "auto").equals("on") && eyes()) want = true;
         if (acc.equals("auto") && Pc.pref("tuned", "").startsWith("{n}") && newer() != null) { ways.remove(Pc.pref("tuned", "")); ways.add(0, Pc.pref("tuned", "")); }
-        if (want && eyes()) { List<String> e = new ArrayList<>(); for (String w : ways) e.add(more(w) + SEE); e.add(ways.get(0) + SEE + " --no-mmproj-offload"); e.addAll(ways); ways = e; } return large(ways, Pc.pref("q_ctx", "auto").matches("\\d+") ? Integer.parseInt(Pc.pref("q_ctx", "")) : free >= 8500 ? 131072 : 65536);
+        if (want && eyes()) { List<String> e = new ArrayList<>(); for (String w : ways) e.add(more(w) + SEE); e.add(ways.get(0) + SEE + " --no-mmproj-offload"); e.addAll(ways); ways = e; } return large(ways, Math.min(room, most()));
     }
     private static void say(String s) { Pc.status = s; Pc.changed(); }
     // ---- finding the quickest settings for this very computer: one change at a time, what helps stays ----
@@ -77,6 +77,13 @@ final class Own {
             if (first > 0 && top > first) { Pc.setPref("tuned", best); Pc.log("tuned " + first + " -> " + top + ": " + best); }
             Pc.spit(new File(Pc.data, "tune.txt"), b + "best " + best); Pc.emit("note", new JSONObject().put("t", first <= 0 ? "הכיול לא הצליח, המנוע לא עלה" : "הכיול נגמר: " + Math.round(first * 10) / 10.0 + " לפני, " + Math.round(top * 10) / 10.0 + " אחרי"));
         } finally { synchronized (Own.class) { kill(); } tuning = false; }
+    }
+    /** A large room takes the card away from the model and makes every word two or three times slower. So it starts small and grows only when the conversation needs it, up to what the user chose. */
+    static volatile int room = 65536;
+    static int most() { String s = Pc.pref("q_ctx", "auto"); return s.matches("\\d+") ? Integer.parseInt(s) : 131072; }
+    static void fitRoom(int tokens, boolean cold) {
+        int max = most(), want = Math.min(65536, max); while (want < max && tokens * 4L > want * 3L) want *= 2;
+        synchronized (Own.class) { if (want > room || want < room && cold) { boolean up = alive(); room = want; Pc.log("room " + want + " for " + tokens + " tokens"); if (up && now != null && now.ctx != want) { boolean w = Own.want; kill(); Own.want = w; } } }
     }
     /** It went down by itself, nobody closed it. */
     static boolean died() { Process p = engine; return p != null && !p.isAlive(); }

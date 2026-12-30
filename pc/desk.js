@@ -13,7 +13,7 @@ const NAMES={create_app:'שומר ומריץ את הדף',file:'קורא את ה
 const part=()=>{const m=raw.match(/"html"\s*:\s*"/);if(!m)return'';let s=raw.slice(m.index+m[0].length).replace(/\\(u[0-9a-f]{0,3})?$/i,'');for(let i=0;i<6;i++){try{return JSON.parse('"'+s+'"')}catch(e){s=s.slice(0,-1)}}return''};
 const D={
  live(d){
-  if(d.type=='writing'){if(!raw)say='';raw+=d.add;const f=[...raw.matchAll(/function\s+([\w$]+)/g)].pop();tell('כותב קוד'+(f?': '+f[1]:'')+', '+raw.split('\\n').length+' שורות');if(Date.now()-last>2500&&/"html"/.test(raw.slice(0,400))){last=Date.now();const h=part(),t=h.replace(/<(script|style)[\s\S]*?(<\/\1>|$)/gi,'').replace(/<[^>]*>/g,'').trim();if(t.length>12){pre.srcdoc=h;pre.hidden=false;open('בבנייה')}}return}
+  if(d.type=='writing'){if(!raw)say='';raw+=d.add;const f=[...raw.matchAll(/function\s+([\w$]+)/g)].pop();tell('כותב קוד'+(f?': '+f[1]:'')+', '+raw.split('\\n').length+' שורות');if(Date.now()-last>7000&&/"html"/.test(raw.slice(0,400))){last=Date.now();const h=part(),t=h.replace(/<(script|style)[\s\S]*?(<\/\1>|$)/gi,'').replace(/<[^>]*>/g,'').trim();if(t.length>12){pre.srcdoc=h;pre.hidden=false;open('בבנייה')}}return}
   if(d.type=='token'){if(d.th)return tell('מתכנן');raw='';say=(say+d.t).slice(-400);return tell(say.trim())}
   if(d.type=='tool'){raw='';say='';return tell(NAMES[d.tool]||'עובד')}
   if(d.type=='stage')return tell(d.t);
