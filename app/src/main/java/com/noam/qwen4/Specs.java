@@ -200,6 +200,8 @@ public class Specs {
         + "- Do exactly what was asked. Add no ideas, features or changes of your own.\n"
         + "- Building: think only about the plan, the parts, the names and the rules. Never write code while thinking. Then write the whole code once, in the tool call. After it is saved, change only the lines that are wrong, with find and put.\n"
         + "- Code is complete: every name exists before it is used, no part is left out, nothing says \"the rest stays the same\".\n"
+        + "- Improving something that is already built: keep all that works. Read its code if it is not in front of you, choose the changes that matter most, and make them one by one with find and put. When you worked from a picture, compare with it again: shapes, places, colours, proportions, texts.\n"
+        + "- Before you save code, go through it once: every name defined, every timer and speed by elapsed time, start, win, lose and restart all work, nothing divides by zero or leaves the screen.\n"
         + "- A picture: look at all of it before you answer, read the text in it letter by letter, and say what is too small or unclear to read.\n"
         + "- Few words, all of them needed. No introduction and no summary at the end.\n";
     public static String system() { if (pc) return exact ? PC_SYSTEM + EXACT : PC_SYSTEM; return lite ? SYSTEM : SYSTEM + SCREEN; }

@@ -31,7 +31,7 @@ final class Own {
     /** The ways to start it. {n}: a newer engine, when it is here. The model guesses its own next words, and goes on guessing only while it is sure: in code almost every guess is right, in free Hebrew it stops early and loses nothing. */
     private static final String QBASE = "-np 2 --kv-unified -fa on -ctk q8_0 -ctv q8_0 --load-mode mmap --lazy-mode on -t 6 -b 2048 ",
         /* the engine itself counts what the conversation, the guessing and the eyes take, and fills the rest of the card with the model */ FIT = "--fit on --fit-target {room} -c {big} ", HAND = "-ngl 99 -ot per_layer_token_embd=CPU ";
-    private static final String DEEP = "--spec-type ngram-mod,draft-mtp --spec-draft-n-max 5 --spec-draft-p-min 0.75", TWO = "--spec-type ngram-mod,draft-mtp --spec-draft-n-max 2";
+    private static final String DEEP = "--spec-type ngram-mod,draft-mtp --spec-ngram-mod-n-min 12 --spec-ngram-mod-n-max 24 --spec-draft-n-max 5 --spec-draft-p-min 0.75", TWO = "--spec-type ngram-mod,draft-mtp --spec-draft-n-max 2";
     private static final String[] QWAYS = {"{n} -ub 1024 " + FIT + DEEP, "{n} -ub 1024 " + FIT + "-md {d} -ngld 99 --spec-type ngram-mod,draft-dflash2 --spec-draft-n-max 5 --spec-draft-p-min 0", "{n} -ub 1024 " + FIT + TWO, "-ub 512 " + FIT + DEEP, "{n} -ub 1024 " + HAND + "--n-cpu-moe 26 " + DEEP, "-ub 512 " + HAND + "--n-cpu-moe 25 " + TWO, "-ub 512 " + HAND + "--n-cpu-moe 32 -c 16384 --spec-type ngram-mod"};
     /** Words a second in code and in Hebrew: what is expected before there is anything better. */
     private static final double[][] HOPE = {{54, 32}, {50, 13}, {46, 30}, {50, 31}, {42, 28}, {38, 28}, {20, 16}};

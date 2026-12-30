@@ -24,6 +24,8 @@ public class Agent {
         default String guide(String user) { return ""; }
         /** A few lines about a name, a year or a place, or "". */
         default String fact(String user) { return ""; }
+        /** Is there already a saved page with this name? Then it is mended, not written again. */
+        default boolean saved(String name) { return false; }
         /** Is there a picture in this conversation? */
         default boolean picture() { return false; }
         /** What was said before and belongs to this question, or "". */
@@ -180,7 +182,8 @@ public class Agent {
         boolean checked = false, made = false, refused = false; // after a "no" from the user nothing pushes the model on
         Map<String, Integer> seen = new HashMap<>(); boolean chose = false; int picked = 0, left = 0, acts = 0; Set<String> did = new HashSet<>(); StringBuilder pressed = new StringBuilder();
         final boolean[] built = {false}; final int[] bars = {0}; // a page that is saved is mended, never written a second time
-        llm.bar = !llm.exact ? null : (n, a) -> built[0] && bars[0] < 3 && n.equals("create_app") && a.length() > 200 && a.contains("\"html\"");
+        final boolean afresh = AFRESH.matcher(userText).find();
+        llm.bar = !llm.exact ? null : (n, a) -> { if (bars[0] >= 3 || !n.equals("create_app") || a.length() < 200 || !a.contains("\"html\"")) return false; if (built[0]) return true; if (afresh) return false; java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"name\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"").matcher(a); try { return m.find() && tools.saved(new JSONArray("[\"" + m.group(1) + "\"]").getString(0)); } catch (JSONException e) { return false; } };
         boolean quiet = false; // thinking ate the answer once: no more of it in this turn
 
         for (int step = 0; step < MAX_STEPS; step++) {
@@ -206,7 +209,7 @@ public class Agent {
             if (ahead == null) host.event("speed", new JSONObject().put("tps", o.tps).put("pps", o.pps).put("ctx", o.promptTokens + o.outTokens).put("max", ctx));
 
             if (!o.think.trim().isEmpty()) host.event("thought", new JSONObject().put("text", Web.cut(o.think.trim(), 9000)).put("n", o.thought).put("ms", System.currentTimeMillis() - began));
-            if (o.finish.equals("barred")) { bars[0]++; history.put(new JSONObject().put("role", "user").put("content", "(The page is already saved. Do not write it again. Call create_app with the same name, find = only the lines that are wrong, put = the new lines. If nothing is wrong, answer.)")); continue; }
+            if (o.finish.equals("barred")) { bars[0]++; history.put(new JSONObject().put("role", "user").put("content", "(The page is already saved. Do not write it again. If its code is not in front of you, read it first: file, action read, path = its name with .html. Then call create_app with the same name, find = only the lines that are wrong, put = the new lines. If nothing is wrong, answer.)")); continue; }
             o.text = clean(o.text);
             JSONObject am = new JSONObject().put("role", "assistant").put("content", o.text);
             if (!o.think.isEmpty()) am.put("reasoning_content", o.think);
@@ -327,7 +330,7 @@ public class Agent {
                         return say;
                     }
                 }
-                String text = Web.cut(r.text, TOOL_CHARS);
+                String text = Web.cut(r.text, llm.exact && name.equals("file") ? Math.max(TOOL_CHARS, Math.min(110000, ctx * 3 / 2)) : TOOL_CHARS);
                 int times = seen.merge(name + raw + "|" + r.text.hashCode(), 1, Integer::sum); // the same step with the same result
                 if (times >= 2) {
                     stuck++;
@@ -423,6 +426,8 @@ public class Agent {
     }
     /** "Write it by yourself": the ready engines stay out of it. */
     static final Pattern OWN = Pattern.compile("(?iu)(מאפס|בעצמך|לבד לגמרי|תכתוב (אותו |את זה )?לבד|קוד שלך|בלי (ה)?מנוע|from scratch|by yourself|your own code)");
+    /** The user wants a new one instead of the old one. */
+    static final Pattern AFRESH = Pattern.compile("(?iu)(מאפס|מהתחלה|מההתחלה|מחדש|from scratch|start over|rewrite)");
     static final Pattern MAKING = Pattern.compile("(?iu)(תבנה|בנה|תיצור|צור|תכין|הכן|תעשה|build|make|create)");
     static final Pattern SHOT = Pattern.compile("(?iu)(צילום מסך|צילומי מסך|צלם מסך|סקרינשוט|סקרין שוט|screen ?shot|תצלם (לי )?(את )?(ה)?(אתר|דף|מסך))");
     static final Pattern MAKE = Pattern.compile("(?iu)(((תיצור|צור|תכין|הכן|תייצר|תעשה|תביא|ליצור|create|generate|make)( לי)?( an?)? (תמונה|תמונות|ציור|איור|לוגו|רקע|טפט|picture|image|photo|wallpaper|logo))|תצייר|צייר לי|תאייר|\\bdraw me\\b)");
