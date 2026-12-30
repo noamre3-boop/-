@@ -161,7 +161,7 @@ public final class Pc {
                 repair(c.getJSONArray("msgs")); view(new JSONObject().put("k", cut ? "stopped" : "error").put("text", s)); emit("error", new JSONObject().put("text", s).put("stopped", cut));
             }
             if (answer != null && !stopping && prefs.optBoolean("ideas", !(OWN && Own.qwen()))) ideas(c, text, answer);
-            save(c); emit("end", new JSONObject()); busy = false; running = null; status = ""; changed(); next();
+            save(c); emit("end", new JSONObject()); busy = false; running = null; status = ""; changed(); next(); if (!busy && own() && Own.better()) { engine = "OFF"; warm(); }
         });
     }
     private static String held = "";
@@ -356,9 +356,10 @@ public final class Pc {
     static void keep(String id, File f) { try { if (!f.isFile()) return; File d = new File(data, "old/" + id); d.mkdirs(); Files.copy(f.toPath(), new File(d, System.currentTimeMillis() + ".html").toPath()); File[] l = d.listFiles(); Arrays.sort(l); for (int i = 0; i < l.length - 12; i++) l[i].delete(); } catch (IOException e) { log("keep " + e); } }
     static boolean back(String id) { JSONArray l = list("apps"); for (int i = 0; i < l.length(); i++) if (l.getJSONObject(i).getString("id").equals(id)) { File[] o = new File(data, "old/" + id).listFiles(); if (o == null || o.length == 0) return false; Arrays.sort(o); try { Files.copy(o[o.length - 1].toPath(), new File(home, l.getJSONObject(i).getString("file")).toPath(), StandardCopyOption.REPLACE_EXISTING); o[o.length - 1].delete(); return true; } catch (IOException e) { log("back " + e); } } return false; }
     /** Whole functions that arrive take the place of those with their names, so nothing old has to be written. */
+    private static String names() { JSONArray l = list("apps"); StringBuilder b = new StringBuilder(); for (int i = Math.max(0, l.length() - 8); i < l.length(); i++) b.append(b.length() == 0 ? "" : ", ").append(l.getJSONObject(i).optString("name")); return b.toString(); }
     static String swap(String name, String code) throws Exception {
         JSONArray a = list("apps"); File f = null; for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).optString("name").equalsIgnoreCase(name)) f = new File(home, a.getJSONObject(i).getString("file"));
-        if (f == null || !f.isFile()) throw new Exception("there is no saved page named " + name); List<String[]> l = new ArrayList<>(); String was = slurp(f), now = Patch.merge(was, "```js\n" + code.trim().replaceAll("(?s)^```\\w*\\n|\\n?```$", "") + "\n```", l);
+        if (f == null || !f.isFile()) throw new Exception(new File(home, name.replaceAll("[\\\\/:*?\"<>|]", "")).isDirectory() ? name + " is a game made with the tool game. Change it with the tool game, not with create_app" : "there is no saved page named " + name + ". The saved ones: " + names()); List<String[]> l = new ArrayList<>(); String was = slurp(f), now = Patch.merge(was, "```js\n" + code.trim().replaceAll("(?s)^```\\w*\\n|\\n?```$", "") + "\n```", l);
         if (now.equals(was)) throw new Exception("nothing was changed. Send whole functions with the names they have in the page, or use find and put."); return "Changed " + l.size() + " parts. " + page(name, now);
     }
     static String patch(String name, String find, String put) throws Exception { JSONArray a = list("apps"); File f = null; for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).optString("name").equalsIgnoreCase(name) || a.length() == 1) { if (a.getJSONObject(i).getString("file").contains("/")) throw new Exception("this is a game: change it with the tool game, idea = what to change"); f = new File(home, a.getJSONObject(i).getString("file")); } if (f == null || !f.isFile()) throw new Exception("there is no saved page named " + name + ". Send the whole page as html."); return page(name, Patch.edit(slurp(f), find, put)); }
