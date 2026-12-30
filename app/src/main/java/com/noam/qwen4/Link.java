@@ -60,6 +60,7 @@ public final class Link {
         String name(); /** Paired phones: [{id, key, name, ts}] */ JSONArray phones(); void phones(JSONArray l);
         /** Both numbers are on the screens; true when the user pressed yes on the computer. Waits. */ boolean same(String phone, String number);
         /** Wakes the engine and says how to use it: port, key, ctx, model, card. */ JSONObject engine() throws Exception;
+        /** Changes to the larger model that builds games, and back. */ default JSONObject build(boolean on) throws Exception { return engine(); }
         void used(String phone);
         /** A phone has just joined. */ void joined(String phone);
         /** The public key that leads to this computer from anywhere, or "". */ String web();
@@ -100,8 +101,8 @@ public final class Link {
             p.keys(join(meet(k, his), unhex(phone.getString("key"))), sha(id, his, mine, na, nb), false); JSONObject q = p.json(); home.used(phone.optString("name")); // it could be read, so it is really that phone
             if (q.optString("op").equals("bye")) { JSONArray l = home.phones(), n = new JSONArray(); for (int i = 0; i < l.length(); i++) if (!l.optJSONObject(i).optString("id").equals(hex(id))) n.put(l.opt(i)); home.phones(n); p.send(new JSONObject().put("ok", "yes")); return; }
             if (q.optString("op").equals("ping")) { p.send(new JSONObject().put("ok", "yes").put("name", home.name()).put("web", home.web())); return; }
-            JSONObject e; try { e = home.engine(); } catch (Exception x) { p.send(new JSONObject().put("error", String.valueOf(x.getMessage()))); return; }
-            if (q.optString("op").equals("engine")) { p.send(e); return; }
+            JSONObject e; String op = q.optString("op"); try { e = op.equals("build") ? home.build(true) : op.equals("talk") ? home.build(false) : home.engine(); } catch (Exception x) { p.send(new JSONObject().put("error", String.valueOf(x.getMessage()))); return; }
+            if (op.matches("engine|build|talk")) { p.send(e); return; }
             if (!q.optString("op").equals("pipe")) return; s.setSoTimeout(0); carry(p, new Socket(InetAddress.getLoopbackAddress(), e.getInt("port")));
         }
     }

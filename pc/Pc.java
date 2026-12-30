@@ -252,15 +252,19 @@ public final class Pc {
             public void live(JSONObject d) { host.event("build", d); }
         };
     }
+    /** The larger model comes for the game and goes again; the talk goes on with the quick one. */
+    private static void larger(boolean on) throws Exception {
+        if (!own() || on && Own.larger() == null || !on && !Own.building) return;
+        if (on) { host.event("agent", new JSONObject().put("n", 0).put("of", 0).put("task", "מעלה את " + Own.larger().name() + ", שבונה את המשחק")); llm.base = Own.build(); llm.key = Own.key; llm.sides = !Own.building; } else { Own.talk(); llm.base = Own.ensure(); llm.sides = true; }
+    }
     /** A new game, planned and written from scratch. */
     static Agent.Result game(JSONObject a) throws Exception {
         String t = str(a, "idea"); final String idea = t.length() < 6 || Studio.another(Research.question) ? Research.question : t; JSONObject was = app(running.optString("game"));
-        if (was != null && !Studio.another(idea)) { File d0 = new File(home, was.getString("file")).getParentFile(); String now = slurp(new File(d0, "index.html")), r0 = new Studio(llm, place(was.getString("id"), d0), level, host).change(Research.question.length() > 6 ? Research.question : idea, now); emit("app", new JSONObject().put("id", was.getString("id")).put("name", was.getString("name"))); return new Agent.Result(r0); }
+        if (was != null && !Studio.another(idea)) { File d0 = new File(home, was.getString("file")).getParentFile(); String now = slurp(new File(d0, "index.html")), r0; if (Mind.made(now)) for (String f : new String[]{"stage.js", "mend.js"}) Files.copy(new File(www, f).toPath(), new File(d0, f).toPath(), StandardCopyOption.REPLACE_EXISTING); larger(true); try { r0 = new Studio(llm, place(was.getString("id"), d0), level, host).change(Research.question.length() > 6 ? Research.question : idea, now); } finally { larger(false); } emit("app", new JSONObject().put("id", was.getString("id")).put("name", was.getString("name"))); return new Agent.Result(r0); }
         String n = safe(Web.cut(idea, 36)); File d = new File(home, n); for (int i = 2; d.exists(); i++) d = new File(home, n + " " + i); d.mkdirs(); final File at = d;
-        final String id = "a" + System.currentTimeMillis(); for (String f : new String[]{"three.js", "stage.js"}) Files.copy(new File(www, f).toPath(), new File(d, f).toPath());
+        final String id = "a" + System.currentTimeMillis(); for (String f : new String[]{"three.js", "stage.js", "mend.js"}) Files.copy(new File(www, f).toPath(), new File(d, f).toPath());
         setPref("apps", list("apps").put(new JSONObject().put("id", id).put("name", n).put("file", d.getName() + "/index.html").put("ts", System.currentTimeMillis())));
-        Studio s = new Studio(llm, place(id, at), level, host);
-        String r = s.build(idea), title = s.plan.optString("title", n); JSONArray k = list("apps"); for (int i = 0; i < k.length(); i++) if (k.getJSONObject(i).getString("id").equals(id)) k.getJSONObject(i).put("name", title); setPref("apps", k); running.put("game", id);
+        larger(true); String r, title; try { Studio s = new Studio(llm, place(id, at), level, host); r = s.build(idea); title = s.plan.optString("title", n); } finally { larger(false); } JSONArray k = list("apps"); for (int i = 0; i < k.length(); i++) if (k.getJSONObject(i).getString("id").equals(id)) k.getJSONObject(i).put("name", title); setPref("apps", k); running.put("game", id);
         emit("app", new JSONObject().put("id", id).put("name", title)); view(new JSONObject().put("k", "app").put("id", id).put("name", title));
         return new Agent.Result(r + " It is open beside the conversation. (Tell the user it is ready, in one or two sentences: what kind of game, what one does in it. No file names.)");
     }
@@ -350,7 +354,8 @@ public final class Pc {
         public String name() { String n = System.getenv("COMPUTERNAME"); return n == null || n.isEmpty() ? "המחשב" : n; }
         public JSONArray phones() { return list("phones"); } public void phones(JSONArray l) { setPref("phones", l); changed(); }
         public boolean same(String phone, String number) { sameNumber = new CompletableFuture<>(); emit("link", new JSONObject().put("ask", number).put("name", phone)); try { return sameNumber.get(110, TimeUnit.SECONDS); } catch (Exception e) { return false; } }
-        public JSONObject engine() throws Exception { if (!own()) throw new Exception("במחשב נבחר מודל של LM Studio. צריך לבחור שם את Megamix."); String u = Own.ensure(); phoneAt = askedAt = System.currentTimeMillis(); if (!engine.equals("ON") && !busy) { engine = "ON"; error = ""; changed(); } return new JSONObject().put("port", Own.port).put("key", Own.key).put("ctx", Own.now.ctx).put("shift", ONLY ? 0 : 2).put("tps", pref("tps", "")).put("card", Own.now.why.isEmpty() || Own.now.layers.isEmpty() ? "המחשב" : Own.now.why.get(0)); }
+        public JSONObject build(boolean on) throws Exception { if (on) Own.build(); else Own.talk(); return engine(); }
+        public JSONObject engine() throws Exception { if (!own()) throw new Exception("במחשב נבחר מודל של LM Studio. צריך לבחור שם את Megamix."); String u = Own.ensure(); phoneAt = askedAt = Own.buildAt = System.currentTimeMillis(); if (!engine.equals("ON") && !busy) { engine = "ON"; error = ""; changed(); } return new JSONObject().put("builder", Own.building ? Own.builder : "").put("port", Own.port).put("key", Own.key).put("ctx", Own.now.ctx).put("shift", ONLY ? 0 : 2).put("tps", pref("tps", "")).put("card", Own.now.why.isEmpty() || Own.now.layers.isEmpty() ? "המחשב" : Own.now.why.get(0)); }
         public void used(String phone) { phoneAt = System.currentTimeMillis(); }
         public void joined(String phone) { try { emit("link", new JSONObject().put("joined", phone)); } catch (JSONException ignored) {} changed(); if (ONLY) Link.run(() -> { try { Thread.sleep(7000); } catch (InterruptedException e) { return; } if (small != null) small.destroy(); warm(); }); if (flag("road", true)) way(); }
         public String web() { return road.id; }
@@ -411,9 +416,9 @@ public final class Pc {
             reply(x, 200, "text/html; charset=utf-8", bytes(h));
         } catch (Throwable e) { log("page " + e); x.close(); } });
         try { link.start(); if (list("phones").length() == 0) link.open = System.currentTimeMillis() + 900000; /* the first phone may ask right away; it still needs a yes on both screens */ } catch (IOException e) { log("link " + e); }
-        s.start(); g.start(); String url = "http://127.0.0.1:" + ui + "/?k=" + KEY; log("open " + url); if (own() && !Own.ready() && !Boolean.getBoolean("qiu.still")) Own.fetch(); boolean icon = ONLY && Tray.start(Pc::pairWindow); warm(); if (startsWith()) startWith(true); /* the file name changes between versions */ if (list("phones").length() > 0 && flag("road", true)) way();
+        s.start(); g.start(); String url = "http://127.0.0.1:" + ui + "/?k=" + KEY; log("open " + url); if (own() && !Own.ready() && !Boolean.getBoolean("qiu.still")) Own.fetch(); boolean icon = ONLY && Tray.start(Pc::pairWindow); if (System.getProperty("qiu.lab") == null || !new File(new File(me, System.getProperty("qiu.lab")), "engines.json").isFile()) warm(); if (startsWith()) startWith(true); /* the file name changes between versions */ if (list("phones").length() > 0 && flag("road", true)) way();
         if (System.getProperty("qiu.lab") != null) { final File lab = new File(me, System.getProperty("qiu.lab")); Link.run(() -> Lab.run(lab)); } else if (ONLY) { if (list("phones").length() == 0) pairWindow(); } else if (!Boolean.getBoolean("qiu.quiet")) { File e = edge(); if (e == null) browser(url); else new ProcessBuilder(e.getPath(), "--app=" + url, "--window-size=1320,880", "--user-data-dir=" + new File(data, "window").getPath(), "--no-first-run").start(); }
-        while (true) { Thread.sleep(5000); if (icon) Tray.draw(); if (road.running() && list("phones").length() == 0 && System.currentTimeMillis() > want) road.kill(); boolean shut = ears.isEmpty() && !busy && !Own.on && System.currentTimeMillis() - seen > 45000; if (Boolean.getBoolean("qiu.quiet") || !shut) continue;
+        while (true) { Thread.sleep(5000); if (Own.building && !busy && System.currentTimeMillis() - Own.buildAt > 420000) Own.talk(); /* a phone that went away in the middle */ if (icon) Tray.draw(); if (road.running() && list("phones").length() == 0 && System.currentTimeMillis() > want) road.kill(); boolean shut = ears.isEmpty() && !busy && !Own.on && System.currentTimeMillis() - seen > 45000; if (Boolean.getBoolean("qiu.quiet") || !shut) continue;
             if (list("phones").length() == 0) { if (icon) continue; System.exit(0); } // the window was closed
             if (Own.alive() && System.currentTimeMillis() - phoneAt > 600000) { Own.kill(); engine = "OFF"; } } // it stays for the phone, but gives the graphics card back when nobody asks
     }

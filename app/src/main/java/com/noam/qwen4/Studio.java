@@ -36,6 +36,7 @@ public final class Studio {
     }
     /** On the computer the toolbox is used too. */ static final boolean ALL = true;
     /** Only for looking into how it works, in the test on the computer. */ static java.util.function.Consumer<String> spy;
+    /** The phone works without a computer: a word takes long, so a game is written shorter. */ static volatile boolean alone;
     static volatile Studio now; static void stop() { Studio s = now; if (s != null) { s.llm.cancel(); Studio t = s.twin; if (t != null) t.llm.cancel(); } }
     /** A second pair of hands: the engine answers two questions at once quicker than one after the other. */
     private volatile Studio twin;
@@ -45,21 +46,24 @@ public final class Studio {
 
     String ask(String sys, String user, int max, double temp, JSONObject shape, boolean show) throws Exception { return ask(sys, user, max, temp, shape, show, 0); }
     String ask(String sys, String user, int max, double temp, JSONObject shape, boolean show, int think) throws Exception {
-        if (at.stopped()) throw new java.io.InterruptedIOException("cancelled");
-        llm.arm(); llm.shape = shape;
-        JSONArray m = new JSONArray().put(new JSONObject().put("role", "system").put("content", sys)).put(new JSONObject().put("role", "user").put("content", user));
+        llm.shape = shape; try { return talk(new JSONArray().put(new JSONObject().put("role", "system").put("content", sys)).put(new JSONObject().put("role", "user").put("content", user)), max, temp, show, think); } finally { llm.shape = null; }
+    }
+    /** Hears the answer while it is written. */ volatile java.util.function.Consumer<String> hear;
+    /** The same with a talk that already went on for a while. */
+    String talk(JSONArray m, int max, double temp, boolean show, int think) throws Exception {
+        if (at.stopped()) throw new java.io.InterruptedIOException("cancelled"); llm.arm(); final String user = m.getJSONObject(m.length() - 1).getString("content");
         try {
-            Llm.Out o = llm.chat(m, null, think > 0, think, false, max + think, temp, show ? sink() : null);
+            final long t0 = System.nanoTime(); Llm.Out o = llm.chat(m, null, think > 0, think, false, max + think, temp, show ? sink() : null);
             if (o.finish.equals("loop") && o.text.length() < 900 | show) { at.step("חזר על עצמו, אז עצרתי אותו. מנסה בדרך אחרת"); circles++; Problems.note("circle", user.length() > 200 ? wish : user, "wrote the same lines again and again until it was stopped", Web.cut(o.text.substring(Math.max(0, o.text.length() - 400)), 400), "", false); if (at.stopped()) throw new java.io.InterruptedIOException("cancelled"); llm.arm(); llm.fresh = true; try { o = llm.chat(m, null, false, 0, false, max, Math.min(1, temp + .3), show ? sink() : null); } finally { llm.fresh = false; } }
-            last = o.tps; full = "length".equals(o.finish); if (spy != null) spy.accept("\n######## " + Web.cut(user.substring(Math.max(0, user.length() - 420)), 420) + "\n---- thought " + o.thought + ", wrote " + o.outTokens + ", " + Math.round(o.tps) + " a second, " + o.finish + "\n" + (o.think.isEmpty() ? "" : "[[ " + o.think + " ]]\n") + o.text); return o.text;
-        } finally { llm.shape = null; }
+            last = o.tps; full = "length".equals(o.finish); if (spy != null) spy.accept("\n######## " + Web.cut(user.substring(Math.max(0, user.length() - 420)), 420) + "\n---- " + Math.round((System.nanoTime() - t0) / 1e8) / 10.0 + " s, place " + llm.slot + ", read " + o.promptTokens + ", thought " + o.thought + ", wrote " + o.outTokens + ", " + Math.round(o.tps) + " a second, " + o.finish + "\n" + (o.think.isEmpty() ? "" : "[[ " + o.think + " ]]\n") + o.text); return o.text;
+        } finally { llm.fresh = false; }
     }
     /** The code appears on the screen while it is written. */
     private Llm.Sink sink() {
         final Llm.Sink in = Agent.live(host); final StringBuilder b = new StringBuilder(); final long[] at = {0}; final int[] n = {++turn};
         return new Llm.Sink() {
             private void go() { if (b.length() == 0) return; at[0] = System.nanoTime(); try { host.event("writing", new JSONObject().put("tool", "game").put("turn", n[0]).put("plain", true).put("add", b.toString())); } catch (JSONException ignored) {} b.setLength(0); }
-            @Override public void token(String s, boolean th) { if (th) { try { host.event("token", new JSONObject().put("t", s).put("th", true)); } catch (JSONException ignored) {} return; } b.append(s); if (System.nanoTime() - at[0] > 180_000_000L) go(); }
+            @Override public void token(String s, boolean th) { if (th) { try { host.event("token", new JSONObject().put("t", s).put("th", true)); } catch (JSONException ignored) {} return; } java.util.function.Consumer<String> q = hear; if (q != null) try { q.accept(s); } catch (RuntimeException ignored) {} b.append(s); if (System.nanoTime() - at[0] > 180_000_000L) go(); }
             @Override public void writing(String name, String piece) {}
             @Override public void pace(int k, double v) { go(); in.pace(k, v); }
             @Override public void reading(int p) { in.reading(p); }

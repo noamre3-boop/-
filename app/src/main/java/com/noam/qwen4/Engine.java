@@ -62,6 +62,11 @@ public class Engine {
         } catch (Exception e) { Core.setPref("pcWhy", String.valueOf(e.getMessage())); if (door != null || state == S.STARTING) { home(); state = S.OFF; Core.changed(); } return false; }
     }
 
+    /** Asks the computer for the larger model while a game is built. An older Qiu there does not know the question, then it stays as it is. Returns its name, or "". */
+    String larger(boolean on) {
+        JSONObject pc = pair(); if (pc == null || door == null || !far()) return ""; try { JSONObject e = Link.say(door.to, on ? "build" : "talk", 3000, 120000); if (e.has("error")) return ""; llm.key = e.optString("key", llm.key); String n = e.optString("builder"); llm.sides = n.isEmpty(); sure = System.currentTimeMillis(); return n; } catch (Exception e) { return ""; }
+    }
+
     synchronized void ensure() throws Exception {
         String remote = Core.pref("engineUrl", "");
         if (!remote.isEmpty()) { // developer option: an engine on another machine

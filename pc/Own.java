@@ -79,6 +79,16 @@ final class Own {
         phase = ""; Pc.changed();
     }
 
+    /** The size and the fingerprint of a file, asked from its publisher's own server. */
+    static Part ask(String file, String url) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection(); c.setRequestMethod("HEAD"); c.setInstanceFollowRedirects(false); c.setConnectTimeout(20000); c.setReadTimeout(20000); c.setRequestProperty("User-Agent", "Qiu"); int s = c.getResponseCode(); String n = c.getHeaderField("X-Linked-Size"), e = String.valueOf(c.getHeaderField("X-Linked-ETag")).replace("\"", "");
+        if (s >= 400 || n == null || !e.matches("[0-9a-f]{64}")) throw new IOException("no fingerprint for " + file + " (" + s + ")"); return new Part(file, url, Long.parseLong(n), e);
+    }
+    /** Brings one more file, and goes on from where it stopped. */
+    static File bring(Part p) throws Exception {
+        for (int i = 0; have(p) == null; i++) { if (dir.getUsableSpace() < p.size() - new File(dir, p.file() + ".part").length() + 3_000_000_000L) throw new IOException("no room on the disk: " + (dir.getUsableSpace() >> 20) + " MB free"); try { one(p); } catch (IOException e) { Pc.log(p.file() + " " + e); if (i >= 30) throw e; Thread.sleep(Math.min(15000, 1000L << Math.min(i, 4))); } }
+        return have(p);
+    }
     /** What the graphics card has and what other programs left of it. */
     static Device.Plan plan() {
         String name = ""; long all = -1, free = -1;
@@ -98,14 +108,15 @@ final class Own {
         c.getOutputStream().write(new JSONObject().put("max_tokens", max).put("temperature", 0.2).put("cache_prompt", false).put("chat_template_kwargs", new JSONObject().put("enable_thinking", false)).put("messages", new JSONArray().put(new JSONObject().put("role", "user").put("content", ask))).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
         JSONObject t = new JSONObject(Web.readAll(c.getInputStream(), 400_000)).optJSONObject("timings"); return t == null ? new double[]{1, 1} : new double[]{Math.max(1, t.optDouble("predicted_per_second", 1)), Math.max(1, t.optDouble("prompt_per_second", 1))};
     }
+    static double[] speeds() throws IOException { pace("Say hello.", 8); StringBuilder much = new StringBuilder(); for (int i = 0; i < 90; i++) much.append("Line ").append(i * 7919 % 1000).append(" of the list tells about the ").append(i % 7).append(" boxes near the old gate. "); double r = pace(much + "\nAnswer only OK.", 2)[1]; return new double[]{pace("Write a JavaScript snake game on a canvas with a grid, an apple, a score and touch control. Only code.", 700)[0], pace("ספר לי בקצרה איך עובד מנוע של מכונית.", 160)[0], r}; }
     /** Once on every computer: the same Hebrew, the same code and the same long text with one change at a time. What makes a usual piece of work quicker stays. */
     private static void tune() {
-        if (tuning || Pc.pref("tuned", "").startsWith(PLACE + " ")) return; tuning = true;
+        if (tuning || building || Pc.pref("tuned", "").startsWith(PLACE + " ")) return; tuning = true;
         Link.run(() -> { try {
             StringBuilder say = new StringBuilder(), much = new StringBuilder(); for (int i = 0; i < 170; i++) much.append("Line ").append(i * 7919 % 1000).append(" of the list tells about the ").append(i % 7).append(" boxes near the old gate. "); Set best = set(); double low = 1e9; double[] top = new double[3]; boolean first = true;
             for (int k = 0; k < 6; k++) {
                 Set t = k == 0 ? best : k == 1 ? new Set(7, .3, best.kv, best.read) : k == 2 ? new Set(7, .55, best.kv, best.read) : k == 3 ? new Set(best.n, best.sure, "f16", best.read) : k == 4 ? new Set(best.n, best.sure, best.kv, 1024) : new Set(best.n, best.sure, best.kv, 2048);
-                synchronized (Own.class) { if (Pc.busy || System.currentTimeMillis() - Pc.askedAt < 30000) return; /* somebody is waiting for an answer: another time */ if (!first) { trying = t; kill(); ensure(); } first = false; if (!ahead) { if (k == 0) return; continue; } }
+                synchronized (Own.class) { if (Pc.busy || building || System.currentTimeMillis() - Pc.askedAt < 30000) return; /* somebody is waiting for an answer: another time */ if (!first) { trying = t; kill(); ensure(); } first = false; if (!ahead) { if (k == 0) return; continue; } }
                 pace("שלום", 4); double he = (pace("כתוב שלוש פסקאות קצרות על הים בחורף.", 220)[0] + pace("ספר לי בקצרה איך עובד מנוע של מכונית.", 220)[0]) / 2, code = pace("Write a JavaScript function that draws a snake on a canvas, with a grid and an apple. Only code.", 320)[0], read = pace(much + "\nAnswer only OK.", 2)[1];
                 double time = 300 / he + 1300 / code + 7000 / read; say.append(String.format(Locale.US, "%s: Hebrew %.0f, code %.0f, reading %.0f, work %.1f s\n", t, he, code, read, time)); if (time < low * .985) { low = time; best = t; top = new double[]{he, code, read}; }
             }
@@ -115,6 +126,23 @@ final class Own {
     static volatile Device.Plan now;
     static boolean alive() { return engine != null && engine.isAlive(); }
     static void kill() { Process p = engine; engine = null; if (p != null) { p.destroy(); try { if (!p.waitFor(4, TimeUnit.SECONDS)) p.destroyForcibly(); } catch (InterruptedException ignored) {} } }
+    /** A larger model that is there only for building games. It is used when its files are here, and Megamix comes back right after. The first way that starts is taken. */
+    record Builder(String name, String[] files, int ctx, String... ways) {}
+    static final Builder[] BUILDERS = {};
+    static volatile boolean building; static volatile String builder = ""; static volatile long buildAt; private static volatile boolean broken;
+    static Builder larger() { if (broken || !Pc.flag("builder", true)) return null; for (Builder b : BUILDERS) { boolean all = true; for (String f : b.files) all &= new File(dir, f).isFile(); if (all) return b; } return null; }
+    /** Puts the larger model on the card. Without one, or when it does not start, Megamix builds. */
+    static synchronized String build() throws Exception {
+        Builder b = larger(); buildAt = System.currentTimeMillis(); if (b == null || alive() && building) return ensure(); kill(); building = true; now = now == null ? plan() : now;
+        for (String way : b.ways) {
+            try (ServerSocket s = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) { port = s.getLocalPort(); } List<String> a = new ArrayList<>(List.of(new File(dir, "bin/llama-server.exe").getPath(), "--host", "127.0.0.1", "--port", "" + port, "--jinja", "--prio", "2", "-c", "" + b.ctx)); for (String x : way.trim().split("\\s+")) a.add(x.startsWith("{") ? new File(dir, b.files[x.charAt(1) - '0']).getPath() : x);
+            File log = new File(dir, "builder.log"); ProcessBuilder pb = new ProcessBuilder(a).directory(new File(dir, "bin")).redirectErrorStream(true).redirectOutput(log); pb.environment().put("LLAMA_API_KEY", key); Process p = engine = pb.start(); p.getOutputStream().close(); builder = b.name;
+            for (int i = 0; i < 480 && p.isAlive(); i++) { Thread.sleep(250); try { Pc.get("http://127.0.0.1:" + port + "/health", 1500); Pc.log("builder " + b.name + " on"); return "http://127.0.0.1:" + port; } catch (IOException ignored) {} } Pc.log("builder did not start: " + Web.cut(Pc.slurp(log).replaceAll("(?s)^.*(.{400})$", "$1"), 400)); kill();
+        }
+        building = false; broken = true; builder = ""; return ensure();
+    }
+    /** The game is done: the quick model for talking comes back. */
+    static synchronized void talk() { if (!building) return; building = false; builder = ""; kill(); try { ensure(); } catch (Exception e) { Pc.log("talk " + e); } }
     /** Starts it: everything on the card with the helper, then without the helper, then on the processor. */
     static synchronized String ensure() throws Exception {
         if (alive()) return "http://127.0.0.1:" + port;

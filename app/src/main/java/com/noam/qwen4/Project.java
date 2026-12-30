@@ -126,7 +126,7 @@ final class Project {
         return "assets/" + f.getName();
     }
 
-    static List<String> parts(String id) { List<String> o = new ArrayList<>(); for (String f : files(id)) if (f.endsWith(".js") && !f.matches("kit\\.js|three\\.js|plan\\.js|probe\\.js|play\\.js")) o.add(f); return o; }
+    static List<String> parts(String id) { List<String> o = new ArrayList<>(); for (String f : files(id)) if (f.endsWith(".js") && !f.matches("kit\\.js|three\\.js|plan\\.js|probe\\.js|play\\.js|stage\\.js|mend\\.js")) o.add(f); return o; }
     private static Studio.Place place(final String me) {
         final int[] n = {0};
         return new Studio.Place() {
@@ -141,17 +141,18 @@ final class Project {
             public JSONObject peek(String page) throws Exception { Core.spit(file(me, "live.html"), page); try { return Project.play(me, "live.html", "film"); } finally { file(me, "live.html").delete(); } }
         };
     }
+    private static boolean lent;
+    private static void larger(boolean on) { try { if (on) { Studio.alone = !Core.engine.far(); if (Studio.alone) return; Core.host.event("agent", new JSONObject().put("n", 0).put("of", 0).put("task", "מכין את המודל שבונה משחקים")); lent = !Core.engine.larger(true).isEmpty(); } else if (lent) { lent = false; Core.engine.larger(false); } } catch (JSONException ignored) {} }
     /** A new game: planned and written from scratch. */
     static Agent.Result game(JSONObject a) throws Exception {
         String idea = PhoneTools.str(a, "idea"); if (idea.length() < 6 || Studio.another(Research.question)) idea = Research.question; /* the words of the user, when they say it all */
         String id = null; JSONObject ch = Core.running != null ? Core.running : Core.chat;
-        if (ok(ch.optString("project")) && (files(ch.optString("project")).contains("probe.js") || files(ch.optString("project")).contains("play.js") || files(ch.optString("project")).contains("stage.js")) && !Studio.another(idea)) { String page = Core.slurp(new File(code(ch.optString("project")), "index.html")); if (page.length() > 400) { final String it = ch.optString("project"); return new Agent.Result(new Studio(Core.llm, place(it), Core.level, Core.host).change(Research.question.length() > 6 ? Research.question : idea, page)); } }
+        if (ok(ch.optString("project")) && (files(ch.optString("project")).contains("probe.js") || files(ch.optString("project")).contains("play.js") || files(ch.optString("project")).contains("stage.js")) && !Studio.another(idea)) { String page = Core.slurp(new File(code(ch.optString("project")), "index.html")); if (page.length() > 400) { final String it = ch.optString("project"); if (Mind.made(page)) for (String lib : new String[]{"stage.js", "mend.js"}) try (InputStream i = Core.c.getAssets().open(lib)) { Core.spit(new File(code(it), lib), Web.readAll(i, 1 << 20)); } try { larger(true); return new Agent.Result(new Studio(Core.llm, place(it), Core.level, Core.host).change(Research.question.length() > 6 ? Research.question : idea, page)); } finally { larger(false); } } }
         if (ok(ch.optString("project")) && files(ch.optString("project")).isEmpty()) id = ch.optString("project");
         if (id == null) { id = create(Web.cut(idea, 40)); synchronized (ch) { ch.put("project", id); } }
         final String me = id;
-        for (String lib : new String[]{"three.js", "stage.js"}) try (InputStream i = Core.c.getAssets().open(lib)) { Core.spit(new File(code(id), lib), Web.readAll(i, 1 << 20)); }
-        Studio s = new Studio(Core.llm, place(me), Core.level, Core.host);
-        String r = s.build(idea); set(id, s.plan.optString("title"), ""); card(id);
+        for (String lib : new String[]{"three.js", "stage.js", "mend.js"}) try (InputStream i = Core.c.getAssets().open(lib)) { Core.spit(new File(code(id), lib), Web.readAll(i, 1 << 20)); }
+        String r; Studio s; try { larger(true); s = new Studio(Core.llm, place(me), Core.level, Core.host); r = s.build(idea); } finally { larger(false); } set(id, s.plan.optString("title"), ""); card(id);
         return new Agent.Result(r + " (Tell the user it is ready, in one or two sentences: what kind of game, what one does in it. No file names.)");
     }
     /** Opens the game out of sight, lets it be played for a few seconds and returns what was seen. */
