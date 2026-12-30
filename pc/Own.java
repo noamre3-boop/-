@@ -30,8 +30,8 @@ final class Own {
     static String title() { return qwen() ? "Qwen4 35B" : "Megamix 4B"; }
     /** The ways to start it. {n}: a newer engine, when it is here. The model guesses its own next words, and goes on guessing only while it is sure: in code almost every guess is right, in free Hebrew it stops early and loses nothing. */
     private static final String QBASE = "-np 2 --kv-unified -fa on -ctk q8_0 -ctv q8_0 --load-mode mmap --lazy-mode on -t 6 -b 2048 ",
-        /* the engine itself counts what the conversation, the guessing and the eyes take, and fills the rest of the card with the model */ FIT = "--fit on --fit-target 450 -c {big} ", HAND = "-ngl 99 -ot per_layer_token_embd=CPU ";
-    private static final String DEEP = "--spec-type ngram-mod,draft-mtp --spec-draft-n-max 4 --spec-draft-p-min 0.7", TWO = "--spec-type ngram-mod,draft-mtp --spec-draft-n-max 2";
+        /* the engine itself counts what the conversation, the guessing and the eyes take, and fills the rest of the card with the model */ FIT = "--fit on --fit-target {room} -c {big} ", HAND = "-ngl 99 -ot per_layer_token_embd=CPU ";
+    private static final String DEEP = "--spec-type ngram-mod,draft-mtp --spec-draft-n-max 5 --spec-draft-p-min 0.75", TWO = "--spec-type ngram-mod,draft-mtp --spec-draft-n-max 2";
     private static final String[] QWAYS = {"{n} -ub 1024 " + FIT + DEEP, "{n} -ub 1024 " + FIT + "-md {d} -ngld 99 --spec-type ngram-mod,draft-dflash2 --spec-draft-n-max 5 --spec-draft-p-min 0", "{n} -ub 1024 " + FIT + TWO, "-ub 512 " + FIT + DEEP, "{n} -ub 1024 " + HAND + "--n-cpu-moe 26 " + DEEP, "-ub 512 " + HAND + "--n-cpu-moe 25 " + TWO, "-ub 512 " + HAND + "--n-cpu-moe 32 -c 16384 --spec-type ngram-mod"};
     /** Words a second in code and in Hebrew: what is expected before there is anything better. */
     private static final double[][] HOPE = {{54, 32}, {50, 13}, {46, 30}, {50, 31}, {42, 28}, {38, 28}, {20, 16}};
@@ -52,7 +52,9 @@ final class Own {
         if (newer() == null && !Boolean.getBoolean("qiu.still")) try { say("מוריד את המנוע החדש"); engine(TAGS); } catch (Exception e) { Pc.log("newer engine: " + e); }
         List<Integer> l = new ArrayList<>(); double[] v = new double[QWAYS.length]; for (int k = 0; k < v.length; k++) { v[k] = score(k); l.add(k); } l.sort((a, b) -> Double.compare(v[b], v[a])); List<String> ways = new ArrayList<>(); for (int k : l) ways.add(QWAYS[k]);
         long free = ((com.sun.management.OperatingSystemMXBean) java.lang.management.ManagementFactory.getOperatingSystemMXBean()).getFreeMemorySize() >> 20; say("מעלה את Qwen4 35B" + (free < 8000 ? ". פנויים " + Math.round(free / 102.4) / 10.0 + " GB זיכרון, סגירת Chrome ומשחקים תאיץ אותו" : "")); if (Pc.ONLY && eyes()) want = true;
-        if (want && eyes()) { List<String> e = new ArrayList<>(); for (String w : ways) e.add(more(w) + SEE); e.add(ways.get(0) + SEE + " --no-mmproj-offload"); e.addAll(ways); ways = e; } return large(ways, free >= 8500 ? 131072 : 65536);
+        String acc = Pc.pref("q_accel", "auto"); if (!acc.equals("auto")) { String mark = acc.equals("mtp") ? DEEP : acc.equals("dflash") ? "{d}" : "none"; List<String> f = new ArrayList<>(); if (acc.equals("off")) f.add("{n} -ub 1024 " + FIT); for (String w : ways) if (w.contains(mark)) f.add(w); for (String w : ways) if (!f.contains(w)) f.add(w); ways = f; }
+        if (Pc.pref("q_eyes", "auto").equals("on") && eyes()) want = true;
+        if (want && eyes()) { List<String> e = new ArrayList<>(); for (String w : ways) e.add(more(w) + SEE); e.add(ways.get(0) + SEE + " --no-mmproj-offload"); e.addAll(ways); ways = e; } return large(ways, Pc.pref("q_ctx", "auto").matches("\\d+") ? Integer.parseInt(Pc.pref("q_ctx", "")) : free >= 8500 ? 131072 : 65536);
     }
     private static void say(String s) { Pc.status = s; Pc.changed(); }
     // ---- seeing: the eyes are a file of their own. They take room on the card, so they come in only with the first picture ----
@@ -81,7 +83,7 @@ final class Own {
         String why = ""; Own.way = ""; now = plan(); now.ctx = 24576; for (String way : ways) {
             File bin = newer(); if (way.startsWith("{n}") && bin == null) continue; if (!way.startsWith("{n}")) bin = new File(dir, "bin"); if (way.contains("{d}") && !new File(dir, QWEND).isFile()) continue;
             try (ServerSocket s = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) { port = s.getLocalPort(); } List<String> a = new ArrayList<>(List.of(new File(bin, "llama-server.exe").getPath(), "--host", "127.0.0.1", "--port", "" + port, "--jinja", "--prio", "2", "--ctx-checkpoints", "4", "--cache-ram", "200", "-m", new File(dir, QWEN).getPath()));
-            String line = QBASE + way.replace("{n}", "").replace("{big}", "" + big); if (!line.contains("-c ")) line += " -c 24576"; now.ctx = Integer.parseInt(line.replaceAll("^.*-c (\\d+).*$", "$1"));
+            String line = QBASE + way.replace("{n}", "").replace("{big}", "" + big).replace("{room}", Pc.pref("q_room", "0").equals("1") ? "1800" : "450"); if (!line.contains("-c ")) line += " -c 24576"; now.ctx = Integer.parseInt(line.replaceAll("^.*-c (\\d+).*$", "$1"));
             for (String x : line.trim().split("\\s+")) a.add(x.equals("{d}") ? new File(dir, QWEND).getPath() : x.equals("{m}") ? new File(dir, QWENE).getPath() : x);
             File log = new File(dir, "engine.log"); ProcessBuilder pb = new ProcessBuilder(a).directory(bin).redirectErrorStream(true).redirectOutput(log); pb.environment().put("LLAMA_API_KEY", key); Process p = engine = pb.start(); p.getOutputStream().close();
             for (int i = 0; i < 600 && p.isAlive(); i++) { Thread.sleep(250); try { Pc.get("http://127.0.0.1:" + port + "/health", 1500); Own.way = way; see = way.contains("{m}"); want = see; Pc.log("Qwen4 on, room " + now.ctx + ": " + way); card = "RTX"; return "http://127.0.0.1:" + port; } catch (IOException ignored) {} }

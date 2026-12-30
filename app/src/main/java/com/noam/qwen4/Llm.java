@@ -23,6 +23,10 @@ public class Llm {
     public volatile boolean exact, one;
     /** The thinking level that is written in the first line of the conversation. It stays the same from question to question: another word there, and the engine has to read everything again from the beginning. How long it really thinks is set by the budget. */
     public volatile String mood = "";
+    /** Settings of the user: how free the words are, and how much is planned before code is written. */
+    public static volatile double heat = 0; public static volatile int plan = 1500;
+    /** Stops a tool call while it is still being written: tool name, what was written so far. */
+    public volatile java.util.function.BiPredicate<String, String> bar;
     /** The levels this model knows, in its own words. Learned from its first refusal. */
     private static volatile String levels = "";
     private static final List<String> RANK = Arrays.asList("none", "minimal", "low", "medium", "high", "xhigh", "max");
@@ -85,7 +89,7 @@ public class Llm {
         else if (fixed) req.put("reasoning_budget_tokens", 0).put("reasoning_budget_message", "");
         if (!mayCall && tools != null && tools.length() > 0) req.put("tool_choice", "none");
         req.put("model", model).put("messages", messages).put("stream", true).put("max_tokens", maxTokens)
-           .put("temperature", exact ? fresh ? 0.4 : 0 : calm ? temperature * 0.55 : temperature).put("top_p", exact && !fresh ? 1 : 0.9)
+           .put("temperature", exact ? fresh ? Math.max(0.4, heat) : heat : calm ? temperature * 0.55 : temperature).put("top_p", exact && !fresh ? 1 : 0.9)
            .put("stop", new JSONArray().put("<|im_start|>").put("<|im_end|>").put("<start_of_turn>").put("<|turn>"))
            .put("stream_options", new JSONObject().put("include_usage", true));
         if (!bare) req.put("min_p", exact ? 0.1 : calm ? 0.08 : 0.02).put("reasoning_effort", effort).put("chat_template_kwargs", new JSONObject().put("enable_thinking", !effort.equals("none")));
@@ -176,6 +180,7 @@ public class Llm {
                             }
                         }
                     }
+                    java.util.function.BiPredicate<String, String> no = bar; if (no != null && made % 12 == 0 && !calls.isEmpty()) { JSONObject f = calls.lastEntry().getValue().getJSONObject("function"); if (no.test(f.getString("name"), f.getString("arguments"))) { out.finish = "barred"; calls.clear(); new Thread(c::disconnect).start(); return out; } }
                     if (made % 24 == 0 && circle(seen) >= 0) { round = true; break; } // it writes the same thing again and again: stop here
                 }
             }

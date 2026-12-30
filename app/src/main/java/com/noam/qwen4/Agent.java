@@ -179,6 +179,8 @@ public class Agent {
         Set<String> done = new HashSet<>();
         boolean checked = false, made = false, refused = false; // after a "no" from the user nothing pushes the model on
         Map<String, Integer> seen = new HashMap<>(); boolean chose = false; int picked = 0, left = 0, acts = 0; Set<String> did = new HashSet<>(); StringBuilder pressed = new StringBuilder();
+        final boolean[] built = {false}; final int[] bars = {0}; // a page that is saved is mended, never written a second time
+        llm.bar = !llm.exact ? null : (n, a) -> built[0] && bars[0] < 3 && n.equals("create_app") && a.length() > 200 && a.contains("\"html\"");
         boolean quiet = false; // thinking ate the answer once: no more of it in this turn
 
         for (int step = 0; step < MAX_STEPS; step++) {
@@ -195,14 +197,16 @@ public class Agent {
             boolean wide = lv0 == Level.ULTRA && ctx >= 30000; int budget = quiet ? 0 : step == 0 ? wide ? lv0.first : Math.min(5000, lv0.first) : lv0.next;
             boolean more = step == 0 && userText.trim().matches("(?u)(עוד אחת|עוד אחד|עוד תמונה|עוד גרסה|תמונה אחרת|another one)[ .!]*") && lastTool(history).equals("create_image");
             Llm.Out ahead = more ? one("create_image", new JSONObject().put("prompt", "").put("again", true)) : step == 0 && (images == null || images.isEmpty()) ? ahead(userText, host.now(), lastUrl) : null;
+            boolean planned = llm.exact && step == 0 && !quiet && Llm.plan > 0 && MAKING.matcher(userText).find(); if (planned) budget = Math.max(budget, Llm.plan);
             llm.guess = MAKING.matcher(userText).find() || CODING.matcher(userText).find() || !userText.matches("(?su).*[\\u05d0-\\u05ea].*") || step > 0 && !quiet;
-            Llm.Out o = ahead != null ? ahead : plain ? vote(msgs, specs, lv0) : llm.chat(msgs, specs, lv0.thinks(), budget, !last, most(wide), TASK.matcher(userText).find() || SITE.matcher(userText).find() ? (lv0 == Level.LOW ? 0.1 : 0.25) : 0.6,
+            Llm.Out o = ahead != null ? ahead : plain ? vote(msgs, specs, lv0) : llm.chat(msgs, specs, lv0.thinks() || planned, budget, !last, most(wide), TASK.matcher(userText).find() || SITE.matcher(userText).find() ? (lv0 == Level.LOW ? 0.1 : 0.25) : 0.6,
                 live(host));
             check();
             if (last) o.calls = new JSONArray();
             if (ahead == null) host.event("speed", new JSONObject().put("tps", o.tps).put("pps", o.pps).put("ctx", o.promptTokens + o.outTokens).put("max", ctx));
 
             if (!o.think.trim().isEmpty()) host.event("thought", new JSONObject().put("text", Web.cut(o.think.trim(), 9000)).put("n", o.thought).put("ms", System.currentTimeMillis() - began));
+            if (o.finish.equals("barred")) { bars[0]++; history.put(new JSONObject().put("role", "user").put("content", "(The page is already saved. Do not write it again. Call create_app with the same name, find = only the lines that are wrong, put = the new lines. If nothing is wrong, answer.)")); continue; }
             o.text = clean(o.text);
             JSONObject am = new JSONObject().put("role", "assistant").put("content", o.text);
             if (!o.think.isEmpty()) am.put("reasoning_content", o.think);
@@ -249,7 +253,7 @@ public class Agent {
                 Result r;
                 int risk = Policy.OK;
                 JSONObject args = null;
-                try { args = new JSONObject(raw.trim().isEmpty() ? "{}" : raw); } catch (JSONException e) { fn.put("arguments", "{}"); }
+                try { args = new JSONObject(raw.trim().isEmpty() ? "{}" : raw); } catch (JSONException e) { if (llm.exact && name.equals("create_app") && o.finish.equals("length")) args = goOn(raw, userText); fn.put("arguments", args == null ? "{}" : args.toString()); }
                 JSONObject ev = new JSONObject().put("id", call.optString("id")).put("tool", name).put("args", args == null ? new JSONObject() : args);
                 if (stop) {
                     r = new Result("Stopped by the user before this ran.");
@@ -299,6 +303,7 @@ public class Agent {
                     else { bad.remove(name); if (innerSaves > 0 || r.text.contains("Shown to the user") || r.text.contains("Saved ")) { saves++; done.add(name); bad.clear(); } }
                 }
                 if (args != null && !r.text.startsWith("Error") && !r.text.startsWith("The user refused") && !r.text.startsWith("Not pressed") && !r.text.contains("NOT DONE")) { did.add(name + ":" + args.optString("action")); if (name.equals("browse") && args.optString("action").matches("click|type")) { acts++; pressed.append(ev.optString("target")).append(" | "); } }
+                if (name.equals("create_app") && r.text.matches("(?s)(Saved|Error: saved).*")) built[0] = true;
                 String key = name + (args != null && args.has("action") ? ":" + args.optString("action") : "");
                 if (args != null && !Specs.reads(name, args)) {
                     boolean failed = r.text.startsWith("Error") || r.text.startsWith("NOT DONE") || r.text.contains("NOT DONE YET");
@@ -549,6 +554,12 @@ public class Agent {
     static String clean(String t) { return HEB.matcher(t).find() ? t.replaceFirst("^\\s*(?:I|The|A|In|It|Here|To)\\s+(?=[\\u05d0-\\u05ea])", "") : t; }
     /** Something to work out: numbers or a puzzle. Here several independent attempts are worth their time. */
     static final Pattern HARD = Pattern.compile("(?isu)(\\d.*(כמה|מה |מתי|איזה|באיזו|בכמה|how|what|when|which)|(כמה|מה |בכמה|how|what|which).*\\d|מי (מהם|ה)|חידה|תוכיח|היגיון|puzzle|riddle|prove|solve|prime|תפתור|חשב)");
+    /** A page that was cut in the middle goes on from the place where it stopped. */
+    private JSONObject goOn(String raw, String user) throws Exception {
+        int at = raw.indexOf("\"html\""); if (at < 0) return null; String s = raw; JSONObject a = null; for (int i = 0; i < 8 && a == null; i++) try { a = new JSONObject(s + "\"}"); } catch (JSONException e) { s = s.substring(0, s.length() - 1); } if (a == null || a.optString("html").length() < 200) return null; String h = a.getString("html");
+        for (int k = 0; k < 3 && !h.toLowerCase().contains("</html>"); k++) { String t = side("You finish a web page that was cut in the middle. You write only what is missing, from the very next character to </html>. No fences, no words around it, nothing that is already there.", "The request: " + user + "\n\nThe page so far:\n" + h, 0, 16000, 0).replaceAll("^```\\w*\\n|\\n?```$", ""); if (t.isEmpty()) break; h += t; }
+        return a.put("html", h);
+    }
     private String side(String sys, String user, int think, int max, double temp) throws Exception {
         check(); Llm.Out o = llm.chat(new JSONArray().put(new JSONObject().put("role", "system").put("content", sys)).put(new JSONObject().put("role", "user").put("content", user)), null, think > 0, think, false, max + think, temp, null); check(); return o.text.trim();
     }

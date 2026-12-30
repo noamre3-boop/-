@@ -198,6 +198,7 @@ public class Specs {
         + "- A number, name, date, price or link appears in the answer only if the user gave it, a tool returned it, or you are certain. Otherwise look it up, or say in a few words what you are not sure of. Never fill a gap with a guess.\n"
         + "- Before answering, go over the request once more in silence: every part, every condition, every number. Do sums step by step and check them backwards.\n"
         + "- Do exactly what was asked. Add no ideas, features or changes of your own.\n"
+        + "- Building: think only about the plan, the parts, the names and the rules. Never write code while thinking. Then write the whole code once, in the tool call. After it is saved, change only the lines that are wrong, with find and put.\n"
         + "- Code is complete: every name exists before it is used, no part is left out, nothing says \"the rest stays the same\".\n"
         + "- A picture: look at all of it before you answer, read the text in it letter by letter, and say what is too small or unclear to read.\n"
         + "- Few words, all of them needed. No introduction and no summary at the end.\n";
