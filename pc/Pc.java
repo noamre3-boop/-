@@ -255,7 +255,7 @@ public final class Pc {
         String t = str(a, "idea"); final String idea = t.length() < 6 || Studio.another(Research.question) ? Research.question : t; JSONObject was = app(running.optString("game"));
         if (was != null && !Studio.another(idea)) { File d0 = new File(home, was.getString("file")).getParentFile(); String now = slurp(new File(d0, "index.html")), r0 = new Studio(llm, place(was.getString("id"), d0), level, host).change(Research.question.length() > 6 ? Research.question : idea, now); emit("app", new JSONObject().put("id", was.getString("id")).put("name", was.getString("name"))); return new Agent.Result(r0); }
         String n = safe(Web.cut(idea, 36)); File d = new File(home, n); for (int i = 2; d.exists(); i++) d = new File(home, n + " " + i); d.mkdirs(); final File at = d;
-        final String id = "a" + System.currentTimeMillis(); for (String f : new String[]{"three.js", "play.js"}) Files.copy(new File(www, f).toPath(), new File(d, f).toPath());
+        final String id = "a" + System.currentTimeMillis(); for (String f : new String[]{"three.js", "stage.js"}) Files.copy(new File(www, f).toPath(), new File(d, f).toPath());
         setPref("apps", list("apps").put(new JSONObject().put("id", id).put("name", n).put("file", d.getName() + "/index.html").put("ts", System.currentTimeMillis())));
         Studio s = new Studio(llm, place(id, at), level, host);
         String r = s.build(idea), title = s.plan.optString("title", n); JSONArray k = list("apps"); for (int i = 0; i < k.length(); i++) if (k.getJSONObject(i).getString("id").equals(id)) k.getJSONObject(i).put("name", title); setPref("apps", k); running.put("game", id);

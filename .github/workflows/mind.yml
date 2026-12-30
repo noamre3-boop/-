@@ -1,0 +1,42 @@
+name: Build games with the real model
+# Tries out how the model thinks: every request is built by the real model on a machine that is thrown away. The answers and the pictures are written into the log.
+on:
+  push:
+    branches: [qwen4-agent]
+    paths: ['.github/mind.json']
+permissions: { contents: read }
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    outputs: { jobs: "${{ steps.a.outputs.jobs }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - id: a
+        run: echo "jobs=$(python3 -c "import json;print(json.dumps([x['name'] for x in json.load(open('.github/mind.json'))]))")" >> $GITHUB_OUTPUT
+  build:
+    needs: list
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    strategy: { fail-fast: false, matrix: { job: "${{ fromJson(needs.list.outputs.jobs) }}" } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - uses: actions/cache@v4
+        with: { path: m, key: megamix-q4km }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          mkdir -p m e; test -s m/m.gguf || curl -sSL --retry 5 -o m/m.gguf https://huggingface.co/xtools-at/Qwen3.5-4B-MultiDistill-Megamix-8xMerge-GGUF/resolve/main/Qwen3.5-4B-MultiDistill-Megamix-8xMerge-Q4_K_M.gguf; ls -la m
+          gh release download -R ggml-org/llama.cpp -p '*bin-ubuntu-x64.tar.gz' -D e || gh release download -R ggml-org/llama.cpp -p '*bin-ubuntu-x64.zip' -D e; cd e; for f in *.tar.gz; do test -f "$f" && tar xzf "$f"; done; for f in *.zip; do test -f "$f" && unzip -q "$f"; done; find . -name llama-server
+      - run: |
+          bash pc/build.sh out/Qiu; S=$(find $PWD/e -name llama-server | head -1); export LD_LIBRARY_PATH=$(dirname $S); ($S --host 127.0.0.1 --port 8765 -m m/m.gguf -c 32768 -np 2 --kv-unified --jinja -t 4 --spec-type ngram-mod > server.log 2>&1 &)
+          for i in $(seq 1 90); do curl -s http://127.0.0.1:8765/health | grep -q ok && break; sleep 2; done; curl -s http://127.0.0.1:8765/health || tail -20 server.log
+          mkdir -p out/Qiu/lab; python3 -c "import json;json.dump([x for x in json.load(open('.github/mind.json')) if x['name']=='${{ matrix.job }}'],open('out/Qiu/lab/jobs.json','w'),ensure_ascii=False)"
+          cd out/Qiu; timeout 5400 java -Dqiu.quiet=true -Dqiu.still=true -Dqiu.stand=http://127.0.0.1:8765 -Dqiu.lab=lab -Dqiu.eye=/usr/bin/google-chrome "-Dqiu.eyeargs=--no-sandbox --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader" -Dqiu.home=/tmp/pch -Dqiu.dir=$PWD -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -jar qiu.jar > lab.log 2>&1 &
+          for i in $(seq 1 1080); do sleep 5; grep -q FINISHED out/Qiu/lab/out/summary.txt 2>/dev/null && break; done; tail -3 server.log | cut -c1-300
+      - if: always()
+        run: |
+          D=out/Qiu/lab/out/${{ matrix.job }}; echo "@@SUMMARY"; cut -c1-6000 out/Qiu/lab/out/summary.txt; echo "@@LOG"; cut -c1-3000 $D/log.txt; echo "@@CODE"; cat $D/index.html; echo "@@ASKS"; cat $D/asks.txt
+          for i in 0 1 2 3; do test -f $D/$i.jpg && echo "@@PIC $i $(python3 -c "
+          from PIL import Image;import io,base64
+          im=Image.open('$D/$i.jpg').convert('RGB').resize((390,844));b=io.BytesIO();im.save(b,'JPEG',quality=70);print(base64.b64encode(b.getvalue()).decode())" 2>/dev/null || base64 -w0 $D/$i.jpg)"; done; echo "@@END"

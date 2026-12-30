@@ -31,17 +31,18 @@ public final class Studio {
         return t.matches("(?isu).*(^|\\s)(לי|לנו|me)\\s.*") && !t.matches("(?isu).*(שלב|אויב|רמה|כפתור|רקע|צבע|מהר|יותר|קצת|אותו|אותה|דמות|level|enemy|enemies|button|background|colou?r|faster|slower|more|bigger|smaller|\\bit\\b).*");
     }
     /** On the computer the toolbox is used too. */ static final boolean ALL = true;
+    /** Only for looking into how it works, in the test on the computer. */ static java.util.function.Consumer<String> spy;
     static volatile Studio now; static void stop() { Studio s = now; if (s != null) s.llm.cancel(); }
 
-    private String ask(String sys, String user, int max, double temp, JSONObject shape, boolean show) throws Exception { return ask(sys, user, max, temp, shape, show, 0); }
-    private String ask(String sys, String user, int max, double temp, JSONObject shape, boolean show, int think) throws Exception {
+    String ask(String sys, String user, int max, double temp, JSONObject shape, boolean show) throws Exception { return ask(sys, user, max, temp, shape, show, 0); }
+    String ask(String sys, String user, int max, double temp, JSONObject shape, boolean show, int think) throws Exception {
         if (at.stopped()) throw new java.io.InterruptedIOException("cancelled");
         llm.arm(); llm.shape = shape;
         JSONArray m = new JSONArray().put(new JSONObject().put("role", "system").put("content", sys)).put(new JSONObject().put("role", "user").put("content", user));
         try {
             Llm.Out o = llm.chat(m, null, think > 0, think, false, max + think, temp, show ? sink() : null);
             if (o.finish.equals("loop") && o.text.length() < 900 | show) { at.step("חזר על עצמו, אז עצרתי אותו. מנסה בדרך אחרת"); circles++; Problems.note("circle", user.length() > 200 ? wish : user, "wrote the same lines again and again until it was stopped", Web.cut(o.text.substring(Math.max(0, o.text.length() - 400)), 400), "", false); if (at.stopped()) throw new java.io.InterruptedIOException("cancelled"); llm.arm(); llm.fresh = true; try { o = llm.chat(m, null, false, 0, false, max, Math.min(1, temp + .3), show ? sink() : null); } finally { llm.fresh = false; } }
-            last = o.tps; full = "length".equals(o.finish); return o.text;
+            last = o.tps; full = "length".equals(o.finish); if (spy != null) spy.accept("\n######## " + Web.cut(user.substring(Math.max(0, user.length() - 420)), 420) + "\n---- thought " + o.thought + ", wrote " + o.outTokens + ", " + Math.round(o.tps) + " a second, " + o.finish + "\n" + (o.think.isEmpty() ? "" : "[[ " + o.think + " ]]\n") + o.text); return o.text;
         } finally { llm.shape = null; }
     }
     /** The code appears on the screen while it is written. */
@@ -151,6 +152,7 @@ public final class Studio {
     private void voice(String request, boolean three) { sys = (Specs.pc ? PAGE : PAGE.replace("for a phone and a computer", "for a phone").replace(" and with the keyboard, both", "")) + (Specs.pc ? "" : HAND) + (three ? DEEP : FLAT) + (request.matches("(?s).*[\\u05d0-\\u05ea].*") ? " The words on the screen are in Hebrew, with dir=rtl." : "") + Problems.before("game", request, 6); wish = request; }
     /** Changes a game that is already there. Only the lines that have to change are written; if that breaks the game, it stays as it was. */
     public String change(String request, String now) throws Exception {
+        if (Mind.made(now)) { wish = request; llm.calm = false; try { return new Mind(this, at, deep, ultra).change(request, now); } finally { Studio.now = null; } }
         if (Kit.made(now)) return amend(request, now);
         page = now; voice(request, now.contains("three.js")); at.step("קורא את הקוד שיש"); JSONObject r = put(page), old = r; int was = cost(r);
         for (int k = 0; k < 2; k++) {
@@ -279,6 +281,10 @@ public final class Studio {
     }
     /** The whole way from the request to a game that was tried. Returns a line for the model. */
     public String build(String request) throws Exception {
+        wish = request; llm.calm = false; try { return new Mind(this, at, deep, ultra).build(request); } finally { now = null; notes.add("circles " + circles); }
+    }
+    /** The older ways, which put a game together out of ready parts. Not used any more. */
+    String ready(String request) throws Exception {
         if (!Specs.pc || ALL) return compose(request);
         if (plan == null) plan(request);
         boolean small = plan.optString("size").equals("small"), three = plan.optString("dim").equals("3d"); voice(request, three);
