@@ -131,8 +131,11 @@ public final class Pc {
 
     // ---- a question ----
     private static volatile List<String> parts = List.of();
+    /** What was written while he was working waits its turn. */
+    private static final ConcurrentLinkedQueue<Object[]> queue = new ConcurrentLinkedQueue<>(); private static volatile List<String> late = List.of(); private static List<String> parts2() { List<String> l = late; late = List.of(); return l; }
+    @SuppressWarnings("unchecked") static void next() { Object[] q = queue.poll(); if (q == null || busy) return; JSONObject c = chat; chat = (JSONObject) q[4]; parts = (List<String>) q[3]; send((String) q[0], (List<String>) q[1], (String) q[2]); chat = c; }
     static void send(String text, List<String> images, String want) {
-        if (busy) return; busy = true; stopping = false; running = chat; { Llm r = reader; if (r != null) r.cancel(); }
+        if (busy) { if (queue.size() < 20) queue.add(new Object[]{text, images, want, parts2(), chat}); return; } busy = true; stopping = false; running = chat; { Llm r = reader; if (r != null) r.cancel(); }
         work.submit(() -> {
             JSONObject c = running; String answer = null;
             try {
@@ -157,7 +160,7 @@ public final class Pc {
                 repair(c.getJSONArray("msgs")); view(new JSONObject().put("k", cut ? "stopped" : "error").put("text", s)); emit("error", new JSONObject().put("text", s).put("stopped", cut));
             }
             if (answer != null && !stopping && prefs.optBoolean("ideas", !(OWN && Own.qwen()))) ideas(c, text, answer);
-            save(c); emit("end", new JSONObject()); busy = false; running = null; status = ""; changed();
+            save(c); emit("end", new JSONObject()); busy = false; running = null; status = ""; changed(); next();
         });
     }
     private static String held = "";
@@ -369,8 +372,8 @@ public final class Pc {
             case "fresh": chat = fresh(); return "";
             case "drop": { String id = a.getString(0); if (id.matches("[a-z0-9]+")) { new File(chats(), id + ".json").delete(); if (chat.optString("id").equals(id)) chat = fresh(); } return ""; }
             case "name": case "pin": { String id = a.getString(0); if (!id.matches("[a-z0-9]+")) return ""; File f = new File(chats(), id + ".json"); JSONObject j = chat.optString("id").equals(id) ? chat : new JSONObject(slurp(f)); j.put(n.equals("pin") ? "pin" : "title", a.get(1)); spit(f, j.toString()); return ""; }
-            case "send": { JSONArray im = new JSONArray(a.optString(1, "[]").isEmpty() ? "[]" : a.optString(1, "[]")); List<String> l = new ArrayList<>(); List<String> z = new ArrayList<>(); for (int i = 0; i < im.length(); i++) if (im.getString(i).startsWith("part:")) z.add(im.getString(i).substring(5)); else l.add(im.getString(i)); if (!busy) parts = z; send(a.getString(0), l, a.optString(2, "auto").equals("duo") ? "max" : a.optString(2, "auto")); return ""; }
-            case "stop": stopping = true; agent.stop(); Team.stop(); Studio.stop(); { CompletableFuture<Boolean> f = approval; if (f != null) f.complete(false); CompletableFuture<String> q = question; if (q != null) q.complete("(stopped)"); } return "";
+            case "send": { JSONArray im = new JSONArray(a.optString(1, "[]").isEmpty() ? "[]" : a.optString(1, "[]")); List<String> l = new ArrayList<>(); List<String> z = new ArrayList<>(); for (int i = 0; i < im.length(); i++) if (im.getString(i).startsWith("part:")) z.add(im.getString(i).substring(5)); else l.add(im.getString(i)); if (!busy) parts = z; else late = z; send(a.getString(0), l, a.optString(2, "auto").equals("duo") ? "max" : a.optString(2, "auto")); return ""; }
+            case "stop": stopping = true; queue.clear(); agent.stop(); Team.stop(); Studio.stop(); { CompletableFuture<Boolean> f = approval; if (f != null) f.complete(false); CompletableFuture<String> q = question; if (q != null) q.complete("(stopped)"); } return "";
             case "approve": { CompletableFuture<Boolean> f = approval; if (f != null) f.complete(a.getBoolean(0)); return ""; } case "answer": { CompletableFuture<String> f = question; if (f != null) f.complete(a.getString(0)); return ""; }
             case "set": if (a.getString(0).matches("q_(accel|ctx|think|temp|eyes|room|cmp)") && a.getString(1).matches("[a-z0-9.]{1,8}")) { String k = a.getString(0); setPref(k, a.getString(1)); tune(); if (k.matches("q_(accel|ctx|eyes|room)") && !busy) { new Thread(() -> { synchronized (Own.class) { Own.want = false; Own.kill(); } engine = "OFF"; warm(); }).start(); } changed(); return ""; }
                 if (a.getString(0).matches("level|about|tone")) { setPref(a.getString(0), a.get(1)); changed(); } return "";
