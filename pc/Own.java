@@ -46,6 +46,7 @@ final class Own {
     /** Nothing is measured on purpose. Every real answer teaches how quick this way is, and the next start takes the quickest one. */
     static void learn(Llm.Out o) {
         String w = way; if (w.isEmpty() || o.outTokens < 120 || o.tps < 1 || !qwen()) return; String t = o.text + o.think + o.calls; int he = 0, all = 0; for (int i = 0; i < t.length(); i++) { char ch = t.charAt(i); if (ch >= 0x5d0 && ch <= 0x5ea) he++; if (Character.isLetter(ch)) all++; }
+        try { File f = new File(Pc.data, "speeds.csv"); if (f.length() > 400000) f.delete(); Files.writeString(f.toPath(), System.currentTimeMillis() + "," + o.outTokens + "," + Math.round(o.tps * 10) / 10.0 + "," + now.ctx + "\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND); } catch (IOException ignored) {}
         String k = he * 10 > all * 4 ? "h" : "c"; synchronized (Pc.prefs) { JSONObject a = Pc.prefs.optJSONObject("ways"); if (a == null) a = new JSONObject(); JSONObject x = a.optJSONObject(name(w)); if (x == null) x = new JSONObject(); x.put(k, Math.round((x.has(k) ? x.getDouble(k) * .7 + o.tps * .3 : o.tps) * 10) / 10.0); a.put(name(w), x); Pc.setPref("ways", a); }
     }
     private static String large() throws Exception {
@@ -54,9 +55,31 @@ final class Own {
         long free = ((com.sun.management.OperatingSystemMXBean) java.lang.management.ManagementFactory.getOperatingSystemMXBean()).getFreeMemorySize() >> 20; say("מעלה את Qwen4 35B" + (free < 8000 ? ". פנויים " + Math.round(free / 102.4) / 10.0 + " GB זיכרון, סגירת Chrome ומשחקים תאיץ אותו" : "")); if (Pc.ONLY && eyes()) want = true;
         String acc = Pc.pref("q_accel", "auto"); if (!acc.equals("auto")) { String mark = acc.equals("mtp") ? DEEP : acc.equals("dflash") ? "{d}" : "none"; List<String> f = new ArrayList<>(); if (acc.equals("off")) f.add("{n} -ub 1024 " + FIT); for (String w : ways) if (w.contains(mark)) f.add(w); for (String w : ways) if (!f.contains(w)) f.add(w); ways = f; }
         if (Pc.pref("q_eyes", "auto").equals("on") && eyes()) want = true;
+        if (acc.equals("auto") && Pc.pref("tuned", "").startsWith("{n}") && newer() != null) { ways.remove(Pc.pref("tuned", "")); ways.add(0, Pc.pref("tuned", "")); }
         if (want && eyes()) { List<String> e = new ArrayList<>(); for (String w : ways) e.add(more(w) + SEE); e.add(ways.get(0) + SEE + " --no-mmproj-offload"); e.addAll(ways); ways = e; } return large(ways, Pc.pref("q_ctx", "auto").matches("\\d+") ? Integer.parseInt(Pc.pref("q_ctx", "")) : free >= 8500 ? 131072 : 65536);
     }
     private static void say(String s) { Pc.status = s; Pc.changed(); }
+    // ---- finding the quickest settings for this very computer: one change at a time, what helps stays ----
+    private static final String[] TRY = {"--spec-draft-n-max 3", "--spec-draft-n-max 4", "--spec-draft-n-max 7", "--spec-draft-n-max 9", "--spec-draft-p-min 0.6", "--spec-draft-p-min 0.85", "--spec-ngram-mod-n-max 12", "--spec-ngram-mod-n-max 48", "--spec-ngram-mod-n-min 24 --spec-ngram-mod-n-max 32", "--spec-type draft-mtp", "-t 4", "-t 5", "-t 8", "-t 10", "-t 12", "-tb 8", "-tb 12", "--poll 0", "--poll 100", "--cpu-strict 1 --cpu-range 0-11", "-ub 512", "-ub 2048", "--fit-target 250", "--fit-target 700", "--moe-cache-mib 600", "-ctk f16 -ctv f16", "-b 1024", "--ctx-checkpoints 1", "@dflash"};
+
+    private static double measure(String way) {
+        try { kill(); large(List.of(way), 65536); pace("Say hello.", 8); double c = pace("Write a JavaScript snake game on a canvas with a grid, an apple, a score and touch control. Only code.", 260)[0], h = pace("ספר לי בקצרה איך עובד מנוע של מכונית.", 90)[0]; return 1 / (.7 / c + .3 / h); } catch (Exception e) { Pc.log("tune " + way + ": " + e); return 0; }
+    }
+    /** The answers stay the same whatever wins: only how they are computed changes. */
+    static void tuneUp() {
+        tuning = true; StringBuilder b = new StringBuilder(); String best = "{n} -ub 1024 " + FIT + DEEP; double first = 0, top = 0; int n = TRY.length + 1;
+        try {
+            say("כיול מהירות, 1 מתוך " + n); synchronized (Own.class) { first = top = measure(best); } b.append(best).append(" = ").append(top).append('\n');
+            for (int k = 0; k < TRY.length && !Pc.stopping && first > 0; k++) {
+                say("כיול מהירות, " + (k + 2) + " מתוך " + n + ". הכי מהיר עד עכשיו: " + Math.round(top * 10) / 10.0 + " טוקנים לשנייה"); String w = TRY[k].equals("@dflash") ? "{n} -ub 1024 " + FIT + "-md {d} -ngld 99 --spec-type draft-dflash2 --spec-draft-n-max 4 --spec-draft-p-min 0.5" : best + " " + TRY[k]; double v; synchronized (Own.class) { v = measure(w); }
+                b.append(TRY[k]).append(" = ").append(Math.round(v * 10) / 10.0).append('\n'); if (v > top * 1.03) { top = v; best = w; } // less than that is noise
+            }
+            if (first > 0 && top > first) { Pc.setPref("tuned", best); Pc.log("tuned " + first + " -> " + top + ": " + best); }
+            Pc.spit(new File(Pc.data, "tune.txt"), b + "best " + best); Pc.emit("note", new JSONObject().put("t", first <= 0 ? "הכיול לא הצליח, המנוע לא עלה" : "הכיול נגמר: " + Math.round(first * 10) / 10.0 + " לפני, " + Math.round(top * 10) / 10.0 + " אחרי"));
+        } finally { synchronized (Own.class) { kill(); } tuning = false; }
+    }
+    /** It went down by itself, nobody closed it. */
+    static boolean died() { Process p = engine; return p != null && !p.isAlive(); }
     // ---- seeing: the eyes are a file of their own. They take room on the card, so they come in only with the first picture ----
     static final String QWENE = "qwen4-eyes.gguf"; private static final String SEE = " --mmproj {m} --image-max-tokens 1400"; static volatile boolean see, want, waiting; private static volatile long eyeAll; private static final Object EYE = new Object();
     private static String more(String w) { java.util.regex.Matcher m = java.util.regex.Pattern.compile("--n-cpu-moe (\\d+)").matcher(w); return m.find() ? w.replace(m.group(), "--n-cpu-moe " + (Integer.parseInt(m.group(1)) + 5)) : w; }
@@ -85,7 +108,7 @@ final class Own {
             try (ServerSocket s = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) { port = s.getLocalPort(); } List<String> a = new ArrayList<>(List.of(new File(bin, "llama-server.exe").getPath(), "--host", "127.0.0.1", "--port", "" + port, "--jinja", "--prio", "2", "--ctx-checkpoints", "4", "--cache-ram", "200", "-m", new File(dir, QWEN).getPath()));
             String line = QBASE + way.replace("{n}", "").replace("{big}", "" + big).replace("{room}", Pc.pref("q_room", "0").equals("1") ? "1800" : "450"); if (!line.contains("-c ")) line += " -c 24576"; now.ctx = Integer.parseInt(line.replaceAll("^.*-c (\\d+).*$", "$1"));
             for (String x : line.trim().split("\\s+")) a.add(x.equals("{d}") ? new File(dir, QWEND).getPath() : x.equals("{m}") ? new File(dir, QWENE).getPath() : x);
-            File log = new File(dir, "engine.log"); ProcessBuilder pb = new ProcessBuilder(a).directory(bin).redirectErrorStream(true).redirectOutput(log); pb.environment().put("LLAMA_API_KEY", key); Process p = engine = pb.start(); p.getOutputStream().close();
+            File log = new File(dir, "engine.log"); try { if (log.length() > 3000 && !tuning) Files.copy(log.toPath(), new File(dir, "engine-before.log").toPath(), StandardCopyOption.REPLACE_EXISTING); } catch (IOException ignored) {} ProcessBuilder pb = new ProcessBuilder(a).directory(bin).redirectErrorStream(true).redirectOutput(log); pb.environment().put("LLAMA_API_KEY", key); Process p = engine = pb.start(); p.getOutputStream().close();
             for (int i = 0; i < 600 && p.isAlive(); i++) { Thread.sleep(250); try { Pc.get("http://127.0.0.1:" + port + "/health", 1500); Own.way = way; see = way.contains("{m}"); want = see; Pc.log("Qwen4 on, room " + now.ctx + ": " + way); card = "RTX"; return "http://127.0.0.1:" + port; } catch (IOException ignored) {} }
             why = Web.cut(Pc.slurp(log).replaceAll("(?s)^.*(.{400})$", "$1").replaceAll("\\s+", " "), 400); Pc.log("Qwen4 did not start: " + why); kill();
         }
