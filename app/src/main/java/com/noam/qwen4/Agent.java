@@ -211,7 +211,7 @@ public class Agent {
             if (ahead == null) host.event("speed", new JSONObject().put("tps", o.tps).put("pps", o.pps).put("ctx", o.promptTokens + o.outTokens).put("max", ctx));
 
             if (!o.think.trim().isEmpty()) host.event("thought", new JSONObject().put("text", Web.cut(o.think.trim(), 9000)).put("n", o.thought).put("ms", System.currentTimeMillis() - began));
-            if (o.finish.equals("barred")) { bars[0]++; history.put(new JSONObject().put("role", "user").put("content", "(The page is already saved. Do not write it again. If its code is not in front of you, read it first: file, action read, path = its name with .html. Then call create_app with the same name and code = only the functions that change, each one whole, or find and put for a few lines. If nothing is wrong, answer.)")); continue; }
+            if (o.finish.equals("barred")) { bars[0]++; history.put(new JSONObject().put("role", "user").put("content", "(The page is already saved. Do not write it again. If its code is not in front of you, look at the place first: file, action read, path = its name with .html, query = names of the functions. Then call create_app with the same name and code = only the functions that change, each one whole, or find and put for a few lines. If nothing is wrong, answer.)")); continue; }
             o.text = clean(o.text);
             JSONObject am = new JSONObject().put("role", "assistant").put("content", o.text);
             if (!o.think.isEmpty()) am.put("reasoning_content", o.think);
