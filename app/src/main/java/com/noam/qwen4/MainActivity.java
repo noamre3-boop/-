@@ -248,6 +248,10 @@ public class MainActivity extends Activity implements Core.Ui {
             }).start();
             return;
         }
+        if (r == 12) { // a photograph or screenshot of the code on the computer
+            if (code != RESULT_OK || d == null || d.getData() == null) return; Uri f = d.getData(); js("Q.toast('מחפש את הקוד בתמונה')");
+            new Thread(() -> { try { Bitmap b = ImageDecoder.decodeBitmap(ImageDecoder.createSource(getContentResolver(), f), (x, i, s) -> { x.setAllocator(ImageDecoder.ALLOCATOR_SOFTWARE); int m = Math.max(i.getSize().getWidth(), i.getSize().getHeight()); if (m > 4200) x.setTargetSampleSize(Math.max(2, m / 3000)); }); String t = Cut.link(b); if (t.isEmpty()) js("Q.link({error:'לא מצאתי בתמונה את הקוד של קיו. צריך לראות בה את כל הריבוע, חד וישר.'})"); else js("N.linkCode(" + JSONObject.quote(t) + ")"); } catch (Exception e) { js("Q.toast('לא הצלחתי לפתוח את התמונה')"); } }).start(); return;
+        }
         if (r == 8 && code == RESULT_OK && d != null && d.getData() != null) { copyModel(d.getData()); return; }
         if (r != 7 || code != RESULT_OK || d == null || d.getData() == null) return;
         Uri u = d.getData();
@@ -559,6 +563,8 @@ public class MainActivity extends Activity implements Core.Ui {
         } catch (Exception e) { try { linkSay(new JSONObject().put("error", e instanceof java.net.ConnectException || e instanceof java.net.SocketTimeoutException ? "המחשב לא עונה. לבדוק שקיו פתוח בו, ושחומת האש של Windows מאשרת אותו." : String.valueOf(e.getMessage()))); } catch (JSONException ignored) {} } }).start(); }
         /** Reads the code on the computer's screen with the phone's own scanner; no camera permission is needed. */
         @JavascriptInterface public void linkScan() { runOnUiThread(() -> { try { Cut.scan(MainActivity.this, t -> { if (t == null) return; if (t.startsWith("no scanner")) js("Q.toast('הסורק עוד לא מוכן. אפשר לסרוק עם המצלמה הרגילה')"); else linkCode(t); }); } catch (Throwable e) { js("Q.toast('הסורק לא נפתח. אפשר לסרוק עם המצלמה הרגילה')"); } }); }
+        /** The same code from a picture: when somebody else stands at the computer and sends it. */
+        @JavascriptInterface public void linkPic() { runOnUiThread(() -> startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE), 12)); }
         @JavascriptInterface public void linkCode(String text) { java.util.regex.Matcher m = java.util.regex.Pattern.compile("qiu://link\\?n=([0-9a-f]{64})&k=([0-9a-f]{64})").matcher(text.trim()); boolean ok = m.matches(); new Thread(() -> { try {
             if (!ok) throw new java.io.IOException("זה לא הקוד של קיו. הקוד נמצא במחשב, בתפריט, תחת \"לחבר טלפון\"."); linkSay(new JSONObject().put("joining", true)); JSONObject r = Link.scan(m.group(1), m.group(2), android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL);
             Core.setPref("pc", r.toString()); Core.setFlag("pcOn", true); linkSay(new JSONObject().put("done", r.optString("name"))); if (!Core.busy) { Core.engine.kill(); Core.changed(); Core.warm(); }

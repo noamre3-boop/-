@@ -137,6 +137,15 @@ final class Cut {
         com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(a, new com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).enableAutoZoom().build()).startScan()
             .addOnSuccessListener(b -> s.text(b.getRawValue())).addOnCanceledListener(() -> s.text(null)).addOnFailureListener(e -> s.text("no scanner: " + e.getMessage()));
     }
+    /** The code for the computer in a photograph or screenshot: the whole picture first, then large parts of it, for a code that is small in it. */
+    static String link(Bitmap src) {
+        int w = src.getWidth(), h = src.getHeight(); java.util.regex.Pattern p = java.util.regex.Pattern.compile("qiu://link\\?n=[0-9a-f]{64}&k=[0-9a-f]{64}");
+        try (BarcodeScanner s = BarcodeScanning.getClient(new BarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build())) {
+            for (int cut : new int[]{1, 2, 3}) for (int y = 0; y < cut * 2 - 1; y++) for (int x = 0; x < cut * 2 - 1; x++) { int a = w / cut, b = h / cut; Bitmap t = cut == 1 ? src : Bitmap.createBitmap(src, x * a / 2, y * b / 2, a, b); int m = Math.max(t.getWidth(), t.getHeight()); if (m > 1600) t = Bitmap.createScaledBitmap(t, Math.max(1, t.getWidth() * 1600 / m), Math.max(1, t.getHeight() * 1600 / m), true); else if (m < 700) t = Bitmap.createScaledBitmap(t, t.getWidth() * 2, t.getHeight() * 2, true);
+                for (Barcode c : Tasks.await(s.process(InputImage.fromBitmap(t, 0)), 12, TimeUnit.SECONDS)) if (c.getRawValue() != null) { java.util.regex.Matcher q = p.matcher(c.getRawValue()); if (q.find()) return q.group(); } }
+        } catch (Throwable e) { android.util.Log.d("Qiu", "code in picture: " + e); }
+        return "";
+    }
     /** What the QR codes and barcodes in a picture say, or "". */
     static String codes(Bitmap src) {
         try {
