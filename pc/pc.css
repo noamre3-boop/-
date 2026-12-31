@@ -42,3 +42,14 @@ body.solo{--deskW:100vw!important}body.solo #desk{width:100vw!important}body.sol
 
 #desk .fold{display:none}#desk.open .fold{display:flex}.steps{list-style:none;margin:0;padding:8px 14px 12px;max-height:22vh;overflow:auto;background:#0d0f11;color:#fff;font-size:14px;flex:none;border-top:1px solid var(--line)}.steps:empty{display:none}.steps li{display:flex;gap:10px;padding:3px 0;opacity:.62}.steps li:last-child{opacity:1}.steps li::before{content:'✓';color:var(--go)}.steps li:last-child:not([data-d])::before{content:'●'}.steps b{flex:1;font-weight:500}.steps i{font-style:normal;opacity:.6;font-variant-numeric:tabular-nums}
 .round{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:10px 0}.round img{width:100%;border-radius:8px;margin:8px 0;display:block}.round ul{list-style:none;margin:6px 0 0;padding:0;font-size:14.5px}.round li{padding:2px 0}.round .ok::before{content:'✓ ';color:var(--go)}.round .bad::before{content:'✗ ';color:#ff8a7a}#extT{width:100%;box-sizing:border-box;font:13px ui-monospace,Consolas,monospace;background:var(--deep);color:inherit;border:1px solid var(--line);border-radius:12px;padding:12px}
+
+/* the same window on the screen of a phone */
+@media(max-width:760px){
+#desk{position:fixed!important;inset:0!important;width:auto!important;max-width:none!important;height:auto!important;z-index:40;border-radius:0!important;margin:0!important;display:flex;flex-direction:column}
+#desk[hidden]{display:none!important}
+#desk .dh{overflow-x:auto;flex-wrap:nowrap;padding:8px 10px;gap:6px}#desk .dh>*{flex:none}#desk .dh button{min-height:44px;min-width:44px}
+#desk .fold{overflow-x:auto;flex-wrap:nowrap}#desk .fold>*{flex:none;min-height:42px}.steps{max-height:26vh;font-size:15px}
+#pal{padding:0!important}#pal>div{width:100vw!important;max-width:none!important;max-height:100dvh!important;height:100dvh!important;margin:0!important;border-radius:0!important;border:0!important}
+:root{--deskW:0px!important}body.split>main,body.split>nav{margin:0!important;width:100vw!important;max-width:100vw!important}body.split>header,body.split>#sheet{left:0!important}#grip{display:none}#desk .dh button[data-d=x]{order:-1;background:var(--go);color:#06251f}#badge{display:none}#sheet{z-index:60}#pal li{padding:13px 12px}#pal li i{display:none}#pal input{font-size:16px}
+.pair{inset:0!important;width:auto!important;max-width:none!important}#farG{position:fixed;z-index:30;inset-inline-end:14px;bottom:150px;border:0;border-radius:22px;padding:11px 18px;font:600 15px inherit;font-family:inherit;background:var(--go);color:#06251f;box-shadow:0 6px 22px #0007}
+}

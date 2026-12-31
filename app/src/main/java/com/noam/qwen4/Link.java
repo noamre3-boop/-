@@ -61,6 +61,7 @@ public final class Link {
         /** Both numbers are on the screens; true when the user pressed yes on the computer. Waits. */ boolean same(String phone, String number);
         /** Wakes the engine and says how to use it: port, key, ctx, model, card. */ JSONObject engine() throws Exception;
         /** Changes to the larger model that builds games, and back. */ default JSONObject build(boolean on) throws Exception { return engine(); }
+        /** The window of Qiu on the computer, for a paired phone: {ui, pages, key}. */ default JSONObject window() throws Exception { throw new Exception("no window"); }
         void used(String phone);
         /** A phone has just joined. */ void joined(String phone);
         /** The public key that leads to this computer from anywhere, or "". */ String web();
@@ -101,6 +102,8 @@ public final class Link {
             p.keys(join(meet(k, his), unhex(phone.getString("key"))), sha(id, his, mine, na, nb), false); JSONObject q = p.json(); home.used(phone.optString("name")); // it could be read, so it is really that phone
             if (q.optString("op").equals("bye")) { JSONArray l = home.phones(), n = new JSONArray(); for (int i = 0; i < l.length(); i++) if (!l.optJSONObject(i).optString("id").equals(hex(id))) n.put(l.opt(i)); home.phones(n); p.send(new JSONObject().put("ok", "yes")); return; }
             if (q.optString("op").equals("ping")) { p.send(new JSONObject().put("ok", "yes").put("name", home.name()).put("web", home.web())); return; }
+            if (q.optString("op").equals("window")) { JSONObject v; try { v = home.window(); } catch (Exception x) { v = new JSONObject().put("error", String.valueOf(x.getMessage())); } p.send(v); return; }
+            if (q.optString("op").equals("pipe") && q.optString("to").matches("ui|pages")) { int at = home.window().getInt(q.getString("to")); s.setSoTimeout(0); carry(p, new Socket(InetAddress.getLoopbackAddress(), at)); return; }
             JSONObject e; String op = q.optString("op"); try { e = op.equals("build") ? home.build(true) : op.equals("talk") ? home.build(false) : home.engine(); } catch (Exception x) { p.send(new JSONObject().put("error", String.valueOf(x.getMessage()))); return; }
             if (op.matches("engine|build|talk")) { p.send(e); return; }
             if (!q.optString("op").equals("pipe")) return; s.setSoTimeout(0); carry(p, new Socket(InetAddress.getLoopbackAddress(), e.getInt("port")));
@@ -165,7 +168,9 @@ public final class Link {
     static JSONObject say(JSONObject to, String op, int ms, int wait) throws Exception { try (Pipe p = dial(to, ms)) { p.send(new JSONObject().put("op", op)); p.s.setSoTimeout(wait); return p.json(); } }
     /** A door on the phone itself that leads to the engine on the computer. */
     static final class Door implements Closeable {
-        final ServerSocket s; volatile JSONObject to; Door(JSONObject t) throws IOException { to = t; s = new ServerSocket(0, 16, InetAddress.getByName("127.0.0.1")); run(() -> { while (!s.isClosed()) { Socket c; try { c = s.accept(); } catch (IOException e) { break; } run(() -> { try { Pipe p = dial(to, 2500); p.send(new JSONObject().put("op", "pipe")); p.s.setSoTimeout(0); c.setTcpNoDelay(true); carry(p, c); } catch (Exception e) { Link.close(c); } }); } }); }
+        final ServerSocket s; volatile JSONObject to; Door(JSONObject t) throws IOException { this(t, 0, ""); }
+        /** at: the same port as on the computer, so that every address in its window is right on the phone too. */
+        Door(JSONObject t, int at, String what) throws IOException { to = t; s = new ServerSocket(at, 32, InetAddress.getByName("127.0.0.1")); run(() -> { while (!s.isClosed()) { Socket c; try { c = s.accept(); } catch (IOException e) { break; } run(() -> { try { Pipe p = dial(to, 2500); p.send(new JSONObject().put("op", "pipe").put("to", what)); p.s.setSoTimeout(0); c.setTcpNoDelay(true); carry(p, c); } catch (Exception e) { Link.close(c); } }); } }); }
         int port() { return s.getLocalPort(); }
         @Override public void close() { Link.close(s); }
     }

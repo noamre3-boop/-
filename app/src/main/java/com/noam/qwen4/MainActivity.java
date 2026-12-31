@@ -565,6 +565,8 @@ public class MainActivity extends Activity implements Core.Ui {
         @JavascriptInterface public void linkScan() { runOnUiThread(() -> { try { Cut.scan(MainActivity.this, t -> { if (t == null) return; if (t.startsWith("no scanner")) js("Q.toast('הסורק עוד לא מוכן. אפשר לסרוק עם המצלמה הרגילה')"); else linkCode(t); }); } catch (Throwable e) { js("Q.toast('הסורק לא נפתח. אפשר לסרוק עם המצלמה הרגילה')"); } }); }
         /** The same code from a picture: when somebody else stands at the computer and sends it. */
         @JavascriptInterface public void linkPic() { runOnUiThread(() -> startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE), 12)); }
+        /** Qiu of the computer itself, with everything it has there. */
+        @JavascriptInterface public void linkOpenPc() { runOnUiThread(() -> startActivity(new Intent(MainActivity.this, PcActivity.class))); }
         @JavascriptInterface public void linkCode(String text) { java.util.regex.Matcher m = java.util.regex.Pattern.compile("qiu://link\\?n=([0-9a-f]{64})&k=([0-9a-f]{64})").matcher(text.trim()); boolean ok = m.matches(); new Thread(() -> { try {
             if (!ok) throw new java.io.IOException("זה לא הקוד של קיו. הקוד נמצא במחשב, בתפריט, תחת \"לחבר טלפון\"."); linkSay(new JSONObject().put("joining", true)); JSONObject r = Link.scan(m.group(1), m.group(2), android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL);
             Core.setPref("pc", r.toString()); Core.setFlag("pcOn", true); linkSay(new JSONObject().put("done", r.optString("name"))); if (!Core.busy) { Core.engine.kill(); Core.changed(); Core.warm(); }
