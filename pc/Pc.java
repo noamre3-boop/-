@@ -534,21 +534,10 @@ static String kit() throws IOException { return slurp(new File(www, "kit.js")) +
             ProcessHandle.allProcesses().filter(p -> p.pid() != me.pid()).forEach(p -> { String c = p.info().command().orElse("").toLowerCase(); if (c.equals(mine.toLowerCase()) || c.startsWith(eng) && (c.endsWith("llama-server.exe") || c.endsWith("road.exe"))) p.destroyForcibly(); });
         } catch (Exception x) { log("older " + x); }
     }
-    /** An older version stays in the background for the phone, so opening a newer one ends it, with its engine, tunnel and window. Only programs that run from this same runtime folder; the same version is left alone. */
-    static void replace(File me) {
-        try {
-            File mark = new File(data, "running.txt"); String jar = new File(System.getProperty("java.class.path", "")).getName(), old = mark.isFile() ? slurp(mark).trim() : ""; ProcessHandle self = ProcessHandle.current(); String run = self.info().command().orElse("");
-            if (!run.isEmpty() && new File(run).getCanonicalPath().startsWith(me.getCanonicalPath() + File.separator) && !old.equals(jar)) for (ProcessHandle h : ProcessHandle.allProcesses().toList()) {
-                if (h.pid() == self.pid() || !h.info().command().orElse("").equalsIgnoreCase(run)) continue; List<ProcessHandle> all = new ArrayList<>(h.descendants().toList()); if (all.stream().anyMatch(c -> c.pid() == self.pid())) continue;
-                all.add(h); for (ProcessHandle c : all) c.destroy(); try { h.onExit().get(8, TimeUnit.SECONDS); } catch (Exception ignored) {} log("ended an older version, " + all.size() + " programs");
-            }
-            Files.writeString(mark.toPath(), jar);
-        } catch (Exception e) { log("older version " + e); }
-    }
     public static void main(String[] z) throws Exception {
         String root = System.getProperty("qiu.home", ""), app = System.getenv("APPDATA"); File me = new File(System.getProperty("qiu.dir", "."));
         data = root.isEmpty() ? new File(app == null ? System.getProperty("user.home") : app, "Qiu") : new File(root, "data"); home = root.isEmpty() ? new File(System.getProperty("user.home"), "Documents/Qiu") : new File(root, "Qiu"); www = new File(me, "www"); data.mkdirs(); home.mkdirs();
-        if (System.getProperty("qiu.lab") == null) replace(me); older(); String big = System.getenv("LOCALAPPDATA"); Own.dir = new File(root.isEmpty() && big != null ? new File(big, "Qiu") : data, "engine"); Road.bin = new File(me, "road.exe").getAbsoluteFile(); Road.log = Pc::log; Runtime.getRuntime().addShutdownHook(new Thread(() -> { road.kill(); Own.kill(); }));
+        older(); String big = System.getenv("LOCALAPPDATA"); Own.dir = new File(root.isEmpty() && big != null ? new File(big, "Qiu") : data, "engine"); Road.bin = new File(me, "road.exe").getAbsoluteFile(); Road.log = Pc::log; Runtime.getRuntime().addShutdownHook(new Thread(() -> { road.kill(); Own.kill(); }));
         try { prefs = new JSONObject(slurp(new File(data, "settings.json"))); } catch (JSONException ignored) {} guard();
         Specs.lite = true; Specs.pc = true; chat = fresh(); agent = new Agent(llm, tools, host); look(); Own.count(); Problems.file = new File(data, "problems.jsonl"); Problems.open = new File(home, "הבעיות של קיו"); Ext.start(); Runtime.getRuntime().addShutdownHook(new Thread(Ext::stop)); if (pref("looked", "").isEmpty()) { setPref("looked", "1"); new Thread(() -> Problems.look(said())).start(); }
         HttpServer s = HttpServer.create(new InetSocketAddress("127.0.0.1", Integer.getInteger("qiu.port", 0)), 0), g = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0); ui = s.getAddress().getPort(); pages = g.getAddress().getPort();
