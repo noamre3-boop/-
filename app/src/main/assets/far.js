@@ -2,10 +2,10 @@
 (()=>{
 const url=k=>'/n/'+k,head={'X-Key':KEY},wait=ms=>new Promise(r=>setTimeout(r,ms));
 const last={};
-const call=(k,a)=>{const id=k+JSON.stringify(a);for(let i=0;i<2;i++)try{const x=new XMLHttpRequest();x.open('POST',url(k),false);x.setRequestHeader('X-Key',KEY);x.send(JSON.stringify(a));if(x.status==200)return last[id]=x.responseText}catch(e){}bad(true);return last[id]||(/^(chat|state|info|source)$/.test(k)?'{}':'')};
+const call=(k,a)=>{const id=k+JSON.stringify(a);for(let i=0;i<2;i++)try{const x=new XMLHttpRequest();x.open('POST',url(k),false);x.setRequestHeader('X-Key',KEY);x.send(JSON.stringify(a));if(x.status==200)return last[id]=x.responseText}catch(e){}bad(true);return last[id]||(/^(chat|state|info|airNow|source)$/.test(k)?'{}':'')};
 const post=(k,a)=>fetch(url(k),{method:'POST',headers:head,body:JSON.stringify(a)}).then(r=>{if(!r.ok)throw 0;bad(false);return r.text()});
 /* what the phone may not do on the computer is answered here */
-const HOME=/^(extSave|linkOpen|linkCode|linkSame|phoneDrop|startUse|roadUse|folder|appOut|browser|files)$/;
+const HOME=/^(airClose|extSave|linkOpen|linkCode|linkSame|phoneDrop|startUse|roadUse|folder|appOut|browser|files)$/;
 const READ=/^(chat|chats|seek|source|problems|phones|skills|lessons|projects|acts|appUrl|info|mapOf|measured|ext|undo|projUndo|projSave|projFile|project)$/,NOW=/^(open|fresh|drop|name|pin|forget|projChat)$/;
 let bar=null;const bad=on=>{if(on&&!bar){bar=document.createElement('div');bar.id='farBad';bar.textContent='אין כרגע קשר למחשב. מנסה שוב';bar.style.cssText='position:fixed;top:0;left:0;right:0;z-index:90;padding:9px;text-align:center;background:#7a4a12;color:#fff;font-size:14px';document.body&&document.body.appendChild(bar)}else if(!on&&bar){bar.remove();bar=null}};
 /* the state: one copy here, asked for again when something moved, never twice at a time */
