@@ -40,15 +40,17 @@ final class Own {
     private static final String QBASE = "-np 2 --kv-unified -fa on -ctk q8_0 -ctv q8_0 --load-mode mmap --lazy-mode on -t 6 -b 2048 ",
         /* the engine itself counts what the conversation, the guessing and the eyes take, and fills the rest of the card with the model */ FIT = "--fit on --fit-target {room} -c {big} ", HAND = "-ngl 99 -ot per_layer_token_embd=CPU ";
     private static final String DEEP = "--spec-type ngram-mod,draft-mtp --spec-ngram-mod-n-min 12 --spec-ngram-mod-n-max 24 --spec-draft-n-max 5 --spec-draft-p-min 0.75", TWO = "--spec-type ngram-mod,draft-mtp --spec-draft-n-max 2";
-    private static final String[] QWAYS = {"{n} -ub 1024 " + FIT + DEEP, "{n} -ub 1024 " + FIT + "-md {d} -ngld 99 --spec-type ngram-mod,draft-dflash2 --spec-draft-n-max 5 --spec-draft-p-min 0", "{n} -ub 1024 " + FIT + TWO, "-ub 512 " + FIT + DEEP, "{n} -ub 1024 " + HAND + "--n-cpu-moe 26 " + DEEP, "-ub 512 " + HAND + "--n-cpu-moe 25 " + TWO, "-ub 512 " + HAND + "--n-cpu-moe 32 -c 16384 --spec-type ngram-mod"};
+    /** Measured on this computer: a fifth quicker than filling the card layer by layer, and it leaves more of the memory free. */
+    private static final String KEEP0 = "{n} --load-mode auto -cmoe --moe-cache-fit -fitt 400 -c {big}";
+    private static final String[] QWAYS = {KEEP0 + " --spec-type draft-mtp --spec-draft-n-max 1", "{n} -ub 1024 " + FIT + DEEP, "{n} -ub 1024 " + FIT + "-md {d} -ngld 99 --spec-type ngram-mod,draft-dflash2 --spec-draft-n-max 5 --spec-draft-p-min 0", "{n} -ub 1024 " + FIT + TWO, "-ub 512 " + FIT + DEEP, "{n} -ub 1024 " + HAND + "--n-cpu-moe 26 " + DEEP, "-ub 512 " + HAND + "--n-cpu-moe 25 " + TWO, "-ub 512 " + HAND + "--n-cpu-moe 32 -c 16384 --spec-type ngram-mod"};
     /** Words a second in code and in Hebrew: what is expected before there is anything better. */
-    private static final double[][] HOPE = {{35, 28}, {18, 13}, {31, 26}, {33, 27}, {28, 22}, {28, 22}, {18, 14}};
+    private static final double[][] HOPE = {{39, 36}, {35, 28}, {18, 13}, {31, 26}, {33, 27}, {28, 22}, {28, 22}, {18, 14}};
     private static volatile String way = "";
     private static String name(String w) { return (w.startsWith("{n}") && newer() != null ? newer().getName() + " " : "") + w; }
     /** How quick a way is in all, half code and half Hebrew: from the user's own work, else from what was measured once here, else what is expected. */
     private static double score(int k) {
         double c = HOPE[k][0], h = HOPE[k][1]; JSONObject o = Pc.prefs.optJSONObject("ways2"), x = o == null ? null : o.optJSONObject(name(QWAYS[k]));
-        if (k == 1 || k == 2) { java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\b" + (k - 1) + ": (\\d+(?:\\.\\d+)?)").matcher(Pc.slurp(new File(dir, "qwen-speed.txt"))); if (m.find()) c = Double.parseDouble(m.group(1)); }
+        if (k == 2 || k == 3) { java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\b" + (k - 2) + ": (\\d+(?:\\.\\d+)?)").matcher(Pc.slurp(new File(dir, "qwen-speed.txt"))); if (m.find()) c = Double.parseDouble(m.group(1)); }
         if (x != null) { c = x.optDouble("c", c); h = x.optDouble("h", h); } return 2 / (1 / Math.max(1, c) + 1 / Math.max(1, h));
     }
     /** Nothing is measured on purpose. Every real answer teaches how quick this way is, and the next start takes the quickest one. */
@@ -76,7 +78,7 @@ final class Own {
     /** The parts of the model that are used most stay on the card and move with the work; what is missing is computed by the processor or sent over. */
     private static final String KEEP = "{n} --load-mode auto -cmoe --moe-cache-fit -fitt 400 -c {big}";
     /** One group after another: the best of a group is the ground for the next one. */
-    private static final String[][] STEPS = {{"", "--moe-cache-cpu-share 0.5", "--moe-cache-cpu-share 0.8", "--moe-cache-cpu-share 0.95"}, {"--spec-type draft-mtp --spec-draft-n-max 1", "--spec-type draft-mtp --spec-draft-n-max 2", "--spec-type draft-mtp --spec-draft-n-max 3", "--spec-type ngram-mod,draft-mtp --spec-draft-n-max 3 --spec-draft-p-min 0.6", "--spec-type ngram-mod"}, {"-t 5 -tb 6", "-t 8 -tb 8", "-t 10 -tb 10"}, {"-fitt 250", "-np 1", "-ub 1024", "-b 4096"}, {"--load-mode mmap --moe-cache-host-mib 3000", "--load-mode mmap"}};
+    private static final String[][] STEPS = {{"", "-t 4"}, {"--spec-type draft-mtp --spec-draft-n-max 1", "--spec-type draft-mtp --spec-draft-n-max 2", "--spec-type draft-mtp --spec-draft-n-max 3", "--spec-type ngram-mod,draft-mtp --spec-draft-n-max 3 --spec-draft-p-min 0.6", "--spec-type ngram-mod"}, {"-t 5 -tb 6", "-t 8 -tb 8", "-t 10 -tb 10"}, {"-fitt 250", "-np 1", "-ub 1024", "-b 4096"}, {"--load-mode mmap --moe-cache-host-mib 3000", "--load-mode mmap"}};
     private static String seenLine = "";
     static String card() { try { Process p = new ProcessBuilder("nvidia-smi", "--query-gpu=memory.used,memory.total,pcie.link.gen.current,pcie.link.width.current", "--format=csv,noheader").redirectErrorStream(true).start(); String t = new String(p.getInputStream().readAllBytes()).trim(); return Web.cut(t, 90); } catch (IOException e) { return ""; } }
     /** Seconds for a usual piece of work, turned into words a second: much code, some Hebrew and some reading. */
@@ -131,7 +133,7 @@ final class Own {
     private static String large(List<String> ways, int big) throws Exception {
         String why = ""; Own.way = ""; now = plan(); now.ctx = 24576; for (String way : ways) {
             File bin = newer(); if (way.startsWith("{n}") && bin == null) continue; if (!way.startsWith("{n}")) bin = new File(dir, "bin"); if (way.contains("{d}") && !new File(dir, QWEND).isFile()) continue; boolean quick = way.contains("{f}");
-            try (ServerSocket s = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) { port = s.getLocalPort(); } List<String> a = new ArrayList<>(List.of(new File(bin, "llama-server.exe").getPath(), "--host", "127.0.0.1", "--port", "" + port, "--jinja", "--prio", "2", "--ctx-checkpoints", "4", "--cache-ram", "200", "-m", new File(dir, quick ? ORN : QWEN).getPath()));
+            try (ServerSocket s = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) { port = s.getLocalPort(); } List<String> a = new ArrayList<>(List.of(new File(bin, "llama-server.exe").getPath(), "--host", "127.0.0.1", "--port", "" + port, "--jinja", "--prio", tuning ? "-1" : "0", "--ctx-checkpoints", "4", "--cache-ram", "200", "-m", new File(dir, quick ? ORN : QWEN).getPath()));
             String line = QBASE + way.replace("{n}", "").replace("{f}", "").replace("{big}", "" + big).replace("{room}", Pc.pref("q_room", "0").equals("1") ? "1800" : "450"); if (!line.contains("-c ")) line += " -c 24576"; now.ctx = Integer.parseInt(line.replaceAll("^.*[ ]-c (\\d+).*$", "$1"));
             for (String x : line.trim().split("\\s+")) a.add(x.equals("{o}") ? new File(dir, ORND).getPath() : x.equals("{d}") ? new File(dir, QWEND).getPath() : x.equals("{m}") ? new File(dir, QWENE).getPath() : x);
             File log = new File(dir, "engine.log"); try { if (log.length() > 3000 && !tuning) Files.copy(log.toPath(), new File(dir, "engine-before.log").toPath(), StandardCopyOption.REPLACE_EXISTING); } catch (IOException ignored) {} ProcessBuilder pb = new ProcessBuilder(a).directory(bin).redirectErrorStream(true).redirectOutput(log); pb.environment().put("LLAMA_API_KEY", key); Process p = engine = pb.start(); p.getOutputStream().close();
