@@ -42,9 +42,9 @@ final class Own {
     private static final String DEEP = "--spec-type ngram-mod,draft-mtp --spec-ngram-mod-n-min 12 --spec-ngram-mod-n-max 24 --spec-draft-n-max 5 --spec-draft-p-min 0.75", TWO = "--spec-type ngram-mod,draft-mtp --spec-draft-n-max 2";
     /** Measured on this computer: a fifth quicker than filling the card layer by layer, and it leaves more of the memory free. */
     private static final String KEEP0 = "{n} --load-mode auto -cmoe --moe-cache-fit -fitt 400 -c {big}";
-    private static final String[] QWAYS = {KEEP0 + " --spec-type draft-mtp --spec-draft-n-max 1", "{n} -ub 1024 " + FIT + DEEP, "{n} -ub 1024 " + FIT + "-md {d} -ngld 99 --spec-type ngram-mod,draft-dflash2 --spec-draft-n-max 5 --spec-draft-p-min 0", "{n} -ub 1024 " + FIT + TWO, "-ub 512 " + FIT + DEEP, "{n} -ub 1024 " + HAND + "--n-cpu-moe 26 " + DEEP, "-ub 512 " + HAND + "--n-cpu-moe 25 " + TWO, "-ub 512 " + HAND + "--n-cpu-moe 32 -c 16384 --spec-type ngram-mod"};
+    private static final String[] QWAYS = {KEEP0 + " --spec-type draft-mtp --spec-draft-n-max 3", "{n} -ub 1024 " + FIT + DEEP, "{n} -ub 1024 " + FIT + "-md {d} -ngld 99 --spec-type ngram-mod,draft-dflash2 --spec-draft-n-max 5 --spec-draft-p-min 0", "{n} -ub 1024 " + FIT + TWO, "-ub 512 " + FIT + DEEP, "{n} -ub 1024 " + HAND + "--n-cpu-moe 26 " + DEEP, "-ub 512 " + HAND + "--n-cpu-moe 25 " + TWO, "-ub 512 " + HAND + "--n-cpu-moe 32 -c 16384 --spec-type ngram-mod"};
     /** Words a second in code and in Hebrew: what is expected before there is anything better. */
-    private static final double[][] HOPE = {{39, 36}, {35, 28}, {18, 13}, {31, 26}, {33, 27}, {28, 22}, {28, 22}, {18, 14}};
+    private static final double[][] HOPE = {{45, 30}, {35, 28}, {18, 13}, {31, 26}, {33, 27}, {28, 22}, {28, 22}, {18, 14}};
     private static volatile String way = "";
     private static String name(String w) { return (w.startsWith("{n}") && newer() != null ? newer().getName() + " " : "") + w; }
     /** How quick a way is in all, half code and half Hebrew: from the user's own work, else from what was measured once here, else what is expected. */
@@ -69,7 +69,7 @@ final class Own {
         long free = ((com.sun.management.OperatingSystemMXBean) java.lang.management.ManagementFactory.getOperatingSystemMXBean()).getFreeMemorySize() >> 20; say("מעלה את Qwen4 35B" + (free < 8000 ? ". פנויים " + Math.round(free / 102.4) / 10.0 + " GB זיכרון, סגירת Chrome ומשחקים תאיץ אותו" : "")); if (Pc.ONLY && eyes()) want = true;
         String acc = Pc.pref("q_accel", "auto"); if (acc.equals("dflash")) { acc = "auto"; Pc.setPref("q_accel", "auto"); Pc.log("DFlash2 is slower here, back to automatic"); } if (!acc.equals("auto")) { String mark = acc.equals("mtp") ? DEEP : acc.equals("dflash") ? "{d}" : "none"; List<String> f = new ArrayList<>(); if (acc.equals("off")) f.add("{n} -ub 1024 " + FIT); for (String w : ways) if (w.contains(mark)) f.add(w); for (String w : ways) if (!f.contains(w)) f.add(w); ways = f; }
         if (Pc.pref("q_eyes", "auto").equals("on") && eyes()) want = true;
-        if (acc.equals("auto") && Pc.pref("tuned", "").startsWith("{n}") && newer() != null) { ways.remove(Pc.pref("tuned", "")); ways.add(0, Pc.pref("tuned", "")); }
+        if (acc.equals("auto") && Pc.pref("tuned", "").matches("\\{n}.*moe-cache-fit.*") && newer() != null) { ways.remove(Pc.pref("tuned", "")); ways.add(0, Pc.pref("tuned", "")); }
         if (want && eyes()) { List<String> e = new ArrayList<>(); for (String w : ways) e.add(more(w) + SEE); e.add(ways.get(0) + SEE + " --no-mmproj-offload"); e.addAll(ways); ways = e; } return large(ways, Math.min(room, most()));
     }
     private static void say(String s) { Pc.status = s; Pc.changed(); }
