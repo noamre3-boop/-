@@ -19,7 +19,7 @@ public final class Pc {
     static final Llm llm = new Llm(); static Agent agent; static final Host host = new Host(); static final Tools tools = new Tools();
     static volatile boolean busy, stopping, starting; static volatile String status = "", engine = "OFF", error = "", level = "auto"; static volatile double tps; static volatile long began, seen = System.currentTimeMillis();
     static volatile JSONObject pending; static volatile CompletableFuture<Boolean> approval; static volatile CompletableFuture<String> question;
-    static final ExecutorService work = Executors.newSingleThreadExecutor(); static final List<BlockingQueue<String>> ears = new CopyOnWriteArrayList<>();
+    static final ExecutorService work = Executors.newSingleThreadExecutor(); static final List<BlockingQueue<String>> ears = new CopyOnWriteArrayList<>(), away = new CopyOnWriteArrayList<>();
     static volatile JSONArray models = new JSONArray();
 
     // ---- files ----
@@ -49,7 +49,7 @@ public final class Pc {
     }
 
     // ---- events ----
-    static void emit(String t, JSONObject d) { try { d.put("type", t); if (!t.matches("state|approve|approved|ask|check|engine")) d.put("chat", running == null ? chat.optString("id") : running.optString("id")); String s = d.toString(); for (BlockingQueue<String> q : ears) q.offer(s); } catch (JSONException ignored) {} }
+    static void emit(String t, JSONObject d) { try { d.put("type", t); if (!t.matches("state|approve|approved|ask|check|engine")) d.put("chat", running == null ? chat.optString("id") : running.optString("id")); /* a page is looked at in the window of the computer; on the phone only when there is no other */ boolean one = t.matches("check|pair"), alone = one && away.containsAll(ears); if (alone) d.put("away", true); String s = d.toString(); for (BlockingQueue<String> q : ears) if (!one || alone || !away.contains(q)) q.offer(s); } catch (JSONException ignored) {} }
     static void changed() { emit("state", new JSONObject().put("s", state())); }
     static void view(JSONObject i) { JSONObject c = running == null ? chat : running; synchronized (c) { c.getJSONArray("view").put(i); } }
     static JSONObject state() {
@@ -507,7 +507,7 @@ static String kit() throws IOException { return slurp(new File(www, "kit.js")) +
         public JSONObject engine() throws Exception { if (!own()) throw new Exception("במחשב נבחר מודל של LM Studio. צריך לבחור שם את Megamix."); String u = Own.ensure(); phoneAt = askedAt = Own.buildAt = System.currentTimeMillis(); if (!engine.equals("ON") && !busy) { engine = "ON"; error = ""; changed(); } return new JSONObject().put("builder", Own.building ? Own.builder : "").put("one", Own.qwen()).put("port", Own.port).put("key", Own.key).put("ctx", Own.now.ctx).put("shift", ONLY ? 0 : 2).put("tps", pref("tps", "")).put("card", Own.now.why.isEmpty() || Own.now.layers.isEmpty() ? "המחשב" : Own.now.why.get(0)); }
         public void used(String phone) { phoneAt = System.currentTimeMillis(); }
         public void joined(String phone) { try { emit("link", new JSONObject().put("joined", phone)); } catch (JSONException ignored) {} changed(); if (ONLY) Link.run(() -> { try { Thread.sleep(7000); } catch (InterruptedException e) { return; } if (small != null) small.destroy(); warm(); }); if (flag("road", true)) way(); }
-        public JSONObject window() { phoneAt = System.currentTimeMillis(); return new JSONObject().put("ui", ui).put("pages", pages).put("key", FAR); }
+        public JSONObject window() { phoneAt = System.currentTimeMillis(); return new JSONObject().put("ui", ui).put("pages", pages).put("key", FAR).put("v", new File(System.getProperty("java.class.path", "")).getName()); }
         public String web() { return road.id; }
     });
     /** The way for a phone that is not at home. The key in the file is this computer's name for good, so the phones find it after every restart. */
@@ -550,8 +550,8 @@ static String kit() throws IOException { return slurp(new File(www, "kit.js")) +
             if (p.startsWith("/n/")) { final boolean away = FAR.equals(x.getRequestHeaders().getFirst("X-Key")); if (away && p.substring(3).matches(HOMEONLY)) { reply(x, 200, "text/plain; charset=utf-8", new byte[0]); return; } if (!away && !KEY.equals(x.getRequestHeaders().getFirst("X-Key")) || !x.getRequestMethod().equals("POST")) { reply(x, 403, "text/plain", new byte[0]); return; }
                 seen = System.currentTimeMillis(); String b = new String(x.getRequestBody().readAllBytes(), StandardCharsets.UTF_8), r; try { r = call(p.substring(3), new JSONArray(b.isEmpty() ? "[]" : b)); } catch (Exception e) { log(p + " " + e); r = ""; } reply(x, 200, "text/plain; charset=utf-8", bytes(r)); return; }
             if (p.equals("/events")) { if (!q.contains("k=" + KEY) && !q.contains("k=" + FAR)) { reply(x, 403, "text/plain", new byte[0]); return; }
-                x.getResponseHeaders().set("Content-Type", "text/event-stream; charset=utf-8"); x.getResponseHeaders().set("Cache-Control", "no-store"); x.sendResponseHeaders(200, 0); BlockingQueue<String> l = new LinkedBlockingQueue<>(); ears.add(l); OutputStream o = x.getResponseBody();
-                try { while (true) { String e = l.poll(8, TimeUnit.SECONDS); seen = System.currentTimeMillis(); o.write(bytes(e == null ? ": \n\n" : "data: " + e + "\n\n")); o.flush(); } } catch (IOException | InterruptedException e) { ears.remove(l); x.close(); } return; }
+                x.getResponseHeaders().set("Content-Type", "text/event-stream; charset=utf-8"); x.getResponseHeaders().set("Cache-Control", "no-store"); x.sendResponseHeaders(200, 0); BlockingQueue<String> l = new LinkedBlockingQueue<>(); if (q.contains("k=" + FAR)) away.add(l); ears.add(l); OutputStream o = x.getResponseBody();
+                try { while (true) { String e = l.poll(8, TimeUnit.SECONDS); seen = System.currentTimeMillis(); o.write(bytes(e == null ? ": \n\n" : "data: " + e + "\n\n")); o.flush(); } } catch (IOException | InterruptedException e) { ears.remove(l); away.remove(l); x.close(); } return; }
             File f = new File(www, p.substring(1)); if (!p.matches("/(fonts/)?[\\w.-]+") || !f.isFile()) { reply(x, 404, "text/plain", new byte[0]); return; } reply(x, 200, type(p), Files.readAllBytes(f.toPath()));
         } catch (Throwable e) { log("screen " + e); x.close(); } });
         // the pages that the model writes get an address of their own, so they cannot touch the program

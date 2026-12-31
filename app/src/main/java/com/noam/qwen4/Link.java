@@ -170,8 +170,13 @@ public final class Link {
     static final class Door implements Closeable {
         final ServerSocket s; volatile JSONObject to; Door(JSONObject t) throws IOException { this(t, 0, ""); }
         /** at: the same port as on the computer, so that every address in its window is right on the phone too. */
-        Door(JSONObject t, int at, String what) throws IOException { to = t; s = new ServerSocket(at, 32, InetAddress.getByName("127.0.0.1")); run(() -> { while (!s.isClosed()) { Socket c; try { c = s.accept(); } catch (IOException e) { break; } run(() -> { try { Pipe p = dial(to, 2500); p.send(new JSONObject().put("op", "pipe").put("to", what)); p.s.setSoTimeout(0); c.setTcpNoDelay(true); carry(p, c); } catch (Exception e) { Link.close(c); } }); } }); }
+        private Pipe spare; private long spareAt; private boolean making;
+        /** Making a connection takes a few trips over the network, so one for the window always stands ready. */
+        private Pipe open(String what) throws Exception { Pipe p = dial(to, 2500); p.send(new JSONObject().put("op", "pipe").put("to", what)); p.s.setSoTimeout(0); return p; }
+        private Pipe take(String what) throws Exception { Pipe p; synchronized (this) { p = spare; spare = null; if (p != null && System.currentTimeMillis() - spareAt > 22000) { p.close(); p = null; } } if (!what.isEmpty()) ready(what); return p != null ? p : open(what); }
+        void ready(String what) { synchronized (this) { if (making || s.isClosed() || spare != null && System.currentTimeMillis() - spareAt < 15000) return; making = true; } run(() -> { Pipe p = null; try { p = open(what); } catch (Exception ignored) {} synchronized (this) { making = false; if (spare != null) spare.close(); spare = p; spareAt = System.currentTimeMillis(); if (s.isClosed() && p != null) { p.close(); spare = null; } } }); }
+        Door(JSONObject t, int at, String what) throws IOException { to = t; s = new ServerSocket(at, 32, InetAddress.getByName("127.0.0.1")); run(() -> { while (!s.isClosed()) { Socket c; try { c = s.accept(); } catch (IOException e) { break; } run(() -> { try { Pipe p = take(what); c.setTcpNoDelay(true); carry(p, c); } catch (Exception e) { Link.close(c); } }); } }); }
         int port() { return s.getLocalPort(); }
-        @Override public void close() { Link.close(s); }
+        @Override public void close() { Link.close(s); synchronized (this) { if (spare != null) spare.close(); spare = null; } }
     }
 }
