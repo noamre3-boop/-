@@ -3,7 +3,7 @@ using System; using System.Diagnostics; using System.IO; using System.Text.Regul
 static class Program {
     static void Copy(string from, string to) { Directory.CreateDirectory(to); foreach (string f in Directory.GetFiles(from)) File.Copy(f, Path.Combine(to, Path.GetFileName(f)), true); foreach (string d in Directory.GetDirectories(from)) Copy(d, Path.Combine(to, Path.GetFileName(d))); }
     [STAThread] static int Main() {
-        string at = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\'), run = Path.Combine(at, "runtime"), java = Path.Combine(run, "bin\\javaw.exe"), old = Path.Combine(at, "..\\Qiu-PC\\Qiu\\runtime");
+        string at = AppDomain.CurrentDomain.BaseDirectory.TrimEnd(new char[] { '\\' }), run = Path.Combine(at, "runtime"), java = Path.Combine(run, "bin\\javaw.exe"), old = Path.Combine(at, "..\\Qiu-PC\\Qiu\\runtime");
         try {
             if (!File.Exists(java)) { if (!File.Exists(Path.Combine(old, "bin\\javaw.exe"))) { MessageBox.Show("חסרה התיקייה runtime ליד OpenGI.exe", "OpenGI", MessageBoxButtons.OK, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button1, MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign); return 1; } string half = run + ".part"; if (Directory.Exists(half)) Directory.Delete(half, true); Copy(old, half); if (Directory.Exists(run)) Directory.Delete(run, true); Directory.Move(half, run); }
             string jar = null; int best = -1; foreach (string f in Directory.GetFiles(at, "opengi-*.jar")) { Match m = Regex.Match(Path.GetFileName(f), "^opengi-(\\d+)\\.jar$"); if (m.Success && int.Parse(m.Groups[1].Value) > best) { best = int.Parse(m.Groups[1].Value); jar = Path.GetFileName(f); } }

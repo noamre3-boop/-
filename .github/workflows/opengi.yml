@@ -15,5 +15,5 @@ jobs:
         with: { distribution: temurin, java-version: "21" }
       - run: |
           bash pc/build.sh out/b; mkdir -p d/OpenGI d/Qiu-PC/Qiu; cp -r "$JAVA_HOME" d/Qiu-PC/Qiu/runtime; cp pc/bin/OpenGI.exe d/OpenGI/; cp out/b/qiu.jar d/OpenGI/opengi-1.jar; cp -r out/b/www d/OpenGI/www
-          export JAVA_TOOL_OPTIONS="-Dqiu.still=true"; (cd d/OpenGI; ./OpenGI.exe; echo "exe said $?"); for i in $(seq 1 60); do ls d/OpenGI/data/work/window/OpenGI.exe > /dev/null 2>&1 && break; sleep 1; done; sleep 12
-          ls d/OpenGI d/OpenGI/data d/OpenGI/data/work; powershell -NoProfile -Command "Get-Process | Where-Object { \$_.ProcessName -match 'OpenGI|javaw' } | ForEach-Object { \$_.ProcessName + ' | ' + \$_.MainWindowTitle }" | tee p.txt; cat d/OpenGI/data/work/window/*.log 2>/dev/null; grep -q "OpenGI | OpenGI" p.txt && echo "ALL GOOD"
+          export JAVA_TOOL_OPTIONS="-Dqiu.still=true"; (cd d/OpenGI; ./OpenGI.exe; echo "exe said $?") || true; for i in $(seq 1 60); do ls d/OpenGI/data/work/window/OpenGI.exe > /dev/null 2>&1 && break; sleep 1; done; sleep 12
+          ls d/OpenGI d/OpenGI/data d/OpenGI/data/work; powershell -NoProfile -Command "Get-Process | Where-Object { \$_.ProcessName -match 'OpenGI|javaw' } | ForEach-Object { \$_.ProcessName + ' | ' + \$_.MainWindowTitle }" | tee p.txt; cat d/OpenGI/data/*.txt d/OpenGI/data/*.log 2>/dev/null | tail -20; cat d/OpenGI/data/work/window/*.log 2>/dev/null; grep -q "OpenGI | OpenGI" p.txt && echo "ALL GOOD"
