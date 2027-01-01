@@ -86,7 +86,7 @@ final class Tests {
             stage(++i, all, id); show(id, "now"); String w = one(id, level, took); if (w != null && !w.isEmpty()) w = one(id, level, took); // once may be bad luck
             if (w == null || w.isEmpty()) { show(id, "pass"); continue; } show(id, "fail"); passed.remove(id); lost.add(id); say.append("- BROKEN, it passed before: ").append(id).append(": ").append(w).append('\n');
         }
-        for (String id : todo) {
+        if (lost.isEmpty()) for (String id : todo) { // what broke something is taken back anyway
             stage(++i, all, id); show(id, "now"); String w = one(id, level, took); if (w == null) { show(id, "none"); continue; } show(id, w.isEmpty() ? "pass" : "fail"); if (w.isEmpty()) { passed.add(id); gained.add(id); } else say.append("- ").append(id).append(": ").append(w).append('\n');
         }
         return new Outcome(passed, gained, lost, took[1] == 0 ? 0 : Math.round(took[0] / took[1] * 10) / 10.0, say.toString());
