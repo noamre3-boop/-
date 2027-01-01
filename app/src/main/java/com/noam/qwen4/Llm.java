@@ -88,7 +88,7 @@ public class Llm {
         final boolean pure = natural && fixed && !mood.equals("") && slot == 0; JSONObject req = new JSONObject();
         if (sides) req.put("id_slot", (slot > 0 || tools == null && messages.length() == 1 ? 1 : 0) + shift);
         if (sides && sink != null) req.put("return_progress", true);
-        int c = cap; if (pure && c > 0) { req.put("reasoning_budget_tokens", c).put("reasoning_budget_message", "\nI know enough. The rest I decide while writing.\n"); cap = Math.min(c, 250); } else if (pure) { } else if (deep) req.put("reasoning_budget_tokens", budget).put("reasoning_budget_message", "\nThat is enough thinking. Now the answer.\n");
+        int few = cap; if (pure && few > 0) { req.put("reasoning_budget_tokens", few).put("reasoning_budget_message", "\nI know enough. The rest I decide while writing.\n"); cap = Math.min(few, 250); } else if (pure) { } else if (deep) req.put("reasoning_budget_tokens", budget).put("reasoning_budget_message", "\nThat is enough thinking. Now the answer.\n");
         else if (fixed) req.put("reasoning_budget_tokens", 0).put("reasoning_budget_message", "");
         if (!mayCall && tools != null && tools.length() > 0) req.put("tool_choice", "none");
         req.put("model", model).put("messages", messages).put("stream", true).put("max_tokens", maxTokens)

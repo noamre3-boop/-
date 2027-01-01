@@ -15,7 +15,7 @@ import org.json.*;
 final class Free {
     private static JSONObject mem = new JSONObject(); private static final List<String> log = new ArrayList<>();
     private static File file() { return new File(Pc.data, "free.json"); } private static File work() { return new File(Room.dir(), "free"); } private static File back() { return new File(Room.dir().getParentFile(), "free-versions"); }
-    static synchronized String state() { JSONObject m = file().isFile() ? read() : new JSONObject(); return new JSONObject().put("goal", m.optString("goal")).put("kept", m.optInt("kept")).put("undone", m.optInt("undone")).put("best", m.optDouble("best", 0)).put("first", m.optDouble("first", 0)).put("version", m.optInt("version")).put("use", Pc.flag("ownEnv", false)).put("steps", m.optInt("steps")).put("here", Room.here()).toString(); }
+    static synchronized String state() { JSONObject m = file().isFile() ? read() : new JSONObject(); return new JSONObject().put("goal", m.optString("goal")).put("kept", m.optInt("kept")).put("undone", m.optInt("undone")).put("best", m.optDouble("best", 0)).put("first", m.optDouble("first", 0)).put("version", m.optInt("version")).put("use", Pc.flag("ownEnv", false)).put("wish", Pc.pref("wish", "")).put("steps", m.optInt("steps")).put("here", Room.here()).toString(); }
     private static JSONObject read() { try { return new JSONObject(Pc.slurp(file())); } catch (Exception e) { return new JSONObject(); } }
     private static synchronized void save() { try { Pc.spit(file(), mem.toString(1)); } catch (Exception e) { Pc.log("free " + e); } }
     private static void show(String k, String t) { Pc.emit("lab", new JSONObject().put("k", k).put("t", t)); }
@@ -50,6 +50,7 @@ final class Free {
         + "ACTION: RUN\na command (agent.py cannot ask you from here; use ASK for that)\n"
         + "ACTION: ASK\na message, sent through your environment as if the user wrote it. You see what comes back\n"
         + "ACTION: CHECK\na command of yours that must pass before a version counts, such as your own tests\n"
+        + "ACTION: ENGINE\none setting of the engine you run in, such as -t 5. It is raced against the present one, and stays if it is quicker. An empty one shows the list\n"
         + "ACTION: NOTE\nwhat you learned and want to remember next time\n"
         + "ACTION: TRY\none sentence: what you changed. Your environment now sits an exam: new tasks with numbers, files and dates, and a small game to build. If it is not worse it becomes the version the user talks to; if it is worse or broken everything goes back to the last version\n"
         + "Make one change at a time, try it with ASK, then TRY. Keep files under 250 lines; split them.";
@@ -58,6 +59,7 @@ final class Free {
     private static String cut(String s, int n) { return s.length() <= n ? s : s.substring(0, n * 2 / 3) + "\n[...]\n" + s.substring(s.length() - n / 3); }
     private static String prompt(String order) throws IOException {
         StringBuilder b = new StringBuilder("What you did, oldest first:\n"); int from = Math.max(0, (log.size() - 14) / 8 * 8); for (int i = from; i < log.size(); i++) b.append(i + 1).append(". ").append(cut(log.get(i), i >= log.size() - 3 ? 7000 : 700)).append("\n"); if (from == log.size()) b.append("nothing yet\n");
+        String wish = Pc.pref("wish", ""); if (!wish.isEmpty()) b.append("\nThe user asked for this above everything else. Keep at it until it is reached, and say honestly when it cannot be: ").append(wish).append('\n');
         b.append("\nGoal: ").append(mem.optString("goal").isEmpty() ? "none yet, choose one" : mem.getString("goal")).append("\nYour own check: ").append(mem.optString("check").isEmpty() ? "none" : mem.getString("check")).append("\nVersion ").append(mem.optInt("version")).append(mem.has("best") ? ", its score " + mem.getDouble("best") : ", not measured yet").append("\n\nYour notes:\n").append(mem.optString("notes").isEmpty() ? "none\n" : mem.getString("notes")).append("\nYour files:\n").append(list());
         return b.append('\n').append(order.isEmpty() ? (mem.optInt("version") <= 1 ? "The version that stands is the bare chatbot. What now?" : "What now?") : order).toString();
     }
@@ -66,7 +68,7 @@ final class Free {
         if (!new File(work(), "agent.py").isFile()) { say.append("There is no agent.py, so you cannot be reached.\n"); return -1; }
         String c = mem.optString("check"); if (!c.isEmpty()) { stage("מריץ את הבדיקה שלו"); String o = run(c, 300); if (!o.startsWith("Exit code 0")) { say.append("Your own check did not pass:\n").append(cut(o, 2500)).append('\n'); return -1; } } return Env.exam(say, mem.optInt("steps"));
     }
-    private static final Pattern ACT = Pattern.compile("(?m)^[\\s*#]*ACTION:\\**\\s*(GOAL|SEARCH|READ|WRITE|CHANGE|OPEN|RUN|ASK|CHECK|NOTE|TRY)\\b[*]*[ \\t]*(.*)$");
+    private static final Pattern ACT = Pattern.compile("(?m)^[\\s*#]*ACTION:\\**\\s*(GOAL|SEARCH|READ|WRITE|CHANGE|OPEN|RUN|ASK|CHECK|ENGINE|NOTE|TRY)\\b[*]*[ \\t]*(.*)$");
     /** The actions of one answer. What stands inside a ``` block is text, also when it speaks of actions. */
     static List<String[]> split(String a) {
         List<String[]> l = new ArrayList<>(); String k = null, arg = ""; StringBuilder b = new StringBuilder(); boolean in = false; String[] line = a.replace("\r", "").split("\n", -1);
@@ -95,6 +97,7 @@ final class Free {
                 case "WRITE": { Matcher f = Pattern.compile("(?s)```[\\w+-]*[ \\t]*\\n(.*?)\\n?```\\s*$").matcher(rest); String name = arg.replace('\\', '/').replaceFirst("^(\\./|free/)+", ""); if (name.isEmpty()) throw new Exception("WRITE needs a path"); if (!f.find()) throw new Exception("the file was not finished, or had no ``` around it. Write a shorter file, or split it"); File t = Room.in("free/" + name); if (!t.getCanonicalPath().startsWith(work().getCanonicalPath() + File.separator)) throw new Exception("write inside your own folder"); t.getParentFile().mkdirs(); Files.writeString(t.toPath(), f.group(1)); changed.add(name); show("do", "כתב את " + name); res = "Written, " + f.group(1).split("\n").length + " lines."; break; }
                 case "CHANGE": { List<String> p = new ArrayList<>(); Matcher f = Pattern.compile("(?s)```[\\w+-]*[ \\t]*\\n(.*?)\\n?```").matcher(rest); while (f.find()) p.add(f.group(1)); String name = arg.replace('\\', '/').replaceFirst("^(\\./|free/)+", ""); File t = Room.in("free/" + name); if (name.isEmpty() || !t.getCanonicalPath().startsWith(work().getCanonicalPath() + File.separator) || !t.isFile()) throw new Exception("there is no file " + name); if (p.size() < 2 || p.get(0).isBlank()) throw new Exception("CHANGE needs two blocks: the lines now, and the new ones"); String was = Files.readString(t.toPath()).replace("\r", ""); int at = was.indexOf(p.get(0)); if (at < 0) throw new Exception("those lines are not in the file exactly like that. OPEN it and copy them"); if (was.indexOf(p.get(0), at + 1) >= 0) throw new Exception("those lines stand there more than once. Give more of them"); Files.writeString(t.toPath(), was.substring(0, at) + p.get(1) + was.substring(at + p.get(0).length())); changed.add(name); show("do", "שינה את " + name); res = "Changed."; break; }
                 case "ASK": stage("מנסה את הסביבה שלו"); show("do", "שואל את עצמו: " + Web.cut(plain, 200)); res = Env.probe(plain); show("out", cut(res, 900)); break;
+                case "ENGINE": show("do", "מודד הגדרה של המנוע: " + Web.cut(plain, 60)); res = System.getProperty("qiu.engine") != null ? "There is no engine of its own here." : Learn.engine(plain); show("out", cut(res, 500)); break;
                 case "OPEN": { String n = plain.replace('\\', '/'); File t = Room.in(n.startsWith("../") ? n.substring(3) : "free/" + n); if (!t.isFile() || t.length() > 3_000_000) throw new Exception("there is no such file, or it is too large"); show("do", "קורא את " + n); res = cut(Files.readString(t.toPath()), 7000); break; }
                 case "RUN": stage("מריץ פקודה"); show("do", Web.cut(plain, 300)); res = run(plain, 300); stop = !res.startsWith("Exit code 0"); show("out", cut(res, 900)); changed.add("a command"); break;
                 case "CHECK": mem.put("check", Web.cut(plain, 1000)); show("do", "קבע בדיקה משלו: " + Web.cut(plain, 200)); res = "From now on this runs before every version. It must end with exit code 0."; break;

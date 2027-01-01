@@ -126,6 +126,11 @@ final class Learn {
         try { Free.work(t); } catch (Exception e) { Pc.log("free " + e); t.append("הסביבה החופשית נעצרה: ").append(e.getMessage()); }
         finally { on = freely = false; Own.heavy = Own.tight = false; synchronized (Own.class) { Own.kill(); } Pc.engine = "OFF"; new File(Pc.home, "_trial.html").delete(); Pc.view(new JSONObject().put("k", "answer").put("text", t.toString())); Pc.emit("answer", new JSONObject().put("text", t.toString())); }
     }
+    /** One setting of the engine, asked for from the free workspace: the same list, the same race. */
+    static String engine(String want) throws Exception {
+        String s = knob(want); if (s.isEmpty()) { StringBuilder k = new StringBuilder("Only one of these, with one number:\n"); KNOBS.forEach((n, v) -> k.append(n).append(" from ").append(v[0]).append(" to ").append(v[1]).append('\n')); return k.toString(); }
+        String way = Own.ground(); if (way.isEmpty()) return "The way the engine starts is not known yet."; stage("מודד מהירות"); double[] v = Own.race(way, with(way, s)); if (v[0] <= 0) return "It could not be measured."; boolean keep = v[2] > 0; note("speed", s, v[0], v[1], keep, ""); return s + ": " + r1(v[0]) + " tokens a second before, " + r1(v[1]) + " with it. " + (keep ? "Kept." : "Not kept.") + "\nAll that was measured:\n" + past("speed");
+    }
     static void stop() { halt = true; Llm m = now; if (m != null) m.cancel(); }
     /** Until the user stops it or writes something, and never longer than three hours. */
     static void run() {
