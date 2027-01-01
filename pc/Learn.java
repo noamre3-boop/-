@@ -53,6 +53,10 @@ final class Learn {
         if (halt || Pc.stopping) throw new InterruptedIOException(); Pc.ensure(); Llm m = new Llm(); m.base = Pc.llm.base; m.key = Pc.llm.key; m.model = Pc.llm.model; m.sides = true; m.slot = 1; m.one = Pc.llm.one; now = m; if (halt || Pc.stopping) throw new InterruptedIOException();
         try { Llm.Out o = m.chat(new JSONArray().put(new JSONObject().put("role", "system").put("content", sys)).put(new JSONObject().put("role", "user").put("content", q)), null, think > 0, think, false, max, heat, eye(think > 0)); tps = o.tps; return o.text; } finally { now = null; if (halt || Pc.stopping) throw new InterruptedIOException(); }
     }
+    /** The environment he built asks through here. */
+    static String talk(JSONArray ms, int think, int max, double heat, Llm.Sink eye) throws Exception {
+        Pc.ensure(); Llm m = new Llm(); m.base = Pc.llm.base; m.key = Pc.llm.key; m.model = Pc.llm.model; m.sides = true; m.slot = 1; m.one = Pc.llm.one; now = m; try { Llm.Out o = m.chat(ms, null, think > 0, think, false, max, heat, eye != null ? eye : on ? eye(think > 0) : null); tps = o.tps; if (!o.text.isBlank()) return o.text; throw new IOException("the answer was empty: all " + max + " tokens went into thinking"); } finally { now = null; }
+    }
     private static void show(String k, String t) { Pc.emit("lab", new JSONObject().put("k", k).put("t", t)); }
     /** Everything it thinks and writes goes to the screen, a few times a second. */
     private static Llm.Sink eye(boolean thinks) {

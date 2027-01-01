@@ -19,9 +19,10 @@ final class Room {
     private static volatile int state; static volatile String why = ""; // 0 not tried, 1 open, 2 shut
     static boolean here() { return STAND || File.separatorChar == '\\' && state != 2; }
     private static File tool() { return new File(big(), "room.exe"); }
+    private static volatile Process now; static void stop() { Process p = now; if (p != null) { p.descendants().forEach(ProcessHandle::destroyForcibly); p.destroyForcibly(); } }
     private static String[] raw(String command, int seconds) throws Exception {
-        File out = File.createTempFile("room", ".txt"); try { if (STAND) { Process p = new ProcessBuilder("sh", "-c", command).directory(dir()).redirectErrorStream(true).redirectOutput(out).start(); p.waitFor(); return new String[]{"" + p.exitValue(), Files.readString(out.toPath())}; }
-            Process p = new ProcessBuilder(tool().getPath(), dir().getPath(), "" + seconds, out.getPath(), Base64.getEncoder().encodeToString(command.getBytes(StandardCharsets.UTF_8))).redirectErrorStream(true).start(); p.getOutputStream().close(); String own = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
+        File out = File.createTempFile("room", ".txt"); try { if (STAND) { Process p = new ProcessBuilder("sh", "-c", command).directory(dir()).redirectErrorStream(true).redirectOutput(out).start(); now = p; p.waitFor(); return new String[]{"" + p.exitValue(), Files.readString(out.toPath())}; }
+            Process p = new ProcessBuilder(tool().getPath(), dir().getPath(), "" + seconds, out.getPath(), Base64.getEncoder().encodeToString(command.getBytes(StandardCharsets.UTF_8))).redirectErrorStream(true).start(); now = p; p.getOutputStream().close(); String own = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
             if (!p.waitFor(seconds + 20L, TimeUnit.SECONDS)) { p.destroyForcibly(); throw new Exception("the room did not answer"); } if (p.exitValue() == 9009 && own.startsWith("ROOM")) throw new Exception(own);
             byte[] b = Files.readAllBytes(out.toPath()); int n = Math.min(b.length, 400000); return new String[]{"" + p.exitValue(), new String(b, 0, n, StandardCharsets.UTF_8).replace("\r", "")};
         } finally { out.delete(); }
