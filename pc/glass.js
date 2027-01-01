@@ -19,7 +19,7 @@
     const f = document.createElementNS(NS, 'filter'); f.id = id; for (const [k, v] of Object.entries({ x: 0, y: 0, width: w, height: h, filterUnits: 'userSpaceOnUse', primitiveUnits: 'userSpaceOnUse', 'color-interpolation-filters': 'sRGB' })) f.setAttribute(k, v);
     const one = (n, m, k) => `<feDisplacementMap data-k="${k}" in="soft" in2="map" scale="${k}" xChannelSelector="R" yChannelSelector="G" result="d${n}"/><feColorMatrix in="d${n}" values="${m}" result="c${n}"/>`;
     f.innerHTML = `<feImage href="${map(w, h, r, o.band)}" x="0" y="0" width="${w}" height="${h}" preserveAspectRatio="none" result="map"/><feGaussianBlur in="SourceGraphic" stdDeviation="${o.blur}" result="soft"/>` + one('r', '1 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0', s) + one('g', '0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 1 0', s * .88) + one('b', '0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 1 0', s * .76) + '<feBlend in="cr" in2="cg" mode="screen" result="rg"/><feBlend in="rg" in2="cb" mode="screen"/>';
-    box.append(f); el._parts = [...f.querySelectorAll('feDisplacementMap')]; el.style.backdropFilter = `url(#${id}) saturate(1.5) brightness(1.04)`;
+    box.append(f); el._parts = [...f.querySelectorAll('feDisplacementMap')]; el.style.backdropFilter = `url(#${id}) saturate(1.5) brightness(var(--lit, 1.04))`;
   };
   /* a touch sets it swinging like a drop, and it comes to rest: then it costs nothing */
   const swing = new Set(); let last = 0;
