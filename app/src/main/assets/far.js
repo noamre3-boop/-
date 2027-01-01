@@ -2,7 +2,7 @@
 (()=>{
 const url=k=>'/n/'+k,head={'X-Key':KEY},wait=ms=>new Promise(r=>setTimeout(r,ms));
 const last={};
-const call=(k,a)=>{const id=k+JSON.stringify(a);for(let i=0;i<2;i++)try{const x=new XMLHttpRequest();x.open('POST',url(k),false);x.setRequestHeader('X-Key',KEY);x.send(JSON.stringify(a));if(x.status==200)return last[id]=x.responseText}catch(e){}bad(true);return last[id]||(/^(chat|state|info|airNow|source)$/.test(k)?'{}':'')};
+const call=(k,a)=>{const id=k+JSON.stringify(a);for(let i=0;i<2;i++)try{const x=new XMLHttpRequest();x.open('POST',url(k),false);x.setRequestHeader('X-Key',KEY);x.send(JSON.stringify(a));if(x.status==200)return last[id]=x.responseText}catch(e){}bad(true);return last[id]||(/^(chat|state|info|learned|airNow|source)$/.test(k)?'{}':'')};
 const post=(k,a)=>fetch(url(k),{method:'POST',headers:head,body:JSON.stringify(a)}).then(r=>{if(!r.ok)throw 0;bad(false);return r.text()});
 /* what the phone may not do on the computer is answered here */
 const HOME=/^(airClose|extSave|linkOpen|linkCode|linkSame|phoneDrop|startUse|roadUse|folder|appOut|browser|files)$/;

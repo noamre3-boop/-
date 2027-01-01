@@ -138,7 +138,7 @@ public final class Pc {
     private static final ConcurrentLinkedQueue<Object[]> queue = new ConcurrentLinkedQueue<>(); private static volatile List<String> late = List.of(); private static List<String> parts2() { List<String> l = late; late = List.of(); return l; }
     @SuppressWarnings("unchecked") static void next() { Object[] q = queue.poll(); if (q == null || busy) return; JSONObject c = chat; chat = (JSONObject) q[4]; parts = (List<String>) q[3]; send((String) q[0], (List<String>) q[1], (String) q[2]); chat = c; }
     static void send(String text, List<String> images, String want) {
-        if (busy) { if (queue.size() < 20) queue.add(new Object[]{text, images, want, parts2(), chat}); return; } busy = true; stopping = false; running = chat; { Llm r = reader; if (r != null) r.cancel(); }
+        if (busy) { if (Learn.on) Learn.stop(); if (queue.size() < 20) queue.add(new Object[]{text, images, want, parts2(), chat}); return; } busy = true; stopping = false; running = chat; { Llm r = reader; if (r != null) r.cancel(); }
         work.submit(() -> {
             JSONObject c = running; String answer = null;
             try {
@@ -166,6 +166,12 @@ public final class Pc {
             if (answer != null && !stopping && prefs.optBoolean("ideas", !(OWN && Own.qwen()))) ideas(c, text, answer);
             save(c); emit("end", new JSONObject()); busy = false; running = null; status = ""; changed(); next(); if (!busy && own() && Own.better()) { engine = "OFF"; warm(); }
         });
+    }
+    /** Started by the user's own press. Whatever the user writes meanwhile ends it and is answered next. */
+    static void learn() {
+        if (busy || starting || ears.isEmpty() || System.getProperty("qiu.engine") == null && (!own() || !Own.qwen() || Own.newer() == null)) { emit("note", new JSONObject().put("t", "אי אפשר להתחיל עכשיו, קיו עסוק")); return; }
+        busy = true; stopping = false; chat = running = fresh(); { Llm r = reader; if (r != null) r.cancel(); } JSONObject c = running; began = System.currentTimeMillis(); JSONObject u = new JSONObject().put("k", "user").put("text", "לומד לבד איך לבנות טוב יותר ומהר יותר").put("ts", began); c.put("title", "לומד לבד"); view(u); Learn.on = true; changed(); emit("learning", new JSONObject());
+        work.submit(() -> { try { Learn.run(); } catch (Throwable e) { Learn.on = false; log("learn " + e); } finally { held = ""; save(c); emit("end", new JSONObject()); busy = false; running = null; status = ""; stopping = false; changed(); next(); if (!busy) warm(); } });
     }
     private static String held = "";
     /** Old pictures become words when nothing here can see them. */
@@ -264,8 +270,8 @@ public final class Pc {
     static String safe(String n) { String s = n.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", " ").replaceAll("\\s+", " ").trim(); return s.isEmpty() ? "דף" : Web.cut(s, 60).replace("…", ""); }
 
     // ---- pages that the model makes ----
-    static File appFile(String id) { JSONArray a = list("apps"); for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).getString("id").equals(id)) return new File(home, a.getJSONObject(i).getString("file")); return null; }
-    static JSONObject app(String id) { JSONArray a = list("apps"); for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).getString("id").equals(id)) return a.getJSONObject(i); return null; }
+    static File appFile(String id) { if (id.equals("a0")) return new File(home, "_trial.html"); JSONArray a = list("apps"); for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).getString("id").equals(id)) return new File(home, a.getJSONObject(i).getString("file")); return null; }
+    static JSONObject app(String id) { if (id.equals("a0")) return new JSONObject().put("id", "a0").put("name", "trial").put("file", "_trial.html"); JSONArray a = list("apps"); for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).getString("id").equals(id)) return a.getJSONObject(i); return null; }
     static String url(String id) { JSONObject a = app(id); return "http://127.0.0.1:" + pages + "/" + id + (a != null && a.getString("file").contains("/") ? "/index.html" : ""); }
     /** Shows it out of sight in the window; the page itself plays and says what happened. */
     static JSONObject play(String id) throws Exception {
@@ -391,9 +397,8 @@ public final class Pc {
     }
     static String patch(String name, String find, String put) throws Exception { JSONArray a = list("apps"); File f = null; for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).optString("name").equalsIgnoreCase(name) || a.length() == 1) { if (a.getJSONObject(i).getString("file").contains("/")) throw new Exception("this is a game: change it with the tool game, idea = what to change"); f = new File(home, a.getJSONObject(i).getString("file")); } if (f == null || !f.isFile()) throw new Exception("there is no saved page named " + name + ". Send the whole page as html."); return page(name, Patch.edit(slurp(f), find, put)); }
     static final Map<String, CompletableFuture<JSONObject>> checks = new ConcurrentHashMap<>();
-    static String page(String name, String html) throws Exception {
-        if (name.isEmpty()) throw new Exception("name is missing");
-        if (!html.contains("<") || html.length() < 80) throw new Exception("html must be a complete page");
+    /** What a page of the model needs to open here: its helpers beside it, and no second copy of them. */
+    private static String ready(String html) throws Exception {
         html = html.replaceAll("(?is)<script[^>]*src=[\"'][^\"']*/(k|kit)(\\.min)?\\.js[^>]*>\\s*</script>", ""); // the helpers are here already, there is no such address
         { StringBuilder js = new StringBuilder(); java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?is)<script[^>]*>(.*?)</script>").matcher(html); int tags = 0; while (m.find()) { tags++; js.append(m.group(1).replaceAll("(?s)/\\*.*?\\*/", "").replaceAll("(?m)^\\s*//.*$", "").trim()); } if (tags > 0 && js.length() < 40 && html.matches("(?is).*(placeholder|<canvas|todo|coming soon).*")) throw new Exception("this page is empty: it has no code in it, so nothing was saved. Write the whole page now in one create_app call, with every function complete. K and THREE are loaded by themselves, without a script src"); }
         html = html.replaceAll("(?m)^\\s*(const|let|var)\\s+K\\s*=\\s*(window\\.K\\s*(\\|\\|\\s*(\\(window\\.K\\s*=\\s*)?\\{\\s*\\}\\)?)?|\\{\\s*\\})\\s*;?[ \\t]*$", "").replaceAll("(?m)^\\s*window\\.K\\s*=\\s*(K|window\\.K\\s*\\|\\|\\s*\\{\\s*\\})\\s*;?[ \\t]*$", "");
@@ -404,6 +409,20 @@ public final class Pc {
         }
         if (html.matches("(?s).*\\bK\\.[a-z]\\w*.*") && !html.contains("kit.js") && !html.matches("(?s).*\\b(const|let|var|function|class)\\s+K\\b.*")) { int s = html.toLowerCase().indexOf("<script"); html = s < 0 ? html : html.substring(0, s) + "<script src=\"kit.js\"></script>" + html.substring(s); }
         if (html.contains("kit.js")) spit(new File(home, "kit.js"), kit());
+        return html;
+    }
+    /** A page that is only a test: opened out of sight, played, photographed and marked from 0 to 100 by programs. */
+    static JSONObject trial(String html) throws Exception {
+        try { html = ready(html); } catch (Exception e) { return new JSONObject().put("score", 0).put("text", String.valueOf(e.getMessage())); } Files.writeString(new File(home, "_trial.html").toPath(), html); photoOf = ""; emit("stage", new JSONObject().put("t", "מריץ ומחפש שגיאות"));
+        String c = UUID.randomUUID().toString(); CompletableFuture<JSONObject> w = new CompletableFuture<>(); checks.put(c, w); emit("check", new JSONObject().put("n", c).put("url", url("a0") + "?check=" + c)); StringBuilder t = new StringBuilder(); double cost = 0; String[] own = html.split("\n", -1);
+        try { JSONObject r = w.get(20, TimeUnit.SECONDS); JSONArray l = r.getJSONArray("errors"); for (int i = 0; i < Math.min(4, l.length()); i++) { int n = l.getJSONObject(i).optInt("line"); t.append("- mistake: ").append(Web.cut(l.getJSONObject(i).optString("text"), 160)).append(n > 0 && n <= own.length ? " at: " + Web.cut(own[n - 1].trim(), 120) : "").append('\n'); cost += 25; } if (r.optInt("shown") == 0) return new JSONObject().put("score", 0).put("text", "the page is empty"); JSONArray q = r.optJSONArray("found"); for (int i = 0; q != null && i < Math.min(6, q.length()); i++) { t.append("- ").append(Web.cut(q.optString(i), 220)).append('\n'); cost += 4; } photo = r.optString("photo"); photoOf = "a0"; }
+        catch (TimeoutException x) { return new JSONObject().put("score", 0).put("text", "the page froze"); } finally { checks.remove(c); }
+        double look = 40; try { JSONObject q = squares("a0", "", 1, 1); if (q != null) { look = q.optDouble("score", 40); t.append(q.optString("text")); } } catch (TimeoutException ignored) {} return new JSONObject().put("score", Math.max(0, look - cost)).put("text", t.toString());
+    }
+    static String page(String name, String html) throws Exception {
+        if (name.isEmpty()) throw new Exception("name is missing");
+        if (!html.contains("<") || html.length() < 80) throw new Exception("html must be a complete page");
+        html = ready(html);
         JSONArray a = list("apps"), k = new JSONArray(); String id = "a" + System.currentTimeMillis(), file = safe(name) + ".html";
         for (int i = 0; i < a.length(); i++) if (a.getJSONObject(i).optString("name").equalsIgnoreCase(name)) { id = a.getJSONObject(i).getString("id"); file = a.getJSONObject(i).getString("file"); } else k.put(a.get(i));
         File f = new File(home, file); if (f.isFile() && slurp(f).equals(html)) throw new Exception("this is exactly the page that already failed. Change the lines that are wrong: call create_app with name, find and put.");
@@ -459,7 +478,7 @@ static String kit() throws IOException { return slurp(new File(www, "kit.js")) +
             case "mapOf": { File f = appFile(a.getString(0)); if (f == null) return "[]"; String h = slurp(f); JSONArray o = new JSONArray(); for (Look.Part p : Look.parts(h)) o.put(new JSONObject().put("n", p.name()).put("l", Look.line(h, p.from()))); return o.toString(); }
             case "saveSource": { File f = appFile(a.getString(0)); if (f != null && a.getString(1).length() > 80) { keep(a.getString(0), f); Files.writeString(f.toPath(), a.getString(1)); emit("note", new JSONObject().put("t", "נשמר")); emit("app", new JSONObject().put("id", a.getString(0)).put("name", app(a.getString(0)).getString("name"))); } return ""; }
             case "twin": { JSONObject o = app(a.getString(0)); if (o != null && !o.getString("file").contains("/")) { String id = "a" + System.currentTimeMillis(), nm = o.getString("name") + " 2", file = safe(nm) + "-" + id.substring(9) + ".html"; Files.copy(new File(home, o.getString("file")).toPath(), new File(home, file).toPath()); setPref("apps", list("apps").put(new JSONObject().put("id", id).put("name", nm).put("file", file).put("ts", System.currentTimeMillis()))); emit("note", new JSONObject().put("t", "נוצר עותק: " + nm)); emit("app", new JSONObject().put("id", id).put("name", nm)); } return ""; }
-            case "stop": stopping = true; { Llm h = helper; if (h != null) h.cancel(); } queue.clear(); agent.stop(); Team.stop(); Studio.stop(); { CompletableFuture<Boolean> f = approval; if (f != null) f.complete(false); CompletableFuture<String> q = question; if (q != null) q.complete("(stopped)"); } return "";
+            case "learn": learn(); return ""; case "learned": return Learn.state(); case "unlearn": Learn.drop(a.getInt(0)); return ""; case "stop": stopping = true; Learn.stop(); { Llm h = helper; if (h != null) h.cancel(); } queue.clear(); agent.stop(); Team.stop(); Studio.stop(); { CompletableFuture<Boolean> f = approval; if (f != null) f.complete(false); CompletableFuture<String> q = question; if (q != null) q.complete("(stopped)"); } return "";
             case "approve": { CompletableFuture<Boolean> f = approval; if (f != null) f.complete(a.getBoolean(0)); return ""; } case "answer": { CompletableFuture<String> f = question; if (f != null) f.complete(a.getString(0)); return ""; }
             case "set": if (a.getString(0).matches("q_(accel|ctx|think|temp|eyes|room|cmp|polish|model)") && a.getString(1).matches("[a-z0-9.]{1,8}")) { String k = a.getString(0); setPref(k, a.getString(1)); tune(); if (k.equals("q_model")) { Own.slow = false; if (a.getString(1).equals("fast") && !Own.hasQuick()) emit("note", new JSONObject().put("t", "הקבצים של Ornith 9B לא במחשב")); } if (k.matches("q_(accel|ctx|eyes|room|model)") && !busy) { new Thread(() -> { synchronized (Own.class) { Own.want = false; Own.kill(); } engine = "OFF"; warm(); }).start(); } changed(); return ""; }
                 if (a.getString(0).matches("level|about|tone")) { setPref(a.getString(0), a.get(1)); changed(); } return "";
@@ -541,7 +560,7 @@ static String kit() throws IOException { return slurp(new File(www, "kit.js")) +
         String root = System.getProperty("qiu.home", ""), app = System.getenv("APPDATA"); File me = new File(System.getProperty("qiu.dir", "."));
         data = root.isEmpty() ? new File(app == null ? System.getProperty("user.home") : app, "Qiu") : new File(root, "data"); home = root.isEmpty() ? new File(System.getProperty("user.home"), "Documents/Qiu") : new File(root, "Qiu"); www = new File(me, "www"); data.mkdirs(); home.mkdirs();
         older(); String big = System.getenv("LOCALAPPDATA"); Own.dir = new File(root.isEmpty() && big != null ? new File(big, "Qiu") : data, "engine"); Road.bin = new File(me, "road.exe").getAbsoluteFile(); Road.log = Pc::log; Runtime.getRuntime().addShutdownHook(new Thread(() -> { road.kill(); Own.kill(); }));
-        try { prefs = new JSONObject(slurp(new File(data, "settings.json"))); } catch (JSONException ignored) {} guard();
+        try { prefs = new JSONObject(slurp(new File(data, "settings.json"))); } catch (JSONException ignored) {} guard(); Learn.load();
         Specs.lite = true; Specs.pc = true; chat = fresh(); agent = new Agent(llm, tools, host); look(); Own.count(); Problems.file = new File(data, "problems.jsonl"); Problems.open = new File(home, "הבעיות של קיו"); Ext.start(); Runtime.getRuntime().addShutdownHook(new Thread(Ext::stop)); if (pref("looked", "").isEmpty()) { setPref("looked", "1"); new Thread(() -> Problems.look(said())).start(); }
         HttpServer s = HttpServer.create(new InetSocketAddress("127.0.0.1", Integer.getInteger("qiu.port", 0)), 0), g = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0); ui = s.getAddress().getPort(); pages = g.getAddress().getPort();
         ExecutorService many = Executors.newCachedThreadPool(r -> { Thread t = new Thread(r); t.setDaemon(true); return t; }); s.setExecutor(many); g.setExecutor(many);

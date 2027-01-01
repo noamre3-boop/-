@@ -87,6 +87,12 @@ final class Own {
             StringBuilder l = new StringBuilder(); for (String x : Pc.slurp(new File(dir, "engine.log")).split("\n")) if (x.matches("(?i).*(moe.?cache|expert).*") && l.length() < 700) l.append(" | ").append(Web.cut(x.trim().replaceFirst("^[\\d.]+ \\w +", ""), 170)); long free = ((com.sun.management.OperatingSystemMXBean) java.lang.management.ManagementFactory.getOperatingSystemMXBean()).getFreeMemorySize() >> 20;
             seenLine = "code " + Math.round(c * 10) / 10.0 + ", Hebrew " + Math.round(h * 10) / 10.0 + ", reading " + Math.round(r) + ", card " + card() + ", free RAM " + free + l; return 700 / (600 / c + 100 / h + 300 / r); } catch (Exception e) { seenLine = "failed: " + e.getMessage(); Pc.log("tune " + way + ": " + e); return 0; }
     }
+    /** The way the chosen model starts now, and a race between it and another one: [before, after, kept]. */
+    static String ground() { boolean q = fast(); String t = Pc.pref(q ? "tunedQuick" : "tuned", ""); return q ? t.contains("{f}") ? t : QUICK[0] : t.matches("\\{n}.*moe-cache-fit.*") ? t : QWAYS[0]; }
+    static double[] race(String was, String next) {
+        boolean q = was.contains("{f}"); tuning = true; try { synchronized (Own.class) { double a = work(was); if (Learn.halt) return new double[]{0, 0, 0}; double b = work(next); boolean keep = a > 0 && b > a * 1.04; if (keep && !Learn.halt) { double c = work(next); keep = c > a * 1.04; b = (b + c) / 2; } if (Learn.halt) return new double[]{0, 0, 0}; if (keep) Pc.setPref(q ? "tunedQuick" : "tuned", next); return new double[]{a, b, keep ? 1 : 0}; } }
+        finally { synchronized (Own.class) { kill(); } tuning = false; Pc.engine = "OFF"; }
+    }
     /** The answers stay the same whatever wins: only how they are computed changes. */
     static void tuneUp() {
         tuning = true; Air.look(); StringBuilder b = new StringBuilder(new Date() + "\n"); File out = new File(dir, "tune.txt"); String was = Pc.pref("tuned", ""); if (!was.startsWith("{n}")) was = QWAYS[0]; double first = 0, top = 0; String best = was; int n = 1, k = 0; for (String[] g : STEPS) n += g.length;

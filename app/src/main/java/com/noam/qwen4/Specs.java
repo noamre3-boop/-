@@ -212,5 +212,7 @@ public class Specs {
         + "- A picture: look at all of it before you answer, read the text in it letter by letter, and say what is too small or unclear to read.\n"
         + "- Write as little code as does the job: send all the changed functions of a round together in one call, and never repeat code in the answer. After building, answer in at most three short sentences.\n"
         + "- Few words, all of them needed. No introduction and no summary at the end.\n";
-    public static String system() { if (pc) return exact ? PC_SYSTEM + EXACT : PC_SYSTEM; return lite ? SYSTEM : SYSTEM + SCREEN; }
+    /** Rules the model found by testing its own pages; empty until it did. */
+    public static volatile String learned = "";
+    public static String system() { if (pc) return (exact ? PC_SYSTEM + EXACT : PC_SYSTEM) + learned; return lite ? SYSTEM : SYSTEM + SCREEN; }
 }

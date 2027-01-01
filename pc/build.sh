@@ -2,7 +2,7 @@
 # Puts the computer version together: pc/build.sh <out folder> [folder with a Windows java runtime]
 set -e
 cd "$(dirname "$0")/.."; O=$1; J=app/src/main/java/com/noam/qwen4; A=app/src/main/assets; rm -rf $O; mkdir -p $O/www/fonts /tmp/pccls; rm -rf /tmp/pccls/*
-javac --release 21 -nowarn -encoding UTF-8 -d /tmp/pccls pc/json/*.java $(for c in Llm Web Policy Specs Agent Team Fact Quick Research Finder Level Ideas Instant Shop Live Opening Light Gamer Patch Kit Shown Compose Mind Studio Recall Device Problems Road Link; do echo $J/$c.java; done) pc/Own.java pc/Ext.java pc/Air.java pc/Look.java pc/Tray.java pc/Lab.java pc/Pc.java 2>&1 | grep -v "Picked up\|^Note\|^warning\|^1 warning" || true
+javac --release 21 -nowarn -encoding UTF-8 -d /tmp/pccls pc/json/*.java $(for c in Llm Web Policy Specs Agent Team Fact Quick Research Finder Level Ideas Instant Shop Live Opening Light Gamer Patch Kit Shown Compose Mind Studio Recall Device Problems Road Link; do echo $J/$c.java; done) pc/Own.java pc/Ext.java pc/Air.java pc/Learn.java pc/Look.java pc/Tray.java pc/Lab.java pc/Pc.java 2>&1 | grep -v "Picked up\|^Note\|^warning\|^1 warning" || true
 test -f /tmp/pccls/com/noam/qwen4/Pc.class; jar cfe $O/qiu.jar com.noam.qwen4.Pc -C /tmp/pccls . 2>/dev/null
 cp -r $A/www/* $O/www/; cp $A/three.js $A/probe.js $A/play.js $A/stage.js $A/mend.js pc/shim.js pc/qr.js pc/desk.js pc/board.js pc/plus.js pc/kit.js pc/more.js pc/tools.js pc/palette.js pc/pc.css $O/www/
 cp pc/bin/road.exe $O/

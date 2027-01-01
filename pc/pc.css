@@ -65,3 +65,4 @@ body.solo{--deskW:100vw!important}body.solo #desk{width:100vw!important}body.sol
 .board.big{position:absolute;inset:56px 0 0;max-width:none;margin:0;border:0;border-radius:0;z-index:3;display:flex;flex-direction:column}.board.big[hidden]{display:none}.board.big svg{flex:1;min-height:0;aspect-ratio:auto}.board.big .bb{padding:20px 26px 26px}.board.big .bt b{font-size:24px}.board.big ol{font-size:16px}
 body.split .board:not(.big) svg{display:none}#desk .now{display:none!important}
 .air .item{gap:14px}.air .item>div{flex:1}.air .btn{width:auto;margin:0;padding:8px 18px}.ab{display:block;height:6px;border-radius:3px;background:var(--deep);margin-top:6px;overflow:hidden}.ab i{display:block;height:100%;background:var(--go)}.ab.c i{background:#e4b04a}
+.lrn .item{gap:14px;align-items:flex-start}.lrn .item>div{flex:1}.lrn b{display:block;text-align:left;font-weight:500;font-size:15px;line-height:1.45}.lrn .btn{width:auto;margin:0;padding:8px 16px}

@@ -2,7 +2,7 @@
 (()=>{
 const call=(k,a)=>{const x=new XMLHttpRequest();x.open('POST','/n/'+k,false);x.setRequestHeader('X-Key',KEY);x.send(JSON.stringify(a));return x.status==200?x.responseText:''};
 const post=(k,a)=>fetch('/n/'+k,{method:'POST',headers:{'X-Key':KEY},body:JSON.stringify(a)}).then(r=>r.text());
-const READ=/^(state|chat|chats|seek|source|problems|linkOpen|linkCode|startUse|phones|skills|lessons|projects|acts|appUrl|info|airNow|airClose|mapOf|measured|ext|extSave)$/,NOW=/^(open|fresh|drop|name|pin|set|flag|forget)$/;
+const READ=/^(state|chat|chats|seek|source|problems|linkOpen|linkCode|startUse|phones|skills|lessons|projects|acts|appUrl|info|learned|airNow|airClose|mapOf|measured|ext|extSave)$/,NOW=/^(open|fresh|drop|name|pin|set|flag|forget)$/;
 const own={
  app(id,name){Desk.show(id,name)},
  copy(t){navigator.clipboard.writeText(t).then(()=>Q.toast('הועתק'))},
