@@ -16,4 +16,4 @@ jobs:
         with: { distribution: temurin, java-version: "21" }
       - run: |
           bash pc/build.sh out/Qiu; mkdir -p out/t; javac -nowarn -encoding UTF-8 -cp out/Qiu/qiu.jar -d out/t test/RoomTry.java
-          java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp "out/Qiu/qiu.jar;out/t" com.noam.qwen4.RoomTry out/try out/Qiu/www
+          java -Dqiu.engine=http://127.0.0.1:9 -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp "out/Qiu/qiu.jar;out/t" com.noam.qwen4.RoomTry out/try out/Qiu/www

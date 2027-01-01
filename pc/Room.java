@@ -17,7 +17,7 @@ import java.util.zip.*;
 final class Room {
     private static File big() { return Own.dir.getParentFile(); }
     static File dir() { return new File(big(), "room"); }
-    private static volatile int state; static volatile String why = ""; // 0 not tried, 1 open, 2 shut
+    private static volatile int state; static volatile String why = ""; static volatile boolean python; // 0 not tried, 1 open, 2 shut
     static boolean here() { return STAND || File.separatorChar == '\\' && state != 2; }
     private static File tool() { return new File(big(), "room.exe"); }
     private static volatile Process now; static void stop() { Process p = now; if (p != null) { p.descendants().forEach(ProcessHandle::destroyForcibly); p.destroyForcibly(); } }
@@ -58,10 +58,10 @@ final class Room {
         } finally { for (File f : new File[]{a, b, new File(a + ".new"), new File(b + ".new"), new File(a + ".y"), new File(b + ".y"), new File(Own.dir, no + ".new"), new File(dir(), "walls.py")}) f.delete(); }
     }
     private static synchronized void open() throws Exception {
-        if (state == 1) return; if (STAND) { dir().mkdirs(); return; } if (state == 2) throw new Exception("the room is shut on this computer: " + why); try {
+        if (state == 1) return; if (STAND) { dir().mkdirs(); python = true; return; } if (state == 2) throw new Exception("the room is shut on this computer: " + why); try {
             File src = new File(Pc.www, "room.cs"), csc = new File(System.getenv("SystemRoot"), "Microsoft.NET/Framework64/v4.0.30319/csc.exe"); if (File.separatorChar != '\\' || !src.isFile() || !csc.isFile()) throw new Exception("Windows has no part for it"); dir().mkdirs();
             if (!tool().isFile() || tool().lastModified() < src.lastModified()) { Process p = new ProcessBuilder(csc.getPath(), "/nologo", "/optimize", "/platform:x64", "/out:" + tool().getPath(), src.getPath()).redirectErrorStream(true).start(); p.getOutputStream().close(); String t = new String(p.getInputStream().readAllBytes()); p.waitFor(60, TimeUnit.SECONDS); if (!tool().isFile()) throw new Exception("not built: " + Web.cut(t, 300)); }
-            String w = walls(); if (!w.isEmpty()) throw new Exception(w); boolean py = false; try { python(); py = true; } catch (Exception e) { Pc.log("room without Python: " + e); } if (py) { w = walls2(); if (!w.isEmpty()) throw new Exception(w); } state = 1; Pc.log("room: every wall holds");
+            String w = walls(); if (!w.isEmpty()) throw new Exception(w); boolean py = false; try { python(); py = true; } catch (Exception e) { Pc.log("room without Python: " + e); } if (py) { w = walls2(); if (!w.isEmpty()) throw new Exception(w); } python = py; state = 1; Pc.log("room: every wall holds");
         } catch (Exception e) { state = 2; why = String.valueOf(e.getMessage()); Specs.room = false; Pc.log("room shut: " + why); throw new Exception("the room is shut on this computer: " + why + ". Go on without it."); }
     }
     /** Inside, Windows keeps del, dir and nul from working, because they ask about the whole disk. These do the same and ask only about the folder. */
@@ -105,7 +105,7 @@ final class Room {
     private static String fit(String c) { return c.replaceAll("(?i)(>>?)\\s*nul\\b", "$1\"%HOME%\\\\temp\\\\null.txt\"").replaceAll("(?i)(^|[&|(]\\s*)(del|erase|rmdir|rd)(?=\\s)", "$1rm").replaceAll("(?i)(^|[&|(]\\s*)dir(?=\\s|$)", "$1ls"); }
     /** Python with pip, from Microsoft's package store. */
     private static void python() throws Exception {
-        File at = new File(dir(), "python"); if (new File(at, "python.exe").isFile()) { tools(); return; } Pc.emit("stage", new org.json.JSONObject().put("t", "מוריד Python לחדר")); File z = File.createTempFile("py", ".zip"); try {
+        File at = new File(dir(), "python"); if (new File(at, "python.exe").isFile()) { tools(); return; } Pc.emit("stage", new org.json.JSONObject().put("t", "מוריד Python לחדר")); File z = File.createTempFile("python", ".zip"); try {
             HttpURLConnection c = (HttpURLConnection) new URL("https://api.nuget.org/v3-flatcontainer/python/3.12.10/python.3.12.10.nupkg").openConnection(); c.setConnectTimeout(10000); c.setReadTimeout(60000); try (InputStream i = c.getInputStream()) { Files.copy(i, z.toPath(), StandardCopyOption.REPLACE_EXISTING); }
             try (ZipInputStream i = new ZipInputStream(new FileInputStream(z))) { for (ZipEntry e; (e = i.getNextEntry()) != null; ) { if (!e.getName().startsWith("tools/") || e.isDirectory()) continue; File f = new File(at, e.getName().substring(6)); if (!f.getCanonicalPath().startsWith(at.getCanonicalPath() + File.separator)) continue; f.getParentFile().mkdirs(); Files.copy(i, f.toPath(), StandardCopyOption.REPLACE_EXISTING); } }
         } finally { z.delete(); } tools();
