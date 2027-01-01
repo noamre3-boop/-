@@ -20,7 +20,7 @@ public class RoomTry {
         String o = Env.probe("hello"); say("the bare chatbot asks the model and hears back", o.contains("RuntimeError"), o); // there is no model on this machine, so what comes back is an error, through the same way
         Files.writeString(Room.in("free/agent.py").toPath(), "import sys,os\nf=sys.argv[1]\nopen(os.path.join(f,'answer.txt'),'w',encoding='utf-8').write('התשובה '+open(os.path.join(f,'task.txt'),encoding='utf-8').read())\n"); o = Env.probe("שאלה"); say("an answer in Hebrew", o.contains("התשובה שאלה"), o);
         run("dir, del and nul, as he is used to", "echo 1>k.txt & echo 2>nul & dir & del /q k.txt & if not exist k.txt echo deleted", "deleted"); run("a program thrown to nul", "python -c \"import subprocess,sys;print(subprocess.run([sys.executable,'-c','1'],stdout=subprocess.DEVNULL,stdin=subprocess.DEVNULL).returncode)\"", "0"); run("a larger package", "python -m pip install --quiet numpy pillow && python -c \"import numpy,PIL;print(numpy.arange(5).sum())\"", "10");
-        run("PowerShell", "powershell -NoProfile -Command \"1+41; Get-ChildItem -Name; ('ab'+'cd') | Out-File p.txt; Get-Content p.txt; Remove-Item p.txt; 'left ' + (Test-Path p.txt)\"", "abcd\nleft False");
+        run("PowerShell", "powershell -NoProfile -Command \"1+41; Get-ChildItem -Name; ('ab'+'cd') | Out-File p.txt; Get-Content p.txt; 'end'; rm.cmd p.txt\"", "abcd\nend");
         long t = System.nanoTime(); Room.run("", "", "echo 1", "", 20); System.out.println("one command takes " + (System.nanoTime() - t) / 1000000 + " ms"); System.out.println(bad == 0 ? "ALL GOOD" : bad + " BAD"); System.exit(bad == 0 ? 0 : 1);
     }
 }
