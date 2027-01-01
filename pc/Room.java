@@ -91,6 +91,21 @@ final class Room {
                 print(what + ":", e); bad = 1
             sys.exit(bad)
             """); for (String n : new String[]{"ls", "rm", "cp", "mv", "cat"}) Files.writeString(new File(bin, n + ".cmd").toPath(), "@python \"%~dp0_do.py\" " + n + " %*\r\n");
+        // PowerShell does not find its own commands from inside, so they are loaded by their full names
+        Files.writeString(new File(bin, "powershell.cmd").toPath(), "@python \"%~dp0_ps.py\" %*\r\n"); Files.writeString(new File(bin, "_ps.py").toPath(), """
+            import os, subprocess, sys
+            home = os.path.join(os.environ["SystemRoot"], "System32", "WindowsPowerShell", "v1.0")
+            load = "".join("Import-Module '%s' -ErrorAction SilentlyContinue;" % os.path.join(home, "Modules", "Microsoft.PowerShell." + m, "Microsoft.PowerShell." + m + ".psd1") for m in ("Management", "Utility"))
+            a, out, i = sys.argv[1:], [], 0
+            while i < len(a):
+                k = a[i].lower()
+                if k in ("-noprofile", "-noninteractive", "-nologo"): i += 1
+                elif k in ("-executionpolicy", "-ep", "-ex"): i += 2
+                elif k in ("-file", "-f"): out = ["&", "'" + a[i + 1].replace("'", "''") + "'"] + a[i + 2:]; break
+                elif k in ("-command", "-c"): out = a[i + 1:]; break
+                else: out = a[i:]; break
+            sys.exit(subprocess.run([os.path.join(home, "powershell.exe"), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", load + " " + " ".join(out)]).returncode)
+            """);
         Files.writeString(new File(dir(), "python/Lib/sitecustomize.py").toPath(), """
             # inside the room there is no nul, and a folder made for its owner alone would be closed to the room itself
             import os
