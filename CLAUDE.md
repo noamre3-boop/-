@@ -66,8 +66,22 @@ i5-12400, 16 GB at 2133, RTX 3050 8 GB. Measured with the engine alone: about 40
 - Do not restart the engine around learning. What it has close at hand is lost, and the next answers are slow.
 - `Host.java` tries a larger share of memory in real work and keeps it only if it is quicker. The result is in `data/qiu.log`.
 
-## Next
+## Next version, as the user asked for it
 
-1. One button that trains a LoRA from `data/examples.jsonl` and the tests that pass, first for Ornith 9B.
-2. Read `data/qiu.log` and `data/work/free-versions/log.txt` after long runs, and mend what they show.
-3. A comparison with the Strata engine, only after the user says yes to installing it.
+1. **More tokens a second.** 27 is not enough for him. See "Speed on his computer".
+2. **No fixed list of 20 tests.** The model makes up its own, aimed at what it thinks it has to improve. They run from the worst to the best. What already passed is not run again, only what fails. Today `Tests.run` still tries three passed ones with every version, to see that nothing broke: find a cheaper guard, such as only the tests whose files were changed.
+3. **LoRA.** See below.
+4. Small things that are found on the way, and anything else that saves time.
+
+Not yet looked at on his computer: version 4 with the real model, its speed, and the frame rate that the sidebar shows. `data/qiu.log`, `data/speeds.csv` and `data/work/free-versions/log.txt` tell.
+The Strata engine may be compared only after he says yes to installing it.
+
+## LoRA: one button that trains
+
+Nothing of it is written yet. The aim: what the model learned goes into its weights, and not only into its harness. Ornith 9B first, because Qwen4 35B is far too large to train on this card.
+
+- **Examples.** `Learn.example()` writes `data/examples.jsonl`, one JSON a line: `task`, `page`, `score`, `ts`. Today only games with a score of 75 or more get there. First save the whole talk of every test that passes as well, including the tool calls in the form the harness runs.
+- **Training.** It needs the original weights of Ornith, not the GGUF. With 8 GB it has to be QLoRA with short examples, and the engine has to be closed meanwhile. Check first that it fits. A rented or free graphics card elsewhere means that his examples leave the computer, so ask him before that.
+- **Use.** Turn the adapter into GGUF and load it beside the model with `--lora`. Keep every adapter as a version of its own.
+- **Proof.** The same tests with and without the adapter, on tasks that were not in the training. It stays only if more of them pass and the speed holds. Otherwise it is taken off.
+- **The button.** It shows the number of examples, the time left and the result. It never starts by itself.
