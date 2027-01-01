@@ -87,6 +87,9 @@ final class Free {
     }
     /** What he starts with, and what has to be there again after something was taken back. */
     private static void base() throws Exception { for (String[] x : new String[][]{{"starter.py", "agent.py"}, {"starter-screen.html", "screen.html"}}) if (!new File(work(), x[1]).isFile()) Files.copy(new File(Pc.www, x[0]).toPath(), Room.in("free/" + x[1]).toPath(), StandardCopyOption.REPLACE_EXISTING); }
+    /** What he builds also stands as plain files beside Qiu, for the user to look into. It goes one way: from him to there. */
+    static volatile File home; private static Set<String> stood = Set.of();
+    private static synchronized void mirror() { File h = home; if (h == null) return; try { h.mkdirs(); Path from = work().toPath(), to = h.toPath(); Set<String> now = new HashSet<>(); for (Path f : files(from)) { String n = from.relativize(f).toString(); now.add(n); File t = new File(h, n); if (t.isFile() && t.length() == Files.size(f) && t.lastModified() == Files.getLastModifiedTime(f).toMillis()) continue; t.getParentFile().mkdirs(); Files.copy(f, t.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES, LinkOption.NOFOLLOW_LINKS); } /* only what was put there from here is taken away, never a file of the user */ for (String n : stood) if (!now.contains(n)) Files.deleteIfExists(to.resolve(n)); stood = now; } catch (Exception e) { Pc.log("mirror " + e); } }
     private static void file(String name, String was, String t) { Pc.emit("lab", new JSONObject().put("k", "file").put("n", name).put("was", Web.cut(was, 90000)).put("t", Web.cut(t, 90000))); }
     /** The user wrote in the window he builds: answered between two steps. */
     static final java.util.concurrent.ConcurrentLinkedQueue<String> asked = new java.util.concurrent.ConcurrentLinkedQueue<>();
@@ -103,6 +106,7 @@ final class Free {
         String order = compiles(); int loose = 0, bad = 0; List<String> changed = new ArrayList<>();
         while (!Learn.halt && !Pc.stopping) {
             for (String q; (q = asked.poll()) != null; ) Pc.ownReply(q);
+            mirror();
             if (conv == null) { conv = new JSONArray().put(say("system", SYS)).put(say("user", prompt(order))); } else if (!order.isEmpty()) conv.put(say("user", order)); order = "";
             stage(mem.optString("goal").isEmpty() ? "מחליט מה לבנות" : "חושב מה הצעד הבא"); Llm.Out o; try { o = Learn.step(conv, tools, 1500, 16000); bad = 0; } catch (InterruptedIOException e) { break; } catch (Exception e) { Pc.log("free step " + e); conv = null; if (++bad > 3) throw e; Thread.sleep(2000); continue; }
             boolean real = o.calls.length() > 0; List<String[]> todo = real ? calls(o.calls) : split(o.text); JSONObject mine = say("assistant", o.text); if (real) mine.put("tool_calls", o.calls); conv.put(mine);

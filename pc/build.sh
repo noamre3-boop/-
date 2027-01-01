@@ -6,6 +6,7 @@ javac --release 21 -nowarn -encoding UTF-8 -d /tmp/pccls pc/json/*.java $(for c 
 test -f /tmp/pccls/com/noam/qwen4/Pc.class; jar cfe $O/qiu.jar com.noam.qwen4.Pc -C /tmp/pccls . 2>/dev/null
 cp -r $A/www/* $O/www/; cp $A/three.js $A/probe.js $A/play.js $A/stage.js $A/mend.js pc/shim.js pc/qr.js pc/desk.js pc/board.js pc/plus.js pc/kit.js pc/more.js pc/tools.js pc/palette.js pc/room.cs pc/starter.py pc/starter-screen.html pc/own.html pc/window.cs pc/labview.js pc/pc.css $O/www/
 cp pc/bin/road.exe $O/
+printf '@echo off\r\ncd /d "%%~dp0"\r\nstart "" runtime\\bin\\javaw.exe -XX:+IgnoreUnrecognizedVMOptions -Xmx480m -XX:+UseSerialGC -Dfile.encoding=UTF-8 -Dqiu.own=true -Dqiu.dir=. -jar qiu.jar\r\n' > $O/Qwen4.bat
 printf '@echo off\r\ncd /d "%%~dp0"\r\nstart "" runtime\\bin\\javaw.exe -XX:+IgnoreUnrecognizedVMOptions -Xmx480m -XX:+UseSerialGC -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=25 -Dfile.encoding=UTF-8 -Dqiu.dir=. -jar qiu.jar\r\n' > $O/Qiu.bat
 printf '@echo off\r\ncd /d "%%~dp0"\r\nstart "" runtime\\bin\\javaw.exe -Xmx300m -Dfile.encoding=UTF-8 -Dqiu.only=true -Dqiu.dir=. -jar qiu.jar\r\n' > $O/Qiu-AI.bat
 if [ -n "$2" ]; then cp -r "$2" $O/runtime; fi
