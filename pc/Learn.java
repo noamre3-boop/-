@@ -53,6 +53,11 @@ final class Learn {
         if (halt || Pc.stopping) throw new InterruptedIOException(); Pc.ensure(); Llm m = new Llm(); m.base = Pc.llm.base; m.key = Pc.llm.key; m.model = Pc.llm.model; m.sides = true; m.slot = freely ? 0 : 1; m.one = Pc.llm.one; now = m; if (halt || Pc.stopping) throw new InterruptedIOException();
         try { Llm.Out o = m.chat(new JSONArray().put(new JSONObject().put("role", "system").put("content", sys)).put(new JSONObject().put("role", "user").put("content", q)), null, think > 0, think, false, max, heat, eye(think > 0)); tps = o.tps; return o.text; } finally { now = null; if (halt || Pc.stopping) throw new InterruptedIOException(); }
     }
+    /** One step of the free workspace, with its tools in the form the model was trained on. */
+    static Llm.Out step(JSONArray ms, JSONArray tools, int think, int max) throws Exception {
+        if (halt || Pc.stopping) throw new InterruptedIOException(); Pc.ensure(); Llm m = new Llm(); m.base = Pc.llm.base; m.key = Pc.llm.key; m.model = Pc.llm.model; m.sides = true; m.slot = 0; m.one = Pc.llm.one; now = m; if (halt || Pc.stopping) throw new InterruptedIOException();
+        try { Llm.Out o = m.chat(ms, tools, true, think, true, max, .6, eye(false)); tps = o.tps; return o; } finally { now = null; if (halt || Pc.stopping) throw new InterruptedIOException(); }
+    }
     /** The environment he built asks through here. */
     static String talk(JSONArray ms, int think, int max, double heat, Llm.Sink eye) throws Exception {
         Pc.ensure(); Llm m = new Llm(); m.base = Pc.llm.base; m.key = Pc.llm.key; m.model = Pc.llm.model; m.sides = true; m.slot = 1; m.one = Pc.llm.one; now = m; try { Llm.Out o = m.chat(ms, null, think > 0, think, false, max, heat, eye != null ? eye : on ? eye(think > 0) : null); tps = o.tps; if (!o.text.isBlank()) { StringBuilder all = new StringBuilder(o.text); // cut in the middle: it goes on from there
@@ -65,6 +70,7 @@ final class Learn {
             final StringBuilder a = new StringBuilder(), b = new StringBuilder(); long at = System.nanoTime();
             private void go(boolean now) { if (!now && System.nanoTime() - at < 250_000_000L) return; at = System.nanoTime(); if (a.length() > 0) { show("think", a.toString()); a.setLength(0); } if (b.length() > 0) { show("write", b.toString()); b.setLength(0); } }
             @Override public void token(String s, boolean th) { (th || thinks && !freely ? a : b).append(s); go(false); }
+            @Override public void writing(String name, String piece) { b.append(piece.replace("\\n", "\n").replace("\\\"", "\"")); go(false); }
             @Override public void pace(int n, double v) { go(true); Pc.emit("lab", new JSONObject().put("k", "pace").put("n", n).put("v", Math.round(v * 10) / 10.0)); }
         };
     }
