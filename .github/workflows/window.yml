@@ -1,0 +1,21 @@
+name: The window on Windows
+on:
+  push:
+    branches: [qwen4-agent]
+    paths: ['pc/window.cs', 'pc/Win.java', 'test/WinTry.java', '.github/workflows/window.yml']
+permissions: { contents: read }
+jobs:
+  window:
+    strategy: { fail-fast: false, matrix: { os: [windows-2022, windows-2025] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21" }
+      - run: |
+          curl -sS https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/index.json | grep -o '"1\.0\.[0-9.]*"' | tail -3
+          bash pc/build.sh out/Qiu; mkdir -p out/t; javac -nowarn -encoding UTF-8 -cp out/Qiu/qiu.jar -d out/t test/WinTry.java
+          cd out/Qiu; (java -Xmx400m -Dfile.encoding=UTF-8 -Dqiu.quiet=true -Dqiu.still=true -Dqiu.engine=http://127.0.0.1:9 -Dqiu.home=../h -Dqiu.dir=. -jar qiu.jar > ../o.txt 2>&1 &) ; mkdir -p ../h; for i in $(seq 1 30); do grep -q "open http" ../o.txt && break; sleep 1; done; U=$(grep -o "http://127[^ ]*k=[0-9a-f]*" ../o.txt | head -1); cd ../..
+          java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp "out/Qiu/qiu.jar;out/t" com.noam.qwen4.WinTry out/try out/Qiu/www "$U"
