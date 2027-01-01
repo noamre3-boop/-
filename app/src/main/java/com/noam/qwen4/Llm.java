@@ -76,6 +76,7 @@ public class Llm {
     }
     public void arm() { cancelled = false; }
 
+    /** A quick build: how many tokens it may think before the page. Later steps get less. */ public static volatile int cap;
     public volatile int slot; // a helper has a place of its own in the engine
     /** The computer with the large model: no limit on thinking, only the effort the model knows. */
     public static volatile boolean natural;
@@ -87,7 +88,7 @@ public class Llm {
         final boolean pure = natural && fixed && !mood.equals("") && slot == 0; JSONObject req = new JSONObject();
         if (sides) req.put("id_slot", (slot > 0 || tools == null && messages.length() == 1 ? 1 : 0) + shift);
         if (sides && sink != null) req.put("return_progress", true);
-        if (pure) { } else if (deep) req.put("reasoning_budget_tokens", budget).put("reasoning_budget_message", "\nThat is enough thinking. Now the answer.\n");
+        int c = cap; if (pure && c > 0) { req.put("reasoning_budget_tokens", c).put("reasoning_budget_message", "\nI know enough. The rest I decide while writing.\n"); cap = Math.min(c, 250); } else if (pure) { } else if (deep) req.put("reasoning_budget_tokens", budget).put("reasoning_budget_message", "\nThat is enough thinking. Now the answer.\n");
         else if (fixed) req.put("reasoning_budget_tokens", 0).put("reasoning_budget_message", "");
         if (!mayCall && tools != null && tools.length() > 0) req.put("tool_choice", "none");
         req.put("model", model).put("messages", messages).put("stream", true).put("max_tokens", maxTokens)
