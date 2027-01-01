@@ -1,48 +1,119 @@
 <!DOCTYPE html>
-<html lang="he" dir="rtl"><head><meta charset="utf-8"><title>האפליקציה של Qwen4</title><meta name="google" content="notranslate">
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8"><title>Qwen4</title><meta name="google" content="notranslate">
 <style>
-@font-face{font-family:H;src:local("Segoe UI Variable Text"),local("Segoe UI")}
-*{box-sizing:border-box}html,body{height:100%;margin:0}body{background:#0b1110;color:#e8f0ed;font:15px/1.5 H,system-ui,sans-serif;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(360px,1fr);overflow:hidden}
-#app{position:relative;background:#fff}#app iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}#draft{z-index:2;pointer-events:none}#draft[hidden]{display:none}
-#now{color:#4fd1b5;font-size:16px}#now[hidden]{display:none}
-#side{display:flex;flex-direction:column;min-width:0;min-height:0;padding:16px 18px;gap:12px;border-inline-start:1px solid #1f2b28}
-header{display:flex;align-items:center;gap:10px}h1{font-size:19px;margin:0;flex:1}button{font:inherit;color:inherit;background:#1a2623;border:0;border-radius:11px;padding:7px 14px;cursor:pointer}button:hover{background:#243430}button.go{background:#4fd1b5;color:#06211b}button:focus-visible{outline:2px solid #4fd1b5;outline-offset:2px}
-#goal{margin:0;color:#b9c9c4;max-height:4.6em;overflow:auto}#think{margin:0;font-size:17px;min-height:3.1em;max-height:4.7em;overflow:hidden}
-#code{flex:1;min-height:0;display:flex;flex-direction:column;background:#0f1816;border-radius:14px;overflow:hidden}#cn{display:flex;gap:10px;padding:8px 14px;color:#8fa39d;font-size:13px}#cn b{color:#e8f0ed;font-weight:600;flex:1;direction:ltr;text-align:right}
-pre{flex:1;margin:0;overflow:auto;direction:ltr;text-align:left;font:12.5px/1.55 Consolas,monospace;padding:4px 0 14px}pre div{padding:0 14px;white-space:pre-wrap;overflow-wrap:anywhere}pre .a{background:#123b32;border-inline-start:3px solid #4fd1b5}pre .d{background:#3a1f1b;color:#d9a79c;text-decoration:line-through}
-#tl{list-style:none;margin:0;padding:0;max-height:27vh;overflow:auto;display:flex;flex-direction:column;gap:5px;font-size:14px}#tl li{display:flex;gap:9px;color:#c4d2ce}#tl i{font-style:normal;color:#6f837d;min-width:3.1em;direction:ltr;text-align:right}#tl .hi{color:#4fd1b5}#tl .lo{color:#f0957a}
-#sc{display:flex;align-items:center;gap:14px}#sc b{font-size:25px}#sc svg{flex:1;height:44px;min-width:0}#sc span{color:#8fa39d;font-size:13px}
-@media(max-width:900px){body{grid-template-columns:1fr;grid-template-rows:1fr 1fr}}
-</style></head><body>
-<main id="app"><iframe id="live" title="האפליקציה שהוא בונה" sandbox="allow-scripts allow-forms"></iframe><iframe id="draft" title="מה שהוא כותב עכשיו" sandbox="" hidden></iframe></main>
-<section id="side"><header><h1>Qwen4 בונה</h1><button id="go" class="go">להתחיל</button></header>
-<div id="sc"><b id="best">-</b><svg viewBox="0 0 300 44" preserveAspectRatio="none" aria-hidden="true"><path id="ln" fill="none" stroke="#4fd1b5" stroke-width="2"/></svg><span id="ver"></span></div>
-<div id="now" hidden></div><p id="goal" dir="auto"></p><p id="think" dir="auto"></p>
-<div id="code"><div id="cn"><span id="cs"></span><b id="cf"></b></div><pre id="cp"></pre></div><ul id="tl"></ul></section>
+@font-face { font-family: Plex; font-weight: 400; src: url(fonts/ibm-plex-sans-hebrew-hebrew-400-normal.woff2); unicode-range: U+0590-05FF, U+20AA; }
+@font-face { font-family: Plex; font-weight: 400; src: url(fonts/ibm-plex-sans-hebrew-latin-400-normal.woff2); unicode-range: U+0000-02FF, U+2000-206F; }
+@font-face { font-family: Plex; font-weight: 700; src: url(fonts/ibm-plex-sans-hebrew-hebrew-700-normal.woff2); unicode-range: U+0590-05FF, U+20AA; }
+@font-face { font-family: Plex; font-weight: 700; src: url(fonts/ibm-plex-sans-hebrew-latin-700-normal.woff2); unicode-range: U+0000-02FF, U+2000-206F; }
+:root { --ground: #16233b; --deep: #101a2d; --raised: #20314f; --line: #2c3f61; --text: #f4f1e9; --dim: #a9b6cc; --sun: #ffc24b; --ink: #1b2233; --ok: #7fdcae; --okbg: #1d4a47; --bad: #ff9479; }
+* { box-sizing: border-box; } html, body { height: 100%; margin: 0; }
+body { display: grid; grid-template-columns: minmax(0, 1fr) 448px; grid-template-rows: 58px minmax(0, 1fr); background: var(--ground); color: var(--text); font: 15px/1.5 Plex, "Segoe UI", system-ui, sans-serif; overflow: hidden; }
+body.alone { grid-template-columns: minmax(0, 1fr) 0; } body.alone #build { display: none; }
+button { font: inherit; color: inherit; background: none; border: 0; border-radius: 10px; padding: 7px 14px; cursor: pointer; } button:hover { background: var(--raised); } button:focus-visible { outline: 2px solid var(--sun); outline-offset: 1px; }
+#top { grid-column: 1; display: flex; align-items: center; gap: 6px; padding: 0 22px; } #top b { font-size: 19px; } #top span { flex: 1; color: var(--dim); padding-inline-start: 8px; }
+#chat { grid-column: 1; grid-row: 2; position: relative; min-width: 0; } iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; } #draft { pointer-events: none; z-index: 1; }
+#build { grid-column: 2; grid-row: 1 / 3; background: var(--deep); display: flex; flex-direction: column; min-height: 0; padding: 16px 22px 0; }
+#head { display: flex; align-items: flex-start; gap: 12px; } #head div { flex: 1; } #score { font-size: 34px; font-weight: 700; line-height: 1.1; } #score small { font-size: 17px; font-weight: 400; color: var(--dim); } #facts { color: var(--dim); min-height: 1.5em; }
+#go { background: var(--sun); color: var(--ink); font-weight: 700; padding: 10px 20px; } #go.on { background: var(--raised); color: var(--text); }
+#board { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin: 14px 0; padding: 0; list-style: none; }
+#board li { border-radius: 7px; padding: 6px 4px; text-align: center; font-size: 13.5px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: var(--ground); color: var(--dim); }
+#board .pass { background: var(--okbg); color: var(--ok); } #board .fail { box-shadow: inset 0 0 0 1.5px var(--bad); color: var(--bad); background: none; } #board .now { background: var(--sun); color: var(--ink); font-weight: 700; }
+#doing { border-top: 1px solid var(--line); padding: 12px 0; min-height: 88px; } #goal { margin: 0; font-size: 17px; font-weight: 700; } #goal.rest { font-size: 15px; font-weight: 400; color: var(--dim); } #stage { margin: 2px 0 0; color: var(--sun); } #think { margin: 4px 0 0; color: var(--dim); max-height: 3em; overflow: hidden; }
+#tabs { display: flex; gap: 2px; margin: 0 -8px; } #tabs button { color: var(--dim); padding: 6px 12px; } #tabs button[aria-selected=true] { color: var(--text); font-weight: 700; box-shadow: inset 0 -2px var(--sun); border-radius: 0; }
+#panes { flex: 1; min-height: 0; margin: 0 -22px; border-top: 1px solid var(--line); } #panes > div { height: 100%; overflow: auto; padding: 12px 22px; scrollbar-color: var(--line) transparent; } #panes > div[hidden] { display: none; }
+#code { padding: 0 !important; display: flex; flex-direction: column; } #name { padding: 8px 22px; color: var(--dim); display: flex; gap: 10px; } #name b { color: var(--text); direction: ltr; }
+pre { flex: 1; margin: 0; overflow: auto; direction: ltr; text-align: left; font: 12.5px/1.55 Consolas, monospace; padding-bottom: 16px; } pre div { padding: 0 22px; white-space: pre-wrap; overflow-wrap: anywhere; } pre .a { background: #1b4140; } pre .d { background: #4a2a30; color: #e3b0a6; text-decoration: line-through; }
+.line { display: flex; gap: 12px; padding: 4px 0; } .line time { color: var(--dim); flex: 0 0 3em; } .line span { min-width: 0; overflow-wrap: anywhere; } .good { color: var(--ok); } .ill { color: var(--bad); }
+.none { color: var(--dim); } #files button { display: flex; width: 100%; direction: ltr; gap: 10px; padding: 6px 8px; } #files button span { color: var(--dim); margin-left: auto; }
+#stand { position: absolute; inset: 0; z-index: 3; background: var(--deep); display: flex; flex-direction: column; } #stand[hidden] { display: none; } #stand header { display: flex; align-items: center; gap: 8px; padding: 8px 20px; } #stand header b { flex: 1; } #view { flex: 1; position: relative; display: grid; place-items: center; min-height: 0; } #view iframe { background: #fff; } #view img { max-width: 100%; max-height: 100%; }
+#note { position: fixed; inset-inline-start: 24px; top: 66px; z-index: 9; background: var(--sun); color: var(--ink); border-radius: 12px; padding: 10px 18px; } #note[hidden] { display: none; }
+@media (max-width: 980px) { body { grid-template-columns: minmax(0, 1fr) 340px; } #board { grid-template-columns: repeat(3, 1fr); } }
+</style>
+</head>
+<body>
+<div id="top"><b>Qwen4</b><span id="ver"></span><button id="fresh">שיחה חדשה</button><button id="fold">להסתיר את הבנייה</button></div>
+<main id="chat"><iframe id="live" title="השיחה" sandbox="allow-scripts allow-forms"></iframe><iframe id="draft" title="המסך שהוא כותב עכשיו" sandbox="" hidden></iframe>
+  <section id="stand" hidden><header><b id="what" dir="auto"></b><button id="full">מסך מלא</button><button id="shut">לסגור</button></header><div id="view"></div></section></main>
+<aside id="build">
+  <div id="head"><div><div id="score"></div><div id="facts"></div></div><button id="go">להתחיל לשפר</button></div>
+  <ol id="board"></ol>
+  <div id="doing"><p id="goal" dir="auto"></p><p id="stage" dir="auto"></p><p id="think" dir="auto"></p></div>
+  <div id="tabs" role="tablist"><button data-p="code" role="tab">קוד</button><button data-p="diary" role="tab">יומן</button><button data-p="past" role="tab">גרסאות</button><button data-p="files" role="tab">קבצים</button></div>
+  <div id="panes"><div id="code"><div id="name"><b></b><span>כאן רואים את הקוד כשהוא משתנה</span></div><pre></pre></div><div id="diary" hidden><p class="none">עוד לא קרה כלום.</p></div><div id="past" hidden></div><div id="files" hidden></div></div>
+</aside>
+<div id="note" role="status" hidden></div>
 <script>
-const KEY=location.hash.slice(1),$=i=>document.getElementById(i),n=(k,...a)=>fetch('/n/'+k,{method:'POST',headers:{'X-Key':KEY},body:JSON.stringify(a)}).then(r=>r.text()),js=(k,...a)=>n(k,...a).then(t=>{try{return JSON.parse(t)}catch(e){return{}}});
-const SAFE='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data: blob:; font-src data:; media-src data: blob:; form-action \'none\'">';
-const wrap=h=>/<head[^>]*>/i.test(h)?h.replace(/<head[^>]*>/i,m=>m+SAFE):SAFE+h;
-let ver=0,talk=[],buf='',said='',on=false,marks=[],lastDraft=0,wait=[],shown=0;
-const show=h=>{if(!h)return;$('draft').hidden=true;$('live').srcdoc=wrap(h)};$('live').onload=()=>$('live').contentWindow.postMessage({history:talk},'*');
-let pend=0,lastNow='';const now=t=>{lastNow=t||'';const x=(pend?'עונה לך עכשיו. ':'')+lastNow;$('now').hidden=!x;$('now').textContent=x};
-const line=(t,c)=>{const l=document.createElement('li'),i=document.createElement('i'),s=document.createElement('span');i.textContent=new Date().toLocaleTimeString('he',{hour:'2-digit',minute:'2-digit'});s.textContent=t;s.dir='auto';if(c)s.className=c;l.append(i,s);$('tl').prepend(l);while($('tl').children.length>60)$('tl').lastChild.remove()};
-/* a change: what was taken out in red, what came in green, and the view goes there */
-const diff=(a,b)=>{const x=a.split('\n'),y=b.split('\n');let p=0,q=0;while(p<x.length&&p<y.length&&x[p]==y[p])p++;while(q<x.length-p&&q<y.length-p&&x[x.length-1-q]==y[y.length-1-q])q++;const out=[],gone=x.slice(p,x.length-q),came=y.slice(p,y.length-q),old=new Set(gone),neu=new Set(came);const all=gone.length>25&&came.length>25;y.slice(Math.max(0,p-30),p).forEach(t=>out.push(['',t]));(all?[]:gone.filter(t=>!neu.has(t)).slice(0,80)).forEach(t=>out.push(['d',t]));came.forEach(t=>out.push([old.has(t)?'':'a',t]));y.slice(y.length-q,y.length-q+30).forEach(t=>out.push(['',t]));return out};
-const paint=l=>{const f=document.createDocumentFragment();l.slice(0,900).forEach(([c,t])=>{const d=document.createElement('div');if(c)d.className=c;d.textContent=t||' ';f.append(d)});$('cp').replaceChildren(f);const a=$('cp').querySelector('.a,.d');if(a)a.scrollIntoView({block:'center'})};
-const typed=()=>{const m=/"(?:text|new)"\s*:\s*"([\s\S]*)$/.exec(buf),t=(m?m[1]:buf).replace(/"\s*}?\s*$/,''),p=/"path"\s*:\s*"([^"]+)"/.exec(buf);if(p){$('cf').textContent=p[1];$('cs').textContent='כותב עכשיו'}if(!t.trim())return;const l=t.split('\n');paint(l.slice(-120).map(x=>['',x]));$('cp').scrollTop=1e9;$('cs').textContent='כותב עכשיו, שורה '+l.length;
- if(p&&/screen\.html$/.test(p[1])&&/"text"/.test(buf)&&/<body/i.test(t)&&Date.now()-lastDraft>900){lastDraft=Date.now();$('draft').srcdoc=wrap(t.replace(/<script[\s\S]*$/i,''));$('draft').hidden=false;now('מצייר את המסך מחדש')}};
-const graph=()=>{if(!marks.length)return;const w=300/Math.max(1,marks.length-1);$('ln').setAttribute('d',marks.map((v,i)=>(i?'L':'M')+(300-i*w).toFixed(1)+' '+(42-Math.max(0,Math.min(100,v))*.4).toFixed(1)).join(''))};
-const state=async()=>{const s=await js('freeNow');ver=s.version||0;if(!on)busy(false);$('best').textContent=s.version?Math.round(s.best*10)/10:'-';$('ver').textContent=s.version?'גרסה '+s.version+'. הצ׳טבוט הריק קיבל '+Math.round(s.first*10)/10:'עוד אין גרסה';$('goal').textContent=s.goal?'המטרה: '+s.goal:'';if(s.marks&&s.marks.length){marks=s.marks;graph()}};
-const busy=v=>{on=v;$('go').textContent=v?'לעצור':ver?'להמשיך לבנות':'להתחיל';$('go').className=v?'':'go'};$('go').onclick=()=>{n(on?'stop':'freely');if(!on)now('מתחיל')};
-/* games are looked at here too, when the main window is covered */
-const check=d=>{if(document.hidden){n('checked',d.n,'{"hidden":true}');return}const w=document.createElement('iframe');w.title='בדיקה';w.style.cssText='position:fixed;left:0;top:0;width:960px;height:600px;opacity:.01;pointer-events:none;border:0;z-index:1';const on=e=>{if(e.source==w.contentWindow&&e.data&&e.data.qiu=='checked'&&e.data.n==d.n){removeEventListener('message',on);w.remove();const x=e.data;n('checked',d.n,JSON.stringify(x.r||{errors:x.errors,shown:x.shown,found:x.found,photo:x.photo}))}};addEventListener('message',on);w.src=d.url;document.body.append(w);setTimeout(()=>{if(w.isConnected){removeEventListener('message',on);w.remove()}},d.wait||19000)};
-const live=d=>{if(d.type=='check')return check(d);if(d.type=='learning'){state();return}if(d.type=='ownAnswer'){pend=Math.max(0,pend-1);talk.push({t:d.t});talk=talk.slice(-40);$('live').contentWindow.postMessage({answer:d.t},'*');now(lastNow);return}if(d.type=='stage'&&on)now(d.t);if(d.type=='end'){busy(false);now('');state();return}if(d.type=='state'){js('learned').then(l=>busy(!!l.on))}if(d.type!='lab')return;
- const k=d.k;if(k=='new'){buf=''}else if(k=='write'){buf+=d.t;typed()}else if(k=='think'){said+=d.t;let m;while(m=/^([\s\S]*?[.!?:\n])\s/.exec(said)){said=said.slice(m[0].length);const t=m[1].replace(/[*`#]/g,'').trim();if(t.length>15)wait.push(t.slice(0,220))}wait=wait.slice(-3)}
- else if(k=='goal'){line('מטרה חדשה: '+d.t);state()}else if(k=='do')line(d.t);else if(k=='file'){$('cf').textContent=d.n;const l=diff(d.was||'',d.t||'');$('cs').textContent=d.was?'שינה '+l.filter(x=>x[0]=='a').length+' שורות':'קובץ חדש';paint(l);if(/screen\.html$/.test(d.n)){show(d.t);now('המסך השתנה');setTimeout(()=>now(''),2500)}}
- else if(k=='out')line(String(d.t).replace(/^Exit code 0\s*/,'').slice(0,160)||'עבר בלי שגיאות');else if(k=='mark')line((d.ok?'✓ ':'✗ ')+d.t,d.ok?'hi':'lo');else if(k=='idea')line('רשם לעצמו: '+d.t);else if(k=='verdict'){line((d.ok?'גרסה חדשה, ציון '+d.b:'חזר אחורה, ציון '+d.b+' במקום '+d.a)+': '+d.t,d.ok?'hi':'lo');state();if(!d.ok)n('freeFile','screen.html').then(show)}};
-setInterval(()=>{if(wait.length&&Date.now()-shown>2200){shown=Date.now();$('think').textContent=wait.shift()}},400);
-addEventListener('message',e=>{if(e.source!=$('live').contentWindow||!e.data||typeof e.data.ask!='string')return;const t=e.data.ask.trim().slice(0,8000);if(!t)return;talk.push({me:true,t});pend++;now(lastNow);n('ownAsk',t)});
-const es=new EventSource('/events?k='+KEY);es.onmessage=e=>{try{live(JSON.parse(e.data))}catch(x){console.warn(x)}};
-n('freeFile','screen.html').then(h=>show(h||'<body style="margin:0;height:100vh;display:grid;place-items:center;font:20px system-ui;background:#eef2f1;color:#33443f" dir=rtl><p>כאן תופיע האפליקציה ש-Qwen4 בונה. לוחצים על "להתחיל".</p>'));state();js('learned').then(l=>busy(!!l.on));
-</script></body></html>
+const KEY = location.hash.slice(1), $ = i => document.getElementById(i);
+const n = (k, ...a) => fetch('/n/' + k, { method: 'POST', headers: { 'X-Key': KEY }, body: JSON.stringify(a) }).then(r => r.text());
+const js = (k, ...a) => n(k, ...a).then(t => { try { return JSON.parse(t); } catch (e) { return {}; } });
+const el = (tag, cls, t) => { const e = document.createElement(tag); if (cls) e.className = cls; if (t != null) e.textContent = t; return e; };
+let on = false, talk = [], waiting = 0, names = {}, buf = '', said = '', wait = [], shown = 0, drawn = 0, font = '';
+
+/* ---- the window he wrote: it has no way out but the messages ---- */
+const SAFE = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; form-action 'none'">`;
+const wrap = h => /<head[^>]*>/i.test(h) ? h.replace(/<head[^>]*>/i, m => m + SAFE + font) : SAFE + font + h;
+const tell = d => $('live').contentWindow.postMessage(d, '*');
+const screen1 = h => { if (!h) return; $('draft').hidden = true; $('live').srcdoc = wrap(h); };
+$('live').onload = () => tell({ history: talk, waiting });
+const fonts = async () => { let s = ''; for (const w of [400, 700]) for (const [k, r] of [['hebrew', 'U+0590-05FF,U+20AA'], ['latin', 'U+0000-02FF,U+2000-206F']]) try { const b = new Uint8Array(await (await fetch(`fonts/ibm-plex-sans-hebrew-${k}-${w}-normal.woff2`)).arrayBuffer()); let t = ''; for (let i = 0; i < b.length; i += 8000) t += String.fromCharCode(...b.subarray(i, i + 8000)); s += `@font-face{font-family:Plex;font-weight:${w};unicode-range:${r};src:url(data:font/woff2;base64,${btoa(t)})}`; } catch (e) {} font = `<style>${s}</style>`; };
+
+/* ---- games and pictures, large ---- */
+const open1 = f => { const v = $('view'); v.replaceChildren(); $('what').textContent = f.name; if (f.kind == 'page' && /^http:\/\/127\.0\.0\.1:\d+\//.test(f.url || '')) { const i = el('iframe'); i.title = f.name; i.allow = 'fullscreen; autoplay'; i.src = f.url; v.append(i); i.focus(); } else if (f.kind == 'picture' && /^data:image\//.test(f.data || '')) { const i = el('img'); i.src = f.data; i.alt = f.name; v.append(i); } else { n('folder'); return; } $('stand').hidden = false; };
+$('shut').onclick = () => { $('stand').hidden = true; $('view').replaceChildren(); }; $('full').onclick = () => $('view').requestFullscreen();
+
+/* ---- the build ---- */
+const say = t => { $('note').textContent = t; $('note').hidden = false; clearTimeout(say.t); say.t = setTimeout(() => $('note').hidden = true, 6000); };
+const cell = (id, how) => { const c = names[id]; if (c) { c.className = how; c.title = c.textContent + { pass: ': עובר', fail: ': עוד לא עובר', now: ': נבדק עכשיו', none: '' }[how]; } score(); };
+let known = false; const score = () => { const l = Object.values(names), p = l.filter(x => x.className == 'pass').length; $('score').innerHTML = !known && !l.some(x => /pass|fail/.test(x.className)) ? `${l.length}<small> מבחנים</small>` : `${p}<small> מתוך ${l.length} מבחנים</small>`; };
+const tab = p => { document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.p == p)); for (const d of $('panes').children) d.hidden = d.id != p; if (p == 'files') files(); };
+document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => tab(b.dataset.p)); tab('code');
+const clock = t => new Date(t || Date.now()).toLocaleTimeString('he', { hour: '2-digit', minute: '2-digit' });
+const row = (t, c, at) => { const l = el('div', 'line'), s = el('span', c, t); s.dir = 'auto'; l.append(el('time', '', clock(at)), s); return l; };
+const line = (t, c) => { const d = $('diary'); d.querySelector('.none')?.remove(); d.prepend(row(t, c)); while (d.children.length > 120) d.lastChild.remove(); };
+const files = async () => { const o = await js('freeFiles'), b = el('button', '', 'לפתוח את התיקייה'); b.style.direction = 'rtl'; b.onclick = () => n('freeOpen'); $('files').replaceChildren(b, ...(o.files || []).map(f => { const x = el('button', '', f.n); x.append(el('span', '', f.b < 1000 ? f.b + ' B' : Math.round(f.b / 1000) + ' KB')); x.onclick = async () => { paint((await n('freeFile', f.n)).split('\n').map(t => ['', t])); head(f.n, ''); tab('code'); }; return x; })); };
+const state = async () => {
+  const s = await js('freeNow'); if (!s.tests) return;
+  if (!Object.keys(names).length) { $('board').replaceChildren(...s.tests.map(t => names[t.id] = el('li', '', t.t))); }
+  known = s.measured; s.tests.forEach(t => { if (names[t.id].className != 'now') cell(t.id, t.how); }); score();
+  $('ver').textContent = s.version ? 'גרסה ' + s.version : ''; $('facts').textContent = !s.measured ? '' : (s.level > 1 ? 'רמה ' + s.level + ', ' : '') + (s.seconds ? Math.round(s.seconds) + ' שניות למשימה' : '');
+  $('goal').className = on || s.wishes.length ? '' : 'rest'; $('goal').textContent = on ? s.goal || '' : s.wishes.length ? 'מחכה לבנייה: ' + s.wishes[0].split('\n')[0] : 'הוא בודק מה עוד לא עובד, משנה את הקוד של עצמו, ושומר רק מה שלא קלקל.'; const p = $('past'); p.replaceChildren(...s.history.slice().reverse().map(h => row((h.ok ? 'גרסה ' + h.v + (h.b < 0 ? '' : ', ' + h.b + ' עוברים') + ': ' : 'חזר אחורה: ') + h.t, h.ok ? '' : 'ill', h.ts))); if (!p.children.length) p.append(el('p', 'none', 'כל גרסה שעוברת נשמרת כאן.'));
+};
+const busy = v => { on = v; $('go').textContent = v ? 'לעצור' : 'להתחיל לשפר'; $('go').className = v ? 'on' : ''; if (!v) { $('stage').textContent = ''; $('think').textContent = ''; for (const c of Object.values(names)) if (c.className == 'now') c.className = 'none'; } };
+$('go').onclick = () => { if (on) { n('stop'); $('stage').textContent = 'עוצר'; } else { n('freely'); $('stage').textContent = 'מתחיל'; } };
+$('fold').onclick = () => { const a = document.body.classList.toggle('alone'); $('fold').textContent = a ? 'להראות את הבנייה' : 'להסתיר את הבנייה'; };
+$('fresh').onclick = () => { talk = []; waiting = 0; n('ownNew'); tell({ history: talk, waiting }); };
+
+/* a change: what was taken out, what came in, and the view goes there */
+const head = (f, t) => { $('name').firstElementChild.textContent = f; $('name').lastElementChild.textContent = t; };
+const diff = (a, b) => { const x = a.split('\n'), y = b.split('\n'); let p = 0, q = 0; while (p < x.length && p < y.length && x[p] == y[p]) p++; while (q < x.length - p && q < y.length - p && x[x.length - 1 - q] == y[y.length - 1 - q]) q++; const out = [], gone = x.slice(p, x.length - q), came = y.slice(p, y.length - q), old = new Set(gone), neu = new Set(came), all = gone.length > 25 && came.length > 25; y.slice(Math.max(0, p - 30), p).forEach(t => out.push(['', t])); (all ? [] : gone.filter(t => !neu.has(t)).slice(0, 80)).forEach(t => out.push(['d', t])); came.forEach(t => out.push([old.has(t) ? '' : 'a', t])); y.slice(y.length - q, y.length - q + 30).forEach(t => out.push(['', t])); return out; };
+const paint = l => { const f = document.createDocumentFragment(), p = document.querySelector('pre'); l.slice(0, 900).forEach(([c, t]) => f.append(el('div', c, t || ' '))); p.replaceChildren(f); const a = p.querySelector('.a,.d'); if (a) a.scrollIntoView({ block: 'center' }); else p.scrollTop = 0; };
+const typed = () => { const m = /"(?:text|new)"\s*:\s*"([\s\S]*)$/.exec(buf), f = /"path"\s*:\s*"([^"]+)"/.exec(buf); if (!m || !f) return; const t = m[1].replace(/"\s*}?\s*$/, ''), l = t.split('\n'); paint(l.slice(-120).map(x => ['', x])); document.querySelector('pre').scrollTop = 1e9; head(f[1], 'כותב עכשיו, שורה ' + l.length); if (/screen\.html$/.test(f[1]) && /<body/i.test(t) && Date.now() - drawn > 900) { drawn = Date.now(); $('draft').srcdoc = wrap(t.replace(/<script[\s\S]*$/i, '')); $('draft').hidden = false; } };
+
+/* pages are tried out here too, so that the main window of Qiu need not be open */
+const check = d => { if (document.hidden) { n('checked', d.n, '{"hidden":true}'); return; } const w = el('iframe'); w.title = 'בדיקה'; w.style.cssText = 'position:fixed;left:0;top:0;width:960px;height:600px;opacity:.01;pointer-events:none;border:0;z-index:1'; const got = e => { if (e.source == w.contentWindow && e.data && e.data.qiu == 'checked' && e.data.n == d.n) { removeEventListener('message', got); w.remove(); const x = e.data; n('checked', d.n, JSON.stringify(x.r || { errors: x.errors, shown: x.shown, found: x.found, photo: x.photo })); } }; addEventListener('message', got); w.src = d.url; document.body.append(w); setTimeout(() => { if (w.isConnected) { removeEventListener('message', got); w.remove(); } }, d.wait || 19000); };
+
+const own = d => { if (d.k == 'words') tell({ words: d.t }); else if (d.k == 'status') tell({ status: d.t }); else if (d.k == 'answer') { if (!d.extra) waiting = Math.max(0, waiting - 1); talk.push({ t: d.t, files: d.files || [] }); talk = talk.slice(-60); tell({ answer: d.t, files: d.files || [], extra: !!d.extra }); const g = (d.files || []).find(f => f.kind == 'page'); if (g) open1(g); } };
+const lab = d => { switch (d.k) {
+  case 'new': buf = ''; break;
+  case 'write': buf += d.t; typed(); break;
+  case 'think': { said += d.t; let m; while ((m = /^([\s\S]*?[.!?:\n])\s/.exec(said))) { said = said.slice(m[0].length); const t = m[1].replace(/[*`#]/g, '').trim(); if (t.length > 15) wait.push(t.slice(0, 200)); } wait = wait.slice(-3); break; }
+  case 'goal': $('goal').className = ''; $('goal').textContent = d.t; line(d.t); break;
+  case 'do': line(d.t); break;
+  case 'wish': line('ביקשת: ' + d.t, 'good'); state(); break;
+  case 'idea': line('רשם לעצמו: ' + d.t); break;
+  case 'out': line(String(d.t).replace(/^Exit code 0\s*/, '').slice(0, 160) || 'עבר בלי שגיאות'); break;
+  case 'test': cell(d.id, d.how); if (d.how == 'pass' || d.how == 'fail') line((d.how == 'pass' ? 'עבר: ' : 'לא עבר: ') + names[d.id].textContent, d.how == 'pass' ? 'good' : 'ill'); break;
+  case 'measured': state(); break;
+  case 'verdict': line(d.ok ? `גרסה ${d.v}${d.b < 0 ? '' : `, ${d.b} מבחנים עוברים`}: ${d.t}` : 'משהו נשבר, אז חזר אחורה: ' + d.t, d.ok ? 'good' : 'ill'); state(); if (!d.ok) n('freeFile', 'screen.html').then(screen1); break;
+  case 'file': { const l = diff(d.was || '', d.t || ''); head(d.n, d.was ? 'השתנו ' + l.filter(x => x[0] == 'a').length + ' שורות' : 'קובץ חדש'); paint(l); line((d.was ? 'שינה את ' : 'הוסיף את ') + d.n); if (/^screen\.html$/.test(d.n)) screen1(d.t); break; }
+} };
+const live = d => { if (d.type == 'check') check(d); else if (d.type == 'own') own(d); else if (d.type == 'lab') lab(d); else if (d.type == 'note') say(d.t); else if (d.type == 'learning') { busy(true); state(); } else if (d.type == 'stage' && on) $('stage').textContent = d.t; else if (d.type == 'end') { js('learned').then(l => { busy(!!l.on); state(); }); } else if (d.type == 'state') js('learned').then(l => { if (on != !!l.on) { busy(!!l.on); state(); } }); };
+setInterval(() => { if (on && wait.length && Date.now() - shown > 2400) { shown = Date.now(); $('think').textContent = wait.shift(); } }, 400);
+addEventListener('message', e => { if (e.source != $('live').contentWindow || !e.data) return; const d = e.data; if (d.open) return open1(d.open); if (d.fresh) return $('fresh').click(); if (typeof d.ask != 'string' || !d.ask.trim()) return; const f = Array.isArray(d.files) ? d.files.slice(0, 8).map(x => ({ name: String(x.name), data: String(x.data) })) : []; talk.push({ me: true, t: d.ask.slice(0, 20000), files: f.map(x => ({ name: x.name })) }); waiting++; n('ownAsk', d.ask.slice(0, 20000), f); });
+const es = new EventSource('/events?k=' + KEY); es.onmessage = e => { try { live(JSON.parse(e.data)); } catch (x) { console.warn(x); } };
+(async () => { await fonts(); await js('ownReady'); screen1(await n('freeFile', 'screen.html')); busy(!!(await js('learned')).on); await state(); })();
+</script>
+</body>
+</html>

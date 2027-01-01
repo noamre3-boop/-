@@ -2,7 +2,7 @@ name: The closed room on Windows
 on:
   push:
     branches: [qwen4-agent]
-    paths: ['pc/room.cs', 'pc/Room.java', 'pc/Env.java', 'pc/starter.py', 'test/RoomTry.java', '.github/workflows/room.yml']
+    paths: ['pc/room.cs', 'pc/Room.java', 'pc/Env.java', 'pc/harness/**', 'pc/Free.java', 'pc/Tests.java', 'test/RoomTry.java', '.github/workflows/room.yml']
 permissions: { contents: read }
 jobs:
   room:
