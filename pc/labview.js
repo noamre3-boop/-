@@ -30,7 +30,7 @@ const live0=Desk.live;Desk.live=d=>{
  if(d.type=='meter')meter(d);
  if(on){if(d.type=='stage')$('#lvT').textContent=d.t;if(d.type=='end'){on=false;el.hidden=pill.hidden=true}
   if(d.type=='lab'){const k=d.k;if(k=='think')think(d.t);else if(k=='write'){if(fresh){fresh=false;clear();main('','')}write(d.t);$('#lvCap').textContent=lines+' שורות קוד'}else if(k=='pace')meter({v:d.v,n:d.n});else if(k=='new'){fresh=true;said+='\n';log+='\n\n'}
-   else if(k=='ask')box('מחפש באינטרנט',`<p dir="auto">${esc(d.t)}</p>`);else if(k=='site')box('קורא',`<p dir="ltr">${esc(d.t)}</p>`);else if(k=='idea')box('הרעיון שלו',`<p dir="auto">${esc(d.t)}</p>`);
+   else if(k=='ask')box('מחפש באינטרנט',`<p dir="auto">${esc(d.t)}</p>`);else if(k=='site')box('קורא',`<p dir="ltr">${esc(d.t)}</p>`);else if(k=='goal')box('המטרה שבחר',`<p dir="auto">${esc(d.t)}</p>`);else if(k=='do')box('עושה עכשיו',`<p dir="auto">${esc(d.t)}</p>`);else if(k=='out')box('מה יצא',`<pre dir="ltr" style="white-space:pre-wrap;max-height:9em;overflow:auto;margin:0;font-size:12px">${esc(d.t)}</pre>`);else if(k=='idea')box('הרעיון שלו',`<p dir="auto">${esc(d.t)}</p>`);
    else if(k=='shot'){shots.push({img:d.img,v:d.v});tries();main(d.img,'ציון '+Math.round(d.v)+' מתוך 100');const f=(d.t||'').trim();if(f)box('מה הבדיקה מצאה',`<p dir="auto">${esc(f.slice(0,260))}</p>`)}
    else if(k=='verdict')box(d.ok?'שמר את זה':'לא שמר',`<p dir="auto">${esc(d.t)}</p><div class="ba"><i style="width:${Math.min(100,d.a)}%"></i><i class="${d.ok?'hi':'lo'}" style="width:${Math.min(100,d.b)}%"></i></div>`);return}}
  live0(d)};

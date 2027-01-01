@@ -17,10 +17,10 @@ final class Room {
     private static File big() { return Own.dir.getParentFile(); }
     static File dir() { return new File(big(), "room"); }
     private static volatile int state; static volatile String why = ""; // 0 not tried, 1 open, 2 shut
-    static boolean here() { return File.separatorChar == '\\' && state != 2; }
+    static boolean here() { return STAND || File.separatorChar == '\\' && state != 2; }
     private static File tool() { return new File(big(), "room.exe"); }
     private static String[] raw(String command, int seconds) throws Exception {
-        File out = File.createTempFile("room", ".txt"); try {
+        File out = File.createTempFile("room", ".txt"); try { if (STAND) { Process p = new ProcessBuilder("sh", "-c", command).directory(dir()).redirectErrorStream(true).redirectOutput(out).start(); p.waitFor(); return new String[]{"" + p.exitValue(), Files.readString(out.toPath())}; }
             Process p = new ProcessBuilder(tool().getPath(), dir().getPath(), "" + seconds, out.getPath(), Base64.getEncoder().encodeToString(command.getBytes(StandardCharsets.UTF_8))).redirectErrorStream(true).start(); p.getOutputStream().close(); String own = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
             if (!p.waitFor(seconds + 20L, TimeUnit.SECONDS)) { p.destroyForcibly(); throw new Exception("the room did not answer"); } if (p.exitValue() == 9009 && own.startsWith("ROOM")) throw new Exception(own);
             byte[] b = Files.readAllBytes(out.toPath()); int n = Math.min(b.length, 400000); return new String[]{"" + p.exitValue(), new String(b, 0, n, StandardCharsets.UTF_8).replace("\r", "")};
@@ -37,7 +37,7 @@ final class Room {
         } finally { for (File f : new File[]{a, b, made, made2, new File(Own.dir, no)}) f.delete(); }
     }
     private static synchronized void open() throws Exception {
-        if (state == 1) return; if (state == 2) throw new Exception("the room is shut on this computer: " + why); try {
+        if (state == 1) return; if (STAND) { dir().mkdirs(); return; } if (state == 2) throw new Exception("the room is shut on this computer: " + why); try {
             File src = new File(Pc.www, "room.cs"), csc = new File(System.getenv("SystemRoot"), "Microsoft.NET/Framework64/v4.0.30319/csc.exe"); if (File.separatorChar != '\\' || !src.isFile() || !csc.isFile()) throw new Exception("Windows has no part for it"); dir().mkdirs();
             if (!tool().isFile() || tool().lastModified() < src.lastModified()) { Process p = new ProcessBuilder(csc.getPath(), "/nologo", "/optimize", "/platform:x64", "/out:" + tool().getPath(), src.getPath()).redirectErrorStream(true).start(); p.getOutputStream().close(); String t = new String(p.getInputStream().readAllBytes()); p.waitFor(60, TimeUnit.SECONDS); if (!tool().isFile()) throw new Exception("not built: " + Web.cut(t, 300)); }
             String w = walls(); if (!w.isEmpty()) throw new Exception(w); state = 1; Pc.log("room: every wall holds"); try { python(); } catch (Exception e) { Pc.log("room without Python: " + e); }
@@ -50,7 +50,10 @@ final class Room {
             try (ZipInputStream i = new ZipInputStream(new FileInputStream(z))) { for (ZipEntry e; (e = i.getNextEntry()) != null; ) { if (!e.getName().startsWith("tools/") || e.isDirectory()) continue; File f = new File(at, e.getName().substring(6)); if (!f.getCanonicalPath().startsWith(at.getCanonicalPath() + File.separator)) continue; f.getParentFile().mkdirs(); Files.copy(i, f.toPath(), StandardCopyOption.REPLACE_EXISTING); } }
         } finally { z.delete(); }
     }
-    private static File in(String n) throws IOException { File f = new File(dir(), n.replace('\\', '/').replaceAll("^([A-Za-z]:)?/+", "")); String r = dir().getCanonicalPath() + File.separator; if (!f.getCanonicalPath().startsWith(r)) throw new IOException("outside the room"); return f; }
+    /** A name inside the room. A link made in there must not lead the program outside. */
+    static File in(String n) throws IOException { File f = new File(dir(), n.replace('\\', '/').replaceAll("^([A-Za-z]:)?/+", "")); String r = dir().getCanonicalPath() + File.separator; if (!f.getCanonicalPath().startsWith(r)) throw new IOException("outside the room");
+        for (File p = f; p != null && !p.equals(dir()); p = p.getParentFile()) if (Files.exists(p.toPath(), LinkOption.NOFOLLOW_LINKS)) { java.nio.file.attribute.BasicFileAttributes a = Files.readAttributes(p.toPath(), java.nio.file.attribute.BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS); if (a.isSymbolicLink() || a.isOther()) throw new IOException("links are not followed"); } return f; }
+    /** Only for trying the program out on a developer's machine, where there is no Windows. */ private static final boolean STAND = File.separatorChar == '/' && System.getProperty("qiu.engine") != null;
     static String run(String name, String text, String command, String take, int seconds) throws Exception {
         open(); StringBuilder b = new StringBuilder(); if (!name.isEmpty()) { File f = in(name); f.getParentFile().mkdirs(); Files.writeString(f.toPath(), text); b.append("Written: ").append(name).append('\n'); }
         if (!command.isEmpty()) { if (command.length() > 6000) throw new Exception("the command is too long: write a file and run it"); String[] r = raw(command.replace("\r", "").replace("\n", " & "), Math.max(5, Math.min(600, seconds <= 0 ? 60 : seconds))); String o = r[1].trim(); b.append(r[0].equals("1460") ? "Stopped: the time was over.\n" : "Exit code " + r[0] + "\n").append(o.length() > 6000 ? o.substring(0, 2500) + "\n[...]\n" + o.substring(o.length() - 3300) : o); }
