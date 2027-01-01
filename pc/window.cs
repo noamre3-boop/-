@@ -17,7 +17,7 @@ static class Program {
         protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); int on = 1; try { DwmSetWindowAttribute(Handle, 20, ref on, 4); } catch (Exception) { } }
         async void Start(object o, EventArgs e) {
             try {
-                CoreWebView2EnvironmentOptions p = new CoreWebView2EnvironmentOptions("--disable-background-networking --disable-component-update --disable-extensions --disable-sync --disable-features=Translate,OptimizationHints,MediaRouter,msSmartScreenProtection,SpareRendererForSitePerProcess --autoplay-policy=no-user-gesture-required");
+                CoreWebView2EnvironmentOptions p = new CoreWebView2EnvironmentOptions("--disable-background-networking --disable-component-update --disable-extensions --disable-sync --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling --disable-features=CalculateNativeWinOcclusion,Translate,OptimizationHints,MediaRouter,msSmartScreenProtection,SpareRendererForSitePerProcess --autoplay-policy=no-user-gesture-required");
                 CoreWebView2Environment env = await CoreWebView2Environment.CreateAsync(null, data, p); await view.EnsureCoreWebView2Async(env); CoreWebView2 c = view.CoreWebView2; c.Settings.AreDevToolsEnabled = false; c.Settings.IsStatusBarEnabled = false; c.Settings.IsGeneralAutofillEnabled = false; c.Settings.IsPasswordAutosaveEnabled = false;
                 c.DocumentTitleChanged += delegate { Text = string.IsNullOrEmpty(c.DocumentTitle) ? "Qiu" : c.DocumentTitle; }; string home = new Uri(address).GetLeftPart(UriPartial.Authority);
                 c.NewWindowRequested += delegate(object q, CoreWebView2NewWindowRequestedEventArgs n) { n.Handled = true; Out(n.Uri); };

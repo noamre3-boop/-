@@ -443,10 +443,13 @@ public final class Pc {
         return html;
     }
     /** A page that is only a test: opened out of sight, played, photographed and marked from 0 to 100 by programs. */
-    static JSONObject trial(String html) throws Exception {
+    private static final ConcurrentHashMap<String, Integer> unseen = new ConcurrentHashMap<>();
+    /** No window was in sight: it says so and waits, instead of marking a page that nobody saw. */
+    static JSONObject trial(String html) throws Exception { for (int i = 0; ; i++) { JSONObject r = trial1(html); if (!r.optBoolean("hidden")) return r; if (i > 20 || stopping || Learn.halt) throw new InterruptedIOException(); emit("stage", new JSONObject().put("t", "כדי לבדוק משחק, החלון של קיו צריך להיות פתוח על המסך")); Thread.sleep(8000); } }
+    private static JSONObject trial1(String html) throws Exception {
         try { html = ready(html); } catch (Exception e) { return new JSONObject().put("score", 0).put("text", String.valueOf(e.getMessage())); } Files.writeString(new File(home, "_trial.html").toPath(), html); photoOf = ""; emit("stage", new JSONObject().put("t", "מריץ ומחפש שגיאות"));
         String c = UUID.randomUUID().toString(); CompletableFuture<JSONObject> w = new CompletableFuture<>(); checks.put(c, w); emit("check", new JSONObject().put("n", c).put("url", url("a0") + "?check=" + c)); StringBuilder t = new StringBuilder(); double cost = 0; String[] own = html.split("\n", -1);
-        try { JSONObject r = w.get(20, TimeUnit.SECONDS); JSONArray l = r.getJSONArray("errors"); for (int i = 0; i < Math.min(4, l.length()); i++) { int n = l.getJSONObject(i).optInt("line"); t.append("- mistake: ").append(Web.cut(l.getJSONObject(i).optString("text"), 160)).append(n > 0 && n <= own.length ? " at: " + Web.cut(own[n - 1].trim(), 120) : "").append('\n'); cost += 25; } if (r.optInt("shown") == 0) return new JSONObject().put("score", 0).put("text", "the page is empty"); JSONArray q = r.optJSONArray("found"); for (int i = 0; q != null && i < Math.min(6, q.length()); i++) { t.append("- ").append(Web.cut(q.optString(i), 220)).append('\n'); cost += 4; } photo = r.optString("photo"); photoOf = "a0"; }
+        try { JSONObject r = w.get(20, TimeUnit.SECONDS); if (r.optBoolean("hidden")) return r; JSONArray l = r.optJSONArray("errors") == null ? new JSONArray() : r.getJSONArray("errors"); for (int i = 0; i < Math.min(4, l.length()); i++) { int n = l.getJSONObject(i).optInt("line"); t.append("- mistake: ").append(Web.cut(l.getJSONObject(i).optString("text"), 160)).append(n > 0 && n <= own.length ? " at: " + Web.cut(own[n - 1].trim(), 120) : "").append('\n'); cost += 25; } if (r.optInt("shown") == 0) return new JSONObject().put("score", 0).put("text", "the page is empty"); JSONArray q = r.optJSONArray("found"); for (int i = 0; q != null && i < Math.min(6, q.length()); i++) { t.append("- ").append(Web.cut(q.optString(i), 220)).append('\n'); cost += 4; } photo = r.optString("photo"); photoOf = "a0"; }
         catch (TimeoutException x) { return new JSONObject().put("score", 0).put("text", "the page froze"); } finally { checks.remove(c); }
         String pic = ""; double look = 40; try { JSONObject q = squares("a0", "", 1, 1); if (q != null) { look = q.optDouble("score", 40); pic = q.optString("small"); t.append(q.optString("text")); } } catch (TimeoutException ignored) {} return new JSONObject().put("score", Math.max(0, look - cost)).put("text", t.toString()).put("pic", pic);
     }
@@ -539,7 +542,7 @@ static String kit() throws IOException { return slurp(new File(www, "kit.js")) +
             case "problemsFile": { File f = Problems.open; f.mkdirs(); if (!new File(f, "הבעיות של קיו.md").isFile()) Files.writeString(new File(f, "הבעיות של קיו.md").toPath(), Problems.readable()); if (File.separatorChar == '\\') new ProcessBuilder("explorer", f.getPath()).start(); return ""; }
             case "folder": if (File.separatorChar == '\\') new ProcessBuilder("explorer", home.getPath()).start(); return "";
             case "link": if (a.getString(0).matches("(?i)^https?://.*")) browser(a.getString(0)); return "";
-            case "checked": { CompletableFuture<JSONObject> f = checks.get(a.getString(0)); if (f != null) f.complete(new JSONObject(a.getString(1))); return ""; }
+            case "checked": { CompletableFuture<JSONObject> f = checks.get(a.getString(0)); if (f != null) { JSONObject r = new JSONObject(a.getString(1)); /* a window that is out of sight cannot look; another one may */ if (r.optBoolean("hidden") && unseen.merge(a.getString(0), 1, Integer::sum) < ears.size() - away.size()) return ""; f.complete(r); } return ""; }
             case "skills": case "lessons": case "projects": case "acts": return "[]";
             default: return "";
         }
@@ -571,7 +574,7 @@ static String kit() throws IOException { return slurp(new File(www, "kit.js")) +
     /** A window of Windows itself. Where that does not work, the browser without its frame, and at last the browser. */
     static Process window(String url, int w, int h, String name) throws IOException {
         try { return Win.open(url, w, h, name); } catch (Exception x) { log("own window: " + x.getMessage()); }
-        File e = edge(); if (e == null) { browser(url); return null; } return new ProcessBuilder(e.getPath(), "--app=" + url, "--window-size=" + w + "," + h, "--user-data-dir=" + new File(data, name).getPath(), "--no-first-run").start();
+        File e = edge(); if (e == null) { browser(url); return null; } return new ProcessBuilder(e.getPath(), "--app=" + url, "--window-size=" + w + "," + h, "--user-data-dir=" + new File(data, name).getPath(), "--no-first-run", "--disable-backgrounding-occluded-windows", "--disable-renderer-backgrounding", "--disable-features=CalculateNativeWinOcclusion").start();
     }
     /** Started from Qwen4.bat: the window of what he builds, without the rest of Qiu. */
     private static final boolean OWNAPP = Boolean.getBoolean("qiu.own");
