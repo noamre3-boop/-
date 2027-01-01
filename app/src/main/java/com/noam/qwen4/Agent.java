@@ -57,6 +57,8 @@ public class Agent {
     volatile String system; volatile JSONArray only;
     /** What another model said about the same question. Used once. */
     volatile String hint = "";
+    /** Joins the next message after every rule has looked at the words of the user alone. Used once. */
+    volatile String extra = "";
     private volatile boolean stop;
     public volatile Level level = Level.MEDIUM;
 
@@ -163,7 +165,7 @@ public class Agent {
         if (folded || Recall.PAST.matcher(userText).find()) { String e = tools.earlier(userText, folded); if (!e.isEmpty()) stamped += "\n(From what was said before, found for this question. Newer wins over older:\n" + e + "\n)"; }
         if (lv0.checks > 1 && CODING.matcher(userText).find()) stamped += "\n(" + Problems.before("answer", userText, 4).trim() + ")";
         if (lv0.checks > 1) stamped += "\n(Think first: what exactly is asked, which conditions must hold, what can go wrong. Then do it all.)";
-        stamped = Specs.fit(stamped);
+        stamped = Specs.fit(stamped); if (!extra.isEmpty()) { stamped += extra; extra = ""; }
         if (!hint.isEmpty()) { stamped += hint; hint = ""; }
         JSONObject um = new JSONObject().put("role", "user");
         if (images != null && !images.isEmpty()) {

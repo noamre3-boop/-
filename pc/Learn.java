@@ -50,12 +50,13 @@ final class Learn {
     private static final Map<String, List<double[]>> known = new HashMap<>(); private static final Map<String, String> wrong = new HashMap<>();
     static volatile double tps;
     static String ask(String sys, String q, int think, int max, double heat) throws Exception {
-        if (halt || Pc.stopping) throw new InterruptedIOException(); Pc.ensure(); Llm m = new Llm(); m.base = Pc.llm.base; m.key = Pc.llm.key; m.model = Pc.llm.model; m.sides = true; m.slot = 1; m.one = Pc.llm.one; now = m; if (halt || Pc.stopping) throw new InterruptedIOException();
+        if (halt || Pc.stopping) throw new InterruptedIOException(); Pc.ensure(); Llm m = new Llm(); m.base = Pc.llm.base; m.key = Pc.llm.key; m.model = Pc.llm.model; m.sides = true; m.slot = freely ? 0 : 1; m.one = Pc.llm.one; now = m; if (halt || Pc.stopping) throw new InterruptedIOException();
         try { Llm.Out o = m.chat(new JSONArray().put(new JSONObject().put("role", "system").put("content", sys)).put(new JSONObject().put("role", "user").put("content", q)), null, think > 0, think, false, max, heat, eye(think > 0)); tps = o.tps; return o.text; } finally { now = null; if (halt || Pc.stopping) throw new InterruptedIOException(); }
     }
     /** The environment he built asks through here. */
     static String talk(JSONArray ms, int think, int max, double heat, Llm.Sink eye) throws Exception {
-        Pc.ensure(); Llm m = new Llm(); m.base = Pc.llm.base; m.key = Pc.llm.key; m.model = Pc.llm.model; m.sides = true; m.slot = 1; m.one = Pc.llm.one; now = m; try { Llm.Out o = m.chat(ms, null, think > 0, think, false, max, heat, eye != null ? eye : on ? eye(think > 0) : null); tps = o.tps; if (!o.text.isBlank()) return o.text; throw new IOException("the answer was empty: all " + max + " tokens went into thinking"); } finally { now = null; }
+        Pc.ensure(); Llm m = new Llm(); m.base = Pc.llm.base; m.key = Pc.llm.key; m.model = Pc.llm.model; m.sides = true; m.slot = 1; m.one = Pc.llm.one; now = m; try { Llm.Out o = m.chat(ms, null, think > 0, think, false, max, heat, eye != null ? eye : on ? eye(think > 0) : null); tps = o.tps; if (!o.text.isBlank()) { StringBuilder all = new StringBuilder(o.text); // cut in the middle: it goes on from there
+                for (int k = 0; k < 3 && o.finish.equals("length") && !halt && !Pc.stopping; k++) { JSONArray more = new JSONArray(ms.toString()).put(new JSONObject().put("role", "assistant").put("content", all.toString())).put(new JSONObject().put("role", "user").put("content", "You were cut off. Go on exactly after the last character, without repeating anything and without a word about it.")); int used = 0; for (int i = 0; i < more.length(); i++) used += Agent.tokens(more.getJSONObject(i).optString("content")); int left = (Own.now != null && Own.now.ctx > 0 ? Own.now.ctx : 16000) - used - 400; if (left < 600) break; o = m.chat(more, null, false, 0, false, left, heat, eye != null ? eye : on ? eye(false) : null); all.append(o.text); } return all.toString(); } throw new IOException("the answer was empty: all " + max + " tokens went into thinking"); } finally { now = null; }
     }
     private static void show(String k, String t) { Pc.emit("lab", new JSONObject().put("k", k).put("t", t)); }
     /** Everything it thinks and writes goes to the screen, a few times a second. */
@@ -72,7 +73,7 @@ final class Learn {
     /** One page, written with these rules and really played. 0 to 100: the picture in 16 squares, less for every mistake. */
     private static double build(String task, String rules) throws Exception { return build(task, rules, true); }
     static double build(String task, String rules, boolean keep) throws Exception {
-        String was = Specs.learned, t; try { Specs.learned = rules; t = ask(Specs.system(), "Build " + task + ". There are no tools in this test: answer only with the complete HTML page in one ```html block, at most 170 lines, every function complete.", 0, 7000, .5); } finally { Specs.learned = was; }
+        String was = Specs.learned, t; try { Specs.learned = rules; t = ask(Specs.system() + Specs.kit(task), "Build " + task + ". There are no tools in this test: answer only with the complete HTML page in one ```html block, at most 170 lines, every function complete.", 0, 7000, .5); } finally { Specs.learned = was; }
         Matcher m = Pattern.compile("(?is)```(?:html)?\\s*(<.*?)(?:```|$)").matcher(t); String h = m.find() ? m.group(1) : t; if (!h.toLowerCase().contains("</html>")) { wrong.put(task, "the page was not finished in the space it had"); return 10; }
         JSONObject r = Pc.trial(h); wrong.put(task, r.optString("text")); Pc.emit("lab", new JSONObject().put("k", "shot").put("img", r.optString("pic")).put("v", r.getDouble("score")).put("t", r.optString("text"))); if (keep) example(task, h, r.getDouble("score")); return r.getDouble("score");
     }
@@ -110,7 +111,7 @@ final class Learn {
         note("helper", use, from, to, keep, why); told(keep ? "בניתי לעצמי כלי חדש" : "בניתי כלי, ולא שמרתי", keep ? List.of("הציון עלה מ-" + r1(from) + " ל-" + r1(to), use) : List.of(), keep ? List.of() : List.of("הציון היה " + r1(from) + " ויצא " + r1(to), use));
     }
     /** What the large model does well becomes an example for training the small one later. */
-    private static void example(String task, String page, double score) { if (score < 75 || Own.fast()) return; try { Files.writeString(new File(Pc.data, "examples.jsonl").toPath(), new JSONObject().put("task", task).put("page", page).put("score", score).put("ts", System.currentTimeMillis()) + "\n", java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND); } catch (IOException e) { Pc.log("example " + e); } }
+    static void example(String task, String page, double score) { if (score < 75 || Own.fast()) return; try { Files.writeString(new File(Pc.data, "examples.jsonl").toPath(), new JSONObject().put("task", task).put("page", page).put("score", score).put("ts", System.currentTimeMillis()) + "\n", java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND); } catch (IOException e) { Pc.log("example " + e); } }
     static int examples() { try (java.util.stream.Stream<String> s = Files.lines(new File(Pc.data, "examples.jsonl").toPath())) { return (int) s.count(); } catch (Exception e) { return 0; } }
     /** A quicker setting of the engine. */
     private static void speed() throws Exception {
@@ -122,9 +123,9 @@ final class Learn {
     /** The free workspace: same engine, same screen, no rules of ours about what to do. */
     private static volatile boolean freely;
     static void free() {
-        on = freely = true; halt = false; StringBuilder t = new StringBuilder(); Own.heavy = Own.tight = true; synchronized (Own.class) { Own.kill(); } Pc.engine = "OFF"; Pc.changed();
+        on = freely = true; Own.tight0 = 40960; halt = false; StringBuilder t = new StringBuilder(); Own.heavy = Own.tight = true; synchronized (Own.class) { Own.kill(); } Pc.engine = "OFF"; Pc.changed();
         try { Free.work(t); } catch (Exception e) { Pc.log("free " + e); t.append("הסביבה החופשית נעצרה: ").append(e.getMessage()); }
-        finally { on = freely = false; Own.heavy = Own.tight = false; synchronized (Own.class) { Own.kill(); } Pc.engine = "OFF"; new File(Pc.home, "_trial.html").delete(); Pc.view(new JSONObject().put("k", "answer").put("text", t.toString())); Pc.emit("answer", new JSONObject().put("text", t.toString())); }
+        finally { on = freely = false; Own.tight0 = 20480; Own.heavy = Own.tight = false; synchronized (Own.class) { Own.kill(); } Pc.engine = "OFF"; new File(Pc.home, "_trial.html").delete(); Pc.view(new JSONObject().put("k", "answer").put("text", t.toString())); Pc.emit("answer", new JSONObject().put("text", t.toString())); }
     }
     /** One setting of the engine, asked for from the free workspace: the same list, the same race. */
     static String engine(String want) throws Exception {

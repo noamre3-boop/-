@@ -1,0 +1,20 @@
+name: Does Ornith do what was asked
+on:
+  push:
+    branches: [qwen4-agent]
+    paths: ['test/ask/**', '.github/workflows/ask.yml']
+permissions: { contents: read }
+jobs:
+  ask:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    strategy: { fail-fast: false, matrix: { v: [old, new], s: [1, 2] } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: { path: m, key: ornith-15-9b-q4km }
+      - run: |
+          mkdir -p m e; test -s m/m.gguf || curl -sSfL --retry 5 -o m/m.gguf https://huggingface.co/bartowski/Ornith-1.5-9B-GGUF/resolve/main/Ornith-1.5-9B-Q4_K_M.gguf
+          curl -sSfL -o e.tgz https://github.com/ggml-org/llama.cpp/releases/download/b13368/llama-b13368-bin-ubuntu-x64.tar.gz; tar xzf e.tgz -C e; B=$(find e -name llama-server | head -1); export LD_LIBRARY_PATH=$(dirname $B)
+          nohup $B -m m/m.gguf -c 16384 -np 1 -t 4 --jinja --port 8080 > s.log 2>&1 & for i in $(seq 1 120); do curl -sf localhost:8080/health > /dev/null && break; sleep 2; done; tail -2 s.log
+          python3 test/ask/ask.py ${{ matrix.v }} ${{ matrix.s }} || tail -20 s.log

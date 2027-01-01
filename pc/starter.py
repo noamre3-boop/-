@@ -12,9 +12,9 @@ FOLDER = os.path.abspath(sys.argv[1])
 COUNT = 0
 
 
-def think(messages, max_tokens=3000, thinking=0, heat=0.5):
+def think(messages, max_tokens=0, thinking=0, heat=0.5):
     """Asks the model. messages: [{"role": "system"|"user"|"assistant", "content": "text"}].
-    thinking: how many tokens it may think first. Returns the text."""
+    thinking: how many tokens it may think first. The answer is as long as it has to be. Returns the text."""
     global COUNT
     COUNT += 1
     name = os.path.join(FOLDER, "ask", str(COUNT))
