@@ -15,7 +15,7 @@ import org.json.*;
 final class Env {
     private static final int ASKS = 40; private static int live = -1;
     static boolean ready() { return new File(Free.version(), "agent.py").isFile(); }
-    private static void wipe(File d) throws IOException { if (!Files.exists(d.toPath(), LinkOption.NOFOLLOW_LINKS)) return; java.nio.file.attribute.BasicFileAttributes a = Files.readAttributes(d.toPath(), java.nio.file.attribute.BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS); if (a.isDirectory() && !a.isOther() && !a.isSymbolicLink()) { File[] l = d.listFiles(); if (l != null) for (File f : l) wipe(f); } Files.deleteIfExists(d.toPath()); }
+    static void wipe(File d) throws IOException { if (!Files.exists(d.toPath(), LinkOption.NOFOLLOW_LINKS)) return; java.nio.file.attribute.BasicFileAttributes a = Files.readAttributes(d.toPath(), java.nio.file.attribute.BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS); if (a.isDirectory() && !a.isOther() && !a.isSymbolicLink()) { File[] l = d.listFiles(); if (l != null) for (File f : l) wipe(f); } Files.deleteIfExists(d.toPath()); }
     private static boolean stop() { return Pc.stopping || Learn.on && Learn.halt; }
     private static String text(String name, int most) throws IOException { File f = Room.in(name); if (!f.isFile()) return ""; if (f.length() > most) throw new IOException(name + " is too large"); return new String(Files.readAllBytes(f.toPath()), java.nio.charset.StandardCharsets.UTF_8); }
 
