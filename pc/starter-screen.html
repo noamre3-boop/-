@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>צ'אט</title>
+<!-- The window the user sees and talks through. Everything about it may change.
+     parent.postMessage({ask: "text"}, "*")   sends what the user wrote to agent.py
+     message {answer: "text"}                 what agent.py answered
+     message {history: [{me: true, t: "text"}, ...]}   comes once after every load
+     One file, no links to the internet. -->
+<style>
+body { margin: 0; font: 16px/1.5 system-ui; height: 100vh; display: flex; flex-direction: column; }
+#talk { flex: 1; overflow: auto; padding: 16px; }
+form { display: flex; gap: 8px; padding: 12px; }
+input { flex: 1; font: inherit; padding: 8px; }
+</style>
+</head>
+<body>
+<div id="talk"></div>
+<form id="f"><input id="t" autocomplete="off" aria-label="הודעה"><button>שלח</button></form>
+<script>
+const talk = document.getElementById('talk'), t = document.getElementById('t');
+function add(text, me) { const p = document.createElement('p'); p.textContent = (me ? 'אני: ' : 'הוא: ') + text; talk.appendChild(p); talk.scrollTop = 1e9; return p; }
+document.getElementById('f').onsubmit = e => { e.preventDefault(); if (!t.value.trim()) return; add(t.value, true); parent.postMessage({ ask: t.value }, '*'); t.value = ''; };
+addEventListener('message', e => { const d = e.data || {}; if (d.history) { talk.textContent = ''; d.history.forEach(x => add(x.t, x.me)); } if (d.answer) add(d.answer, false); });
+</script>
+</body>
+</html>

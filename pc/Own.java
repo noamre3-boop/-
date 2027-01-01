@@ -85,7 +85,7 @@ final class Own {
     static String card() { try { Process p = new ProcessBuilder("nvidia-smi", "--query-gpu=memory.used,memory.total,pcie.link.gen.current,pcie.link.width.current", "--format=csv,noheader").redirectErrorStream(true).start(); String t = new String(p.getInputStream().readAllBytes()).trim(); return Web.cut(t, 90); } catch (IOException e) { return ""; } }
     /** Seconds for a usual piece of work, turned into words a second: much code, some Hebrew and some reading. */
     private static double work(String way) {
-        seenLine = ""; try { kill(); large(List.of(way), 65536); pace("Write a Python program that keeps a list of tasks in a file.", 220); double c = pace("Write a JavaScript snake game on a canvas with a grid, an apple, a score and touch control. Only code.", 420)[0], h = pace("ספר לי בקצרה איך עובד מנוע של מכונית.", 170)[0]; StringBuilder m = new StringBuilder(); for (int i = 0; i < 100; i++) m.append("Line ").append(i * 7919 % 1000).append(" of the list tells about the ").append(i % 7).append(" boxes near the old gate. "); double r = pace(m + "\nAnswer only OK.", 2)[1];
+        seenLine = ""; try { kill(); large(List.of(way), 32768); pace("Write a Python program that keeps a list of tasks in a file.", 220); double c = pace("Write a JavaScript snake game on a canvas with a grid, an apple, a score and touch control. Only code.", 420)[0], h = pace("ספר לי בקצרה איך עובד מנוע של מכונית.", 170)[0]; StringBuilder m = new StringBuilder(); for (int i = 0; i < 100; i++) m.append("Line ").append(i * 7919 % 1000).append(" of the list tells about the ").append(i % 7).append(" boxes near the old gate. "); double r = pace(m + "\nAnswer only OK.", 2)[1];
             StringBuilder l = new StringBuilder(); for (String x : Pc.slurp(new File(dir, "engine.log")).split("\n")) if (x.matches("(?i).*(moe.?cache|expert).*") && l.length() < 700) l.append(" | ").append(Web.cut(x.trim().replaceFirst("^[\\d.]+ \\w +", ""), 170)); long free = ((com.sun.management.OperatingSystemMXBean) java.lang.management.ManagementFactory.getOperatingSystemMXBean()).getFreeMemorySize() >> 20;
             seenLine = "code " + Math.round(c * 10) / 10.0 + ", Hebrew " + Math.round(h * 10) / 10.0 + ", reading " + Math.round(r) + ", card " + card() + ", free RAM " + free + l; return 700 / (600 / c + 100 / h + 300 / r); } catch (Exception e) { seenLine = "failed: " + e.getMessage(); Pc.log("tune " + way + ": " + e); return 0; }
     }
@@ -107,11 +107,11 @@ final class Own {
         } catch (Exception e) { Pc.spit(out, b + "stopped: " + e + "\n"); } finally { synchronized (Own.class) { kill(); } tuning = false; }
     }
     /** A large room takes the card away from the model and makes every word two or three times slower. So it starts small and grows only when the conversation needs it, up to what the user chose. */
-    static volatile int room = 65536;
+    static volatile int room = 32768;
     static int most() { String s = Pc.pref("q_ctx", "auto"); return s.matches("\\d+") ? Integer.parseInt(s) : 131072; }
     static void fitRoom(int tokens, boolean cold) {
         if (fast()) return;
-        int max = most(), want = Math.min(65536, max); while (want < max && tokens * 4L > want * 3L) want *= 2;
+        int max = most(), want = Math.min(32768, max); while (want < max && tokens * 4L > want * 3L) want *= 2;
         synchronized (Own.class) { if (want > room || want < room && cold) { boolean up = alive(); room = want; Pc.log("room " + want + " for " + tokens + " tokens"); if (up && now != null && now.ctx != want) { boolean w = Own.want; kill(); Own.want = w; } } }
     }
     /** It went down by itself, nobody closed it. */
@@ -142,7 +142,7 @@ final class Own {
         String why = ""; Own.way = ""; now = plan(); now.ctx = 24576; for (String way : ways) {
             File bin = newer(); if (way.startsWith("{n}") && bin == null) continue; if (!way.startsWith("{n}")) bin = new File(dir, "bin"); if (way.contains("{d}") && !new File(dir, QWEND).isFile()) continue; boolean quick = way.contains("{f}");
             try (ServerSocket s = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) { port = s.getLocalPort(); } List<String> a = new ArrayList<>(List.of(new File(bin, "llama-server.exe").getPath(), "--host", "127.0.0.1", "--port", "" + port, "--jinja", "--prio", tuning ? "-1" : "0", "--ctx-checkpoints", "4", "--cache-ram", "200", "-m", new File(dir, quick ? ORN : QWEN).getPath()));
-            String line = QBASE + way.replace("{n}", "").replace("{f}", "").replace("{big}", "" + big).replace("{room}", Pc.pref("q_room", "0").equals("1") ? "1800" : "450"); if (!line.contains("-c ")) line += " -c 24576"; if (tight && !quick) line += " -c " + tight0; now.ctx = Integer.parseInt(line.replaceAll("^.*[ ]-c (\\d+).*$", "$1"));
+            String line = QBASE + way.replace("{host}", "" + Math.max(3000, Math.min(10200, (((com.sun.management.OperatingSystemMXBean) java.lang.management.ManagementFactory.getOperatingSystemMXBean()).getFreeMemorySize() >> 20) - 2400))).replace("{n}", "").replace("{f}", "").replace("{big}", "" + big).replace("{room}", Pc.pref("q_room", "0").equals("1") ? "1800" : "450"); if (!line.contains("-c ")) line += " -c 24576"; if (tight && !quick) line += " -c " + tight0; now.ctx = Integer.parseInt(line.replaceAll("^.*[ ]-c (\\d+).*$", "$1"));
             for (String x : line.trim().split("\\s+")) a.add(x.equals("{o}") ? new File(dir, ORND).getPath() : x.equals("{d}") ? new File(dir, QWEND).getPath() : x.equals("{m}") ? new File(dir, QWENE).getPath() : x);
             File log = new File(dir, "engine.log"); try { if (log.length() > 3000 && !tuning) Files.copy(log.toPath(), new File(dir, "engine-before.log").toPath(), StandardCopyOption.REPLACE_EXISTING); } catch (IOException ignored) {} ProcessBuilder pb = new ProcessBuilder(a).directory(bin).redirectErrorStream(true).redirectOutput(log); pb.environment().put("LLAMA_API_KEY", key); Process p = engine = pb.start(); p.getOutputStream().close();
             for (int i = 0; i < 600 && p.isAlive(); i++) { Thread.sleep(250); try { Pc.get("http://127.0.0.1:" + port + "/health", 1500); Own.way = way; see = way.contains("{m}"); want = see; quickRuns = quick; Pc.log("Qwen4 on, room " + now.ctx + ": " + way); card = "RTX"; return "http://127.0.0.1:" + port; } catch (IOException ignored) {} }

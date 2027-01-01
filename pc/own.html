@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8"><title>האפליקציה של Qwen4</title><meta name="google" content="notranslate">
+<style>
+@font-face{font-family:H;src:local("Segoe UI Variable Text"),local("Segoe UI")}
+*{box-sizing:border-box}html,body{height:100%;margin:0}body{background:#0b1110;color:#e8f0ed;font:15px/1.5 H,system-ui,sans-serif;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(360px,1fr);overflow:hidden}
+#app{position:relative;background:#fff}#app iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}#draft{z-index:2;pointer-events:none}#draft[hidden]{display:none}
+#now{position:absolute;z-index:3;bottom:14px;inset-inline-start:14px;max-width:80%;background:#0b1110e6;padding:7px 14px;border-radius:12px;font-size:14px}#now[hidden]{display:none}
+#side{display:flex;flex-direction:column;min-width:0;min-height:0;padding:16px 18px;gap:12px;border-inline-start:1px solid #1f2b28}
+header{display:flex;align-items:center;gap:10px}h1{font-size:19px;margin:0;flex:1}button{font:inherit;color:inherit;background:#1a2623;border:0;border-radius:11px;padding:7px 14px;cursor:pointer}button:hover{background:#243430}button.go{background:#4fd1b5;color:#06211b}button:focus-visible{outline:2px solid #4fd1b5;outline-offset:2px}
+#goal{margin:0;color:#b9c9c4;max-height:4.6em;overflow:auto}#think{margin:0;font-size:17px;min-height:3.1em;max-height:4.7em;overflow:hidden}
+#code{flex:1;min-height:0;display:flex;flex-direction:column;background:#0f1816;border-radius:14px;overflow:hidden}#cn{display:flex;gap:10px;padding:8px 14px;color:#8fa39d;font-size:13px}#cn b{color:#e8f0ed;font-weight:600;flex:1;direction:ltr;text-align:right}
+pre{flex:1;margin:0;overflow:auto;direction:ltr;text-align:left;font:12.5px/1.55 Consolas,monospace;padding:4px 0 14px}pre div{padding:0 14px;white-space:pre-wrap;overflow-wrap:anywhere}pre .a{background:#123b32;border-inline-start:3px solid #4fd1b5}pre .d{background:#3a1f1b;color:#d9a79c;text-decoration:line-through}
+#tl{list-style:none;margin:0;padding:0;max-height:27vh;overflow:auto;display:flex;flex-direction:column;gap:5px;font-size:14px}#tl li{display:flex;gap:9px;color:#c4d2ce}#tl i{font-style:normal;color:#6f837d;min-width:3.1em;direction:ltr;text-align:right}#tl .hi{color:#4fd1b5}#tl .lo{color:#f0957a}
+#sc{display:flex;align-items:center;gap:14px}#sc b{font-size:25px}#sc svg{flex:1;height:44px;min-width:0}#sc span{color:#8fa39d;font-size:13px}
+@media(max-width:900px){body{grid-template-columns:1fr;grid-template-rows:1fr 1fr}}
+</style></head><body>
+<main id="app"><iframe id="live" title="האפליקציה שהוא בונה" sandbox="allow-scripts"></iframe><iframe id="draft" title="מה שהוא כותב עכשיו" sandbox="" hidden></iframe><div id="now" hidden></div></main>
+<section id="side"><header><h1>Qwen4 בונה</h1><button id="go" class="go">להתחיל</button></header>
+<div id="sc"><b id="best">-</b><svg viewBox="0 0 300 44" preserveAspectRatio="none" aria-hidden="true"><path id="ln" fill="none" stroke="#4fd1b5" stroke-width="2"/></svg><span id="ver"></span></div>
+<p id="goal" dir="auto"></p><p id="think" dir="auto"></p>
+<div id="code"><div id="cn"><span id="cs"></span><b id="cf"></b></div><pre id="cp"></pre></div><ul id="tl"></ul></section>
+<script>
+const KEY=location.hash.slice(1),$=i=>document.getElementById(i),n=(k,...a)=>fetch('/n/'+k,{method:'POST',headers:{'X-Key':KEY},body:JSON.stringify(a)}).then(r=>r.text()),js=(k,...a)=>n(k,...a).then(t=>{try{return JSON.parse(t)}catch(e){return{}}});
+const SAFE='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data: blob:; font-src data:; media-src data: blob:">';
+const wrap=h=>/<head[^>]*>/i.test(h)?h.replace(/<head[^>]*>/i,m=>m+SAFE):SAFE+h;
+let ver=0,talk=[],buf='',said='',on=false,marks=[],lastDraft=0,wait=[],shown=0;
+const show=h=>{if(!h)return;$('draft').hidden=true;$('live').srcdoc=wrap(h)};$('live').onload=()=>$('live').contentWindow.postMessage({history:talk},'*');
+const now=t=>{$('now').hidden=!t;$('now').textContent=t||''};
+const line=(t,c)=>{const l=document.createElement('li'),i=document.createElement('i'),s=document.createElement('span');i.textContent=new Date().toLocaleTimeString('he',{hour:'2-digit',minute:'2-digit'});s.textContent=t;s.dir='auto';if(c)s.className=c;l.append(i,s);$('tl').prepend(l);while($('tl').children.length>60)$('tl').lastChild.remove()};
+/* a change: what was taken out in red, what came in green, and the view goes there */
+const diff=(a,b)=>{const x=a.split('\n'),y=b.split('\n');let p=0,q=0;while(p<x.length&&p<y.length&&x[p]==y[p])p++;while(q<x.length-p&&q<y.length-p&&x[x.length-1-q]==y[y.length-1-q])q++;const out=[],gone=x.slice(p,x.length-q),came=y.slice(p,y.length-q),old=new Set(gone),neu=new Set(came);const all=gone.length>25&&came.length>25;y.slice(Math.max(0,p-30),p).forEach(t=>out.push(['',t]));(all?[]:gone.filter(t=>!neu.has(t)).slice(0,80)).forEach(t=>out.push(['d',t]));came.forEach(t=>out.push([old.has(t)?'':'a',t]));y.slice(y.length-q,y.length-q+30).forEach(t=>out.push(['',t]));return out};
+const paint=l=>{const f=document.createDocumentFragment();l.slice(0,900).forEach(([c,t])=>{const d=document.createElement('div');if(c)d.className=c;d.textContent=t||' ';f.append(d)});$('cp').replaceChildren(f);const a=$('cp').querySelector('.a,.d');if(a)a.scrollIntoView({block:'center'})};
+const typed=()=>{const m=/"(?:text|new)"\s*:\s*"([\s\S]*)$/.exec(buf),t=(m?m[1]:buf).replace(/"\s*}?\s*$/,''),p=/"path"\s*:\s*"([^"]+)"/.exec(buf);if(p){$('cf').textContent=p[1];$('cs').textContent='כותב עכשיו'}if(!t.trim())return;const l=t.split('\n');paint(l.slice(-120).map(x=>['',x]));$('cp').scrollTop=1e9;$('cs').textContent='כותב עכשיו, שורה '+l.length;
+ if(p&&/screen\.html$/.test(p[1])&&/"text"/.test(buf)&&/<body/i.test(t)&&Date.now()-lastDraft>900){lastDraft=Date.now();$('draft').srcdoc=wrap(t.replace(/<script[\s\S]*$/i,''));$('draft').hidden=false;now('מצייר את המסך מחדש')}};
+const graph=()=>{if(!marks.length)return;const w=300/Math.max(1,marks.length-1);$('ln').setAttribute('d',marks.map((v,i)=>(i?'L':'M')+(300-i*w).toFixed(1)+' '+(42-Math.max(0,Math.min(100,v))*.4).toFixed(1)).join(''))};
+const state=async()=>{const s=await js('freeNow');ver=s.version||0;if(!on)busy(false);$('best').textContent=s.version?Math.round(s.best*10)/10:'-';$('ver').textContent=s.version?'גרסה '+s.version+'. הצ׳טבוט הריק קיבל '+Math.round(s.first*10)/10:'עוד אין גרסה';$('goal').textContent=s.goal?'המטרה: '+s.goal:'';if(s.marks&&s.marks.length){marks=s.marks;graph()}};
+const busy=v=>{on=v;$('go').textContent=v?'לעצור':ver?'להמשיך לבנות':'להתחיל';$('go').className=v?'':'go'};$('go').onclick=()=>{n(on?'stop':'freely');if(!on)now('מתחיל')};
+const live=d=>{if(d.type=='learning'){state();return}if(d.type=='ownAnswer'){talk.push({t:d.t});talk=talk.slice(-40);$('live').contentWindow.postMessage({answer:d.t},'*');now('');return}if(d.type=='stage'&&on)now(d.t);if(d.type=='end'){busy(false);now('');state();return}if(d.type=='state'){js('learned').then(l=>busy(!!l.on))}if(d.type!='lab')return;
+ const k=d.k;if(k=='new'){buf=''}else if(k=='write'){buf+=d.t;typed()}else if(k=='think'){said+=d.t;let m;while(m=/^([\s\S]*?[.!?:\n])\s/.exec(said)){said=said.slice(m[0].length);const t=m[1].replace(/[*`#]/g,'').trim();if(t.length>15)wait.push(t.slice(0,220))}wait=wait.slice(-3)}
+ else if(k=='goal'){line('מטרה חדשה: '+d.t);state()}else if(k=='do')line(d.t);else if(k=='file'){$('cf').textContent=d.n;const l=diff(d.was||'',d.t||'');$('cs').textContent=d.was?'שינה '+l.filter(x=>x[0]=='a').length+' שורות':'קובץ חדש';paint(l);if(/screen\.html$/.test(d.n)){show(d.t);now('המסך השתנה');setTimeout(()=>now(''),2500)}}
+ else if(k=='out')line(String(d.t).replace(/^Exit code 0\s*/,'').slice(0,160)||'עבר בלי שגיאות');else if(k=='mark')line((d.ok?'✓ ':'✗ ')+d.t,d.ok?'hi':'lo');else if(k=='idea')line('רשם לעצמו: '+d.t);else if(k=='verdict'){line((d.ok?'גרסה חדשה, ציון '+d.b:'חזר אחורה, ציון '+d.b+' במקום '+d.a)+': '+d.t,d.ok?'hi':'lo');state();if(!d.ok)n('freeFile','screen.html').then(show)}};
+setInterval(()=>{if(wait.length&&Date.now()-shown>2200){shown=Date.now();$('think').textContent=wait.shift()}},400);
+addEventListener('message',e=>{if(e.source!=$('live').contentWindow||!e.data||typeof e.data.ask!='string')return;const t=e.data.ask.trim().slice(0,8000);if(!t)return;talk.push({me:true,t});now(on?'הוא יענה בין צעד לצעד':'עונה');n('ownAsk',t)});
+const es=new EventSource('/events?k='+KEY);es.onmessage=e=>{try{live(JSON.parse(e.data))}catch(x){console.warn(x)}};
+n('freeFile','screen.html').then(h=>show(h||'<body style="margin:0;height:100vh;display:grid;place-items:center;font:20px system-ui;background:#eef2f1;color:#33443f" dir=rtl><p>כאן תופיע האפליקציה ש-Qwen4 בונה. לוחצים על "להתחיל".</p>'));state();js('learned').then(l=>busy(!!l.on));
+</script></body></html>
