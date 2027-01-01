@@ -68,6 +68,8 @@ i5-12400, 16 GB at 2133, RTX 3050 8 GB. Measured with the engine alone: about 40
 
 ## Next version, as the user asked for it
 
+For now everything is about Qwen4 35B only. Ornith 9B stays in the code as it is, and no work goes into it.
+
 1. **More tokens a second.** 27 is not enough for him. See "Speed on his computer".
 2. **No fixed list of 20 tests.** The model makes up its own, aimed at what it thinks it has to improve. They run from the worst to the best. What already passed is not run again, only what fails. Today `Tests.run` still tries three passed ones with every version, to see that nothing broke: find a cheaper guard, such as only the tests whose files were changed.
 3. **LoRA.** See below.
@@ -79,10 +81,10 @@ The Strata engine may be compared only after he says yes to installing it.
 
 ## LoRA: one button that trains
 
-Nothing of it is written yet. The aim: what the model learned goes into its weights, and not only into its harness. Ornith 9B first, because Qwen4 35B is far too large to train on this card.
+Nothing of it is written yet. The aim: what the model learned goes into its weights, and not only into its harness. The model is Qwen4 35B.
 
 - **Examples.** `Learn.example()` writes `data/examples.jsonl`, one JSON a line: `task`, `page`, `score`, `ts`. Today only games with a score of 75 or more get there. First save the whole talk of every test that passes as well, including the tool calls in the form the harness runs.
-- **Training.** It needs the original weights of Ornith, not the GGUF. With 8 GB it has to be QLoRA with short examples, and the engine has to be closed meanwhile. Check first that it fits. A rented or free graphics card elsewhere means that his examples leave the computer, so ask him before that.
+- **Training.** It needs the original weights of Qwen4 35B, not the GGUF. They are far too large for his card of 8 GB, also as QLoRA, so the training has to run on a larger card elsewhere, rented or free. His examples leave the computer then, and it may cost money: tell him where, how much and what is sent, and wait for his yes. What comes back is a small adapter, and it runs on his computer.
 - **Use.** Turn the adapter into GGUF and load it beside the model with `--lora`. Keep every adapter as a version of its own.
 - **Proof.** The same tests with and without the adapter, on tasks that were not in the training. It stays only if more of them pass and the speed holds. Otherwise it is taken off.
 - **The button.** It shows the number of examples, the time left and the result. It never starts by itself.
