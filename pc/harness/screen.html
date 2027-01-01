@@ -18,16 +18,15 @@
              {dark: true}                    dark or light: the class "dark" on html
              {room: {start, end}}            how much of the width the panels at the sides cover
   To Qiu also: {web: step}                   shows a step of the browser in the panel
-  There by itself: the font "Plex", the picture --wall, and glass(element, {blur, band, bend}), which makes an element bend the light behind it.
+  The window lies over a picture of moving glass, so its own background stays transparent. There by itself: the font "Plex", and
+  glass(element, {blur, band, bend}), which puts real glass behind an element that does not scroll, and ripple(element), which sets it swinging.
 -->
 <style>
 :root { --text: #0f1626; --dim: #47536d; --dark: rgb(255 255 255 / .55); --pick: rgb(255 255 255 / .75); --bad: #b3203a; --ok: #00925f; --start: 0px; --end: 282px; }
-html { --wall: var(--wall-light); }
-html.dark { --wall: var(--wall-dark); --text: #f3f5fc; --dim: #a5aecb; --dark: rgb(4 6 18 / .5); --pick: rgb(255 255 255 / .15); --bad: #ff929c; --ok: #6fe7b0; color-scheme: dark; }
+html.dark { --text: #f3f5fc; --dim: #a5aecb; --dark: rgb(4 6 18 / .5); --pick: rgb(255 255 255 / .15); --bad: #ff929c; --ok: #6fe7b0; color-scheme: dark; }
 * { box-sizing: border-box; } [hidden] { display: none !important; }
 html, body { height: 100%; margin: 0; }
-body { display: flex; flex-direction: column; background: #cdd5e4 var(--wall) center / cover fixed; color: var(--text); font: 17px/1.65 Plex, "Segoe UI", system-ui, sans-serif; padding-inline: var(--start) var(--end); overflow: hidden; }
-body::before { content: ""; position: fixed; inset: 0; background: rgb(218 225 238 / 0); transition: background .5s; pointer-events: none; } body.talking::before { background: rgb(218 225 238 / .58); } body > * { position: relative; }
+body { display: flex; flex-direction: column; background: transparent; color: var(--text); font: 17px/1.65 Plex, "Segoe UI", system-ui, sans-serif; padding-inline: var(--start) var(--end); overflow: hidden; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 button:focus-visible, select:focus-visible { outline: 2px solid #1d5cff; outline-offset: 2px; }
 #talk { flex: 1; overflow-y: auto; padding: 34px 26px 14px 20px; scrollbar-color: rgb(15 22 38 / .25) transparent; }
@@ -53,7 +52,7 @@ textarea { display: block; width: 100%; resize: none; font: inherit; color: inhe
 .row button { border-radius: 99px; height: 42px; min-width: 42px; display: grid; place-items: center; } .row svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; } #add:hover { background: var(--pick); } #send { background: #0f1626; color: #fff; margin-inline-start: 6px; } #send:disabled { background: var(--pick); color: var(--dim); cursor: default; } .row u { flex: 1; }
 #level { appearance: none; background: none; color: var(--dim); border: 0; font: inherit; font-size: 15px; height: 42px; border-radius: 99px; padding: 0 16px; cursor: pointer; } #level:hover { background: var(--pick); color: var(--text); } #level option { background: #fff; color: #0f1626; }
 #near { display: flex; flex-wrap: wrap; gap: 6px; } #near button { background: var(--pick); border-radius: 99px; padding: 3px 14px; font-size: 15px; margin-bottom: 4px; }
-body.drop form { outline: 2px dashed #0f1626; } html.dark body { background-color: #05070f; } html.dark body.talking::before { background: rgb(5 7 15 / .6); } html.dark .me .say { background: rgb(255 255 255 / .13); } html.dark .way { border-color: rgb(255 255 255 / .2); } html.dark #empty button { background: rgb(255 255 255 / .1); box-shadow: inset 0 1px 0 rgb(255 255 255 / .25); } html.dark #empty button:hover, html.dark #send:not(:disabled), html.dark .files > button.play { background: #f3f5fc; color: #0b0f1e; } html.dark .files > button:hover { background: rgb(255 255 255 / .25); } html.dark #level option { background: #12162a; color: #fff; } html.dark .it td, html.dark .it th { border-color: rgb(255 255 255 / .16); }
+body.drop form { outline: 2px dashed #0f1626; } html.dark .me .say { background: rgb(255 255 255 / .13); } html.dark .way { border-color: rgb(255 255 255 / .2); } html.dark #empty button { background: rgb(255 255 255 / .1); box-shadow: inset 0 1px 0 rgb(255 255 255 / .25); } html.dark #empty button:hover, html.dark #send:not(:disabled), html.dark .files > button.play { background: #f3f5fc; color: #0b0f1e; } html.dark .files > button:hover { background: rgb(255 255 255 / .25); } html.dark #level option { background: #12162a; color: #fff; } html.dark .it td, html.dark .it th { border-color: rgb(255 255 255 / .16); }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
 </head>

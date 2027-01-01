@@ -2,7 +2,7 @@ name: The closed room on Windows
 on:
   push:
     branches: [qwen4-agent]
-    paths: ['pc/room.cs', 'pc/Room.java', 'pc/Env.java', 'pc/harness/**', 'pc/Free.java', 'pc/Tests.java', 'test/RoomTry.java', '.github/workflows/room.yml']
+    paths: ['pc/room.cs', 'pc/Room.java', 'pc/Env.java', 'pc/harness/**', 'pc/Free.java', 'pc/Tests.java', 'test/RoomTry.java', 'test/EyesTry.java', 'pc/Eyes.java', '.github/workflows/room.yml']
 permissions: { contents: read }
 jobs:
   room:
@@ -17,3 +17,4 @@ jobs:
       - run: |
           bash pc/build.sh out/Qiu; mkdir -p out/t; javac -nowarn -encoding UTF-8 -cp out/Qiu/qiu.jar -d out/t test/RoomTry.java
           java -Dqiu.engine=http://127.0.0.1:9 -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp "out/Qiu/qiu.jar;out/t" com.noam.qwen4.RoomTry out/try out/Qiu/www
+          javac -nowarn -encoding UTF-8 -cp out/Qiu/qiu.jar -d out/t test/EyesTry.java; java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp "out/Qiu/qiu.jar;out/t" com.noam.qwen4.EyesTry out/eyes

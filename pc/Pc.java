@@ -557,7 +557,7 @@ static String kit() throws IOException { return slurp(new File(www, "kit.js")) +
     static byte[] bytes(String s) { return s.getBytes(StandardCharsets.UTF_8); }
     /** Another site open in the browser must not reach this program: the address has to be this one, and the key has to be right. */
     static boolean ours(HttpExchange x, int port) { return ("127.0.0.1:" + port).equals(x.getRequestHeaders().getFirst("Host")); }
-    static String type(String n) { return n.endsWith(".js") ? "text/javascript; charset=utf-8" : n.endsWith(".css") ? "text/css; charset=utf-8" : n.endsWith(".html") ? "text/html; charset=utf-8" : n.endsWith(".woff2") ? "font/woff2" : n.endsWith(".png") ? "image/png" : n.endsWith(".svg") ? "image/svg+xml" : "application/octet-stream"; }
+    static String type(String n) { return n.endsWith(".webm") ? "video/webm" : n.endsWith(".js") ? "text/javascript; charset=utf-8" : n.endsWith(".css") ? "text/css; charset=utf-8" : n.endsWith(".html") ? "text/html; charset=utf-8" : n.endsWith(".woff2") ? "font/woff2" : n.endsWith(".png") ? "image/png" : n.endsWith(".svg") ? "image/svg+xml" : "application/octet-stream"; }
 
     static volatile CompletableFuture<Boolean> sameNumber; static volatile long phoneAt = System.currentTimeMillis(), askedAt;
     /** The phone uses the engine of this computer. See Link: only after a yes on both screens, only at home, only the engine. */
