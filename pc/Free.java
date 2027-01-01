@@ -77,11 +77,23 @@ final class Free {
     }
     /** The first version is the harness that comes with Qiu. What was built before this kind of harness is put aside, not deleted. */
     static synchronized void prepare() throws Exception {
-        JSONObject m = read(); if (m.optInt("kind") == KIND && version().isDirectory()) return;
+        JSONObject m = read(); if (m.optInt("kind") == KIND && version().isDirectory()) { if (!renewed) { renewed = true; renew(); } return; } renewed = true;
         if (back().isDirectory()) { File old = new File(back().getParentFile(), "free-versions-before"); for (int i = 2; old.exists(); i++) old = new File(back().getParentFile(), "free-versions-before-" + i); Files.move(back().toPath(), old.toPath()); }
-        File one = new File(back(), "1"); one.mkdirs(); File jar = new File(Free.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        File one = new File(back(), "1"); one.mkdirs(); unpack(one); unpack(new File(back(), "base"));
+        mem = new JSONObject().put("kind", KIND).put("version", 1).put("move", true); save();
+    }
+    private static boolean renewed;
+    /** A newer OpenGI brings newer files. What he changed himself stays his; what he never touched is renewed, as a version of its own. */
+    private static void renew() throws Exception {
+        File neu = new File(back(), "base-new"), base = new File(back(), "base"), cur = version(); Env.wipe(neu); unpack(neu); if (!base.isDirectory()) base = new File(back(), "1"); if (!base.isDirectory()) { Files.move(neu.toPath(), new File(back(), "base").toPath()); return; }
+        List<String> take = new ArrayList<>(); for (Path f : files(neu.toPath())) { String n = neu.toPath().relativize(f).toString(); File was = new File(base, n), now = new File(cur, n); boolean untouched = was.isFile() ? now.isFile() && Files.mismatch(was.toPath(), now.toPath()) < 0 : !now.isFile(); if (untouched && !(now.isFile() && Files.mismatch(f, now.toPath()) < 0)) take.add(n); }
+        if (!take.isEmpty()) { mem = read(); int v = mem.optInt("version") + 1; File to = new File(back(), "" + v); Env.wipe(to); copy(cur.toPath(), to.toPath(), "", ""); for (String n : take) { File t = new File(to, n); t.getParentFile().mkdirs(); Files.copy(new File(neu, n).toPath(), t.toPath(), StandardCopyOption.REPLACE_EXISTING); } mem.put("version", v).put("move", true); JSONArray h = mem.optJSONArray("history"); if (h != null) h.put(new JSONObject().put("ok", true).put("t", "עדכון של OpenGI").put("a", -1).put("b", -1).put("v", v).put("ts", System.currentTimeMillis()).put("files", changed(v))); save(); }
+        Env.wipe(new File(back(), "base")); Files.move(neu.toPath(), new File(back(), "base").toPath());
+    }
+    private static void unpack(File one) throws Exception {
+        File jar = new File(Free.class.getProtectionDomain().getCodeSource().getLocation().toURI());
         try (JarFile j = new JarFile(jar)) { for (JarEntry e : Collections.list(j.entries())) { if (!e.getName().startsWith("harness/") || e.isDirectory()) continue; File t = new File(one, e.getName().substring(8)); t.getParentFile().mkdirs(); try (InputStream i = j.getInputStream(e)) { Files.copy(i, t.toPath(), StandardCopyOption.REPLACE_EXISTING); } } }
-        if (!new File(one, "agent.py").isFile()) throw new IOException("the harness is missing from " + jar.getName()); mem = new JSONObject().put("kind", KIND).put("version", 1).put("move", true); save();
+        if (!new File(one, "agent.py").isFile()) throw new IOException("the harness is missing from " + jar.getName());
     }
 
     // ---- for the user to look into ----
