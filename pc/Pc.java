@@ -169,9 +169,10 @@ public final class Pc {
     }
     /** Started by the user's own press. Whatever the user writes meanwhile ends it and is answered next. */
     static void learn(boolean exam) {
-        if (busy || starting || ears.isEmpty() || System.getProperty("qiu.engine") == null && (!own() || !Own.qwen() || Own.newer() == null)) { emit("note", new JSONObject().put("t", "אי אפשר להתחיל עכשיו, קיו עסוק")); return; }
+        String no = busy ? (Learn.on ? "קיו כבר לומד" : "קיו באמצע עבודה. לעצור אותה ואז להתחיל") : ears.isEmpty() ? "החלון של קיו לא מחובר. לפתוח אותו מחדש" : System.getProperty("qiu.engine") == null && (!own() || !Own.qwen() || Own.newer() == null) ? "Qwen4 או המנוע החדש עוד לא הורדו" : "";
+        if (!no.isEmpty()) { emit("note", new JSONObject().put("t", no)); return; }
         busy = true; stopping = false; chat = running = fresh(); { Llm r = reader; if (r != null) r.cancel(); } JSONObject c = running; began = System.currentTimeMillis(); JSONObject u = new JSONObject().put("k", "user").put("text", exam ? "מבחן לשני המודלים" : "לומד לבד איך לבנות טוב יותר ומהר יותר").put("ts", began); c.put("title", exam ? "מבחן" : "לומד לבד"); view(u); Learn.on = true; changed(); emit("learning", new JSONObject());
-        work.submit(() -> { try { if (exam) Exam.run(); else Learn.run(); } catch (Throwable e) { Learn.on = false; log("learn " + e); } finally { held = ""; save(c); emit("end", new JSONObject()); busy = false; running = null; status = ""; stopping = false; changed(); next(); if (!busy) warm(); } });
+        work.submit(() -> { try { if (starting) emit("stage", new JSONObject().put("t", "מחכה שהמודל יסיים להיטען")); for (int i = 0; starting && !stopping && i < 1200; i++) Thread.sleep(250); if (stopping) { Learn.on = false; return; } if (exam) Exam.run(); else Learn.run(); } catch (Throwable e) { Learn.on = false; log("learn " + e); } finally { held = ""; save(c); emit("end", new JSONObject()); busy = false; running = null; status = ""; stopping = false; changed(); next(); if (!busy) warm(); } });
     }
     private static String held = "";
     /** Old pictures become words when nothing here can see them. */

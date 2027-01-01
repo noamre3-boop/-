@@ -20,7 +20,7 @@ final class Exam {
     static boolean right(String answer, String want) { String a = answer.trim().replaceAll("[*`\"'.!?״׳]+$|^[*`\"'״׳]+", "").trim(); if (a.contains("\n")) a = a.substring(a.lastIndexOf('\n') + 1).trim(); return a.matches("(?i)(" + want + ")"); }
     private static void stage(String t) { Pc.emit("stage", new JSONObject().put("t", t)); }
     private static JSONObject sit(boolean small) throws Exception {
-        Own.force = small; Pc.engine = "OFF"; String name = System.getProperty("qiu.engine") != null ? "בדיקה" : Own.title(); int ok = 0; List<String> bad = new ArrayList<>(); double pages = 0, tps = 0; int timed = 0; JSONArray each = new JSONArray();
+        Own.force = small; Own.tight = true; synchronized (Own.class) { Own.kill(); } Pc.engine = "OFF"; Pc.changed(); String name = System.getProperty("qiu.engine") != null ? "בדיקה" : Own.title(); int ok = 0; List<String> bad = new ArrayList<>(); double pages = 0, tps = 0; int timed = 0; JSONArray each = new JSONArray();
         for (int i = 0; i < ASK.length; i++) { stage(name + ", שאלה " + (i + 1) + " מתוך " + ASK.length); String a = Learn.ask("Answer with the answer alone: no explanation, no sentence.", ASK[i][0], 500, 700, 0); if (right(a, ASK[i][1])) ok++; else bad.add(ASK[i][0] + " ענה: " + Web.cut(a.trim().replaceAll("\\s+", " "), 60)); }
         for (int i = 0; i < PAGES.length; i++) { stage(name + ", בונה משחק " + (i + 1) + " מתוך " + PAGES.length); double v = Learn.build(PAGES[i], Specs.learned, false); pages += v; each.put(Math.round(v)); if (Learn.tps > 0) { tps += Learn.tps; timed++; } }
         pages /= PAGES.length; if (timed > 0) tps /= timed; double total = pages * .6 + ok * 100.0 / ASK.length * .3 + Math.min(100, tps) * .1;
@@ -31,6 +31,6 @@ final class Exam {
     static void run() {
         Learn.on = true; Learn.halt = false; String t = ""; List<JSONObject> l = new ArrayList<>();
         try { if (System.getProperty("qiu.engine") == null && Own.hasQuick()) l.add(sit(true)); l.add(sit(false)); } catch (InterruptedIOException e) { t = "המבחן נעצר באמצע. "; } catch (Exception e) { Pc.log("exam " + e); t = "המבחן לא נגמר: " + e.getMessage() + ". "; }
-        finally { Learn.on = false; Own.force = null; Pc.engine = "OFF"; new File(Pc.home, "_trial.html").delete(); for (JSONObject r : l) t += r.getString("model") + " קיבל " + r.getInt("total") + ". "; Pc.view(new JSONObject().put("k", "answer").put("text", t.trim())); Pc.emit("answer", new JSONObject().put("text", t.trim())); }
+        finally { Learn.on = false; Own.force = null; Own.tight = false; synchronized (Own.class) { Own.kill(); } Pc.engine = "OFF"; new File(Pc.home, "_trial.html").delete(); for (JSONObject r : l) t += r.getString("model") + " קיבל " + r.getInt("total") + ". "; Pc.view(new JSONObject().put("k", "answer").put("text", t.trim())); Pc.emit("answer", new JSONObject().put("text", t.trim())); }
     }
 }
