@@ -44,6 +44,13 @@ def test_answer_is_words():
     assert loop.clean("קודם\n```python\nprint(1)\n```\nאחר כך") == "קודם\n\nאחר כך"
 
 
+def test_a_call_in_another_form_is_run_too():
+    wild = "<tool_call>\r\n<function=open_page>\r\n<parameter=url>\r\nhttps://he.wikipedia.org/wiki/x\r\n</parameter>\r\n</function>\r\n</tool_call>"
+    assert loop.blocks(wild)[0] == ["print(open_page(url='https://he.wikipedia.org/wiki/x'))"], loop.blocks(wild)
+    assert loop.blocks('<tool_call>\n{"name": "scroll", "arguments": {"way": "up"}}\n</tool_call>')[0] == ["print(scroll(way='up'))"]
+    assert loop.clean("בודק\n" + wild) == "בודק"
+
+
 if __name__ == "__main__":
     bad = 0
     for name, test in list(globals().items()):

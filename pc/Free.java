@@ -40,8 +40,8 @@ final class Free {
     private static Set<String> set(String k) { Set<String> s = new LinkedHashSet<>(); JSONArray a = mem.optJSONArray(k); for (int i = 0; a != null && i < a.length(); i++) s.add(a.getString(i)); return s; }
 
     static synchronized String state() {
-        JSONObject m = read(); JSONArray names = new JSONArray(); Set<String> ok = new HashSet<>(); JSONArray p = m.optJSONArray("passed"); for (int i = 0; p != null && i < p.length(); i++) ok.add(p.getString(i));
-        for (String[] n : Tests.all()) names.put(new JSONObject().put("id", n[0]).put("t", n[1]).put("area", n[2]).put("own", n[0].startsWith("own")).put("how", p == null || p.length() == 0 ? "none" : ok.contains(n[0]) ? "pass" : "fail"));
+        JSONObject m = read(); JSONArray names = new JSONArray(); Set<String> ok = new HashSet<>(); JSONArray p = m.optJSONArray("passed"); JSONObject start = m.optJSONObject("begun") == null ? new JSONObject() : m.getJSONObject("begun"); for (int i = 0; p != null && i < p.length(); i++) ok.add(p.getString(i));
+        for (String[] n : Tests.all()) names.put(new JSONObject().put("id", n[0]).put("t", n[1]).put("area", n[2]).put("own", n[0].startsWith("own")).put("how", p == null ? start.has(n[0]) ? start.getString(n[0]).isEmpty() ? "pass" : "fail" : "none" : ok.contains(n[0]) ? "pass" : "fail"));
         JSONArray h = new JSONArray(), v = m.optJSONArray("history"); for (int i = Math.max(0, (v == null ? 0 : v.length()) - 200); v != null && i < v.length(); i++) h.put(v.get(i));
         JSONArray w = m.optJSONArray("wishes");
         return new JSONObject().put("goal", m.optString("goal")).put("kept", m.optInt("kept")).put("undone", m.optInt("undone")).put("best", ok.size() * 100.0 / names.length()).put("first", m.optInt("first") * 100.0 / Tests.NAMES.length).put("version", m.optInt("version")).put("found", m.optInt("found")).put("solved", m.optInt("solved"))
@@ -227,11 +227,14 @@ final class Free {
     }
 
     /** Until the user stops it, or until what he asked for is done. */
+    /** The first measuring takes minutes: what was measured stays, when it is stopped in the middle. */
+    static String begun(String id) { JSONObject b = mem.optJSONObject("begun"); return b == null || !b.has(id) ? null : b.getString(id); }
+    static void began(String id, String w) { JSONObject b = mem.optJSONObject("begun"); if (b == null) mem.put("begun", b = new JSONObject()); b.put(id, cut(w, 900)); save(); }
     static void work(StringBuilder out) throws Exception {
         stage("פותח את ההרנס"); prepare(); mem = read(); take(); Room.run("", "", "echo ready", "", 30); if (!Room.python) throw new Exception("Python לא ירד לחדר. צריך אינטרנט, ואז לפתוח את קיו מחדש ולנסות שוב");
         if (mem.optBoolean("move") || !new File(work(), "agent.py").isFile()) { Env.wipe(Room.in("free")); Env.wipe(Room.in("qiu")); copy(version().toPath(), work().toPath(), "free", ""); mem.remove("move"); save(); } Files.createDirectories(Room.in("free/memory").toPath());
         log.clear(); { JSONArray l = mem.optJSONArray("log"); for (int i = 0; l != null && i < l.length(); i++) log.add(l.getString(i)); } mirror();
-        if (mem.optJSONArray("passed") == null && wanted().isEmpty()) { Tests.Outcome o = Tests.run(null, false); mem.put("passed", new JSONArray(o.passed())).put("first", o.passed().size()).put("failing", cut(o.say(), 5000)).put("seconds", o.seconds()).put("marks", new JSONArray().put(o.passed().size() * 100.0 / count())); mem.put("history", new JSONArray().put(new JSONObject().put("ok", true).put("t", "נקודת ההתחלה").put("a", 0).put("b", o.passed().size()).put("all", count()).put("v", mem.optInt("version")).put("ts", System.currentTimeMillis()).put("files", new JSONArray()).put("sec", o.seconds()).put("score", grade(o.passed().size(), count(), o.seconds())))); save(); report("THE START " + o.passed().size() + "/" + count() + "\n" + o.say()); Pc.emit("lab", new JSONObject().put("k", "measured")); }
+        if (mem.optJSONArray("passed") == null && wanted().isEmpty()) { Tests.Outcome o = Tests.run(null, false); mem.remove("begun"); mem.put("passed", new JSONArray(o.passed())).put("first", o.passed().size()).put("failing", cut(o.say(), 5000)).put("seconds", o.seconds()).put("marks", new JSONArray().put(o.passed().size() * 100.0 / count())); mem.put("history", new JSONArray().put(new JSONObject().put("ok", true).put("t", "נקודת ההתחלה").put("a", 0).put("b", o.passed().size()).put("all", count()).put("v", mem.optInt("version")).put("ts", System.currentTimeMillis()).put("files", new JSONArray()).put("sec", o.seconds()).put("score", grade(o.passed().size(), count(), o.seconds())))); save(); report("THE START " + o.passed().size() + "/" + count() + "\n" + o.say()); Pc.emit("lab", new JSONObject().put("k", "measured")); }
         JSONArray conv = null, tools = tools(); String order = ""; int idle = 0, bad = 0, changes = 0; final boolean short1 = once;
         while (!Learn.halt && !Pc.stopping) {
             if (waiting()) { take(); conv = null; } if (short1 && once && wanted().isEmpty()) break; mirror();

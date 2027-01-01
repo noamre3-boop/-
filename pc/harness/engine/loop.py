@@ -1,4 +1,5 @@
 """Ask, run, feed back, until there is an answer."""
+import json
 import os
 import re
 import subprocess
@@ -8,6 +9,9 @@ import time
 from engine import model, page, thinking
 
 STEP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "step.py")
+CALL = re.compile(r"<function=([\w.]+)>(.*?)(?:</function>|(?=<function=)|\Z)", re.S)
+VALUE = re.compile(r"<parameter=(\w+)>\n?(.*?)\n?(?:</parameter>|(?=<parameter=)|\Z)", re.S)
+JSON_CALL = re.compile(r"<tool_call>\s*(\{.*?\})\s*(?:</tool_call>|\Z)", re.S)
 BLOCK = re.compile(r"```(\w*)[ \t]*\n(.*?)(?:\n```|\Z)", re.S)
 
 
@@ -24,6 +28,33 @@ def run(folder, code, timeout=90):
     return out if len(out) <= 7000 else out[:3000] + "\n[...]\n" + out[-4000:] if out else "(אין פלט. להשתמש ב-print)"
 
 
+def called(text):
+    """The model sometimes calls a tool in the form it was trained on, and not in Python. It is the same wish, so it becomes Python."""
+    calls = []
+    for name, body in CALL.findall(text.replace("\r\n", "\n")):
+        calls.append((name, {k: v.replace("\r\n", "\n").strip("\n") for k, v in VALUE.findall(body)}))
+    for body in JSON_CALL.findall(text):
+        try:
+            c = json.loads(body)
+            calls.append((c["name"], c.get("arguments") or c.get("parameters") or {}))
+        except (ValueError, KeyError, TypeError):
+            pass
+    code = []
+    for name, values in calls:
+        if name in ("python", "run", "run_python", "execute", "code_interpreter") and len(values) == 1:
+            code.append(str(next(iter(values.values()))))
+        elif name.isidentifier() and isinstance(values, dict):
+            code.append("print(" + name + "(" + ", ".join(f"{k}={simple(v)!r}" for k, v in values.items()) + "))")
+    return code
+
+
+def simple(value):
+    """A number or a yes/no that came as text."""
+    if isinstance(value, str) and re.fullmatch(r"-?\d{1,15}|-?\d+\.\d+|true|false|True|False", value.strip()):
+        return json.loads(value.strip().lower())
+    return value
+
+
 def blocks(text):
     """The Python to run, and a page when a whole one was written."""
     code, html = [], ""
@@ -33,12 +64,13 @@ def blocks(text):
             html = body
         elif kind in ("python", "py") and body.strip():
             code.append(body)
-    return code, html
+    return code or called(text), html
 
 
 def clean(text):
     """The words alone: what was run is not part of the answer, other code is."""
     text = re.sub(r"```(?:python|py|html)[ \t]*\n.*?(?:\n```|\Z)", "", text, flags=re.S | re.I)
+    text = re.sub(r"<tool_call>.*?(?:</tool_call>|\Z)|<function=.*?(?:</function>|\Z)", "", text, flags=re.S)
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
@@ -47,7 +79,7 @@ def quick(folder, messages):
     if not messages or thinking.chosen(folder) not in ("auto", "low"):
         return ""
     text = model.think(messages).strip()
-    return "" if text.startswith("NEED") or "```python" in text else text
+    return "" if text.startswith("NEED") or "```python" in text or called(text) else text
 
 
 def title(code):

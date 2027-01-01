@@ -6,6 +6,7 @@
 ```python
 print(load("data.csv")[:300])
 ```
+- גם כלי מפעילים רק כך, בתוך בלוק python: print(open_page("https://he.wikipedia.org")).
 - הקוד רץ בתיקיית המשימה. קובץ בשביל המשתמש נשמר ב-out/. חבילה שחסרה מתקינים עם subprocess: sys.executable -m pip install.
 - כל בלוק רץ מחדש: משתנים מבלוק קודם לא נשמרים.
 - קוד שהמשתמש ביקש לקבל, ולא להריץ, כותבים בבלוק ```code.

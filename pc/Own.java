@@ -62,7 +62,7 @@ final class Own {
     static void learn(Llm.Out o) {
         String w = way; if (w.isEmpty() || o.outTokens < 120 || o.tps < 1 || !qwen()) return; String t = o.text + o.think + o.calls; int he = 0, all = 0; for (int i = 0; i < t.length(); i++) { char ch = t.charAt(i); if (ch >= 0x5d0 && ch <= 0x5ea) he++; if (Character.isLetter(ch)) all++; }
         try { File f = new File(Pc.data, "speeds.csv"); if (f.length() > 400000) f.delete(); Files.writeString(f.toPath(), System.currentTimeMillis() + "," + o.outTokens + "," + Math.round(o.tps * 10) / 10.0 + "," + now.ctx + "\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND); } catch (IOException ignored) {}
-        String k = he * 10 > all * 4 ? "h" : "c"; if (!quickRuns && k.equals("c") && o.outTokens > 250) slowRow = o.tps < 22 && now != null && now.ctx <= 65536 ? slowRow + 1 : 0; synchronized (Pc.prefs) { JSONObject a = Pc.prefs.optJSONObject("ways2"); if (a == null) a = new JSONObject(); JSONObject x = a.optJSONObject(name(w)); if (x == null) x = new JSONObject(); x.put(k, Math.round((x.has(k) ? x.getDouble(k) * .7 + o.tps * .3 : o.tps) * 10) / 10.0); a.put(name(w), x); Pc.setPref("ways2", a); }
+        Host.note(o.tps, o.outTokens); String k = he * 10 > all * 4 ? "h" : "c"; if (!quickRuns && k.equals("c") && o.outTokens > 250) slowRow = o.tps < 22 && now != null && now.ctx <= 65536 ? slowRow + 1 : 0; synchronized (Pc.prefs) { JSONObject a = Pc.prefs.optJSONObject("ways2"); if (a == null) a = new JSONObject(); JSONObject x = a.optJSONObject(name(w)); if (x == null) x = new JSONObject(); x.put(k, Math.round((x.has(k) ? x.getDouble(k) * .7 + o.tps * .3 : o.tps) * 10) / 10.0); a.put(name(w), x); Pc.setPref("ways2", a); }
     }
     private static String large() throws Exception {
         if (fast()) try { say("מעלה את Ornith 9B, המהיר"); List<String> q = new ArrayList<>(List.of(QUICK)); String best = Pc.pref("tunedQuick", ""); if (best.contains("{f}")) q.add(0, best); return large(q, 24576); } catch (IOException e) { slow = true; Pc.log("the quick one did not start: " + e.getMessage()); }
@@ -107,11 +107,13 @@ final class Own {
         } catch (Exception e) { Pc.spit(out, b + "stopped: " + e + "\n"); } finally { synchronized (Own.class) { kill(); } tuning = false; }
     }
     /** A large room takes the card away from the model and makes every word two or three times slower. So it starts small and grows only when the conversation needs it, up to what the user chose. */
-    static volatile int room = 32768;
+    static final int SMALL = Boolean.getBoolean("qiu.own") ? 40960 : 32768; static volatile int room = SMALL;
+    /** It runs, and with the same room that learning needs: then it is not started again, and what it has close at hand stays there. */
+    static boolean warm() { synchronized (Own.class) { return alive() && !quickRuns && !died() && now != null && now.ctx >= 32768; } }
     static int most() { String s = Pc.pref("q_ctx", "auto"); return s.matches("\\d+") ? Integer.parseInt(s) : 131072; }
     static void fitRoom(int tokens, boolean cold) {
         if (fast()) return;
-        int max = most(), want = Math.min(32768, max); while (want < max && tokens * 4L > want * 3L) want *= 2;
+        int max = most(), want = Math.min(SMALL, max); while (want < max && tokens * 4L > want * 3L) want *= 2;
         synchronized (Own.class) { if (want > room || want < room && cold) { boolean up = alive(); room = want; Pc.log("room " + want + " for " + tokens + " tokens"); if (up && now != null && now.ctx != want) { boolean w = Own.want; kill(); Own.want = w; } } }
     }
     /** It went down by itself, nobody closed it. */
@@ -141,8 +143,8 @@ final class Own {
     private static String large(List<String> ways, int big) throws Exception {
         String why = ""; Own.way = ""; now = plan(); now.ctx = 24576; for (String way : ways) {
             File bin = newer(); if (way.startsWith("{n}") && bin == null) continue; if (!way.startsWith("{n}")) bin = new File(dir, "bin"); if (way.contains("{d}") && !new File(dir, QWEND).isFile()) continue; boolean quick = way.contains("{f}");
-            try (ServerSocket s = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) { port = s.getLocalPort(); } List<String> a = new ArrayList<>(List.of(new File(bin, "llama-server.exe").getPath(), "--host", "127.0.0.1", "--port", "" + port, "--jinja", "--prio", tuning ? "-1" : "0", "--ctx-checkpoints", "4", "--cache-ram", "200", "-m", new File(dir, quick ? ORN : QWEN).getPath()));
-            String line = QBASE + way.replace("{host}", "" + Math.max(3000, Math.min(10200, (((com.sun.management.OperatingSystemMXBean) java.lang.management.ManagementFactory.getOperatingSystemMXBean()).getFreeMemorySize() >> 20) - 2400))).replace("{n}", "").replace("{f}", "").replace("{big}", "" + big).replace("{room}", Pc.pref("q_room", "0").equals("1") ? "1800" : "450"); if (!line.contains("-c ")) line += " -c 24576"; if (tight && !quick) line += " -c " + tight0; now.ctx = Integer.parseInt(line.replaceAll("^.*[ ]-c (\\d+).*$", "$1"));
+            try (ServerSocket s = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) { port = s.getLocalPort(); } List<String> a = new ArrayList<>(List.of(new File(bin, "llama-server.exe").getPath(), "--host", "127.0.0.1", "--port", "" + port, "--jinja", "--prio", tuning ? "-1" : Pc.OWNAPP ? "1" : "0", "--ctx-checkpoints", "4", "--cache-ram", "200", "-m", new File(dir, quick ? ORN : QWEN).getPath()));
+            String line = QBASE + way.replace("{host}", "" + Math.max(3000, Math.min(10200, (((com.sun.management.OperatingSystemMXBean) java.lang.management.ManagementFactory.getOperatingSystemMXBean()).getFreeMemorySize() >> 20) - 2400))).replace("{n}", "").replace("{f}", "").replace("{big}", "" + big).replace("{room}", Pc.pref("q_room", "0").equals("1") ? "1800" : "450"); if (!line.contains("-c ")) line += " -c 24576"; line += Host.more(way); if (tight && !quick) line += " -c " + tight0; now.ctx = Integer.parseInt(line.replaceAll("^.*[ ]-c (\\d+).*$", "$1"));
             for (String x : line.trim().split("\\s+")) a.add(x.equals("{o}") ? new File(dir, ORND).getPath() : x.equals("{d}") ? new File(dir, QWEND).getPath() : x.equals("{m}") ? new File(dir, QWENE).getPath() : x);
             File log = new File(dir, "engine.log"); try { if (log.length() > 3000 && !tuning) Files.copy(log.toPath(), new File(dir, "engine-before.log").toPath(), StandardCopyOption.REPLACE_EXISTING); } catch (IOException ignored) {} ProcessBuilder pb = new ProcessBuilder(a).directory(bin).redirectErrorStream(true).redirectOutput(log); pb.environment().put("LLAMA_API_KEY", key); Process p = engine = pb.start(); p.getOutputStream().close();
             for (int i = 0; i < 600 && p.isAlive(); i++) { Thread.sleep(250); try { Pc.get("http://127.0.0.1:" + port + "/health", 1500); Own.way = way; see = way.contains("{m}"); want = see; quickRuns = quick; Pc.log("Qwen4 on, room " + now.ctx + ": " + way); card = "RTX"; return "http://127.0.0.1:" + port; } catch (IOException ignored) {} }

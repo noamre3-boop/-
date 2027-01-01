@@ -64,7 +64,7 @@ body.drop form { outline: 2px dashed #0f1626; } html.dark .me .say { background:
 button, select { transition: transform .35s cubic-bezier(.3, 1.45, .45, 1), background .25s, color .25s; } button:active { transform: scale(.94); transition-duration: .08s; } #empty button:hover { transform: translateY(-3px); } .files > button:hover { transform: scale(1.03); } #add:hover { transform: rotate(90deg); } #send:not(:disabled):hover { transform: translateY(-2px) scale(1.07); }
 @keyframes rise { from { opacity: 0; transform: translateY(22px) scale(.97); } } @keyframes fly { from { opacity: 0; transform: translateY(70px) scale(.88); } } @keyframes shine { to { background-position: -220% 0; } } @keyframes wink { 50% { opacity: 0; } }
 .me { animation: fly .55s cubic-bezier(.2, 1.1, .3, 1); } .it, .way { animation: rise .5s cubic-bezier(.2, .8, .2, 1); } .it.was { animation: none; } .step, .sites button { animation: rise .45s cubic-bezier(.2, .8, .2, 1); } .files > * { animation: rise .6s cubic-bezier(.2, .8, .2, 1); } #empty h1 { animation: rise .7s cubic-bezier(.2, .8, .2, 1); } #empty button { animation: rise .6s cubic-bezier(.2, .8, .2, 1) backwards; } #empty button:nth-child(1) { animation-delay: .08s; } #empty button:nth-child(2) { animation-delay: .15s; } #empty button:nth-child(3) { animation-delay: .22s; } #empty button:nth-child(4) { animation-delay: .29s; } form { animation: fly .8s cubic-bezier(.2, .9, .3, 1); } #near button { animation: rise .3s; }
-.busy .sum b { background: linear-gradient(100deg, var(--text) 38%, #4aa8ff 48%, #c05ad8 54%, var(--text) 64%) 0 0 / 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shine 2.2s linear infinite; } .it.live > :last-child::after { content: ""; display: inline-block; width: 9px; height: 1.05em; margin-inline-start: 5px; border-radius: 3px; vertical-align: -3px; background: linear-gradient(#4aa8ff, #c05ad8); animation: wink .9s steps(2) infinite; } details[open] > pre, details[open] > div { animation: rise .35s; }
+.busy .sum b { background: linear-gradient(100deg, var(--text) 38%, #4aa8ff 48%, #c05ad8 54%, var(--text) 64%) 0 0 / 220% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: shine 2.2s linear infinite; } .it.live > :last-child > :last-child::after { content: ""; display: inline-block; width: 9px; height: 1.05em; margin-inline-start: 5px; border-radius: 3px; vertical-align: -3px; background: linear-gradient(#4aa8ff, #c05ad8); animation: wink .9s steps(2) infinite; } details[open] > pre, details[open] > div { animation: rise .35s; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
 </head>
@@ -83,7 +83,8 @@ button, select { transition: transform .35s cubic-bezier(.3, 1.45, .45, 1), back
 const $ = id => document.getElementById(id), talk = $('talk'), text = $('text');
 let near = [], now = null, waiting = 0, speed = 0, line = '';
 const el = (tag, cls, words) => { const e = document.createElement(tag); if (cls) e.className = cls; if (words) e.textContent = words; return e; };
-const down = () => { talk.scrollTop = talk.scrollHeight; };
+let following = true;
+const down = () => { following = true; };
 const close = () => talk.scrollHeight - talk.scrollTop - talk.clientHeight < 140;
 
 /* ---- words with a little form: **bold**, lists, tables, code ---- */
@@ -114,6 +115,31 @@ function form(t) {
     }).join('');
   }).join('');
 }
+
+/* ---- the words come out evenly, letter after letter, though the model writes in bursts ----
+   What is finished (everything up to the last empty line outside of code) is drawn once; only the end is drawn again. */
+const flow = { box: null, done: null, end: null, all: '', shown: 0, fixed: 0 };
+function say(box, t) {
+  if (flow.box !== box) { Object.assign(flow, { box, done: el('div'), end: el('div'), shown: 0, fixed: 0 }); box.replaceChildren(flow.done, flow.end); }
+  flow.all = t;
+}
+let before = 0;
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(.05, (now - before) / 1000); before = now;
+  if (flow.box && flow.shown < flow.all.length) {
+    flow.shown = Math.min(flow.all.length, flow.shown + Math.ceil((flow.all.length - flow.shown) * Math.min(1, dt * 7) + .4));
+    const t = flow.all.slice(0, flow.shown); let cut = t.lastIndexOf('\n\n');
+    while (cut > flow.fixed && (t.slice(flow.fixed, cut).split('```').length - 1) % 2) cut = t.lastIndexOf('\n\n', cut - 1);
+    if (cut > flow.fixed) { flow.done.insertAdjacentHTML('beforeend', form(t.slice(flow.fixed, cut))); flow.fixed = cut; }
+    flow.end.innerHTML = form(t.slice(flow.fixed));
+  }
+  const gap = talk.scrollHeight - talk.clientHeight - talk.scrollTop;
+  if (following && gap > 1) talk.scrollTop += Math.max(1, gap * Math.min(1, dt * 11));
+}
+talk.addEventListener('wheel', e => { if (e.deltaY < 0) following = false; }, { passive: true });
+talk.addEventListener('scroll', () => { if (!following && close()) following = true; }, { passive: true });
+requestAnimationFrame(frame);
 
 /* ---- the talk ---- */
 function files(box, list) {
@@ -192,8 +218,8 @@ addEventListener('message', e => {
   const d = e.data || {}, low = close();
   if (typeof d.dark === 'boolean') { document.documentElement.classList.toggle('dark', d.dark); return; }
   if (d.room) { document.documentElement.style.setProperty('--start', d.room.start + 'px'); document.documentElement.style.setProperty('--end', d.room.end + 'px'); document.documentElement.style.setProperty('--top', (d.room.top || 0) + 'px'); return; }
-  if (d.history) { document.body.classList.toggle('talking', !!d.history.length); talk.replaceChildren(); now = null; d.history.forEach(x => x.me ? mine(x.t, (x.files || []).map(f => f.name)) : his(x.t, x.files, 0)); if (!d.history.length) empty(); waiting = d.waiting || 0; if (waiting) status('חושב'); down(); return; }
-  if (typeof d.words === 'string' && waiting) { live().words.innerHTML = form(d.words); if (d.words) status(''); }
+  if (d.history) { document.body.classList.toggle('talking', !!d.history.length); talk.replaceChildren(); now = null; d.history.forEach(x => x.me ? mine(x.t, (x.files || []).map(f => f.name)) : his(x.t, x.files, 0)); if (!d.history.length) empty(); waiting = d.waiting || 0; if (waiting) status('חושב'); down(); talk.scrollTop = talk.scrollHeight; return; }
+  if (typeof d.words === 'string' && waiting) { say(live().words, d.words); if (d.words) status(''); }
   if (d.thought && waiting) { const m = live().mind; m.textContent += d.thought; m.scrollTop = 1e9; }
   if (d.code && waiting) { const o = live(); if (!o.code) { o.code = el('pre', 'now'); o.code.dir = 'ltr'; o.steps.append(o.code); } o.code.textContent = d.code.replace(/^```\w*\n?/, '').replace(/\n```[\s\S]*$/, '').split('\n').slice(-14).join('\n'); }
   if (d.step && waiting) step(d.step);
@@ -201,10 +227,10 @@ addEventListener('message', e => {
   if (d.pace && waiting) { speed = d.pace; status(line); }
   if (d.answer) {
     let was = false;
-    if (!d.extra) { waiting = Math.max(0, waiting - 1); was = !!(now && now.words.textContent); done(d.ms); }
+    if (!d.extra) { waiting = Math.max(0, waiting - 1); was = !!(now && now.words.textContent); flow.box = null; done(d.ms); }
     const e0 = $('empty'); if (e0) e0.remove(); if (his(d.answer, d.files, d.ms) && was) talk.lastChild.classList.add('was'); if (waiting && !d.extra) status('חושב');
   }
-  if (low) down();
+  if (low && following) down();
 });
 shape(); if (window.glass) glass($('form'), { band: 34, bend: 120 }); text.focus();
 </script>

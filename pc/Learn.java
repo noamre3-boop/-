@@ -55,7 +55,7 @@ final class Learn {
     }
     /** One step of the free workspace, with its tools in the form the model was trained on. */
     static Llm.Out step(JSONArray ms, JSONArray tools, int think, int max) throws Exception {
-        if (halt || Pc.stopping) throw new InterruptedIOException(); Pc.ensure(); Llm m = new Llm(); m.base = Pc.llm.base; m.key = Pc.llm.key; m.model = Pc.llm.model; m.sides = true; m.slot = 0; m.one = Pc.llm.one; now = m; if (halt || Pc.stopping) throw new InterruptedIOException();
+        if (halt || Pc.stopping) throw new InterruptedIOException(); if (Host.change()) { synchronized (Own.class) { Own.kill(); } Pc.engine = "OFF"; } Pc.ensure(); Llm m = new Llm(); m.base = Pc.llm.base; m.key = Pc.llm.key; m.model = Pc.llm.model; m.sides = true; m.slot = 0; m.one = Pc.llm.one; now = m; if (halt || Pc.stopping) throw new InterruptedIOException();
         try { Llm.Out o = m.chat(ms, tools, true, think, true, max, .6, eye(false)); tps = o.tps; return o; } finally { now = null; if (halt || Pc.stopping) throw new InterruptedIOException(); }
     }
     /** The environment he built asks through here. */
@@ -68,7 +68,7 @@ final class Learn {
     private static Llm.Sink eye(boolean thinks) {
         show("new", ""); return new Llm.Sink() {
             final StringBuilder a = new StringBuilder(), b = new StringBuilder(); long at = System.nanoTime();
-            private void go(boolean now) { if (!now && System.nanoTime() - at < 250_000_000L) return; at = System.nanoTime(); if (a.length() > 0) { show("think", a.toString()); a.setLength(0); } if (b.length() > 0) { show("write", b.toString()); b.setLength(0); } }
+            private void go(boolean now) { if (!now && System.nanoTime() - at < (Pc.OWNAPP ? 70_000_000L : 250_000_000L)) return; at = System.nanoTime(); if (a.length() > 0) { show("think", a.toString()); a.setLength(0); } if (b.length() > 0) { show("write", b.toString()); b.setLength(0); } }
             @Override public void token(String s, boolean th) { (th || thinks && !freely ? a : b).append(s); go(false); }
             @Override public void writing(String name, String piece) { b.append(piece.replace("\\n", "\n").replace("\\\"", "\"")); go(false); }
             @Override public void pace(int n, double v) { go(true); Pc.emit("lab", new JSONObject().put("k", "pace").put("n", n).put("v", Math.round(v * 10) / 10.0)); }
@@ -129,9 +129,9 @@ final class Learn {
     /** The free workspace: same engine, same screen, no rules of ours about what to do. */
     private static volatile boolean freely;
     static void free() {
-        on = freely = true; Own.tight0 = 40960; halt = false; StringBuilder t = new StringBuilder(); Own.heavy = Own.tight = true; synchronized (Own.class) { Own.kill(); } Pc.engine = "OFF"; Pc.changed();
+        on = freely = true; halt = false; StringBuilder t = new StringBuilder(); final boolean stays = Pc.OWNAPP && Own.warm(); if (!stays) { Own.tight0 = 40960; Own.heavy = Own.tight = true; synchronized (Own.class) { Own.kill(); } Pc.engine = "OFF"; } Pc.changed();
         try { Free.work(t); } catch (Exception e) { Pc.log("free " + e); t.append("הסביבה החופשית נעצרה: ").append(e.getMessage()); }
-        finally { on = freely = false; Own.tight0 = 20480; Own.heavy = Own.tight = false; synchronized (Own.class) { Own.kill(); } Pc.engine = "OFF"; new File(Pc.home, "_trial.html").delete(); Pc.view(new JSONObject().put("k", "answer").put("text", t.toString())); Pc.emit("answer", new JSONObject().put("text", t.toString())); }
+        finally { on = freely = false; Own.tight0 = 20480; Own.heavy = Own.tight = false; if (!Pc.OWNAPP || !Own.warm()) { synchronized (Own.class) { Own.kill(); } Pc.engine = "OFF"; } new File(Pc.home, "_trial.html").delete(); Pc.view(new JSONObject().put("k", "answer").put("text", t.toString())); Pc.emit("answer", new JSONObject().put("text", t.toString())); }
     }
     /** One setting of the engine, asked for from the free workspace: the same list, the same race. */
     static String engine(String want) throws Exception {
