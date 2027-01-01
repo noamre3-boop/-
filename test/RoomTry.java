@@ -8,7 +8,7 @@ public class RoomTry {
     static int bad; static void say(String t, boolean ok, String more) { if (!ok) bad++; System.out.println((ok ? "ok   " : "BAD  ") + t + (more.isEmpty() ? "" : "\n" + more.indent(6))); }
     static void run(String t, String c, String want) { try { String o = Room.run("", "", c, "", 240); say(t, o.contains(want), o); } catch (Exception e) { say(t, false, String.valueOf(e)); } }
     public static void main(String[] a) throws Exception {
-        File at = new File(a[0]).getCanonicalFile(); Pc.data = new File(at, "data"); Pc.home = new File(at, "home"); Pc.www = new File(a[1]).getCanonicalFile(); Own.dir = new File(at, "qiu/engine"); for (File f : new File[]{Pc.data, Pc.home, Own.dir}) f.mkdirs();
+        File at = new File(a[0]).getCanonicalFile(); Pc.data = new File(at, "data"); Pc.home = new File(at, "home"); Pc.www = new File(a[1]).getCanonicalFile(); Own.dir = new File(at, "qiu/engine"); Pc.chat = new org.json.JSONObject().put("id", "x"); for (File f : new File[]{Pc.data, Pc.home, Own.dir}) f.mkdirs();
         run("the room opens and every wall holds", "echo hello", "hello"); if (bad > 0) { System.out.println("why: " + Room.why); System.exit(1); }
         run("Python", "python -c \"import sys,tempfile;print(sys.version);print(tempfile.gettempdir());print('שלום')\"", "שלום");
         run("a page from the internet", "python -c \"import urllib.request as u;print(len(u.urlopen('https://example.com').read())>200)\"", "True");
