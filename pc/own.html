@@ -4,7 +4,7 @@
 @font-face{font-family:H;src:local("Segoe UI Variable Text"),local("Segoe UI")}
 *{box-sizing:border-box}html,body{height:100%;margin:0}body{background:#0b1110;color:#e8f0ed;font:15px/1.5 H,system-ui,sans-serif;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(360px,1fr);overflow:hidden}
 #app{position:relative;background:#fff}#app iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}#draft{z-index:2;pointer-events:none}#draft[hidden]{display:none}
-#now{position:absolute;z-index:3;bottom:14px;inset-inline-start:14px;max-width:80%;background:#0b1110e6;padding:7px 14px;border-radius:12px;font-size:14px}#now[hidden]{display:none}
+#now{color:#4fd1b5;font-size:16px}#now[hidden]{display:none}
 #side{display:flex;flex-direction:column;min-width:0;min-height:0;padding:16px 18px;gap:12px;border-inline-start:1px solid #1f2b28}
 header{display:flex;align-items:center;gap:10px}h1{font-size:19px;margin:0;flex:1}button{font:inherit;color:inherit;background:#1a2623;border:0;border-radius:11px;padding:7px 14px;cursor:pointer}button:hover{background:#243430}button.go{background:#4fd1b5;color:#06211b}button:focus-visible{outline:2px solid #4fd1b5;outline-offset:2px}
 #goal{margin:0;color:#b9c9c4;max-height:4.6em;overflow:auto}#think{margin:0;font-size:17px;min-height:3.1em;max-height:4.7em;overflow:hidden}
@@ -14,14 +14,14 @@ pre{flex:1;margin:0;overflow:auto;direction:ltr;text-align:left;font:12.5px/1.55
 #sc{display:flex;align-items:center;gap:14px}#sc b{font-size:25px}#sc svg{flex:1;height:44px;min-width:0}#sc span{color:#8fa39d;font-size:13px}
 @media(max-width:900px){body{grid-template-columns:1fr;grid-template-rows:1fr 1fr}}
 </style></head><body>
-<main id="app"><iframe id="live" title="האפליקציה שהוא בונה" sandbox="allow-scripts"></iframe><iframe id="draft" title="מה שהוא כותב עכשיו" sandbox="" hidden></iframe><div id="now" hidden></div></main>
+<main id="app"><iframe id="live" title="האפליקציה שהוא בונה" sandbox="allow-scripts allow-forms"></iframe><iframe id="draft" title="מה שהוא כותב עכשיו" sandbox="" hidden></iframe></main>
 <section id="side"><header><h1>Qwen4 בונה</h1><button id="go" class="go">להתחיל</button></header>
 <div id="sc"><b id="best">-</b><svg viewBox="0 0 300 44" preserveAspectRatio="none" aria-hidden="true"><path id="ln" fill="none" stroke="#4fd1b5" stroke-width="2"/></svg><span id="ver"></span></div>
-<p id="goal" dir="auto"></p><p id="think" dir="auto"></p>
+<div id="now" hidden></div><p id="goal" dir="auto"></p><p id="think" dir="auto"></p>
 <div id="code"><div id="cn"><span id="cs"></span><b id="cf"></b></div><pre id="cp"></pre></div><ul id="tl"></ul></section>
 <script>
 const KEY=location.hash.slice(1),$=i=>document.getElementById(i),n=(k,...a)=>fetch('/n/'+k,{method:'POST',headers:{'X-Key':KEY},body:JSON.stringify(a)}).then(r=>r.text()),js=(k,...a)=>n(k,...a).then(t=>{try{return JSON.parse(t)}catch(e){return{}}});
-const SAFE='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data: blob:; font-src data:; media-src data: blob:">';
+const SAFE='<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data: blob:; font-src data:; media-src data: blob:; form-action \'none\'">';
 const wrap=h=>/<head[^>]*>/i.test(h)?h.replace(/<head[^>]*>/i,m=>m+SAFE):SAFE+h;
 let ver=0,talk=[],buf='',said='',on=false,marks=[],lastDraft=0,wait=[],shown=0;
 const show=h=>{if(!h)return;$('draft').hidden=true;$('live').srcdoc=wrap(h)};$('live').onload=()=>$('live').contentWindow.postMessage({history:talk},'*');
