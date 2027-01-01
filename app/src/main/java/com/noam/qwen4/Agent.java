@@ -140,9 +140,9 @@ public class Agent {
         if (shape && MAKE.matcher(userText).find()) stamped += "\n(Exact shapes: picture, action draw, svg = one full <svg viewBox=\"0 0 1000 1000\"> with a background. Not create_image.)";
         else if (MAKE.matcher(userText).find() && !userText.matches("(?isu).*(משחק|אתר|אפליקציה|game|app|site).*") && (images == null || images.isEmpty())) stamped += "\n(A new picture: create_image, prompt = one detailed English sentence: the subject, the place, the light, the style. shape tall, wide or square.)";
         if (only == null && userText.matches("(?isu).*(סוכנים|תת.?סוכ|sub.?agent|במקביל|מחקר (מעמיק|מקיף|גדול)|deep research).*")) stamped += "\n(Split it: team, tasks = 2 to 5 separate small tasks, each complete in itself, separated by |.)";
-        boolean own = !Gamer.fresh(userText) && MAKING.matcher(userText).find() && (OWN.matcher(userText).find() || Specs.pc && userText.matches("(?isu).*(אתר|אפליקציה|דף|game|site|app|page).*"));
-        if (own) stamped += "\n(The user wants to see what you write yourself: create_app with one whole page, all the code by you. For 3D write <script src=\"three.js\"></script>: it gives the global THREE, r147, without add-ons. Draw textures on a canvas. Touch control, a score, and it starts at once.)";
-        if (only == null && Gamer.fresh(userText)) stamped += "\n(A new game: the game tool, idea = the whole request with every detail. It plans and writes everything from scratch.)";
+        boolean own = Specs.pc ? Specs.builds(userText) : !Gamer.fresh(userText) && MAKING.matcher(userText).find() && (OWN.matcher(userText).find() || Specs.pc && userText.matches("(?isu).*(אתר|אפליקציה|דף|game|site|app|page).*"));
+        if (own && Specs.pc) stamped += "\n(Build it: create_app with name and html, one whole page with exactly what was asked.)"; else if (own) stamped += "\n(The user wants to see what you write yourself: create_app with one whole page, all the code by you. For 3D write <script src=\"three.js\"></script>: it gives the global THREE, r147, without add-ons. Draw textures on a canvas. Touch control, a score, and it starts at once.)";
+        if (!Specs.pc && only == null && Gamer.fresh(userText)) stamped += "\n(A new game: the game tool, idea = the whole request with every detail. It plans and writes everything from scratch.)";
         if (Shop.ASK.matcher(userText).find()) stamped += "\n(Prices: shop. Then one clear answer: the cheapest fitting product, its price, the shop and the link. No questions back.)";
         if (DAY.matcher(userText).find()) stamped += "\n(" + days(host.now()) + ")";
         if (PICK.matcher(userText).find()) stamped += "\n(To pick from a list on a site: browse choose, with all the conditions)";
@@ -388,7 +388,8 @@ public class Agent {
         StringBuilder b = new StringBuilder();
         String u = " " + user + " ";
         boolean day = did.contains("calendar:add");
-        if (Pattern.compile("(?iu)^[^?]{0,40}(תבנה|בנה|תיצור|צור|build|make|create)( לי| me)? [^?]{0,24}(משחק|אפליקציה|game|app)(?![\\p{L}])").matcher(u).find() && !did.contains("game:") && !did.contains("create_app:") && !did.contains("project:write"))
+        if (Specs.pc && Specs.builds(user) && !did.contains("create_app:")) return "(Nothing was built yet. Build it now: create_app, with name and html, the whole page. Then answer in one sentence.)";
+        if (!Specs.pc && Pattern.compile("(?iu)^[^?]{0,40}(תבנה|בנה|תיצור|צור|build|make|create)( לי| me)? [^?]{0,24}(משחק|אפליקציה|game|app)(?![\\p{L}])").matcher(u).find() && !did.contains("game:") && !did.contains("create_app:") && !did.contains("project:write"))
             return "(Nothing was built yet. This is a new one, not the project that is already open. Build it now: " + (Gamer.fresh(user) ? "game, with idea = the whole request" : "create_app, with name and html, the whole page") + ". Then answer in one sentence.)";
         if (Pattern.compile("(?u)(תשים|שים|תנמיך|תגביר|תעביר|תוריד|תעלה|תכוון|ו?)[^.]{0,12}(ה?עוצמה|ה?ווליום|ה?בהירות) (על|ל-?) ?\\d").matcher(u).find() && !did.contains("device:")) b.append("the volume or brightness (tool device, with setting and value)");
         else if (Pattern.compile("(?u)(ליומן|ביומן שלי)").matcher(u).find() && Pattern.compile("(?u)(תוסיף|תכניס|תרשום|תקבע|תשים|הוסף)").matcher(u).find() && !day || Pattern.compile("(?u)ו?תוסיף לי (אימון|פגישה|שיעור|תור|אירוע)").matcher(u).find() && !day) b.append("the calendar (tool calendar, action add, with title and from = YYYY-MM-DD HH:MM)");
