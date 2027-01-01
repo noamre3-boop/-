@@ -21,3 +21,26 @@ def get(url, limit=200000):
         text = re.sub(r"(?s)<(script|style)\b.*?</\1>", " ", text)
         text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", text)).strip()
     return text[:limit]
+
+
+def open_page(url):
+    """פותח אתר בדפדפן אמיתי שהמשתמש רואה, ומחזיר את הטקסט ואת מה שאפשר ללחוץ עליו."""
+    status("פותח אתר")
+    return ask_host("browse", {"do": "open", "to": url})
+
+
+def click(words):
+    """לוחץ בדף הפתוח על הקישור או הכפתור שאלה המילים שלו."""
+    status("לוחץ בדף")
+    return ask_host("browse", {"do": "click", "to": words})
+
+
+def type_in(text, field=""):
+    """כותב בשדה של הדף הפתוח. בלי field זה שדה החיפוש, והחיפוש נשלח."""
+    status("כותב בדף")
+    return ask_host("browse", {"do": "type", "to": field, "text": text})
+
+
+def scroll(way="down"):
+    """גולל את הדף הפתוח, "down" או "up"."""
+    return ask_host("browse", {"do": "scroll", "to": way})

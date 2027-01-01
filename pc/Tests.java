@@ -15,21 +15,22 @@ import javax.imageio.ImageIO;
 import org.json.*;
 
 /**
- * Twenty small tests of the harness, each on one thing it has to be able to do. New numbers every time, and the answers never enter the room.
+ * Small tests of the harness, each on one thing it has to be able to do: twenty from here, and those the model makes up to find its own weaknesses. New numbers every time.
  * What passed is left alone: only what does not work yet is tried again, with three of the others to see that nothing was broken on the way.
  */
 final class Tests {
     private interface Check { String wrong(Env.Result r) throws Exception; }
     private record Test(String id, String name, String first, String text, Map<String, byte[]> files, int seconds, Check check) {}
-    static final String[][] NAMES = {{"times", "כפל"}, {"letters", "ספירת אותיות"}, {"table", "טבלה"}, {"days", "תאריכים"}, {"primes", "ראשוניים"}, {"shop", "בעיה מילולית"}, {"json", "נתונים"}, {"log", "יומן"}, {"short", "שאלה קצרה"}, {"choice", "עצה בלי קבצים"}, {"talk", "המשך שיחה"}, {"memory", "זיכרון"}, {"bug", "תיקון קוד"}, {"list", "קובץ טקסט"}, {"convert", "המרת קובץ"}, {"draw", "יצירת תמונה"}, {"picture", "עריכת תמונה"}, {"web", "אינטרנט"}, {"page", "דף קטן"}, {"game", "משחק"}};
-    static final int ALL = NAMES.length;
+    static final String[][] NAMES = {{"times", "כפל", "numbers"}, {"letters", "ספירת אותיות", "numbers"}, {"table", "טבלה", "files"}, {"days", "תאריכים", "numbers"}, {"primes", "ראשוניים", "numbers"}, {"shop", "בעיה מילולית", "numbers"}, {"json", "נתונים", "files"}, {"log", "יומן", "files"}, {"short", "שאלה קצרה", "talk"}, {"choice", "עצה בלי קבצים", "talk"}, {"talk", "המשך שיחה", "talk"}, {"memory", "זיכרון", "talk"}, {"bug", "תיקון קוד", "code"}, {"list", "קובץ טקסט", "files"}, {"convert", "המרת קובץ", "files"}, {"draw", "יצירת תמונה", "pictures"}, {"picture", "עריכת תמונה", "pictures"}, {"web", "אינטרנט", "web"}, {"page", "דף קטן", "build"}, {"game", "משחק", "build"}};
+    /** With those he made up for himself. */
+    static List<String[]> all() { List<String[]> l = new ArrayList<>(List.of(NAMES)); for (JSONObject o : Free.own()) l.add(new String[]{o.getString("id"), o.getString("name"), o.getString("area")}); return l; }
 
     /** passed: what works. gained and lost: against what was known before. */
     record Outcome(Set<String> passed, List<String> gained, List<String> lost, double seconds, String say) {}
 
     private static byte[] b(String s) { return s.getBytes(StandardCharsets.UTF_8); }
     private static Test ask(String id, String text, Map<String, byte[]> files, String want) { return new Test(id, name(id), "", text + "\nEnd with the answer alone in the last line.", files, 150, r -> right(r.text(), want) ? "" : "wrong, it answered: " + tail(r.text())); }
-    static String name(String id) { for (String[] n : NAMES) if (n[0].equals(id)) return n[1]; return id; }
+    static String name(String id) { for (String[] n : all()) if (n[0].equals(id)) return n[1]; return id; }
     private static String tail(String s) { return s.length() > 200 ? "..." + s.substring(s.length() - 200) : s; }
     private static File made(Env.Result r, String n) throws Exception { File f = Room.in("tasks/now/out/" + n); if (!f.isFile()) { String[] l = r.out().list(); throw new Exception("there is no out/" + n + (l == null || l.length == 0 ? "" : ", only " + String.join(", ", l))); } if (f.length() > 20_000_000) throw new Exception("out/" + n + " is too large"); return f; }
 
@@ -68,20 +69,61 @@ final class Tests {
     /** A question in words needs no file. */
     private static String files(Env.Result o) { String[] l = o.out().list(); return l != null && l.length > 0 ? "it made a file, and only words were asked for" : ""; }
 
+    // ---- tests he made up: a small program of his with make(), solve(secret) and check(answer, secret) ----
+    private static final String RUNNER = """
+        import base64, json, os, sys, traceback
+        sys.stdout.reconfigure(encoding="utf-8")
+        what, at = sys.argv[1], os.getcwd()
+        space = {}
+        exec(compile(open("test.py", encoding="utf-8").read(), "test.py", "exec"), space)
+        def made():
+            m = space["make"]()
+            return {"task": str(m["task"]), "files": {k: base64.b64encode(v if isinstance(v, bytes) else str(v).encode("utf-8")).decode() for k, v in (m.get("files") or {}).items()}, "secret": json.loads(json.dumps(m.get("secret")))}
+        def put(files):
+            os.makedirs("box/out", exist_ok=True)
+            for k, v in files.items(): open(os.path.join("box", os.path.basename(k)), "wb").write(base64.b64decode(v))
+            os.chdir("box")
+        try:
+            if what == "make": out = made()
+            elif what == "verify":
+                m = made(); put(m["files"])
+                no = [a for a in ("", "I do not know") if not space["check"](a, m["secret"])]
+                if no: out = {"wrong": "check() accepts the answer %r, so it proves nothing" % no[0]}
+                else:
+                    a = space["solve"](m["secret"]); w = space["check"](str(a), m["secret"]); out = {"wrong": "check() refuses the right answer of solve(): " + str(w) if w else ""}
+            else:
+                g = json.load(open("given.json", encoding="utf-8")); os.chdir("../now"); out = {"wrong": str(space["check"](g["answer"], g["secret"]) or "")}
+        except BaseException: out = {"error": traceback.format_exc()[-900:]}
+        open(os.path.join(at, "result.json"), "w", encoding="utf-8").write(json.dumps(out))
+        """;
+    private static JSONObject own(String code, String what, JSONObject given) throws Exception {
+        File d = Room.in("tasks/own"); Env.wipe(d); d.mkdirs(); Files.writeString(new File(d, "test.py").toPath(), code); Files.writeString(new File(d, "run.py").toPath(), RUNNER); if (given != null) Files.writeString(new File(d, "given.json").toPath(), given.toString());
+        String o = Room.run("", "", "cd " + (File.separatorChar == '\\' ? "tasks\\own" : "tasks/own") + " && python -B run.py " + what, "", 120); File r = Room.in("tasks/own/result.json"); if (!r.isFile() || r.length() > 30_000_000) throw new Exception("the test did not run: " + Web.cut(o, 900)); JSONObject j = new JSONObject(Files.readString(r.toPath())); Env.wipe(d); if (j.has("error")) throw new Exception("the test itself has a mistake:\n" + j.getString("error")); return j;
+    }
+    /** Is it a fair test? A right answer passes, and an empty one does not. Twice, because the numbers change. */
+    static void fair(String code) throws Exception { for (int i = 0; i < 2; i++) { String w = own(code, "verify", null).optString("wrong"); if (!w.isEmpty()) throw new Exception(w); } }
+    private static String own(String code, double[] took) throws Exception {
+        JSONObject m = own(code, "make", null); Map<String, byte[]> files = new LinkedHashMap<>(); JSONObject f = m.getJSONObject("files"); for (String k : f.keySet()) files.put(new File(k.replace('\\', '/')).getName(), Base64.getDecoder().decode(f.getString(k)));
+        long t0 = System.nanoTime(); Env.Result r = Env.run("now", "free", m.getString("task"), files, 420, null); took[0] += (System.nanoTime() - t0) / 1e9; took[1]++; pictures(r);
+        String w = own(code, "check", new JSONObject().put("answer", r.text()).put("secret", m.opt("secret"))).optString("wrong"); return w.isEmpty() ? "" : Web.cut(w, 600) + ". The task was: " + Web.cut(m.getString("task"), 300) + " It answered: " + tail(r.text());
+    }
+    /** Pictures that came out of a test, for the user to see. */
+    private static void pictures(Env.Result r) { File[] l = r.out().listFiles((d, n) -> n.matches("(?i).+\\.(png|jpe?g|gif|webp)")); if (l != null) for (File f0 : l) try { File f = Room.in("tasks/now/out/" + f0.getName()); if (f.isFile() && f.length() < 3_000_000) Pc.emit("lab", new JSONObject().put("k", "made").put("t", f.getName()).put("img", "data:image/" + f.getName().replaceAll("^.*\\.", "").toLowerCase().replace("jpg", "jpeg") + ";base64," + Base64.getEncoder().encodeToString(Files.readAllBytes(f.toPath())))); } catch (IOException ignored) {} }
+
+    /** One test alone. Empty: it passes. null: it cannot be tried now. */
+    static String one(String id) throws Exception { show(id, "now"); String w = one(id, 1, new double[2]); show(id, w == null ? "none" : w.isEmpty() ? "pass" : "fail"); return w; }
     private static String one(String id, int level, double[] took) throws Exception {
-        for (int again = 0; ; again++) {
-            if (Pc.stopping || Learn.halt) throw new InterruptedIOException(); Env.wipe(Room.in("free/memory")); Test t = make(id, level, new Random()); if (t == null) return null; long t0 = System.nanoTime();
-            try { if (!t.first().isEmpty()) Env.run("now", "free", t.first(), Map.of(), t.seconds(), null); Env.Result r = Env.run("now", "free", t.text(), t.files(), t.seconds(), null); took[0] += (System.nanoTime() - t0) / 1e9; took[1]++; return t.check().wrong(r); }
+            if (Pc.stopping || Learn.halt) throw new InterruptedIOException(); Env.wipe(Room.in("free/memory")); for (JSONObject o : Free.own()) if (o.getString("id").equals(id)) try { return own(o.getString("code"), took); } catch (InterruptedIOException e) { throw e; } catch (Exception e) { return Web.cut(String.valueOf(e.getMessage()), 900); } Test t = make(id, level, new Random()); if (t == null) return null; long t0 = System.nanoTime();
+            try { if (!t.first().isEmpty()) Env.run("now", "free", t.first(), Map.of(), t.seconds(), null); Env.Result r = Env.run("now", "free", t.text(), t.files(), t.seconds(), null); took[0] += (System.nanoTime() - t0) / 1e9; took[1]++; pictures(r); return t.check().wrong(r); }
             catch (InterruptedIOException e) { throw e; } catch (Exception e) { return Web.cut(String.valueOf(e.getMessage()), 900); }
-        }
     }
     static void show(String id, String how) { Pc.emit("lab", new JSONObject().put("k", "test").put("id", id).put("how", how)); }
 
     /** known: what passed before, or null the first time: then all twenty are tried. */
-    static Outcome run(Set<String> known, int level, boolean quick) throws Exception {
-        List<String> todo = new ArrayList<>(), sure = new ArrayList<>(); for (String[] n : NAMES) (known != null && known.contains(n[0]) ? sure : todo).add(n[0]); Collections.shuffle(sure);
+    static Outcome run(Set<String> known, boolean quick) throws Exception {
+        List<String> todo = new ArrayList<>(), sure = new ArrayList<>(); for (String[] n : all()) (known != null && known.contains(n[0]) ? sure : todo).add(n[0]); Collections.shuffle(sure);
         if (quick) { if (sure.isEmpty()) sure.addAll(List.of("times", "short", "list")); todo.clear(); } // something the user waits for: only that nothing broke
-        Set<String> passed = new LinkedHashSet<>(known == null ? Set.of() : known); List<String> gained = new ArrayList<>(), lost = new ArrayList<>(); StringBuilder say = new StringBuilder(); double[] took = new double[2]; int i = 0, all = todo.size() + Math.min(3, sure.size());
+        Set<String> passed = new LinkedHashSet<>(known == null ? Set.of() : known); List<String> gained = new ArrayList<>(), lost = new ArrayList<>(); StringBuilder say = new StringBuilder(); double[] took = new double[2]; final int level = 1; int i = 0, all = todo.size() + Math.min(3, sure.size());
         for (String id : sure.subList(0, Math.min(3, sure.size()))) {
             stage(++i, all, id); show(id, "now"); String w = one(id, level, took); if (w != null && !w.isEmpty()) w = one(id, level, took); // once may be bad luck
             if (w == null || w.isEmpty()) { show(id, "pass"); continue; } show(id, "fail"); passed.remove(id); lost.add(id); say.append("- BROKEN, it passed before: ").append(id).append(": ").append(w).append('\n');

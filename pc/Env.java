@@ -17,7 +17,7 @@ final class Env {
     private static int live = -1;
 
     /** What the user sees while an answer is made. */
-    interface Eye { void words(String soFar); void status(String line); }
+    interface Eye { void words(String soFar); void status(String line); void pace(int tokens, double perSecond); void thought(String t); void step(JSONObject o); }
     record Result(String text, File out) {}
 
     static boolean ready() { try { Free.prepare(); } catch (Exception e) { Pc.log("harness " + e); } return new File(Free.version(), "agent.py").isFile(); }
@@ -53,9 +53,10 @@ final class Env {
 
     /** Answers what the harness asks for, one thing after another. */
     private static void bridge(String at, boolean[] over, Eye eye) {
-        int asked = 0; String line = "";
+        int asked = 0, steps = 0; String line = "";
         while (!over[0]) try {
             if (eye != null) { String s = text(Room.in("tasks/" + at + "/status.txt"), 2000).trim(); if (!s.equals(line)) eye.status(line = s); }
+            { String[] l = text(Room.in("tasks/" + at + "/steps.jsonl"), 8_000_000).split("\n"); for (; steps < l.length && !l[steps].isBlank(); steps++) try { step(eye, new JSONObject(l[steps])); } catch (JSONException e) { break; } }
             File[] l = Room.in("tasks/" + at + "/ask").listFiles((d, n) -> n.matches("[0-9a-f]{32}\\.json"));
             if (l == null || l.length == 0) { Thread.sleep(15); continue; }
             for (File q : l) {
@@ -69,8 +70,11 @@ final class Env {
             }
         } catch (Exception e) { if (over[0]) return; try { Thread.sleep(60); } catch (InterruptedException x) { return; } }
     }
+    /** A step that can be seen: in the talk of the user, or while he works on himself. */
+    private static void step(Eye eye, JSONObject o) { if (eye != null) eye.step(o); else if (Learn.on) Pc.emit("lab", new JSONObject().put("k", "step").put("s", o)); }
     private static String serve(JSONObject o, Eye eye) throws Exception {
-        if (o.has("search")) return Research.run(Web.cut(o.getString("search").replaceAll("[|\\n]", " "), 300));
+        if (o.has("search")) { String q = Web.cut(o.getString("search").replaceAll("[|\\n]", " "), 300), r = Research.run(q); step(eye, new JSONObject().put("kind", "search").put("t", q).put("out", Web.cut(r, 3000))); return r; }
+        if (o.has("browse")) { JSONObject b = o.getJSONObject("browse"); return Eyes.act(b, f -> step(eye, f.put("kind", "web"))); }
         if (o.has("read")) { JSONObject p = Web.read(o.getString("read")); return p.optString("title") + "\n" + p.getString("text"); }
         if (o.has("try_page")) { JSONObject r = Pc.trial(o.getString("try_page")); String t = r.optString("text"); return r.optDouble("score") <= 0 || t.contains("- mistake:") ? t : ""; }
         JSONArray from = o.getJSONArray("messages"), m = new JSONArray(); int size = 0;
@@ -84,9 +88,10 @@ final class Env {
         eye.words(""); return new Llm.Sink() {
             final StringBuilder b = new StringBuilder(); long at; boolean code;
             @Override public void token(String s, boolean thinking) {
-                if (thinking) return; b.append(s); int i = cut(b); if (i >= 0 && !code) { code = true; eye.words(b.substring(0, i).strip()); eye.status(b.indexOf("```html") >= 0 ? "בונה את הדף" : "כותב קוד"); }
+                if (thinking) { eye.thought(s); return; } b.append(s); int i = cut(b); if (i >= 0 && !code) { code = true; eye.words(b.substring(0, i).strip()); eye.status(b.indexOf("```html") >= 0 ? "בונה את הדף" : "כותב קוד"); }
                 if (code || System.nanoTime() - at < ROUND * 1_000_000L) return; at = System.nanoTime(); eye.words(b.toString());
             }
+            @Override public void pace(int n, double v) { eye.pace(n, v); }
             private int cut(StringBuilder t) { int p = t.indexOf("```py"), h = t.indexOf("```html"); return p < 0 ? h : h < 0 ? p : Math.min(p, h); }
         };
     }

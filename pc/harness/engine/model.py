@@ -44,3 +44,9 @@ def status(text):
     """One short line the user sees while waiting."""
     with open(os.path.join(FOLDER, "status.txt"), "w", encoding="utf-8") as f:
         f.write(text)
+
+
+def step(kind, title, **more):
+    """A step the user can open and look into. kind: run, file, picture, page, note. more: code="", out=""."""
+    with open(os.path.join(FOLDER, "steps.jsonl"), "a", encoding="utf-8") as f:
+        f.write(json.dumps({"kind": kind, "t": title, **more}, ensure_ascii=False) + "\n")

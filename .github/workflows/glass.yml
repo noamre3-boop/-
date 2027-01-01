@@ -1,0 +1,21 @@
+name: The glass behind the window
+on:
+  push:
+    branches: [qwen4-agent]
+    paths: ['art/**', '.github/workflows/glass.yml']
+permissions: { contents: read }
+jobs:
+  frames:
+    strategy: { fail-fast: false, matrix: { kind: [light, dark], part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] } }
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: |
+          sudo apt-get update -q && sudo apt-get install -yq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libegl1 libxkbcommon0 libsm6 libice6 libxext6 > /dev/null
+          pip install -q bpy==5.3.1 numpy
+          mkdir out; F=$(python3 -c "print(','.join(str(${{ matrix.part }}*8+i) for i in range(8)))"); python3 art/glass-${{ matrix.kind }}.py 1600 1000 30 "out/%03d.png" $F 80 > log.txt 2>&1 || (tail -30 log.txt; exit 1); ls out
+      - uses: actions/upload-artifact@v4
+        with: { name: "${{ matrix.kind }}-${{ matrix.part }}", path: out }

@@ -5,11 +5,11 @@ import tempfile
 
 HOME = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, HOME)
-from engine import loop, model, prompt
+from engine import loop, model, prompt, thinking
 
 
 def test_tools_are_listed():
-    for name in ("load(", "save(", "search(", "remember(", "change_myself("):
+    for name in ("load(", "save(", "search(", "find(", "change_picture(", "read_document(", "set_thinking(", "remember(", "change_myself("):
         assert "- " + name in prompt.tools(), name
 
 
@@ -23,6 +23,19 @@ def test_code_runs_with_tools():
     assert "saved" in loop.run(folder, 'print(save("out/a.txt", "שלום"))')
     assert "שלום" in loop.run(folder, 'print(load("out/a.txt"))')
     assert "ZeroDivisionError" in loop.run(folder, "1/0")
+
+
+def test_rules_come_only_when_needed():
+    assert "שחור לבן" not in prompt.rules("מה שלומך?") and not prompt.rules("מה שלומך?")
+    assert "change_picture" in prompt.rules("תקטין את התמונה") and "requestAnimationFrame" in prompt.rules("תבנה לי משחק")
+
+
+def test_thinking_levels():
+    folder = tempfile.mkdtemp()
+    assert thinking.level(folder, "מה שלומך?", False) == thinking.LEVELS["low"]
+    with open(os.path.join(folder, "think.txt"), "w", encoding="utf-8") as f:
+        f.write("max")
+    assert thinking.level(folder, "מה שלומך?", False) == thinking.LEVELS["max"]
 
 
 def test_answer_is_words():

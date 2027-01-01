@@ -1,7 +1,7 @@
 """What the user wants kept from one talk to the next."""
 import os
 
-_NOTES = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "memory", "notes.txt")
+_NOTES = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "memory", "notes.txt")
 
 
 def remember(text):

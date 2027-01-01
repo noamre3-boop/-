@@ -27,6 +27,7 @@ def trial(html):
     model.status("מנסה את זה בחלון אמיתי")
     try:
         found = model.ask_host("try_page", html)
+        model.step("page", "ניסה את הדף בחלון אמיתי", out=found or "עובד, בלי שגיאות")
     except RuntimeError:
         return ""  # no window to try it in
     finally:

@@ -1,25 +1,25 @@
 # The harness
 
-One task goes through it like this:
-
     agent.py  ->  engine/prompt.py  ->  engine/loop.py  <->  the model
                                              |
-                                        engine/step.py  (runs the model's Python, with everything in tools/)
+                                        engine/step.py  (runs the model's Python, with the tools of every skill)
 
-| file | what it does |
+| where | what it does |
 |---|---|
 | `agent.py` | The door. `python agent.py <folder>` reads `task.txt`, writes `answer.txt`, files for the user go to `out/`. |
-| `engine/model.py` | `think()` asks the model, `ask_host()` asks Qiu for a search or for a real try of a page, `status()` shows a line to the user. |
-| `engine/prompt.py` | Puts the instructions together: `rules/`, the list of tools, what is remembered. |
+| `engine/talk.md` | How to answer. Sent every time, so every line costs time. |
+| `engine/prompt.py` | Puts together what the model is told: talk, all tools in one line each, the rules of the skills that fit. |
 | `engine/loop.py` | Ask, run the code, feed back the result, until there is an answer. |
-| `engine/step.py` | Runs one block of Python in a process of its own. Every function in `tools/` is there by name. |
-| `engine/page.py` | Saves a page or a game, tries it in a real window, has mistakes mended. |
-| `tools/*.py` | **A new ability is a new file here.** Every function whose name does not start with `_` becomes a tool. Its first docstring line tells the model when to use it. Nothing else has to change. |
-| `rules/talk.md` | How to answer. Sent every time, so every line costs time. |
-| `rules/build.md` | How to build games and pages. Sent only when one is asked for. |
+| `engine/thinking.py` | How deep to think: low, medium, high, max (looks its answer over again), or auto. |
+| `engine/model.py` | `think()` asks the model, `ask_host()` asks Qiu for a search or a real try of a page, `status()` shows a line to the user, `step()` a step with code, text or a picture. |
+| `engine/step.py`, `engine/page.py` | Runs one block of Python. Saves a page or game and tries it in a real window. |
+| `skills/<name>/` | One folder for each thing it can do: `numbers files documents pictures web thinking build memory self`. |
+| `skills/<name>/tools.py` | Every function here whose name does not start with `_` is a tool. Its first docstring line tells the model when to use it. |
+| `skills/<name>/rules.md` | First line `when: <regular expression>`: only a message that fits gets these rules. |
 | `screen.html` | The window the user talks through. Its first comment tells how it speaks with the rest. |
 | `memory/` | What the user asked to remember. |
-| `tests/` | Your own tests. `python tests/all.py` runs them without the model. |
+| `tests/all.py` | Your own quick checks of the code, without the model. |
 
-Packages come with `python -m pip install <name>`; a tool may do that by itself the first time it is needed.
-A tool that fails raises an error or returns a line with what went wrong. It never ends the answer.
+**A new ability is a new folder in `skills/`**, with `tools.py`, `rules.md` or both. Nothing else has to change.
+Packages come with `python -m pip install <name>`; a tool may do that by itself the first time it is needed, as in `skills/pictures`.
+A tool that fails raises an error. It never ends the answer.

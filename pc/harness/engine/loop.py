@@ -5,11 +5,10 @@ import subprocess
 import sys
 import time
 
-from engine import model, page
+from engine import model, page, thinking
 
 STEP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "step.py")
 BLOCK = re.compile(r"```(\w*)[ \t]*\n(.*?)(?:\n```|\Z)", re.S)
-HARD = re.compile(r"\d|files next to this task|http|למה|תסביר|תשווה|תנתח")
 
 
 def run(folder, code, timeout=90):
@@ -43,14 +42,29 @@ def clean(text):
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
+def quick(folder, messages):
+    """The short way. Empty when it takes more than that."""
+    if not messages or thinking.chosen(folder) not in ("auto", "low"):
+        return ""
+    text = model.think(messages).strip()
+    return "" if text.startswith("NEED") or "```python" in text else text
+
+
+def title(code):
+    """What a block does, in a few words: its first remark, or the tools it calls."""
+    remark = re.search(r"^\s*#\s*(.+)", code, re.M)
+    return remark.group(1)[:80] if remark else ", ".join(dict.fromkeys(re.findall(r"\b([a-z_]{3,})\(", code)))[:80] or "קוד"
+
+
 def solve(folder, messages, build, steps=12, seconds=150):
     start, answer = time.time(), ""
-    task = messages[-1]["content"]
+    first, later, review = thinking.level(folder, messages[-1]["content"], build)
+    seconds += (first + later * 4) / 20
     for step in range(steps):
         late = time.time() - start > seconds or step == steps - 1
         if late and not build:
             messages.append({"role": "user", "content": "הזמן נגמר. כתוב עכשיו את התשובה הסופית במילים, בלי קוד."})
-        text = model.think(messages, thinking=400 if step == 0 and not build and HARD.search(task) else 0)
+        text = model.think(messages, thinking=later if step else first)
         code, html = blocks(text)
         messages.append({"role": "assistant", "content": text})
         if html:
@@ -61,10 +75,19 @@ def solve(folder, messages, build, steps=12, seconds=150):
             messages.append({"role": "user", "content": wrong})
             continue
         if not code or late:
+            if review and clean(text) and not late:
+                review = False
+                model.status("בודק את התשובה שלו")
+                messages.append({"role": "user", "content": thinking.REVIEW})
+                continue
             return clean(text) or answer or "לא הצלחתי להשלים את זה."
         model.status("מריץ קוד")
         before = page.current(folder)
-        results = "\n\n".join(run(folder, c) for c in code[:4])
+        outputs = []
+        for c in code[:4]:
+            outputs.append(run(folder, c))
+            model.step("run", title(c), code=c[:6000], out=outputs[-1][:3000])
+        results = "\n\n".join(outputs)
         model.status("")
         after = page.current(folder)
         if build and after and after != before:
