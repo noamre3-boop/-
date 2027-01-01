@@ -11,7 +11,7 @@ static class Program {
     class Window : Form {
         public int Code; readonly WebView2 view = new WebView2(); readonly string address, data;
         public Window(string address, int w, int h, string data, string icon) {
-            this.address = address; this.data = data; Text = "Qiu"; BackColor = Color.Black; StartPosition = FormStartPosition.CenterScreen; Rectangle s = Screen.PrimaryScreen.WorkingArea; float k = DeviceDpi / 96f; ClientSize = new Size(Math.Min((int)(w * k), s.Width - 40), Math.Min((int)(h * k), s.Height - 60)); MinimumSize = new Size(480, 420);
+            this.address = address; this.data = data; Text = Path.GetFileNameWithoutExtension(Application.ExecutablePath); BackColor = Color.Black; StartPosition = FormStartPosition.CenterScreen; Rectangle s = Screen.PrimaryScreen.WorkingArea; float k = DeviceDpi / 96f; ClientSize = new Size(Math.Min((int)(w * k), s.Width - 40), Math.Min((int)(h * k), s.Height - 60)); MinimumSize = new Size(480, 420);
             try { if (File.Exists(icon)) Icon = new Icon(icon); } catch (Exception) { } view.Dock = DockStyle.Fill; view.DefaultBackgroundColor = Color.Black; Controls.Add(view); Load += Start; Resize += Rest;
         }
         protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); int on = 1; try { DwmSetWindowAttribute(Handle, 20, ref on, 4); } catch (Exception) { } }
@@ -19,7 +19,7 @@ static class Program {
             try {
                 CoreWebView2EnvironmentOptions p = new CoreWebView2EnvironmentOptions("--disable-background-networking --disable-component-update --disable-extensions --disable-sync --disable-backgrounding-occluded-windows --disable-renderer-backgrounding --disable-background-timer-throttling --disable-features=CalculateNativeWinOcclusion,Translate,OptimizationHints,MediaRouter,msSmartScreenProtection,SpareRendererForSitePerProcess --autoplay-policy=no-user-gesture-required");
                 CoreWebView2Environment env = await CoreWebView2Environment.CreateAsync(null, data, p); await view.EnsureCoreWebView2Async(env); CoreWebView2 c = view.CoreWebView2; c.Settings.AreDevToolsEnabled = false; c.Settings.IsStatusBarEnabled = false; c.Settings.IsGeneralAutofillEnabled = false; c.Settings.IsPasswordAutosaveEnabled = false;
-                c.DocumentTitleChanged += delegate { Text = string.IsNullOrEmpty(c.DocumentTitle) ? "Qiu" : c.DocumentTitle; }; string home = new Uri(address).GetLeftPart(UriPartial.Authority);
+                c.DocumentTitleChanged += delegate { Text = string.IsNullOrEmpty(c.DocumentTitle) ? Path.GetFileNameWithoutExtension(Application.ExecutablePath) : c.DocumentTitle; }; string home = new Uri(address).GetLeftPart(UriPartial.Authority);
                 c.NewWindowRequested += delegate(object q, CoreWebView2NewWindowRequestedEventArgs n) { n.Handled = true; Out(n.Uri); };
                 c.NavigationStarting += delegate(object q, CoreWebView2NavigationStartingEventArgs n) { if (!n.Uri.StartsWith(home + "/") && !n.Uri.StartsWith("blob:") && n.Uri != "about:blank") { n.Cancel = true; if (n.IsUserInitiated) Out(n.Uri); } };
                 c.ContainsFullScreenElementChanged += delegate { bool f = c.ContainsFullScreenElement; WindowState = FormWindowState.Normal; FormBorderStyle = f ? FormBorderStyle.None : FormBorderStyle.Sizable; WindowState = f ? FormWindowState.Maximized : FormWindowState.Normal; };

@@ -121,7 +121,7 @@ function files(box, list) {
     const b = el('button', f.kind === 'page' ? 'play' : f.kind === 'picture' ? 'pic' : '');
     if (f.kind === 'page') b.textContent = 'לפתוח';
     else if (f.kind === 'picture' && f.data) { const i = el('img'); i.src = f.data; i.alt = f.name; b.append(i); }
-    else { b.append(f.name + ' '); b.append(el('span', '', 'נשמר במסמכים, בתיקייה Qiu')); }
+    else { b.append(f.name + ' '); b.append(el('span', '', 'נשמר בתיקייה הקבצים שלי')); }
     b.onclick = () => parent.postMessage({ open: f }, '*');
     row.append(b);
   }

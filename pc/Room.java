@@ -15,7 +15,7 @@ import java.util.zip.*;
  * Before the first use in every run the walls are tried. If one of them gives way, the room stays shut.
  */
 final class Room {
-    private static File big() { return Own.dir.getParentFile(); }
+    /** Where this program keeps its own things. The engine and the models may lie elsewhere, and are shared. */ static File place; static File big() { return place != null ? place : Own.dir.getParentFile(); }
     static File dir() { return new File(big(), "room"); }
     private static volatile int state; static volatile String why = ""; static volatile boolean python; // 0 not tried, 1 open, 2 shut
     static boolean here() { return STAND || File.separatorChar == '\\' && state != 2; }
@@ -136,7 +136,7 @@ final class Room {
     static String run(String name, String text, String command, String take, int seconds) throws Exception {
         open(); StringBuilder b = new StringBuilder(); if (!name.isEmpty()) { File f = in(name); f.getParentFile().mkdirs(); Files.writeString(f.toPath(), text); b.append("Written: ").append(name).append('\n'); }
         if (!command.isEmpty()) { if (command.length() > 6000) throw new Exception("the command is too long: write a file and run it"); String[] r = raw(STAND ? command : fit(command.replace("\r", "").replace("\n", " & ")), Math.max(5, Math.min(3600, seconds <= 0 ? 60 : seconds))); String o = r[1].trim(); b.append(r[0].equals("1460") ? "Stopped: the time was over.\n" : "Exit code " + r[0] + "\n").append(o.length() > 6000 ? o.substring(0, 2500) + "\n[...]\n" + o.substring(o.length() - 3300) : o); }
-        if (!take.isEmpty()) { File f = in(take); String n = f.getName(); if (!n.matches("(?i)[^.\\\\/:*?\"<>|][^\\\\/:*?\"<>|]*\\.(png|jpe?g|gif|webp|svg|csv|txt|json|md|pdf|mp3|wav|ogg|mp4|glb|obj|stl|docx|xlsx|pptx)")) throw new Exception("only pictures, sounds, texts, tables and models may leave the room"); if (!f.isFile() || Files.isSymbolicLink(f.toPath())) throw new Exception("there is no file " + take); File to = new File(Pc.home, n); for (int i = 2; to.exists(); i++) to = new File(Pc.home, n.replaceFirst("(\\.[^.]+)$", " " + i + "$1")); Files.copy(f.toPath(), to.toPath()); b.append("\nGiven to the user: Documents/Qiu/").append(to.getName()); }
+        if (!take.isEmpty()) { File f = in(take); String n = f.getName(); if (!n.matches("(?i)[^.\\\\/:*?\"<>|][^\\\\/:*?\"<>|]*\\.(png|jpe?g|gif|webp|svg|csv|txt|json|md|pdf|mp3|wav|ogg|mp4|glb|obj|stl|docx|xlsx|pptx)")) throw new Exception("only pictures, sounds, texts, tables and models may leave the room"); if (!f.isFile() || Files.isSymbolicLink(f.toPath())) throw new Exception("there is no file " + take); File to = new File(Pc.home, n); for (int i = 2; to.exists(); i++) to = new File(Pc.home, n.replaceFirst("(\\.[^.]+)$", " " + i + "$1")); Files.copy(f.toPath(), to.toPath()); b.append("\nGiven to the user: " + Pc.home.getName() + "/").append(to.getName()); }
         return b.length() == 0 ? "Nothing was asked. Give command, or name and text." : b.toString().trim();
     }
 }

@@ -113,7 +113,7 @@ final class Env {
         if (l != null) for (File f0 : l) try {
             File f = Room.in("tasks/user/out/" + f0.getName()); if (!f.isFile() || n++ > 8) continue;
             if (f.getName().equals("index.html")) { String name = Web.cut(text.replaceAll("[\\\\/:*?\"<>|\\s]+", " ").trim(), 40); Pc.page(name, text(f, 3_000_000), false); /* it was tried before the answer came */ String id = Pc.appId(name); files.accept(new JSONObject().put("name", name).put("kind", "page").put("url", Pc.url(id))); continue; }
-            String said = Room.run("", "", "", "tasks/user/out/" + f.getName(), 0); JSONObject o = new JSONObject().put("name", said.replaceAll("(?s)^.*Documents/Qiu/", "")).put("kind", "file"); java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?i)\\.(png|jpe?g|gif|webp)$").matcher(f.getName());
+            String said = Room.run("", "", "", "tasks/user/out/" + f.getName(), 0); JSONObject o = new JSONObject().put("name", said.replaceAll("(?s)^.*Given to the user: [^/]*/", "")).put("kind", "file"); java.util.regex.Matcher m = java.util.regex.Pattern.compile("(?i)\\.(png|jpe?g|gif|webp)$").matcher(f.getName());
             if (m.find() && f.length() < 12_000_000) o.put("kind", "picture").put("data", "data:image/" + m.group(1).toLowerCase().replace("jpg", "jpeg") + ";base64," + Base64.getEncoder().encodeToString(Files.readAllBytes(f.toPath()))); files.accept(o);
         } catch (Exception e) { Pc.log("harness file " + e.getMessage()); }
         return a.isEmpty() ? "זה מוכן." : a;

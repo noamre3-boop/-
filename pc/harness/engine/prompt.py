@@ -7,7 +7,7 @@ HOME = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SKILLS = os.path.join(HOME, "skills")
 BUILD = re.compile(r"(?:^|\s)[ולשת]?(?:תבנה|תבני|תיצור|תכין|תעשה|בנה|צור|לבנות|ליצור)\s[^.?!\n]{0,60}(?:משחק|אתר|אפליקצי|דף|עמוד|סימולצי|אנימצי)|\b(?:build|make|create|write)\b[^.?!\n]{0,60}\b(?:game|page|site|website|app|animation|simulation)\b", re.I)
 HIDDEN = {"ask", "out", "task.txt", "answer.txt", "status.txt", "think.txt", "change.txt", "steps.jsonl"}
-QUICK = "אתה קיו, עוזר על המחשב של המשתמש. ענה מיד, בעברית טבעית או בשפה שבה כתבו לך, קצר וישיר. אם בשביל תשובה נכונה צריך חישוב, קוד, קובץ, תמונה, אינטרנט, מידע עדכני, זיכרון או שינוי בך עצמך, כתוב רק את המילה NEED."
+QUICK = "אתה OpenGI, עוזר על המחשב של המשתמש. ענה מיד, בעברית טבעית או בשפה שבה כתבו לך, קצר וישיר. אם בשביל תשובה נכונה צריך חישוב, קוד, קובץ, תמונה, אינטרנט, מידע עדכני, זיכרון או שינוי בך עצמך, כתוב רק את המילה NEED."
 
 
 def read(*path):
