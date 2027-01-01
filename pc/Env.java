@@ -17,7 +17,7 @@ final class Env {
     private static int live = -1;
 
     /** What the user sees while an answer is made. */
-    interface Eye { void words(String soFar); void status(String line); void pace(int tokens, double perSecond); void thought(String t); void step(JSONObject o); }
+    interface Eye { void words(String soFar); void status(String line); void pace(int tokens, double perSecond); void thought(String t); void step(JSONObject o); void code(String soFar); }
     record Result(String text, File out) {}
 
     static boolean ready() { try { Free.prepare(); } catch (Exception e) { Pc.log("harness " + e); } return new File(Free.version(), "agent.py").isFile(); }
@@ -86,10 +86,10 @@ final class Env {
     /** The words of an answer appear as they are written. Code that will be run does not. */
     private static Llm.Sink words(Eye eye) {
         eye.words(""); return new Llm.Sink() {
-            final StringBuilder b = new StringBuilder(); long at; boolean code;
+            final StringBuilder b = new StringBuilder(); long at; boolean code; int from;
             @Override public void token(String s, boolean thinking) {
-                if (thinking) { eye.thought(s); return; } b.append(s); int i = cut(b); if (i >= 0 && !code) { code = true; eye.words(b.substring(0, i).strip()); eye.status(b.indexOf("```html") >= 0 ? "בונה את הדף" : "כותב קוד"); }
-                if (code || System.nanoTime() - at < ROUND * 1_000_000L) return; at = System.nanoTime(); eye.words(b.toString());
+                if (thinking) { eye.thought(s); return; } b.append(s); int i = cut(b); if (i >= 0 && !code) { code = true; from = i; eye.words(b.substring(0, i).strip()); eye.status(b.indexOf("```html") >= 0 ? "בונה את הדף" : "כותב קוד"); }
+                if (code) { if (System.nanoTime() - at > 120_000_000L) { at = System.nanoTime(); eye.code(b.substring(from)); } return; } if (System.nanoTime() - at < ROUND * 1_000_000L) return; at = System.nanoTime(); eye.words(b.toString());
             }
             @Override public void pace(int n, double v) { eye.pace(n, v); }
             private int cut(StringBuilder t) { int p = t.indexOf("```py"), h = t.indexOf("```html"); return p < 0 ? h : h < 0 ? p : Math.min(p, h); }

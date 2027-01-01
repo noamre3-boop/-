@@ -11,7 +11,7 @@ import java.util.zip.*;
 final class Win {
     private static final String V = "1.0.3179.45"; private static File dir() { return new File(Room.big(), "window"); } private static File exe() { return new File(dir(), (Pc.OWNAPP ? "OpenGI" : "Qiu") + ".exe"); }
     static Process open(String url, int w, int h, String name) throws Exception {
-        make(); Process p = new ProcessBuilder(exe().getPath(), url, "" + w, "" + h, new File(dir(), "data-" + name).getPath(), new File(Pc.www, Pc.OWNAPP ? "opengi.ico" : "qiu.ico").getPath()).directory(dir()).redirectErrorStream(true).redirectOutput(new File(dir(), name + ".log")).start(); p.getOutputStream().close();
+        make(); Process p = new ProcessBuilder(exe().getPath(), url, "" + w, "" + h, new File(dir(), "data-" + name).getPath(), new File(Pc.www, Pc.OWNAPP ? "opengi.ico" : "qiu.ico").getCanonicalPath(), name.equals("own") && Pc.OWNAPP ? "bare" : "-").directory(dir()).redirectErrorStream(true).redirectOutput(new File(dir(), name + ".log")).start(); p.getOutputStream().close();
         if (p.waitFor(3500, TimeUnit.MILLISECONDS)) { String t = Pc.slurp(new File(dir(), name + ".log")).trim(); throw new Exception(p.exitValue() == 3 ? "Windows has no WebView2 here" : "the window closed, " + p.exitValue() + " " + t); } return p;
     }
     /** Built once on this computer. Microsoft's part comes from Microsoft's package store. */

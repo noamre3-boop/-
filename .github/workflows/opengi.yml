@@ -2,7 +2,7 @@ name: OpenGI on Windows
 on:
   push:
     branches: [qwen4-agent]
-    paths: ['pc/opengi.cs', 'pc/bin/OpenGI.exe', 'pc/Pc.java', 'pc/Win.java', '.github/workflows/opengi.yml']
+    paths: ['pc/opengi.cs', 'pc/bin/OpenGI.exe', 'pc/Pc.java', 'pc/Win.java', 'pc/window.cs', '.github/workflows/opengi.yml']
 permissions: { contents: read }
 jobs:
   open:
