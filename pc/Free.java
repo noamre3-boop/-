@@ -77,7 +77,7 @@ final class Free {
     /** What happened, in words, next to the versions. */
     private static void report(String t) { try { File f = new File(back(), "log.txt"); if (f.length() > 3_000_000) Files.move(f.toPath(), new File(back(), "log-before.txt").toPath(), StandardCopyOption.REPLACE_EXISTING); Files.writeString(f.toPath(), "[" + java.time.LocalDateTime.now().withNano(0) + ", version " + mem.optInt("version") + ", " + mem.optDouble("best", 0) + "] " + t + "\n\n", StandardOpenOption.CREATE, StandardOpenOption.APPEND); } catch (IOException ignored) {} }
     /** A program that cannot even be read is mended, not examined. */
-    private static String compiles() { try { String o = run("python -B -c \"import ast,glob;[ast.parse(open(f,encoding='utf-8').read(),f) for f in glob.glob('*.py')]\"", 60); return o.startsWith("Exit code 0") ? "" : "A file of yours cannot be read by Python:\n" + cut(o, 1500); } catch (Exception e) { return ""; } }
+    static String compiles() { try { String o = run("python -B -c \"import ast,glob;[ast.parse(open(f,encoding='utf-8').read(),f) for f in glob.glob('*.py')]\"", 60); return o.startsWith("Exit code 0") ? "" : "A file of yours cannot be read by Python:\n" + cut(o, 1500); } catch (Exception e) { return ""; } }
     /** For the user: what is in there. Empty: the list, otherwise one file. */
     static String look(String name) {
         try { Path top = work().toPath(); if (name.isEmpty()) { JSONArray l = new JSONArray(); for (Path f : files(top)) l.put(new JSONObject().put("n", top.relativize(f).toString().replace('\\', '/')).put("b", Files.size(f)).put("t", Files.getLastModifiedTime(f).toMillis())); return new JSONObject().put("at", work().getPath()).put("files", l).toString(); }
