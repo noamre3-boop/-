@@ -95,7 +95,7 @@ final class Room {
         Files.writeString(new File(bin, "powershell.cmd").toPath(), "@python \"%~dp0_ps.py\" %*\r\n"); Files.writeString(new File(bin, "_ps.py").toPath(), """
             import os, subprocess, sys
             home = os.path.join(os.environ["SystemRoot"], "System32", "WindowsPowerShell", "v1.0")
-            load = "".join("Import-Module '%s' -ErrorAction SilentlyContinue;" % os.path.join(home, "Modules", "Microsoft.PowerShell." + m, "Microsoft.PowerShell." + m + ".psd1") for m in ("Management", "Utility"))
+            load = "".join("Import-Module '%s' -ErrorAction SilentlyContinue;" % os.path.join(home, "Modules", "Microsoft.PowerShell." + m, "Microsoft.PowerShell." + m + ".psd1") for m in ("Management", "Utility")) + "New-PSDrive -Name Room -PSProvider FileSystem -Root '%s' -Scope Global | Out-Null; Set-Location Room:/;" % os.getcwd().replace("'", "''")
             a, out, i = sys.argv[1:], [], 0
             while i < len(a):
                 k = a[i].lower()
