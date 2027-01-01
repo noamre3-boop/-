@@ -15,7 +15,7 @@ import org.json.*;
  * It has an empty profile: nobody is signed in to anything. It reads and looks around; it does not buy, send, sign in or reach the home network.
  */
 final class Eyes {
-    private static final int W = 1280, H = 800; private static Process p; private static WebSocket ws; private static int next; private static volatile long used; private static double mx = W / 2.0, my = H / 2.0;
+    private static final int W = 1280, H = 800; private static Process p; private static WebSocket ws; private static final java.util.concurrent.atomic.AtomicInteger next = new java.util.concurrent.atomic.AtomicInteger(); private static final Object pen = new Object(); private static volatile long used; private static double mx = W / 2.0, my = H / 2.0;
     private static final Map<Integer, CompletableFuture<JSONObject>> wait = new ConcurrentHashMap<>(); private static volatile CompletableFuture<Void> loaded = new CompletableFuture<>(); private static String session = "";
     private static final String HOME = "(?i)(localhost|.*\\.(local|lan|home|internal|localhost)|0\\..*|127\\..*|10\\..*|192\\.168\\..*|169\\.254\\..*|172\\.(1[6-9]|2\\d|3[01])\\..*|\\[.*)";
 
@@ -27,10 +27,12 @@ final class Eyes {
           return JSON.stringify({ title: document.title, url: location.href, text: (document.body ? document.body.innerText : '').replace(/\\n{3,}/g, '\\n\\n').slice(0, 20000), list: l, at: Math.round(scrollY), all: document.documentElement.scrollHeight }); })()""";
 
     private static synchronized JSONObject send(String method, JSONObject params) throws Exception {
-        int id = ++next; CompletableFuture<JSONObject> f = new CompletableFuture<>(); wait.put(id, f); JSONObject o = new JSONObject().put("id", id).put("method", method).put("params", params == null ? new JSONObject() : params); if (!session.isEmpty() && !method.startsWith("Target.") && !method.startsWith("Browser.")) o.put("sessionId", session);
-        ws.sendText(o.toString(), true).get(10, TimeUnit.SECONDS); try { JSONObject r = f.get(25, TimeUnit.SECONDS); if (r.has("error")) throw new IOException(r.getJSONObject("error").optString("message")); return r.optJSONObject("result") == null ? new JSONObject() : r.getJSONObject("result"); } finally { wait.remove(id); }
+        int id = next.incrementAndGet(); CompletableFuture<JSONObject> f = new CompletableFuture<>(); wait.put(id, f); JSONObject o = new JSONObject().put("id", id).put("method", method).put("params", params == null ? new JSONObject() : params); if (!session.isEmpty() && !method.startsWith("Target.") && !method.startsWith("Browser.")) o.put("sessionId", session);
+        write(o); try { JSONObject r = f.get(25, TimeUnit.SECONDS); if (r.has("error")) throw new IOException(r.getJSONObject("error").optString("message")); return r.optJSONObject("result") == null ? new JSONObject() : r.getJSONObject("result"); } finally { wait.remove(id); }
     }
-    private static void quietly(String method, JSONObject params) { int id; synchronized (Eyes.class) { id = ++next; } ws.sendText(new JSONObject().put("id", id).put("method", method).put("params", params).put("sessionId", session).toString(), true); }
+    private static void quietly(String method, JSONObject params) { try { write(new JSONObject().put("id", next.incrementAndGet()).put("method", method).put("params", params).put("sessionId", session)); } catch (Exception e) { Pc.log("eyes write " + e); } }
+    /** One after the other, and never behind the lock that waits for an answer. */
+    private static void write(JSONObject o) throws Exception { synchronized (pen) { ws.sendText(o.toString(), true).get(10, TimeUnit.SECONDS); } }
     private static void heard(JSONObject o) {
         if (o.has("id")) { CompletableFuture<JSONObject> f = wait.get(o.getInt("id")); if (f != null) f.complete(o); return; } String m = o.optString("method"); JSONObject a = o.optJSONObject("params");
         if (m.equals("Page.loadEventFired")) loaded.complete(null); else if (m.equals("Fetch.requestPaused")) { String id = a.getString("requestId"); String h; try { h = String.valueOf(new URI(a.getJSONObject("request").getString("url").replaceAll("[\\s|{}^`\"<>\\\\].*$", "")).getHost()); } catch (Exception e) { h = "localhost"; } final boolean no = h.matches(HOME); Link.run(() -> { try { if (no) quietly("Fetch.failRequest", new JSONObject().put("requestId", id).put("errorReason", "AccessDenied")); else quietly("Fetch.continueRequest", new JSONObject().put("requestId", id)); } catch (Exception ignored) {} }); }
