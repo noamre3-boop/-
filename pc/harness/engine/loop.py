@@ -9,9 +9,11 @@ import time
 from engine import model, page, thinking
 
 STEP = os.path.join(os.path.dirname(os.path.abspath(__file__)), "step.py")
-CALL = re.compile(r"<function=([\w.]+)>(.*?)(?:</function>|(?=<function=)|\Z)", re.S)
-VALUE = re.compile(r"<parameter=(\w+)>\n?(.*?)\n?(?:</parameter>|(?=<parameter=)|\Z)", re.S)
+CALL = re.compile(r"<function=(.*?)(?=</function>|</tool_call>|<function=|\Z)", re.S)
+VALUE = re.compile(r"<parameter=(\w+)>\n?(.*?)\n?(?=</parameter>|<parameter=|\Z)", re.S)
 JSON_CALL = re.compile(r"<tool_call>\s*(\{.*?\})\s*(?:</tool_call>|\Z)", re.S)
+SHELL = ("command", "cmd", "shell", "bash")
+SAME = {"read_file": "load", "open_file": "load", "write_file": "save", "save_file": "save", "web_search": "search", "browse": "open_page", "open_url": "open_page"}
 BLOCK = re.compile(r"```(\w*)[ \t]*\n(.*?)(?:\n```|\Z)", re.S)
 
 
@@ -30,22 +32,33 @@ def run(folder, code, timeout=90):
 
 def called(text):
     """The model sometimes calls a tool in the form it was trained on, and not in Python. It is the same wish, so it becomes Python."""
-    calls = []
-    for name, body in CALL.findall(text.replace("\r\n", "\n")):
-        calls.append((name, {k: v.replace("\r\n", "\n").strip("\n") for k, v in VALUE.findall(body)}))
+    code = []
+    for body in CALL.findall(text.replace("\r\n", "\n")):
+        name = re.match(r"([A-Za-z_][\w.]*)>", body)
+        if name:
+            code.append(as_python(name.group(1), {k: v.strip("\n") for k, v in VALUE.findall(body)}))
+        else:  # the code itself stands where the name should be
+            code.append(body.split("</parameter>")[0].strip())
     for body in JSON_CALL.findall(text):
         try:
             c = json.loads(body)
-            calls.append((c["name"], c.get("arguments") or c.get("parameters") or {}))
+            code.append(as_python(c["name"], dict(c.get("arguments") or c.get("parameters") or {})))
         except (ValueError, KeyError, TypeError):
             pass
-    code = []
-    for name, values in calls:
-        if name in ("python", "run", "run_python", "execute", "code_interpreter") and len(values) == 1:
-            code.append(str(next(iter(values.values()))))
-        elif name.isidentifier() and isinstance(values, dict):
-            code.append("print(" + name + "(" + ", ".join(f"{k}={simple(v)!r}" for k, v in values.items()) + "))")
-    return code
+    return [c for c in code if c]
+
+
+def as_python(name, values):
+    """One call as a line of Python: code is run as it is, a command of the system goes to the system, and a tool is called."""
+    if len(values) == 1:
+        key, value = next(iter(values.items()))
+        if key in SHELL:
+            return f"import subprocess\np = subprocess.run({value!r}, shell=True, capture_output=True)\nprint((p.stdout + p.stderr).decode('utf-8', 'replace'))"
+        if key in ("code", "script", "source", "python") or name in ("python", "run_python", "exec", "execute", "code_interpreter"):
+            return str(value)
+    if name in SAME:
+        return "print(" + SAME[name] + "(" + ", ".join(repr(v) for v in values.values()) + "))"
+    return "print(" + name + "(" + ", ".join(f"{k}={simple(v)!r}" for k, v in values.items()) + "))" if name.isidentifier() else ""
 
 
 def simple(value):

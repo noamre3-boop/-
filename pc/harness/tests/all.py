@@ -48,6 +48,10 @@ def test_a_call_in_another_form_is_run_too():
     wild = "<tool_call>\r\n<function=open_page>\r\n<parameter=url>\r\nhttps://he.wikipedia.org/wiki/x\r\n</parameter>\r\n</function>\r\n</tool_call>"
     assert loop.blocks(wild)[0] == ["print(open_page(url='https://he.wikipedia.org/wiki/x'))"], loop.blocks(wild)
     assert loop.blocks('<tool_call>\n{"name": "scroll", "arguments": {"way": "up"}}\n</tool_call>')[0] == ["print(scroll(way='up'))"]
+    assert loop.blocks('<tool_call>\n<function=print(load("users.json")[:2000])\n</parameter>\n</function>\n</tool_call>')[0] == ['print(load("users.json")[:2000])']
+    assert loop.blocks("<tool_call>\n<function=python>\n<parameter=code>\nx = 5\nprint(x)\n</parameter>\n</function>\n</tool_call>")[0] == ["x = 5\nprint(x)"]
+    folder = model.open_task(tempfile.mkdtemp())
+    assert "42" in loop.run(folder, loop.blocks("<tool_call>\n<function=exec>\n<parameter=command>\necho 42\n</parameter>\n</function>\n</tool_call>")[0][0])
     assert loop.clean("בודק\n" + wild) == "בודק"
 
 
