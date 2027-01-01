@@ -20,6 +20,17 @@ final class Air {
             s.sort((a, b) -> Long.compare(b.optLong("card") * 2 + b.optLong("ram"), a.optLong("card") * 2 + a.optLong("ram"))); for (JSONObject x : s) if (n.length() < 25) n.put(x.put("may", !x.optString("n").matches(KEEP) && x.optString("win").equals("1"))); o.put("list", n).put("gpu", Own.card()); last = o.toString(); Pc.spit(new File(Own.dir, "air.txt"), o.toString(1)); Pc.emit("air", new JSONObject());
         } catch (Exception e) { Pc.log("air " + e); } finally { busy = false; } });
     }
+    /** The numbers of the computer, every two seconds while there is work and somebody looks. */
+    static void meter() {
+        com.sun.management.OperatingSystemMXBean os = (com.sun.management.OperatingSystemMXBean) java.lang.management.ManagementFactory.getOperatingSystemMXBean(); Process p = null; BufferedReader r = null; boolean none = false;
+        while (true) try {
+            if (!Pc.busy || Pc.ears.isEmpty()) { if (p != null) { p.destroy(); p = null; } Thread.sleep(700); continue; }
+            JSONObject o = new JSONObject(); if (p == null && !none) try { p = new ProcessBuilder("nvidia-smi", "--query-gpu=utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw", "--format=csv,noheader,nounits", "--loop=2").redirectErrorStream(true).start(); r = new BufferedReader(new InputStreamReader(p.getInputStream())); } catch (IOException e) { none = true; }
+            String l = p == null ? null : r.readLine(); if (p != null && l == null) { p.destroy(); p = null; none = true; } if (p == null) Thread.sleep(2000);
+            if (l != null) { String[] v = l.split("\\s*,\\s*"); String[] k = {"gu", "gm", "gmAll", "gt", "w"}; for (int i = 0; i < Math.min(5, v.length); i++) try { double d = Double.parseDouble(v[i].trim()); o.put(k[i], i == 1 || i == 2 ? Math.round(d / 102.4) / 10.0 : d); } catch (NumberFormatException ignored) {} }
+            double all = os.getTotalMemorySize() / 1073741824.0, free = os.getFreeMemorySize() / 1073741824.0, c = os.getCpuLoad(); o.put("ram", Math.round((all - free) * 10) / 10.0).put("ramAll", Math.round(all)); if (c >= 0) o.put("cpu", Math.round(c * 100)); Pc.emit("meter", o);
+        } catch (InterruptedException e) { return; } catch (Exception e) { Pc.log("meter " + e); p = null; none = true; }
+    }
     /** Asks the program to close, as its X does: it may still ask to save. */
     static String close(String n) throws Exception {
         if (last.isEmpty() || n.matches(KEEP) || !n.matches("[\\p{L}\\d ._()+-]{1,60}")) return "את זה לא סוגרים מכאן"; JSONArray l = new JSONObject(last).getJSONArray("list"); boolean in = false; for (int i = 0; i < l.length(); i++) if (l.getJSONObject(i).optString("n").equals(n) && l.getJSONObject(i).optBoolean("may")) in = true; if (!in) return "התוכנה כבר לא ברשימה";

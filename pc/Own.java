@@ -32,7 +32,8 @@ final class Own {
     private static final String[] QUICK = {"{n} {f} -ngl 99 -ub 512 -md {o} -ngld 99 --spec-type ngram-mod,draft-dflash2 --spec-draft-n-max 6 --spec-draft-p-min 0 -c 24576", "{f} -ngl 99 -ub 512 -md {o} -ngld 99 --spec-type ngram-mod,draft-dflash2 --spec-draft-n-max 6 --spec-draft-p-min 0 -c 16384", "{n} {f} -ngl 99 -ub 512 --spec-type ngram-mod -c 24576"};
     static volatile boolean heavy, slow; private static volatile boolean quickRuns;
     static boolean hasQuick() { return new File(dir, ORN).length() > 5_700_000_000L && new File(dir, ORND).length() > 1_100_000_000L; }
-    static boolean fast() { return qwen() && Pc.pref("q_model", "fast").equals("fast") && !heavy && !slow && !tuning && hasQuick(); }
+    /** During an exam: which of the two it is, whatever is chosen. */ static volatile Boolean force;
+    static boolean fast() { Boolean f = force; if (f != null) return f && qwen() && !tuning && hasQuick(); return qwen() && Pc.pref("q_model", "fast").equals("fast") && !heavy && !slow && !tuning && hasQuick(); }
     /** Before every question: which of the two takes it. */
     static void choose(int tokens, boolean picture) { synchronized (Own.class) { heavy = picture || tokens > 16000; if (alive() && quickRuns != fast()) { Pc.log("changing model, " + tokens + " tokens, picture " + picture); kill(); } } }
     static String title() { return fast() ? "Ornith 9B" : qwen() ? "Qwen4 35B" : "Megamix 4B"; }
