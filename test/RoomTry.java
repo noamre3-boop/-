@@ -23,6 +23,7 @@ public class RoomTry {
         run("PowerShell", "powershell -NoProfile -Command \"1+41; Get-ChildItem -Name; ('ab'+'cd') | Out-File p.txt; Get-Content p.txt; 'end'; rm.cmd p.txt\"", "abcd\nend");
         o = Free.compiles(); say("a good program passes", o.isEmpty(), o); Files.writeString(Room.in("free/bad.py").toPath(), "def main(:\n"); o = Free.compiles(); say("a broken one is named", o.contains("bad.py"), o); Files.delete(Room.in("free/bad.py").toPath());
         o = Free.look(""); say("his files can be seen", o.contains("agent.py"), o); run("copy and type, as he does it", "cd free & copy /Y agent.py two.py & type two.py & rm two.py", "answer.txt");
+        Thread th = new Thread(() -> { try { Room.run("", "", "python -c \"import time;f=open('held.txt','w');time.sleep(120)\"", "", 150); } catch (Exception ignored) {} }); th.setDaemon(true); th.start(); Thread.sleep(4000); var sw = Room.class.getDeclaredMethod("sweep"); sw.setAccessible(true); sw.invoke(null); Thread.sleep(500); say("what was left behind lets go of its files", new File(Room.dir(), "held.txt").delete(), "");
         long t = System.nanoTime(); Room.run("", "", "echo 1", "", 20); System.out.println("one command takes " + (System.nanoTime() - t) / 1000000 + " ms"); System.out.println(bad == 0 ? "ALL GOOD" : bad + " BAD"); System.exit(bad == 0 ? 0 : 1);
     }
 }

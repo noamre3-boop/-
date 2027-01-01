@@ -22,7 +22,7 @@ final class Env {
     /** One task through a program of his: where is the folder of the program, files are what lies next to the task. */
     private static String run(String where, String task, Map<String, String> files, int seconds, Llm.Sink eye) throws Exception { return run("now", where, task, files, seconds, eye); }
     private static String run(String at, String where, String task, Map<String, String> files, int seconds, Llm.Sink eye) throws Exception {
-        File t = Room.in("tasks/" + at); wipe(t); Files.createDirectories(new File(t, "ask").toPath()); Files.createDirectories(new File(t, "out").toPath()); Files.writeString(new File(t, "task.txt").toPath(), task); for (Map.Entry<String, String> e : files.entrySet()) Files.writeString(new File(t, e.getKey()).toPath(), e.getValue());
+        File t = Room.in("tasks/" + at); for (int k = 0; ; k++) try { wipe(t); break; } catch (IOException e) { if (k > 24) throw e; Thread.sleep(200); } /* Windows lets go of a file a moment after its program ended */ Files.createDirectories(new File(t, "ask").toPath()); Files.createDirectories(new File(t, "out").toPath()); Files.writeString(new File(t, "task.txt").toPath(), task); for (Map.Entry<String, String> e : files.entrySet()) Files.writeString(new File(t, e.getKey()).toPath(), e.getValue());
         final boolean[] over = {false}; Thread bridge = new Thread(() -> {
             for (int n = 1; !over[0] && n <= ASKS + 1; ) try {
                 File q = Room.in("tasks/" + at + "/ask/" + n + ".json"); if (!q.isFile()) { Thread.sleep(25); continue; } JSONObject r = new JSONObject();

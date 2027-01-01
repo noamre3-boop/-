@@ -57,7 +57,11 @@ final class Room {
             Matcher m = Pattern.compile("THROUGH \\w+").matcher(o); if (m.find()) return "from Python: " + m.group(); return o.contains("inside works True") ? "" : "Python does not work inside: " + Web.cut(o.trim(), 300);
         } finally { for (File f : new File[]{a, b, new File(a + ".new"), new File(b + ".new"), new File(a + ".y"), new File(b + ".y"), new File(Own.dir, no + ".new"), new File(dir(), "walls.py")}) f.delete(); }
     }
+    /** What an earlier Qiu left running in here still holds its files. It ends, and everything it started ends with it. */
+    private static void sweep() { String t = tool().getPath(); ProcessHandle.allProcesses().filter(p -> p.info().command().orElse("").equalsIgnoreCase(t)).forEach(p -> { p.descendants().forEach(ProcessHandle::destroyForcibly); p.destroyForcibly(); try { p.onExit().get(3, TimeUnit.SECONDS); } catch (Exception ignored) {} }); }
+    private static boolean swept;
     private static synchronized void open() throws Exception {
+        if (!swept && !STAND) { swept = true; sweep(); Runtime.getRuntime().addShutdownHook(new Thread(Room::sweep)); }
         if (state == 1) return; if (STAND) { dir().mkdirs(); python = true; return; } if (state == 2) throw new Exception("the room is shut on this computer: " + why); try {
             File src = new File(Pc.www, "room.cs"), csc = new File(System.getenv("SystemRoot"), "Microsoft.NET/Framework64/v4.0.30319/csc.exe"); if (File.separatorChar != '\\' || !src.isFile() || !csc.isFile()) throw new Exception("Windows has no part for it"); dir().mkdirs();
             if (!tool().isFile() || tool().lastModified() < src.lastModified()) { Process p = new ProcessBuilder(csc.getPath(), "/nologo", "/optimize", "/platform:x64", "/out:" + tool().getPath(), src.getPath()).redirectErrorStream(true).start(); p.getOutputStream().close(); String t = new String(p.getInputStream().readAllBytes()); p.waitFor(60, TimeUnit.SECONDS); if (!tool().isFile()) throw new Exception("not built: " + Web.cut(t, 300)); }
